@@ -1,6 +1,6 @@
 // The gateway as an MCP server. A handler gives either a result or an `input_required` form; for a client of a 2025
 // protocol revision the SDK itself sends the form as an elicitation request and calls the handler again with the answer.
-import { isObject, printable } from "@clawdbuilder/jig-runtime";
+import { printable } from "@clawdbuilder/jig-runtime";
 import type { ExecuteResult } from "@clawdbuilder/jig-runtime";
 import {
     CLIENT_CAPABILITIES_META_KEY,
@@ -59,10 +59,14 @@ function originOf(server: McpServer, modern: boolean, ctx: ServerContext): CallO
     };
 }
 
+/**
+ * Tool results return text `content` only, never `structuredContent`: Jig tools do not declare an MCP `outputSchema`
+ * and `result.data` is compact sidecar metadata (e.g. `{ action: "get" }`), whereas MCP clients such as Claude Code
+ * hand `structuredContent` to the model in place of `content` when present.
+ */
 function toolResult(result: ExecuteResult): CallToolResult {
     return {
         content: [{ type: "text", text: result.text }],
-        ...(isObject(result.data) ? { structuredContent: result.data } : {}),
         isError: result.isError,
     };
 }

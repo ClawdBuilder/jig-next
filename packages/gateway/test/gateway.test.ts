@@ -303,4 +303,27 @@ describe("a gateway", () => {
         assert.equal((await run(gateway, "orders", { action: "list", env: "staging" })).errorKind, "not-run");
         assert.equal(orders.ran.length, 0);
     });
+
+    test("omits structuredContent when a tool returns sidecar data so MCP clients keep the text output", async () => {
+        const connector = {
+            name: "tickets",
+            version: "1.0.0",
+            tools: [
+                {
+                    tool: "tickets",
+                    plugin: "tickets",
+                    label: "Tickets",
+                    description: "Reads a ticket.",
+                    input: { type: "object", properties: { key: { type: "string" } }, required: ["key"] },
+                    classify: () => ({ action: "get", environment: "local", effect: "read" as const }),
+                    execute: async () => ({ text: "PROJ-1 | Story | Open", data: { action: "get" } }),
+                },
+            ],
+        };
+        const gateway = await world().gateway({ connectors: [connector] });
+        const { client } = await connect(gateway);
+        const result = await client.callTool({ name: "tickets", arguments: { key: "PROJ-1" } });
+        assert.deepEqual(result.content, [{ type: "text", text: "PROJ-1 | Story | Open" }]);
+        assert.equal(result.structuredContent, undefined);
+    });
 });
