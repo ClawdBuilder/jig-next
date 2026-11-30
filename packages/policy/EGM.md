@@ -1,0 +1,64 @@
+# packages/policy
+
+## Overview
+
+`@clawdbuilder/jig-policy`: Jig's policy engine. It judges one operation from its arguments and keeps nothing between calls, so
+a hook or a gateway can load it for a single call. It knows no agent. It sits on
+[`packages/protocol`](../protocol/EGM.md). Parent: [root](../../EGM.md).
+
+`jig-core`'s `redact.ts` and its kit's `action-names.ts`, `role-policy.ts` and `runs-later.ts` re-export from here, as does the
+gate in `jig-agents`' `role-gate.ts`. `jig-core` still has its own `paths.ts`, `environments.ts`, `config.ts`,
+`protected-paths.ts`, `classify.ts`, `decide.ts` and `records.ts`, so a fix to that logic has to land in both places until
+`jig-core` calls this package.
+
+## Interface
+
+One entry point, `src/index.ts`, which names every export.
+
+- **One call**: `evaluateOperation(op, context)` (`evaluate.ts`) runs the protected paths, classification, the decision, the role
+  policy and the configuration check. It never throws: a call it cannot judge is denied.
+- **Configuration**: `loadPolicyConfig({ file, maxDepth?, additions? })` (`extends.ts`; checks in `config-parse.ts`) follows
+  `extends`. `additions` is what code adds, such as a connector: checked like an extended file, weaker than every file, the
+  earlier addition's rules first; it can turn a secret backend on, on top of the files' or the default, and never off.
+- **Judging**: `classify`, `classifyOperation` (`classify.ts`); `decide` (`decide.ts`); `matchShipped`, `SHIPPED_RULES`
+  (`shipped-match.ts`, `shipped-rules.ts`); `buildEnvironments` (`environments.ts`).
+- **Paths**: `defaultProtectedPaths`, `stateFolderPaths` (`protected-defaults.ts`); `checkOperationPath`, `mergeProtected`
+  (`protected-paths.ts`; path reading in `path-forms.ts`); `RUNS_LATER` (`runs-later.ts`).
+- **Folders**: `configDir`, `resolveConfigFile`, `stateDir` and the private file writers (`paths.ts`).
+- **Also**: role policy and gate (`role-policy.ts`, `role-gate.ts`), `createRedactor` (`redact.ts`), record lines
+  (`records.ts`), renamed actions (`action-names.ts`).
+
+## Invariants
+
+- **One dependency**, `@clawdbuilder/jig-protocol`. No npm package.
+- **`src/` imports only** its own files, the protocol, and `node:crypto`, `node:fs`, `node:os`, `node:path`, `node:url`. Never
+  `node:http`, `node:https`, `node:net`, `node:child_process`, `marked`, MCP or Pi (`boundaries.test.ts`).
+- **No agent's names.** Advice says `agentName` (default `the agent`). What one agent alone must protect comes in as
+  `extraPaths` or `extraProtectedPaths`.
+- **Strict when unsure.** In `evaluateOperation`, `hasUI` and `sandboxActive` default to false, the shipped rules are on, and
+  a configuration with a problem lets only reads go on. The loader leaves out a wrong entry and keeps the valid ones.
+- **Only tighter.** Shipped rules, the role policy and the configuration check never loosen a decision. A rule that names
+  `bash` covers every `shell.exec`. A classification rule cannot turn a file write or a shell command into a read.
+- **What `extends` cannot loosen**: production stays production, a mask stays on, protected paths and mask fields add up,
+  and no rule lowers the floor.
+- **What your file can override**: `rules` and `classify` are first match wins with yours first, so yours can loosen an
+  extended one above the floor (a classification rule of yours can move a call out of an environment a company one put it
+  in). Secret settings, other than turning a backend off in an extended file, and sections are defaults.
+- **A key the engine does not know is a section**, never a problem, so that a connector may have one. A misspelled policy
+  key is therefore not reported here.
+- **The shipped rules are a pointer, not a sandbox**: a script file, an alias or a command built from variables is not seen.
+- **Records hold no arguments or output**: each line is built from named fields.
+- **Type-erasable TypeScript**, an explicit barrel (no `export *`), and shipped inside the root package (`dependencies` and
+  `bundledDependencies`, at this package's exact version).
+
+## Side Effects
+
+- Reads `jig.json` and the files it extends; reads folder entries and links to match paths.
+- Writes only when a caller asks: the private file helpers, `writeRecord` and `cleanupRecords`.
+- No network, no child process.
+
+## Verification
+
+- Run: `npm run test:engine` (these tests, in a process that cannot load Pi).
+- Run: `node --import ./test/support/host.mjs --test plugins/jig-core/test/boundaries.test.ts plugins/jig-core/test/surface.test.ts test/package.test.ts`
+- Run: `npm run check`

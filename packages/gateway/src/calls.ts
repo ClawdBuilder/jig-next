@@ -1,0 +1,284 @@
+// One call through the gateway. A call that would ask takes two requests, as MCP's `input_required` does:
+//
+//   first:  judge → build the preview → give the form and a signed state, running nothing
+//   second: check the state → read the answer (or look in the browser) → judge again → run or refuse
+//
+// Every way out of the second request, and every call that does not ask, goes through `executeCall`, so there is one
+// record for each, written by the runtime.
+import { isObject, oneLine, printable } from "@clawdbuilder/jig-runtime";
+import type {
+    ApprovalDecision,
+    ApprovalRequest,
+    ExecuteRequest,
+    ExecuteResult,
+    Runtime,
+} from "@clawdbuilder/jig-runtime";
+import type { Preview } from "@clawdbuilder/jig-protocol";
+import type { InputRequiredResult } from "@modelcontextprotocol/server";
+import { randomUUID } from "node:crypto";
+import { statSync } from "node:fs";
+import { isAbsolute, resolve } from "node:path";
+import { inputDigest, inputRequiredFor, readDecision } from "./approval-state.ts";
+import type { ApprovalStates, PendingApproval } from "./approval-state.ts";
+import { STATUS_OUTCOMES } from "./jig-tool.ts";
+import type { GatewayOutcome } from "./jig-tool.ts";
+import { createLane } from "./lane.ts";
+import { look } from "./look.ts";
+import type { LookDeps } from "./look.ts";
+import type { ToolListEntry } from "./tool-list.ts";
+
+/** Where a call comes from. */
+export interface CallOrigin {
+    /** Whether the client declared that it can show the person a form. */
+    canElicit: boolean;
+    signal?: AbortSignal;
+    /** The state the client echoed back, on the second request of a call that asked. Attacker-controlled. */
+    requestState?: string;
+    /** The client's answers to what the first request asked. Attacker-controlled. */
+    inputResponses?: Record<string, unknown>;
+    progress?(text: string): void;
+    /** The client's name, for the record. */
+    agent?: string;
+}
+
+export type GatewayCallResult =
+    | { kind: "result"; result: ExecuteResult }
+    | { kind: "input-required"; spec: InputRequiredResult };
+
+export interface CallsDeps extends LookDeps {
+    runtime: Runtime;
+    entries: ReadonlyMap<string, ToolListEntry>;
+    approvals: ApprovalStates;
+    cwd: string;
+    agentName: string | undefined;
+    now: () => Date;
+    /** Aborted when the gateway stops. */
+    stopping: AbortSignal;
+}
+
+export interface Calls {
+    call(name: string, args: unknown, origin: CallOrigin): Promise<GatewayCallResult>;
+    /** Records questions that will get no answer. */
+    unanswered(pending: readonly PendingApproval[], errorKind: "expired" | "dismissed", reason: string): Promise<void>;
+    /** The latest calls, oldest first. */
+    outcomes: readonly GatewayOutcome[];
+}
+
+type Refusal = NonNullable<ExecuteRequest["refusal"]>;
+
+/** A request without its id: each run of it gets a new one. */
+type Draft = Omit<ExecuteRequest, "callId">;
+
+/** The call as it will be judged: its arguments, its folder, and why the gateway itself refuses it, when it does. */
+interface Framed {
+    input: Record<string, unknown>;
+    cwd: string;
+    refusal?: Refusal;
+}
+
+function isFolder(path: string): boolean {
+    try {
+        return statSync(path).isDirectory();
+    } catch {
+        return false;
+    }
+}
+
+function frame(deps: CallsDeps, name: string, args: unknown): Framed {
+    const entry = deps.entries.get(name);
+    // The runtime refuses what is not an object, so it gets what came.
+    let input = (args ?? {}) as Record<string, unknown>;
+    let cwd = deps.cwd;
+    if (entry === undefined) {
+        // A tool the runtime holds but the list leaves out cannot be called; an unknown name is the runtime's to refuse.
+        const reason = `the tool "${printable(name)}" is not offered by this gateway`;
+        return { input, cwd, ...(deps.runtime.tools.has(name) ? { refusal: { errorKind: "not-run", reason } } : {}) };
+    }
+    if (!isObject(input)) return { input, cwd };
+    if (entry.usesFolder && Object.hasOwn(input, "dir")) {
+        const { dir, ...rest } = input;
+        input = rest;
+        if (typeof dir !== "string" || /[\x00-\x1f]/.test(dir) || !isAbsolute(dir) || !isFolder(dir)) {
+            const reason = "dir must be the absolute path of a folder that exists";
+            return { input, cwd, refusal: { errorKind: "invalid", reason } };
+        }
+        cwd = resolve(dir);
+    }
+    if (typeof input.action === "string" && entry.notOffered.includes(input.action)) {
+        const reason = `the action "${printable(input.action)}" of ${name} is not offered by this gateway`;
+        return { input, cwd, refusal: { errorKind: "denied", reason } };
+    }
+    return { input, cwd };
+}
+
+/** The question as the person sees it: never a secret, and masked where the environment's results are. */
+function forPerson(runtime: Runtime, request: ApprovalRequest): ApprovalRequest {
+    const masked = runtime.config.environments.masks(request.classification.environment);
+    const clean = (text: string): string => {
+        const redacted = runtime.redactor.text(text);
+        return masked ? runtime.masker.text(redacted) : redacted;
+    };
+    const { summary, body, html } = request.preview;
+    const preview: Preview = {
+        ...runtime.redactor.value(request.preview),
+        summary: clean(summary),
+        ...(body === undefined ? {} : { body: clean(body) }),
+        ...(html === undefined ? {} : { html: clean(html) }),
+    };
+    return { ...request, header: clean(request.header), preview };
+}
+
+export function createCalls(deps: CallsDeps): Calls {
+    const { runtime, approvals } = deps;
+    const outcomes: GatewayOutcome[] = [];
+    const lane = createLane();
+
+    function noteOutcome(draft: Draft, result: ExecuteResult): void {
+        // Reading the status is not news in the status.
+        if (draft.tool === "jig") return;
+        const shown = (text: string): string => printable(runtime.redactor.text(text));
+        let action: string | undefined;
+        let environment: string | undefined;
+        try {
+            const seen = runtime.tools.get(draft.tool)?.classify(draft.input, draft.cwd);
+            action = seen?.action;
+            environment = seen?.environment;
+        } catch {
+            // A call the tool cannot classify is shown without them.
+        }
+        const why = result.outcome === "blocked" ? runtime.masker.text(result.text) : undefined;
+        outcomes.push({
+            time: deps.now().toISOString(),
+            tool: shown(String(draft.tool)),
+            ...(action === undefined ? {} : { action: shown(String(action)) }),
+            ...(environment === undefined ? {} : { environment: shown(String(environment)) }),
+            decision: result.decision,
+            outcome: result.outcome,
+            ...(result.errorKind === undefined ? {} : { errorKind: result.errorKind }),
+            ...(why === undefined ? {} : { note: oneLine(why) }),
+        });
+        if (outcomes.length > STATUS_OUTCOMES) outcomes.shift();
+    }
+
+    async function execute(draft: Draft): Promise<ExecuteResult> {
+        const alone = runtime.tools.get(draft.tool)?.sequential === true;
+        const run = () => runtime.executeCall({ ...draft, callId: randomUUID() });
+        // What the gateway refuses runs nothing, so it waits for no running call: stopping must not hang behind one.
+        const result = await (draft.refusal === undefined ? lane(alone, run) : run());
+        try {
+            noteOutcome(draft, result);
+        } catch {
+            // The status loses a line; the call has its record.
+        }
+        return result;
+    }
+
+    const done = async (draft: Draft): Promise<GatewayCallResult> => ({ kind: "result", result: await execute(draft) });
+
+    async function unanswered(
+        pending: readonly PendingApproval[],
+        errorKind: "expired" | "dismissed",
+        reason: string,
+    ): Promise<void> {
+        for (const { tool, input, cwd } of pending) {
+            await execute({ tool, input, cwd, hasUI: true, enforcedBy: "mcp", refusal: { errorKind, reason } });
+        }
+    }
+
+    function requestOf(name: string, framed: Framed, origin: CallOrigin): Draft {
+        const agent = deps.agentName ?? origin.agent;
+        return {
+            tool: name,
+            input: framed.input,
+            cwd: framed.cwd,
+            enforcedBy: "mcp",
+            ...(origin.signal === undefined ? {} : { signal: origin.signal }),
+            ...(origin.progress === undefined ? {} : { progress: (text: string) => origin.progress?.(text) }),
+            ...(agent === undefined ? {} : { agent }),
+        };
+    }
+
+    /** The first request: runs what is allowed, refuses what is denied, and asks about the rest. */
+    async function first(draft: Draft, framed: Framed, origin: CallOrigin): Promise<GatewayCallResult> {
+        await unanswered(approvals.expired(), "expired", "nobody answered the question in time");
+        if (framed.refusal !== undefined) return done({ ...draft, hasUI: origin.canElicit, refusal: framed.refusal });
+        const assessed = await runtime.assess({ ...draft, callId: randomUUID(), hasUI: origin.canElicit });
+        if (assessed.decision === "invalid") {
+            const reason = `${draft.tool} cannot run with this input: ${assessed.message}`;
+            const refusal: Refusal = { errorKind: "invalid", reason, line: "the tool found the input invalid" };
+            return done({ ...draft, hasUI: true, refusal });
+        }
+        // With no screen: should the call ask now after all, it is refused rather than run.
+        if (assessed.decision !== "ask") return done({ ...draft, hasUI: false });
+        let question: ApprovalRequest;
+        try {
+            question = forPerson(runtime, assessed.request);
+        } catch {
+            const reason = "the question could not be cleaned to be shown, so the call does not run";
+            return done({ ...draft, hasUI: true, refusal: { errorKind: "withheld", reason } });
+        }
+        const { requestState, pending, dropped } = approvals.mint({
+            tool: draft.tool,
+            input: framed.input,
+            cwd: framed.cwd,
+            request: question,
+            preview: assessed.preview,
+            question: assessed.question,
+        });
+        if (dropped !== undefined) {
+            await unanswered([dropped], "dismissed", "too many questions were waiting for an answer");
+        }
+        return { kind: "input-required", spec: inputRequiredFor(pending, requestState) };
+    }
+
+    /** The second request: the state must be ours and for this call, and only a clear yes runs it. */
+    async function second(
+        draft: Draft,
+        framed: Framed,
+        origin: CallOrigin,
+        requestState: string,
+    ): Promise<GatewayCallResult> {
+        const refuse = (refusal: Refusal) => done({ ...draft, hasUI: true, refusal });
+        const digest = inputDigest(draft.tool, framed.input, framed.cwd);
+        const taken = approvals.take(requestState, { tool: draft.tool, inputDigest: digest });
+        if (!taken.ok) return refuse({ errorKind: taken.errorKind, reason: taken.reason });
+        if (framed.refusal !== undefined) return refuse(framed.refusal);
+        if (!origin.canElicit) {
+            return refuse({ errorKind: "no-screen", reason: "this client can no longer show the person a form" });
+        }
+        const { pending } = taken;
+        const choice = readDecision(origin.inputResponses, pending.allowSession);
+        if (choice === "invalid") {
+            const reason = "the form came back without one of the answers it offered";
+            return refuse({ errorKind: "dismissed", reason });
+        }
+        let decision: ApprovalDecision;
+        let kind: "form" | "review" = "form";
+        if (choice === "look") {
+            const signal = AbortSignal.any([deps.stopping, ...(origin.signal === undefined ? [] : [origin.signal])]);
+            const looked = await look(deps, pending, signal, origin.progress?.bind(origin));
+            if ("refusal" in looked) return refuse(looked.refusal);
+            decision = looked.decision;
+            kind = "review";
+        } else decision = choice === "cancelled" ? "dismissed" : choice;
+        if (origin.signal?.aborted === true || deps.stopping.aborted) decision = "dismissed";
+        const waitedMs = Math.max(0, deps.now().getTime() - pending.askedAt);
+        const { question, preview } = pending;
+        return done({ ...draft, hasUI: true, answered: { question, preview, decision, kind, waitedMs } });
+    }
+
+    return {
+        outcomes,
+        unanswered,
+        async call(name, args, origin) {
+            const framed = frame(deps, name, args);
+            const draft = requestOf(name, framed, origin);
+            if (deps.stopping.aborted) {
+                const refusal: Refusal = { errorKind: "not-run", reason: "the gateway is stopping" };
+                return done({ ...draft, refusal });
+            }
+            if (origin.requestState === undefined) return first(draft, framed, origin);
+            return second(draft, framed, origin, origin.requestState);
+        },
+    };
+}

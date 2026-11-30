@@ -1,0 +1,28 @@
+{
+    "name": "jig",
+    "version": "0.5.11",
+    "description": "Jig governs what Claude Code does: every tool call is judged by one policy, with protected paths, rules and a floor no setting lowers.",
+    "author": { "name": "Jig Contributors" },
+    "userConfig": {
+        "jig_config_dir": {
+            "type": "directory",
+            "title": "Jig config folder",
+            "description": "The folder that holds jig.json. Leave it empty for the default, ~/.config/jig/jig.json.",
+            "required": false
+        }
+    },
+    "mcpServers": {
+        "jig": {
+            "command": "node",
+            "args": [
+                "${CLAUDE_PLUGIN_ROOT}/dist/jig-gateway.mjs",
+                "--agent",
+                "claude-code",
+                "--config-dir",
+                "${user_config.jig_config_dir}"
+            ]
+        }
+    },
+    "skills": "./skills",
+    "hooks": "./hooks/hooks.json"
+}

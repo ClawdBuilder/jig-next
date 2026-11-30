@@ -1,0 +1,121 @@
+// The shapes of the record lines: one JSON line for every tool call, every model turn, and a decision written on its own.
+//
+// A record never holds tool arguments or tool output. An error or a reason is at most one masked and redacted line. That is
+// enforced by shape: there is no field where arguments or output could be added by accident.
+import type { OperationKind } from "./operation.ts";
+import type {
+    ApprovalKind,
+    Decision,
+    DecisionEvent,
+    DecisionSource,
+    Effect,
+    EnvironmentKind,
+    EnvironmentName,
+    Facts,
+} from "./policy.ts";
+
+export type Outcome = "ok" | "error" | "blocked";
+
+/** Why a call did not run or did not succeed, in words a dashboard can group by. */
+export type ErrorKind =
+    | "denied" // a rule, the table or the tool's declaration said deny
+    | "no-screen" // the call needed approval and there was no screen
+    | "declined" // the user said no
+    | "invalid" // the tool's preview said the input is invalid, so nobody was asked
+    | "refused" // the tool ran and refused by its own rules
+    | "dismissed" // the question was closed without an answer
+    | "internal" // jig-core could not decide, so it blocked the call
+    | "tool" // the tool ran and failed
+    | "withheld" // the tool ran, but its result could not be masked or redacted, so the model never saw it
+    | "not-run" // the call never reached the tool (unknown tool, invalid arguments, aborted)
+    | "expired"; // an approval ran out of time before it could be used
+
+export type Answer = NonNullable<DecisionEvent["answer"]>;
+
+/** Where a decision was enforced: inside Pi, in an MCP server, or by a hook of the agent. */
+export type EnforcedBy = "pi" | "mcp" | "hook";
+
+/** Fields every line has. */
+interface Line {
+    id: string;
+    kind: "call" | "turn" | "decision";
+    time: string;
+    session: string;
+    parentSession?: string;
+    agentRole: string;
+    /** The way of working this session belongs to, from `$JIG_CONDITION`. Left out when it is not set or not valid. */
+    condition?: string;
+    ticket?: string;
+}
+
+export interface CallRecord extends Line {
+    kind: "call";
+    tool: string;
+    action?: string;
+    plugin?: string;
+    /** The next five are missing for a call that never reached the tool manager (an unknown tool, arguments that
+     *  failed validation): it was never classified. */
+    environment?: EnvironmentName;
+    environmentKind?: EnvironmentKind;
+    effect?: Effect;
+    decision?: Decision;
+    decisionSource?: DecisionEvent["source"];
+    approval?: ApprovalKind;
+    answer?: Answer;
+    waitedMs?: number;
+    outcome: Outcome;
+    errorKind?: ErrorKind;
+    /** One masked and redacted line, at most 200 characters. */
+    error?: string;
+    durationMs?: number;
+    toolCallId: string;
+    parentToolCallId?: string;
+    spill?: string;
+    facts?: Facts;
+    /** The kind of operation the call is, in terms no agent owns. */
+    opKind?: OperationKind;
+    /** Where the decision was enforced. */
+    enforcedBy?: EnforcedBy;
+    /** The agent that made the call, when its adapter names it. */
+    agent?: string;
+}
+
+/** One decision on a call, as a line of its own: what was decided, not how the call went. */
+export interface DecisionRecord extends Line {
+    kind: "decision";
+    tool: string;
+    opKind?: OperationKind;
+    action?: string;
+    plugin?: string;
+    environment?: EnvironmentName;
+    environmentKind?: EnvironmentKind;
+    effect?: Effect;
+    decision: Decision;
+    decisionSource?: DecisionSource;
+    enforcedBy?: EnforcedBy;
+    agent?: string;
+    /** One masked and redacted line. */
+    reason?: string;
+}
+
+export interface TurnRecord extends Line {
+    kind: "turn";
+    model: string;
+    input: number;
+    output: number;
+    cacheRead: number;
+    cacheWrite: number;
+    /** The total cost of the turn, in dollars, as Pi's usage data reports it. */
+    cost: number;
+}
+
+export type RecordLine = CallRecord | DecisionRecord | TurnRecord;
+
+/** Who the line belongs to. */
+export interface Who {
+    session: string;
+    ticket?: string;
+}
+
+export type CallInput = Who & Omit<CallRecord, keyof Line | "kind">;
+export type TurnInput = Who & Omit<TurnRecord, keyof Line | "kind">;

@@ -1,0 +1,137 @@
+// The public shapes of a runtime: what it is made with, what it asks, and what a call gives back.
+import type { Classification, LoadedPolicyConfig, Redactor, ResolvedConfigFile } from "@clawdbuilder/jig-policy";
+import type {
+    ApprovalKind,
+    ConnectorModule,
+    Decision,
+    EnforcedBy,
+    EngineTool,
+    ErrorKind,
+    Facts,
+    JigApi,
+    Outcome,
+    Preview,
+    SandboxProvider,
+} from "@clawdbuilder/jig-protocol";
+import type { Masker } from "./mask/index.ts";
+import type { ApprovalDecision, PreviewAnswer, PreviewServer } from "./preview-server.ts";
+
+/** One question for the person, about one call. Everything in it is a copy: changing it changes nothing that runs. */
+export interface ApprovalRequest {
+    callId: string;
+    tool: string;
+    /** The line that names the tool, the action, the environment and the effect. */
+    header: string;
+    classification: Classification;
+    preview: Preview;
+    input: Record<string, unknown>;
+    /** The screen the rules or the tool chose. */
+    kind: ApprovalKind;
+    /** Whether "Allow for this session" would be remembered. */
+    allowSession: boolean;
+}
+
+export interface RuntimeOptions {
+    /** The folder of `jig.json`. Default: as `resolveConfigFile` finds it. */
+    configDir?: string;
+    fallbackConfigDirs?: readonly string[];
+    /** Records, spill files and the daily mask key go here. Default: `$JIG_STATE_DIR`, else the XDG state folder. */
+    stateDir?: string;
+    /** Default: this process's environment. */
+    env?: NodeJS.ProcessEnv;
+    /** The agent's working folder. */
+    cwd: string;
+    home?: string;
+    connectors?: readonly ConnectorModule[];
+    agentName?: string;
+    /** Default: a new id. */
+    sessionId?: string;
+    now?: () => Date;
+    /** False says no person can be asked, whatever `askApproval` is. Without `askApproval` nobody can be asked. */
+    hasUI?: boolean;
+    /** The sandbox around the agent's shell, when there is one. */
+    sandbox?: SandboxProvider;
+    /** Asks the person. Anything but `allow` or `allow-session` refuses the call. A preview page's `waitForAnswer` fits. */
+    askApproval?(request: ApprovalRequest, signal: AbortSignal): Promise<ApprovalDecision | PreviewAnswer>;
+}
+
+export interface ExecuteRequest {
+    callId: string;
+    tool: string;
+    input: Record<string, unknown>;
+    /** The working folder of this call. Default: the runtime's. */
+    cwd?: string;
+    signal?: AbortSignal;
+    progress?: (text: string) => void;
+    enforcedBy?: EnforcedBy;
+    agent?: string;
+    /** Whether a person can be asked about this call. Default: whether the runtime has `askApproval`. When false, a
+     *  call that would ask is refused (`no-screen`). */
+    hasUI?: boolean;
+    /** What a person already answered about this call, for a host that cannot hold the call open while it asks. A yes
+     *  runs the call only while it still raises the same question; anything else never runs it. */
+    answered?: ApprovalAnswer;
+    /** A host's own reason not to run this call. It is judged and recorded like any other, and never runs. `line` is
+     *  what the record keeps, when the reason may quote the call's input. */
+    refusal?: { errorKind: ErrorKind; reason: string; line?: string };
+}
+
+/** The answer to a question that `assess` gave. Only the host that showed the question may make one. */
+export interface ApprovalAnswer {
+    /** The `question` of the assessment the person was shown. */
+    question: string;
+    /** The preview of that assessment. The tool gets it as `call.seen`. */
+    preview: Preview;
+    decision: ApprovalDecision | PreviewAnswer["decision"];
+    /** The screen the person answered on, for the record. */
+    kind: ApprovalKind;
+    waitedMs: number;
+}
+
+/** What `assess` found: nothing has run and nothing is recorded. For `allow` and `deny`, `executeCall` does the call or
+ *  refuses and records it. */
+export type Assessment =
+    | { decision: "allow" }
+    | { decision: "deny" }
+    /** The tool's preview found the input invalid, so there is nothing to ask about. */
+    | { decision: "invalid"; message: string }
+    | {
+          decision: "ask";
+          /** The question, as `askApproval` would get it. Everything in it is a copy. */
+          request: ApprovalRequest;
+          /** The tool's preview, without what `request.preview` adds for the person. */
+          preview: Preview;
+          /** A digest of what is asked about: the call, its folder, its classification and any gate's reason. */
+          question: string;
+      };
+
+export interface ExecuteResult {
+    /** What the model reads: redacted, masked where needed and capped. */
+    text: string;
+    /** The tool's structured data, cleaned the same way; left out when the result was cut. */
+    data?: unknown;
+    isError: boolean;
+    decision: Decision;
+    outcome: Outcome;
+    errorKind?: ErrorKind;
+    facts?: Facts;
+}
+
+export interface Runtime {
+    readonly api: JigApi;
+    readonly config: LoadedPolicyConfig;
+    readonly configFile: ResolvedConfigFile;
+    readonly stateDir: string;
+    readonly sessionId: string;
+    readonly tools: ReadonlyMap<string, EngineTool>;
+    readonly redactor: Redactor;
+    readonly masker: Masker;
+    /** Preview pages for the host's `askApproval`. Nothing listens until a page is opened. */
+    readonly previews: PreviewServer;
+    registerConnector(connector: ConnectorModule): void;
+    /** Judges one call and, when it would ask, builds the question. Never rejects. */
+    assess(request: ExecuteRequest): Promise<Assessment>;
+    /** Judges, asks about, runs, cleans and records one call. Never rejects for what a tool or a rule does. */
+    executeCall(request: ExecuteRequest): Promise<ExecuteResult>;
+    stop(): Promise<void>;
+}

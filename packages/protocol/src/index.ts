@@ -1,0 +1,100 @@
+// @clawdbuilder/jig-protocol: the types and contracts that Jig's packages, connectors and agent adapters share. Every public
+// name is listed here; there is no `export *`, so adding to the surface is a line in this file.
+export type {
+    AgentAdapter,
+    AgentDoctorContext,
+    AgentInstallation,
+    AgentSetupContext,
+    DoctorLine,
+    SetupChange,
+    SetupManifest,
+    SkillOverlay,
+    SkillSource,
+} from "./adapter.ts";
+export type { JigApi, ProfileRegistration, ProfileSelection } from "./api.ts";
+export type {
+    HttpAuth,
+    HttpErrorInfo,
+    HttpMethod,
+    HttpOAuth,
+    HttpRequest,
+    HttpResponse,
+    HttpValue,
+    OpenedTunnel,
+    OutputKeep,
+    ProgramCredential,
+    RunOptions,
+    RunResult,
+    SignInRequest,
+    SignInService,
+    Transport,
+    TransportRefusalInfo,
+    TransportRequest,
+    TransportResponse,
+    Tunnel,
+    TunnelKind,
+    TunnelProvider,
+} from "./network.ts";
+export { DETECTS } from "./onboarding.ts";
+export type {
+    DetectName,
+    OnboardingEntry,
+    OnboardingItem,
+    OnboardingMethod,
+    OnboardingMethodChoice,
+    OnboardingMethodField,
+    OnboardingObjectField,
+    OnboardingObjectForm,
+    OnboardingSetup,
+    OnboardingStore,
+    ProposalItem,
+} from "./onboarding.ts";
+export type { Operation, OperationKind } from "./operation.ts";
+export { JIG_EVENTS } from "./policy.ts";
+export type {
+    ApprovalKind,
+    CallClass,
+    ClassifyRule,
+    Decision,
+    DecisionEvent,
+    DecisionSource,
+    Effect,
+    EnvironmentConfig,
+    EnvironmentInfo,
+    EnvironmentKind,
+    EnvironmentName,
+    Facts,
+    Gate,
+    GateCall,
+    GateVerdict,
+    Preview,
+    ProtectedPathInfo,
+    Rule,
+    StageDoneEvent,
+    ToolDeclaration,
+} from "./policy.ts";
+export type {
+    Answer,
+    CallInput,
+    CallRecord,
+    DecisionRecord,
+    EnforcedBy,
+    ErrorKind,
+    Outcome,
+    RecordLine,
+    TurnInput,
+    TurnRecord,
+    Who,
+} from "./records.ts";
+export type { SandboxNetworkMode, SandboxProvider, SandboxRunOptions, SandboxRunResult } from "./sandbox.ts";
+export { isRefusal } from "./tool.ts";
+export type { CallContext, ConnectorModule, ConnectorSectionSpec, EngineTool, JsonSchema, ToolResult } from "./tool.ts";
+export type {
+    PollOutcome,
+    StartWatch,
+    WatchDoneEvent,
+    WatchInfo,
+    WatchKind,
+    WatchResult,
+    WatchUpdate,
+} from "./watch.ts";

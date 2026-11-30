@@ -1,0 +1,89 @@
+// The agents this CLI can set up. An `AgentAdapter` says how to set Jig up in one agent; what the command line needs
+// beyond that contract (reading what setup applied, and options an agent has of its own) is wrapped around it here, so
+// that no command names an agent.
+import { createClaudeCodeAdapter, readSetupManifest } from "@clawdbuilder/jig-claude-code";
+import type { ClaudeCodeAdapterOptions } from "@clawdbuilder/jig-claude-code";
+import { createPiAdapter, readPiSetupManifest } from "@clawdbuilder/jig-pi";
+import type { AgentAdapter, AgentInstallation, SetupManifest } from "@clawdbuilder/jig-protocol";
+import { messageOf, UsageError } from "./errors.ts";
+
+export interface AdapterSetupOptions {
+    /** Also let the agent run Jig's gateway tools without a question of its own. The gateway still asks. */
+    allowGatewayTools?: boolean;
+}
+
+export interface RegisteredAdapter {
+    readonly adapter: AgentAdapter;
+    /** What setup applied here, which `removeSetup` takes. Without it `setup --remove` is not offered. */
+    readManifest?(stateDir: string): SetupManifest | undefined;
+    /** The adapter made again with setup options. Without it, those options are refused. */
+    createWithOptions?(options: AdapterSetupOptions): AgentAdapter;
+}
+
+/** What `defaultAdapters` takes. All of them get `env`, `home`, `now` and `runProgram`, which runs the program it is
+ *  given the name of. `skillsDir` and `allowGatewayTools` are Claude Code's alone. */
+export interface DefaultAdapterOptions {
+    env?: NodeJS.ProcessEnv;
+    home?: string;
+    now?: () => Date;
+    runProgram?: (file: string, args: readonly string[], env: NodeJS.ProcessEnv) => Promise<string>;
+    skillsDir?: ClaudeCodeAdapterOptions["skillsDir"];
+    allowGatewayTools?: ClaudeCodeAdapterOptions["allowGatewayTools"];
+}
+
+/** The adapters that ship with the CLI. `options.env` is where an adapter looks when a call is given no environment. */
+export function defaultAdapters(options: DefaultAdapterOptions = {}): RegisteredAdapter[] {
+    // One `skillsDir` for two agents would have each replace the other's skills, so it is not passed on to Pi.
+    const { skillsDir: _skillsDir, allowGatewayTools: _allowGatewayTools, ...shared } = options;
+    return [
+        {
+            adapter: createClaudeCodeAdapter(options),
+            readManifest: readSetupManifest,
+            createWithOptions: (setup) => createClaudeCodeAdapter({ ...options, ...setup }),
+        },
+        { adapter: createPiAdapter(shared), readManifest: readPiSetupManifest },
+    ];
+}
+
+export const adapterNames = (adapters: readonly RegisteredAdapter[]): string =>
+    adapters.map((one) => one.adapter.name).join(", ");
+
+export function adapterNamed(adapters: readonly RegisteredAdapter[], name: string): RegisteredAdapter {
+    const found = adapters.find((one) => one.adapter.name === name);
+    if (found === undefined) {
+        throw new UsageError(`unknown agent "${name}"; the agents are: ${adapterNames(adapters)}`);
+    }
+    return found;
+}
+
+export interface Detection {
+    registered: RegisteredAdapter;
+    /** Undefined when the agent was not found. */
+    installation: AgentInstallation | undefined;
+    /** Why looking for it failed. */
+    problem?: string;
+}
+
+export function detectAll(adapters: readonly RegisteredAdapter[], env: NodeJS.ProcessEnv): Promise<Detection[]> {
+    return Promise.all(
+        adapters.map(async (registered): Promise<Detection> => {
+            try {
+                return { registered, installation: await registered.adapter.detect(env) };
+            } catch (error) {
+                return { registered, installation: undefined, problem: messageOf(error) };
+            }
+        }),
+    );
+}
+
+/** A detection as a report shows it. */
+export function agentReport({ registered, installation, problem }: Detection): Record<string, unknown> {
+    return {
+        agent: registered.adapter.name,
+        detected: installation !== undefined,
+        ...(installation?.version === undefined ? {} : { version: installation.version }),
+        ...(installation?.configDir === undefined ? {} : { configDir: installation.configDir }),
+        ...(installation?.detail === undefined ? {} : { detail: installation.detail }),
+        ...(problem === undefined ? {} : { problem }),
+    };
+}

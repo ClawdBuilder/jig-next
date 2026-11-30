@@ -1,0 +1,77 @@
+// Connectors that are not built in: a package or a file named in the `connectors` section of `jig.json`. Loading one runs
+// its code, so names are resolved from the settings folder, never from the agent's working folder. One that does not load
+// gives a line for the status instead of stopping the gateway.
+import type { ConnectorModule, EngineTool } from "@clawdbuilder/jig-protocol";
+import { errorMessage, oneLine } from "@clawdbuilder/jig-runtime";
+import { createRequire } from "node:module";
+import { isAbsolute, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+export const CONNECTORS_SECTION = "connectors";
+
+export type LoadedConnector = { connector: ConnectorModule } | { error: string };
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === "object" && value !== null && !Array.isArray(value);
+const isName = (value: unknown): value is string => typeof value === "string" && value !== "";
+
+/** `{ "<any name>": "<package or path>" }`, so that your entries add to a company's. */
+export function validateConnectorsSection(raw: unknown): readonly string[] {
+    if (!isRecord(raw)) return [`${CONNECTORS_SECTION}: must be an object that maps a name to a package or a path`];
+    return Object.entries(raw).flatMap(([name, value]) =>
+        isName(value) ? [] : [`${CONNECTORS_SECTION}.${name}: must be a package name or a path`],
+    );
+}
+
+function toolProblem(tool: unknown, index: number): string | undefined {
+    if (!isRecord(tool)) return `tools[${index}] is not a tool`;
+    const text = ["tool", "plugin", "label", "description"].find((key) => !isName(tool[key]));
+    if (text !== undefined) return `tools[${index}] needs ${text}`;
+    const code = ["classify", "execute"].find((key) => typeof tool[key] !== "function");
+    if (code !== undefined) return `the tool ${String(tool.tool)} needs a ${code} function`;
+    if (tool.preview !== undefined && typeof tool.preview !== "function") {
+        return `the tool ${String(tool.tool)} has a preview that is not a function`;
+    }
+    return isRecord(tool.input) ? undefined : `the tool ${String(tool.tool)} needs an input schema`;
+}
+
+/** Why a value is not a `ConnectorModule`, or undefined when it is one. */
+export function connectorProblem(value: unknown): string | undefined {
+    if (!isRecord(value)) return "it exports no connector (connector, default or createConnector)";
+    if (!isName(value.name) || !isName(value.version)) return "a connector needs a name and a version";
+    if (!Array.isArray(value.tools)) return "a connector needs a list of tools";
+    const sections = value.sections ?? [];
+    if (!Array.isArray(sections) || !sections.every((s) => isName(s?.name) && typeof s.validate === "function")) {
+        return "each section needs a name and a validate function";
+    }
+    return (value.tools as EngineTool[]).map(toolProblem).find((problem) => problem !== undefined);
+}
+
+/** What to import for a specifier: a file for a path, else the package as installed beside the settings. */
+function targetOf(specifier: string, baseDir: string): string {
+    if (specifier.startsWith(".") || isAbsolute(specifier)) return pathToFileURL(resolve(baseDir, specifier)).href;
+    try {
+        return pathToFileURL(createRequire(join(baseDir, "jig.json")).resolve(specifier)).href;
+    } catch {
+        // Not installed beside the settings: the package installed beside the gateway, if there is one.
+        return specifier;
+    }
+}
+
+export async function loadConnectorModule(
+    specifier: string,
+    baseDir: string = process.cwd(),
+): Promise<LoadedConnector> {
+    const failed = (why: string): LoadedConnector => ({
+        error: oneLine(`connector ${specifier} did not load: ${why}`, 500),
+    });
+    try {
+        const module = (await import(targetOf(specifier, baseDir))) as Record<string, unknown>;
+        const factory = module.createConnector as (() => unknown) | undefined;
+        const found = module.connector ?? module.default ?? (await factory?.());
+        const problem = connectorProblem(found);
+        return problem === undefined ? { connector: found as ConnectorModule } : failed(problem);
+    } catch (error) {
+        return failed(errorMessage(error));
+    }
+}

@@ -1,0 +1,152 @@
+// `jig doctor`: what is wrong with the settings and with each agent's setup, and what to do about each thing. It changes
+// nothing, starts no upstream server and imports no connector.
+import { conditionProblem, describeProblem, loadPolicyConfig } from "@clawdbuilder/jig-policy";
+import type { LoadedPolicyConfig } from "@clawdbuilder/jig-policy";
+import type { DoctorLine } from "@clawdbuilder/jig-protocol";
+import { adapterNamed, adapterNames, agentReport, detectAll } from "../adapters.ts";
+import type { Detection } from "../adapters.ts";
+import { booleanFlag, stringFlag } from "../args.ts";
+import type { ParsedArgs } from "../args.ts";
+import type { CliContext } from "../context.ts";
+import { messageOf } from "../errors.ts";
+import { count, say, writeJson } from "../output.ts";
+import { connectorReport, upstreamReport } from "../settings.ts";
+import type { SectionReport, UpstreamReport } from "../settings.ts";
+
+export type AgentDoctorLine = DoctorLine & { agent?: string };
+
+const CONFIG_LABEL = "Jig configuration";
+
+/** The label and the wording are those an adapter uses for the same facts, so that each is said once. */
+function configLines(jig: LoadedPolicyConfig): DoctorLine[] {
+    const extended = jig.files.filter((file) => file !== jig.configFile);
+    const lines: DoctorLine[] = jig.problems.map((problem) => ({
+        status: "error",
+        label: CONFIG_LABEL,
+        detail: describeProblem(problem),
+        fix: `Fix ${problem.source}. Until then only reads go on`,
+    }));
+    if (lines.length === 0 && !jig.exists) {
+        const detail = `there is no ${jig.configFile}, so the defaults apply`;
+        lines.push({ status: "warn", label: CONFIG_LABEL, detail, fix: "Run `jig setup`" });
+    } else if (lines.length === 0) {
+        const more = extended.length === 0 ? "" : ` and ${extended.length} extended file(s)`;
+        lines.push({ status: "ok", label: CONFIG_LABEL, detail: `${jig.configFile}${more}` });
+    }
+    const broken = new Set(jig.problems.map((problem) => problem.source));
+    for (const file of extended) {
+        if (!broken.has(file)) lines.push({ status: "ok", label: "Extended policy file", detail: file });
+    }
+    return lines;
+}
+
+/** A section the gateway would leave out. Defaults that are not complete on their own are not yet your mistake. */
+function sectionProblemLines(label: string, report: SectionReport<unknown>): DoctorLine[] {
+    return report.problems.map((detail) => ({
+        status: report.yours ? "error" : "warn",
+        label,
+        detail,
+        fix: "Fix the section; until then the gateway leaves all of it out",
+    }));
+}
+
+function pinLine({ name, pinMode, pin }: UpstreamReport): DoctorLine {
+    const label = `Upstream ${name}`;
+    if (pin.state === "pinned") {
+        return { status: "ok", label, detail: `its tools are pinned (${count(pin.tools.length, "tool")})` };
+    }
+    const accept = `Run \`jig pin ${name} --accept\``;
+    if (pin.state === "unreadable") {
+        const detail = `the pin at ${pin.file} cannot be read, so the gateway exposes none of its tools`;
+        return { status: "error", label, detail, fix: `Check the file, then ${accept.toLowerCase()}` };
+    }
+    if (pinMode === "tofu") {
+        const detail = "not pinned yet; the gateway pins its tools on first use";
+        return { status: "info", label, detail };
+    }
+    const detail = "its tools are not pinned, so the gateway exposes none of them";
+    return { status: "warn", label, detail, fix: accept };
+}
+
+function sectionLines(jig: LoadedPolicyConfig, stateDir: string): DoctorLine[] {
+    const upstreams = upstreamReport(jig, stateDir);
+    const connectors = connectorReport(jig);
+    return [
+        ...sectionProblemLines("Upstreams", upstreams),
+        ...upstreams.entries.map(pinLine),
+        ...sectionProblemLines("Connectors", connectors),
+        ...connectors.entries.map(
+            ({ name, module }): DoctorLine => ({
+                status: "info",
+                label: `Connector ${name}`,
+                detail: `${module} (not loaded by doctor: loading a connector runs its code)`,
+            }),
+        ),
+    ];
+}
+
+async function agentLines(ctx: CliContext, { registered }: Detection): Promise<AgentDoctorLine[]> {
+    const agent = registered.adapter.name;
+    try {
+        const { env, cwd, configDir, stateDir } = ctx;
+        const lines = await registered.adapter.doctor({ env, cwd, configDir, stateDir });
+        return lines.map((line) => ({ ...line, agent }));
+    } catch (error) {
+        return [{ agent, status: "error", label: agent, detail: `could not be checked: ${messageOf(error)}` }];
+    }
+}
+
+const sameFact = (line: DoctorLine): string => JSON.stringify([line.status, line.label, line.detail]);
+
+/** The agents to check: the named one whether or not it is found, else every one that is found. */
+async function chosenAgents(ctx: CliContext, name: string | undefined): Promise<Detection[]> {
+    if (name !== undefined) return detectAll([adapterNamed(ctx.adapters, name)], ctx.env);
+    const all = await detectAll(ctx.adapters, ctx.env);
+    return all.filter((one) => one.installation !== undefined || one.problem !== undefined);
+}
+
+function printLines(ctx: CliContext, lines: readonly AgentDoctorLine[]): void {
+    for (const line of lines) {
+        const label = line.agent === undefined ? line.label : `[${line.agent}] ${line.label}`;
+        say(ctx.io, `${line.status.padEnd(5)}  ${label}${line.detail === undefined ? "" : `: ${line.detail}`}`);
+        if (line.fix !== undefined) say(ctx.io, `       fix: ${line.fix}`);
+    }
+    const errors = lines.filter((line) => line.status === "error").length;
+    const warnings = lines.filter((line) => line.status === "warn").length;
+    say(ctx.io);
+    say(ctx.io, `${count(errors, "error")}, ${count(warnings, "warning")}`);
+}
+
+export async function doctorCommand(ctx: CliContext, args: ParsedArgs): Promise<number> {
+    const agents = await chosenAgents(ctx, stringFlag(args, "agent"));
+    const jig = loadPolicyConfig({ file: ctx.configFile.file });
+    const lines: AgentDoctorLine[] = [...configLines(jig)];
+    const condition = conditionProblem(ctx.env);
+    if (condition !== undefined) lines.push({ status: "warn", label: "JIG_CONDITION", detail: condition });
+    lines.push(...sectionLines(jig, ctx.stateDir));
+    if (agents.length === 0) {
+        const detail = `no supported agent was detected (looked for: ${adapterNames(ctx.adapters)})`;
+        lines.push({
+            status: "info",
+            label: "Agents",
+            detail,
+            fix: "Check one anyway with `jig doctor --agent <name>`",
+        });
+    }
+    const said = new Set(lines.map(sameFact));
+    for (const found of await Promise.all(agents.map((agent) => agentLines(ctx, agent)))) {
+        lines.push(...found.filter((line) => !said.has(sameFact(line))));
+    }
+    const ok = lines.every((line) => line.status !== "error");
+    if (booleanFlag(args, "json")) {
+        writeJson(ctx.io, {
+            schema: 1,
+            ok,
+            configFile: jig.configFile,
+            extendsFiles: jig.files.filter((file) => file !== jig.configFile),
+            agents: agents.map(agentReport),
+            lines,
+        });
+    } else printLines(ctx, lines);
+    return ok ? 0 : 1;
+}

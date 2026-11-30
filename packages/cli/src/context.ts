@@ -1,0 +1,95 @@
+// Everything a command is given: the folders, the environment, the clock, the person and the agents. All of it can be
+// passed in, so a test runs a command against folders of its own with no real agent and no terminal.
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import type { ConnectUpstream } from "@clawdbuilder/jig-gateway";
+import { resolveConfigFile, stateDir } from "@clawdbuilder/jig-policy";
+import type { ResolvedConfigFile } from "@clawdbuilder/jig-policy";
+import { defaultAdapters } from "./adapters.ts";
+import type { RegisteredAdapter } from "./adapters.ts";
+
+export interface CliIo {
+    stdout(text: string): void;
+    stderr(text: string): void;
+    /** Whether a person can be asked. */
+    readonly isTty: boolean;
+    /** Asks a yes or no question. Anything but a clear yes is a no. */
+    confirm(question: string): Promise<boolean>;
+}
+
+export interface CliOptions {
+    /** Default: this process's environment. */
+    env?: NodeJS.ProcessEnv;
+    cwd?: string;
+    now?: () => Date;
+    io?: Partial<CliIo>;
+    /** Default: `defaultAdapters()`. */
+    adapters?: readonly RegisteredAdapter[];
+    /** How `pin` reaches an upstream. Default: starts it and talks over stdio. */
+    connectUpstream?: ConnectUpstream;
+}
+
+export interface CliContext {
+    readonly env: NodeJS.ProcessEnv;
+    readonly cwd: string;
+    readonly home: string;
+    readonly now: () => Date;
+    readonly io: CliIo;
+    readonly adapters: readonly RegisteredAdapter[];
+    readonly configFile: ResolvedConfigFile;
+    /** The folder of `jig.json`. */
+    readonly configDir: string;
+    readonly stateDir: string;
+    readonly connectUpstream: ConnectUpstream | undefined;
+}
+
+/** Questions go to standard error, so that standard output stays what the command reports. */
+async function askAtTerminal(question: string): Promise<boolean> {
+    const { createInterface } = await import("node:readline/promises");
+    const terminal = createInterface({ input: process.stdin, output: process.stderr });
+    // Without this a closed input would leave the question waiting for ever.
+    const closed = new AbortController();
+    terminal.once("close", () => closed.abort());
+    try {
+        const answer = await terminal.question(`${question} [y/N] `, { signal: closed.signal });
+        return /^y(es)?$/i.test(answer.trim());
+    } catch {
+        return false;
+    } finally {
+        terminal.close();
+    }
+}
+
+export function createIo(given: Partial<CliIo> = {}): CliIo {
+    return {
+        stdout: given.stdout ?? ((text) => void process.stdout.write(text)),
+        stderr: given.stderr ?? ((text) => void process.stderr.write(text)),
+        isTty: given.isTty ?? (process.stdin.isTTY === true && process.stderr.isTTY === true),
+        confirm: given.confirm ?? askAtTerminal,
+    };
+}
+
+export const expandHome = (path: string, home: string): string =>
+    path === "~" || path.startsWith("~/") ? join(home, path.slice(2)) : path;
+
+/** `jig.json` is looked for in `--config-dir`, else as the policy engine does: `$JIG_CONFIG_DIR`, else the XDG folder. */
+export function createContext(options: CliOptions, configDirFlag: string | undefined): CliContext {
+    const env = options.env ?? process.env;
+    const cwd = resolve(options.cwd ?? process.cwd());
+    const home = env.HOME || homedir();
+    // `--config-dir=~/x` reaches the command with its "~": the shell does not expand it there.
+    const explicitDir = configDirFlag === undefined ? undefined : resolve(cwd, expandHome(configDirFlag, home));
+    const configFile = resolveConfigFile({ env, ...(explicitDir === undefined ? {} : { explicitDir }) });
+    return {
+        env,
+        cwd,
+        home,
+        now: options.now ?? (() => new Date()),
+        io: createIo(options.io),
+        adapters: options.adapters ?? defaultAdapters({ env }),
+        configFile,
+        configDir: configFile.dir,
+        stateDir: stateDir(env),
+        connectUpstream: options.connectUpstream,
+    };
+}

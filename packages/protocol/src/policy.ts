@@ -1,0 +1,221 @@
+// How a call is classified and decided: environments, effects, decisions, what a tool declares about itself, the rules from
+// configuration, the gates that may make a decision stricter, and the events that announce what was decided.
+
+/** Where a call acts. `local`, `external` and `production` are built in. A company plugin adds its test
+ *  environments (such as `staging`) through `config.addEnvironments`, and a tool may name a target in its own
+ *  terms (such as `prod`) as long as configuration knows that name. An unknown name counts as production. */
+export type EnvironmentName = string;
+
+/** The kind of an environment decides its default rules. */
+export type EnvironmentKind = "local" | "external" | "test" | "production";
+
+/** One environment as `environments.list()` gives it. */
+export interface EnvironmentInfo {
+    name: EnvironmentName;
+    kind: EnvironmentKind;
+    /** Who defined it: Jig itself, your `jig.json`, or a company plugin. When a later definition made it production, the one
+     *  that did. */
+    source: "built-in" | "personal" | "company";
+}
+
+export interface EnvironmentConfig {
+    kind: "test" | "production";
+    /** Mask results from this test environment too. Production is always masked. */
+    mask?: boolean;
+}
+
+export type Effect = "read" | "write";
+
+export type Decision = "allow" | "ask" | "deny";
+
+/** Where a decision came from. */
+export type DecisionSource = "floor" | "rule" | "session" | "tool" | "table" | "unknown" | "gate";
+
+/** Which screen asks the user: a one-line dialog, a scrollable review screen, or a form. */
+export type ApprovalKind = "dialog" | "review" | "form";
+
+/** What one call does, as its tool declares it. */
+export interface CallClass {
+    /** The action, for tools with several (`git` `push`). Omitted for single-action tools. */
+    action?: string;
+    environment: EnvironmentName;
+    effect: Effect;
+    /** A stricter default than the rules table, such as `ask` for `git restore`. Never looser. */
+    atLeast?: "ask" | "deny";
+    /** Always asks; no rule or session allow lowers it, and a rule may deny it. */
+    always?: "ask";
+    /** The screen this call uses when it asks. Default: the review screen when the preview has a body,
+     *  otherwise a dialog. */
+    approval?: ApprovalKind;
+}
+
+/** What the user sees when a call asks. */
+export interface Preview {
+    /** One line: what will happen. */
+    summary: string;
+    /** Long text for the review screen: a diff, a pull request body, a list of commits. */
+    body?: string;
+    format?: "markdown" | "diff" | "text";
+    /** A page the tool rendered itself, such as Jira wiki markup turned into HTML, opened with `o` instead of the
+     *  page jig-core would make from `body`. jig-core writes it with a policy that blocks scripts and network
+     *  requests, so the page can only show. */
+    html?: string;
+    /** A digest of what was shown. The tool reads the approved preview with `approvedPreview()` and refuses to
+     *  run if what it would do now has a different digest ("changed since the preview"). */
+    fingerprint?: string;
+    /** The words on the three buttons of a dialog, when the usual ones (`Allow`, `Allow for this session`, `Decline`)
+     *  would mislead: "This exact command, this session" says what the session answer covers. */
+    answers?: { allow?: string; session?: string; decline?: string };
+}
+
+/** A Jig tool's description of itself, given to jig-core once per load with `declareTool`. */
+export interface ToolDeclaration {
+    /** The tool's name as registered with Pi. */
+    tool: string;
+    /** The plugin that registered it, for records and `/jig rules`. */
+    plugin: string;
+    /** Classifies one call from its input. Pure and fast: it runs before every call. Returning undefined makes
+     *  the call unknown, and an unknown call asks. Throwing a `TypeError` says the input is invalid: jig-core
+     *  blocks the call with its message and does not ask. `cwd`, the call's working folder, may be ignored. */
+    classify(input: Readonly<Record<string, unknown>>, cwd?: string): CallClass | undefined;
+    /** Builds what the user sees before a call that asks. Read-only work only. Throwing a `TypeError` says the
+     *  input is invalid: jig-core blocks the call with its message and does not ask. Any other failure shows
+     *  "preview unavailable" and still asks. `cwd` is the working folder of the call, as for `classify`. */
+    preview?(input: Readonly<Record<string, unknown>>, signal: AbortSignal, cwd?: string): Promise<Preview>;
+    /** True when the tool masks its own production results, so jig-core's backstop leaves them alone. */
+    masksOwnResults?: boolean;
+    /** For a tool Pi ships, such as `bash`, that a plugin classifies only in part: `classify` answers for the calls it
+     *  knows and returns undefined for the rest, which then go on to the classification rules and the built-in defaults
+     *  instead of becoming unknown. */
+    extendsDefaults?: boolean;
+    /** Inputs that show `/jig rules` the actions this tool picks from its input rather than from an `action` parameter,
+     *  by action name: `{ outside: { outside: true, reason: "x" } }`. Used only to display the rules. */
+    examples?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+}
+
+/** Facts a tool adds to its own record: a few named numbers, flags or short codes, never free text.
+ *  Strings longer than 64 characters are dropped. */
+export type Facts = Readonly<Record<string, number | boolean | string>>;
+
+/** A rule from configuration, most specific first. The floor is checked when rules load: a rule that would
+ *  lower it is refused with the file and key named. */
+export interface Rule {
+    tool: string;
+    action?: string;
+    environment?: EnvironmentName;
+    effect?: Effect;
+    /** A pattern for the `command` the call carries (a `bash` command), where `*` stands for any run of characters that
+     *  holds no `;`, `&`, `|`, `<`, `>`, backquote, `$(` or line break, so an allowed command cannot carry another. A call
+     *  with no `command` never matches a rule that has one. */
+    command?: string;
+    decision: Decision;
+    approval?: ApprovalKind;
+}
+
+/** Classifies calls to a tool Jig did not write, from one of its parameters. */
+export interface ClassifyRule {
+    tool: string;
+    action?: string;
+    param: string;
+    /** Matches the parameter exactly. Give `value` or `pattern`. */
+    value?: string;
+    /** A regular expression the parameter must match. */
+    pattern?: string;
+    environment: EnvironmentName;
+    effect: Effect;
+}
+
+/** One path that Pi's file tools must not touch, as `protectedPaths.list()` gives it. */
+export interface ProtectedPathInfo {
+    /** Absolute, as it is matched. */
+    path: string;
+    /** For messages: the path with the home folder written as `~`. */
+    shown: string;
+    /** `secret` is neither read nor written; `guarded` can be read but not written. */
+    kind: "secret" | "guarded";
+    /** Where the entry came from: the built-in list, your `jig.json`, or a company plugin. */
+    source: "default" | "personal" | "company";
+    /** A write asks the person instead of being refused: a toolchain folder that runs later. */
+    ask?: boolean;
+}
+
+/**
+ * A call as a gate sees it, after the rules have decided. Frozen: a gate looks and does not change what runs.
+ */
+export interface GateCall {
+    toolCallId: string;
+    tool: string;
+    action?: string;
+    environment: EnvironmentName;
+    environmentKind: EnvironmentKind;
+    effect: Effect;
+    /** What has been decided so far. A call that is already denied is not shown to gates. */
+    decision: "allow" | "ask";
+    /** The call's input, as the model sent it. */
+    input: Readonly<Record<string, unknown>>;
+    /** Pi's working folder: where a relative path starts. */
+    cwd: string;
+    /** For Pi's `write` and `edit`: the absolute path the call acts on, as written once `~` and `..` are resolved, and
+     *  with every link followed (the same path twice when there is no link). Empty for every other tool. */
+    paths: readonly string[];
+}
+
+/** What a gate may answer: stricter, never looser. */
+export interface GateVerdict {
+    decision: "ask" | "deny";
+    /** One line for the model and the user: why. It names the condition and what fixes it. */
+    reason: string;
+}
+
+/**
+ * A check a plugin registers with `gates.register`. jig-core asks every gate about each call once the rules have decided,
+ * and a gate can only make the decision stricter: an `allow` becomes an `ask` or a `deny`, an `ask` becomes a `deny`.
+ */
+export interface Gate {
+    /** Unique: registering the same name again replaces the gate. */
+    name: string;
+    /** The plugin that registered it, for `/jig`. */
+    plugin: string;
+    /** Answers nothing to leave the decision as it is. Throwing, or taking more than 10 seconds, denies the call. */
+    check(call: GateCall, signal: AbortSignal): GateVerdict | undefined | Promise<GateVerdict | undefined>;
+}
+
+export interface DecisionEvent {
+    toolCallId: string;
+    tool: string;
+    action?: string;
+    environment: EnvironmentName;
+    environmentKind: EnvironmentKind;
+    effect: Effect;
+    decision: Decision;
+    /** Where the decision came from. */
+    source: DecisionSource;
+    /** Set when a gate asked or denied this call: the gate's name. */
+    gate?: string;
+    /** Set when the call asked. */
+    answer?: "allow" | "allow-session" | "decline";
+}
+
+/** A stage move announced on Pi's event bus. Text-free: names and a time, never notes or evidence. */
+export interface StageDoneEvent {
+    ticket: string;
+    workflow: string;
+    /** Null for `start`, which has no earlier stage. */
+    from: string | null;
+    to: string;
+    at: string;
+    /** True when `to` is the workflow's last stage. */
+    last: boolean;
+    /** How the move happened. */
+    via: "start" | "advance" | "back";
+}
+
+/** Events jig-core publishes on Pi's event bus (`pi.events`). */
+export const JIG_EVENTS = {
+    /** After every decision on a call. Payload: `DecisionEvent`. */
+    decision: "jig:decision",
+    /** When a watch ends. Payload: `WatchDoneEvent`. */
+    watchDone: "jig:watch-done",
+    /** After a workflow moves: start, advance or back. Payload: `StageDoneEvent`. */
+    stageDone: "jig:stage-done",
+} as const;

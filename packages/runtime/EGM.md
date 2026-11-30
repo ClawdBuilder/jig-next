@@ -1,0 +1,73 @@
+# packages/runtime
+
+## Overview
+
+`@clawdbuilder/jig-runtime`: the stateful, agent-agnostic half of Jig. It resolves secrets, masks and caps results, runs
+programs, sends HTTP, serves preview pages and runs one tool call from judgement to record. It sits on
+[`packages/protocol`](../protocol/EGM.md) and [`packages/policy`](../policy/EGM.md). Parent: [root](../../EGM.md).
+
+`jig-core` does not use this package yet and still has its own copy of this logic (secrets, mask, HTTP and kit, relay and
+transports, exec and its git guard, section defaults, preview, gates), so a fix there has to land in both places until
+`jig-core` calls this package.
+
+## Interface
+
+One entry point, `src/index.ts`, which names every export.
+
+- **The container**: `createRuntime(options)` (`runtime.ts`; shapes in `runtime-types.ts`). Options: `cwd` (required),
+  `configDir`, `fallbackConfigDirs`, `stateDir`, `env`, `home`, `connectors`, `agentName`, `sessionId`, `now`, `hasUI`,
+  `sandbox`, `askApproval`. It gives `api`, `config`, `configFile`, `stateDir`, `sessionId`, `tools`, `redactor`,
+  `masker`, `previews`, `registerConnector`, `assess`, `executeCall` and `stop`.
+- **One call**: `executeCall` (`execute.ts`) is look up, judge (`judge.ts`: policy, then gates), ask (`approval.ts`), run,
+  clean (`results.ts`: redact, mask, cap) and record (`call-record.ts`).
+- **A host that asks between two calls** (the gateway): `assess` judges and, for `ask`, builds the question and its
+  digest; it runs and records nothing. `executeCall` then takes `hasUI`, `answered` (the digest, the preview shown, the
+  decision) or `refusal` (the host's own reason, recorded like any other).
+- **`askApproval(request, signal)`** answers `allow`, `allow-session`, `decline`, `dismissed` or `expired`, as the word or as
+  `{ decision }`. Only the two `allow` words run the call.
+- **Configuration**: `policy-store.ts` (files plus what connectors add, and the relays), `sections.ts` and
+  `section-defaults.ts` (a connector's section of `jig.json`). `jig-api.ts` builds the runtime's own `JigApi`.
+- **Secrets**: `createSecrets` (`secrets.ts`, `secret-refs.ts`, `secret-backends.ts`).
+- **Masking and capping**: `createMasker` (`mask/`), `capResult`, `cleanupSpills` (`cap.ts`).
+- **Programs**: `execRun`, `execGit` (`exec.ts`), `resolveProgram` (`exec-resolve.ts`), `git-config-guard.ts`.
+- **Network**: `createHttp` (`http.ts`, `http-auth.ts`, `http-wire.ts`, `oauth.ts`), `createSignIn`, `createTransports`,
+  `createTunnels`, the relay (`relay.ts`, `transports-section.ts`).
+- **Preview pages**: `createPreviewServer` (`preview-server.ts`, `preview-html.ts`). `open()` gives
+  `{ url, waitForAnswer(signal?), cancel(), close() }`.
+
+## Invariants
+
+- **Imports**: its own files, the protocol, the policy engine, `marked` and `node:` modules (`boundaries.test.ts`). **Zero
+  Pi, zero MCP**, no plugin.
+- **Zero `globalThis`.** Nothing is published; two runtimes in one process share no state.
+- **Explicit folders and environment.** A runtime writes records, spill files and the mask key to its `stateDir` and hands
+  its `env` to policy, secrets and programs. `mask/` and `cap.ts` never read the environment. `process.env` is only the
+  default when a caller gives none.
+- **Cold import stays lean.** `node:http` is imported when the first preview page opens, `marked` when Markdown is first
+  rendered (`preview-server.test.ts` checks both).
+- **Fail closed.** A call that cannot be judged or asked about does not run. A result that cannot be redacted or masked is
+  withheld. A record holds no arguments or output; its error line is redacted and always masked.
+- **The tool runs on what was judged**: the input is cloned before judging, and the asker gets copies.
+- **An `answered` yes runs only the same question** (tool, input, folder, classification, gate reason); anything but a
+  yes never runs, even when the call would no longer ask. `refusal` never runs. Neither lifts a deny.
+- **A page takes one answer**, only with this server's `Origin` and the page's own CSRF token, within its time to live
+  (5 minutes by default), on `127.0.0.1` with a matching `Host`.
+- **A page with buttons sends `Referrer-Policy: same-origin`**; a view-only page sends `no-referrer`. Under `no-referrer` a
+  browser posts a form with `Origin: null`, so no click would pass.
+- **The page address is a capability, not proof of a person.** A local program that has it can read the token and forge the
+  `Origin`. A host must keep it out of tool results, records and logs, and may offer the buttons only where the agent's
+  shell can neither reach the host's loopback nor learn the address. The runtime cannot check that.
+  [AGENTS.md](../../AGENTS.md) and [Approvals](../../docs/approvals.md) do not allow such an endpoint in the Pi plugins.
+- **Not here**: watches (`registerKind` is accepted, `start` throws), company profiles, onboarding and status lines.
+
+## Side effects
+
+Writes under `stateDir` (`records/`, `spill/`, `mask/`), private to the user. Starts the programs the secret backends,
+connectors and git need, without a shell. Sends HTTP only when asked. Listens on `127.0.0.1` once a preview page is opened,
+until `stop()`.
+
+## Verification
+
+- Run: `npm run test:engine` (with no Pi loaded; includes `packages/*/test/*.test.ts`)
+- Run: `node --import ./test/support/host.mjs --test plugins/jig-core/test/boundaries.test.ts`
+- Run: `npm run check`

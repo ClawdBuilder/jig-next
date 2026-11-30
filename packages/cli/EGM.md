@@ -1,0 +1,87 @@
+# packages/cli
+
+## Overview
+
+`@clawdbuilder/jig-cli`: Jig's command line for any agent. It needs no Pi, no Jig home (`~/.jig`) and no plugin. It reads
+the settings and records, and sets agents up through their `AgentAdapter`. The command is installed as `jig-v2`; the root
+package's `jig` is the [Pi launcher](../../bin/EGM.md) and is separate. Its help calls itself `jig`. Parent:
+[root](../../EGM.md).
+
+## Interface
+
+`src/index.ts` names every export: `runCli(argv, options)` (gives the exit code, never exits the process or throws),
+`CLI_NAME`, `CLI_VERSION`, the types `CliIo`, `CliContext`, `CliOptions`, `RegisteredAdapter`, `AdapterSetupOptions`,
+`DefaultAdapterOptions`, `defaultAdapters`,
+`readRecords`, `summarizeRecords`, `isBlocked` and `toOtlpLogs`. `main.ts` is the executable.
+
+Exit codes: 0 done; 1 something is wrong or failed (a doctor error, pin drift, a declined question); 2 the command was not
+written correctly, no agent could be chosen, or setup had no terminal and no `--yes`.
+
+| Command | What it does | File |
+| --- | --- | --- |
+| `doctor` | settings, sections, pins and each agent's `doctor` | `commands/doctor.ts` |
+| `setup` | plan, ask, apply; `--remove` from the recorded manifest | `commands/setup.ts` |
+| `status` | folders, backends, agents, upstreams, connectors, today's counts | `commands/status.ts` |
+| `lens` | records as `table`, `json`, `jsonl` or `otel` | `commands/lens.ts`, `records-read.ts`, `otel.ts` |
+| `skills sync` | `AgentAdapter.syncSkills` | `commands/skills.ts` |
+| `pin` | list, `--check`, `--accept` upstream tool pins | `commands/pin.ts` |
+
+The rest: `args.ts` (the parser; each command's flags are declared there), `help.ts`, `run.ts`, `context.ts` (everything a
+command is given, all injectable through `CliOptions`), `adapters.ts`, `settings.ts` and `pin-files.ts` (light readers),
+`output.ts`.
+
+**Agents.** `defaultAdapters(options)` gives [Claude Code](../../adapters/claude-code/EGM.md) (`claude-code`) and
+[Pi](../../adapters/pi/EGM.md) (`pi`), in that order, sharing `env`, `home`, `now` and `runProgram` (which is told which
+program to run). `skillsDir` and `allowGatewayTools` reach Claude Code alone. With both detected, `setup` needs a name,
+and so does `setup --remove` once both are set up; `doctor`, `status` and `skills sync` take every detected one. Both
+read the one `jig.json` and record setup in the one `setup-list.json`.
+
+**A new agent** is one more entry in `defaultAdapters()`. `RegisteredAdapter` adds what the `AgentAdapter` contract does not
+have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allow-gateway-tools`). No command names an agent.
+
+## Settings
+
+- The folder of `jig.json`: `--config-dir`, else what the policy engine finds (`$JIG_CONFIG_DIR`, else `$JIG_HOME` when it is
+  set, else the XDG folder). `~/.jig` is never a default.
+- `skills`: `{ "sources": [{ "name", "path" }], "overlays": [{ "skill", "displayName", "path" }] }`. The extended files'
+  lists and yours add up; a later source of a name, or overlay of a skill and display name, wins (extended, yours, flags).
+  Among extended files the policy engine's rule holds: a later file's list replaces an earlier one's. A path in settings is
+  relative to the folder of `jig.json`, a path in a flag to the working folder; `~/` is the home folder.
+- `upstreams` and `connectors` are the [gateway's](../gateway/EGM.md).
+
+## Invariants
+
+- **Imports** (`boundaries.test.ts`): its own files, `node:` modules, the protocol, the policy engine and the Claude Code
+  and Pi adapters. The gateway and the runtime only as `import type` or `await import()`; no Pi, `typebox` or plugin.
+- **Only `pin --check` and `pin --accept` load the gateway and the runtime.** No other command loads
+  `@modelcontextprotocol/*`, `node:http` or `marked`, and none loads Pi (`cli.test.ts` and `multi-agent.test.ts` audit
+  the modules a new process loads, with `module-audit.ts`).
+- **`settings.ts` and `pin-files.ts` repeat a little of the gateway**: the `upstreams` shape check and the pin file's name.
+  `pin.test.ts` holds them to the gateway's. Change both together.
+- **A pin is the gateway's.** `pin` takes the launch (`upstreamLaunch`), the tools a pin covers (`pinnableTools`: the
+  allowlisted ones, redacted), `checkPin` and `savePin` from the gateway, so a pin accepted here is the one it expects.
+- **`doctor`, `status` and the pin listing start no server and import no connector.**
+- **While the settings have a problem**, `pin --check` and `--accept` start nothing and `skills sync` copies nothing.
+- **Setup writes nothing without a yes**: a terminal's answer or `--yes`. `--dry-run` wins over `--yes`.
+- **Printed lines hold no control characters** (`say`, `warn`): records and vendors' tool names are not trusted.
+- **An OTLP export is built from a list of fields** (`otel.ts`). It leaves out `error`, `reason`, `facts` and `spill`.
+  `jsonl` and `json` give record lines as they are stored.
+- **Output for programs** carries `schema: 1` (not `jsonl` or `otel`). With `--json`, warnings and questions go to standard
+  error. A command that fails before it has a result prints to standard error only.
+
+## Side effects
+
+- `doctor`, `status`: run what `AgentAdapter.detect` and `doctor` run (`claude --version`, `pi --version`). They write
+  nothing.
+- `setup`: what the adapter's `applySetup` and `removeSetup` write.
+- `skills sync`: what the adapter's `syncSkills` writes.
+- `pin --accept`: `<stateDir>/connector-pins/<name>.json`. Both `--accept` and `--check` start the upstream's command with
+  its secrets, as the gateway does, with the working folder left off `PATH`.
+- `lens`: reads `<stateDir>/records/YYYY-MM-DD.jsonl` for 1 to 365 UTC days; a file over 200 MB is skipped with a warning.
+
+## Verification
+
+- Run: `npm run test:engine` (no Pi loaded; includes `packages/cli/test/*.test.ts`, one of which starts a real MCP server
+  over stdio)
+- Run: `node --import ./test/support/host.mjs --test plugins/jig-core/test/boundaries.test.ts`
+- Run: `npm run check`

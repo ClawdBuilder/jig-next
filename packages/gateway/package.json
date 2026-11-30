@@ -1,0 +1,27 @@
+{
+    "name": "@clawdbuilder/jig-gateway",
+    "version": "0.5.11",
+    "description": "Zero-trust MCP governance gateway for Jig: native ConnectorModules, upstream vendor MCP proxy with tool pinning and vault credentials, and Native MCP Form + Browser Look approvals.",
+    "type": "module",
+    "license": "MIT",
+    "engines": {
+        "node": ">=22.19.0"
+    },
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "bin": {
+        "jig-gateway": "./src/main.ts"
+    },
+    "dependencies": {
+        "@clawdbuilder/jig-policy": "0.5.11",
+        "@clawdbuilder/jig-protocol": "0.5.11",
+        "@clawdbuilder/jig-runtime": "0.5.11",
+        "@modelcontextprotocol/client": "2.4.0",
+        "@modelcontextprotocol/server": "2.4.0"
+    },
+    "files": [
+        "src/**",
+        "README.md"
+    ]
+}

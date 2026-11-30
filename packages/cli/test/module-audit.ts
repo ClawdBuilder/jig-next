@@ -1,0 +1,42 @@
+// Which modules a new process loads while it runs commands, to show that the everyday ones load nothing heavy.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import path from "node:path";
+
+const REPOSITORY = path.resolve(import.meta.dirname, "../../..");
+
+/** Pi, `typebox`, MCP, the network, `marked`, the gateway, the runtime and every plugin. */
+export const HEAVY_MODULES =
+    /@earendil-works|typebox|@modelcontextprotocol|^node:(http|https|http2|net|tls)$|\/marked\/|\/packages\/(gateway|runtime)\/|\/plugins\//;
+
+/** Runs the commands in one new process and gives every module it loaded. */
+export function loadedBy(commands: string[][], env: NodeJS.ProcessEnv, cwd: string): string[] {
+    const script = [
+        'import { registerHooks } from "node:module";',
+        "const loaded = [];",
+        "registerHooks({ resolve(specifier, context, next) {",
+        "    const found = next(specifier, context);",
+        "    loaded.push(found.url);",
+        "    return found;",
+        "} });",
+        'const { runCli } = await import("@clawdbuilder/jig-cli");',
+        "let said = '';",
+        "const io = { stdout: (t) => { said += t; }, stderr: (t) => { said += t; }, isTty: false };",
+        `for (const argv of ${JSON.stringify(commands)}) {`,
+        `    const code = await runCli(argv, { env: ${JSON.stringify(env)}, cwd: ${JSON.stringify(cwd)}, io });`,
+        "    if (code > 1) throw new Error(argv.join(' ') + ' exited ' + code + ': ' + said);",
+        "}",
+        "console.log(JSON.stringify(loaded));",
+    ].join("\n");
+    const childEnv = { ...process.env };
+    delete childEnv.NODE_TEST_CONTEXT;
+    delete childEnv.NODE_OPTIONS;
+    const child = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+        cwd: REPOSITORY,
+        env: childEnv,
+        encoding: "utf8",
+        timeout: 60_000,
+    });
+    assert.equal(child.status, 0, child.stderr);
+    return JSON.parse(child.stdout) as string[];
+}

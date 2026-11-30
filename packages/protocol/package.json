@@ -1,0 +1,17 @@
+{
+    "name": "@clawdbuilder/jig-protocol",
+    "version": "0.5.11",
+    "description": "Shared types and contracts for Jig packages, connectors, and agent adapters.",
+    "type": "module",
+    "license": "MIT",
+    "engines": {
+        "node": ">=22.19.0"
+    },
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "files": [
+        "src/**",
+        "README.md"
+    ]
+}

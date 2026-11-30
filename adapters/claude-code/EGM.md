@@ -1,0 +1,69 @@
+# adapters/claude-code
+
+## Overview
+
+`@clawdbuilder/jig-claude-code`: Jig for Claude Code. The folder is both a Claude Code plugin (manifest, hooks, a skill and the
+MCP server entry) and Jig's `AgentAdapter` for Claude Code. Parent: [root](../../EGM.md).
+
+## Interface
+
+`src/index.ts` names every export.
+
+- **Plugin**: `.claude-plugin/{plugin,marketplace}.json`, `hooks/hooks.json`, `skills/jig/SKILL.md`. The option
+  `jig_config_dir` names the folder of `jig.json` (default `~/.config/jig`).
+- **Gateway**: `gateway-main.ts`, bundled to `dist/jig-gateway.mjs`, is `runGatewayMain` of
+  [`packages/gateway`](../../packages/gateway/EGM.md) with the [`git-forge`](../../connectors/git-forge/EGM.md),
+  [`logs`](../../connectors/logs/EGM.md) and [`jira`](../../connectors/jira/EGM.md) connectors built in, so the plugin's
+  `jig` server has the tools `jig`, `pr`, `release`, `logs` and `jira`. The connectors' own skills are not shipped in
+  the plugin; `skills/jig/SKILL.md` says when to use the four tools.
+- **Hook**: `handleHook(stdinText, { env?, home?, now? })` gives `{ stdout?, exitCode }`; `hook-main.ts` wraps it.
+  `PreToolUse` prints a `deny` or an `ask`, and nothing for an allow, so Claude Code's own permissions still apply.
+  `PostToolUse` replaces `Bash` output and MCP results only when redaction changed them.
+- **Translation** (`translate.ts`): Claude Code's tools as `Operation`s, with `rawTool` always Claude Code's own name.
+  `claudeDeclarations()` declares its session tools; every other tool call is unknown and asks.
+- **Protected paths** (`protected.ts`): `claudeCodeProtectedPaths()`, added to the policy engine's defaults.
+- **Adapter** (`createClaudeCodeAdapter(options)`): `detect`, `doctor`, `planSetup`, `applySetup`, `removeSetup`,
+  `syncSkills`. `readSetupManifest(stateDir)` gives what `removeSetup` takes. `ctx.configDir` is the folder of
+  `jig.json`; Claude Code's folder is `CLAUDE_CONFIG_DIR`, else `~/.claude`.
+- **Settings** (`settings.ts`, `plan.ts`): `mergeSettings`, `unmergeSettings`, `buildClaudePlan`.
+
+## Invariants
+
+- **Zero Pi.** `src/` imports its own files, the protocol, the policy engine and `node:` modules (`boundaries.test.ts`).
+  The one exception is `gateway-main.ts`, which may also import `@clawdbuilder/jig-gateway`,
+  `@clawdbuilder/jig-git-forge`, `@clawdbuilder/jig-jira` and `@clawdbuilder/jig-logs`. No file imports it, and `index.ts` does not export it. The hook bundle holds no
+  connector, MCP or HTTP code (`plugin.test.ts`).
+- **The hook depends only on `policy`** (and the protocol's types). `translate.ts`, `protected.ts`, `hook-runtime.ts` and
+  `hook-main.ts` import each other, those two packages and `node:fs`, `node:os` and `node:path`: no network, no child process.
+- **Zero `bin/`**, anywhere in this folder: Claude Code puts a plugin's `bin` on its shell's `PATH`.
+- **`dist/` is never committed.** It is gitignored and built by `prepack`, with no `node_modules` needed to run it. A source
+  checkout has no hook until it is built.
+- **Fail closed.** Unreadable input and any error while judging print a `deny`. `PreToolUse` has `onFailure: "block"`, which
+  Claude Code reads from 2.1.295 on; `doctor` reports an older version as an error.
+- **Out of scope**: `REPL` (its inner calls fire the hook) and the tools of this plugin's gateway, recognised by
+  `mcp_server.source` `plugin` and the name `plugin:jig:jig`, never by the tool's name.
+- **A blank or unfilled `jig_config_dir` is unset.** An empty path would read `jig.json` from the working folder.
+- **Settings are the person's.** A merge adds, never overwrites a value that differs unless `overwrite` lists it, and removal
+  takes out only what the list records and the person has not changed. A layout survives: indent, byte-order mark, line
+  endings, final newline and key order. JSON is written again, so a list written on one line is expanded.
+- **`~/.ssh`, `gh` and `glab` folders get an `Edit` deny only.** A `Read` deny would close them to the sandbox too, and
+  `git push` would stop working. A shell command can therefore read them; the file tools are still refused by the hook.
+- **A path whose write asks** (skills, agents, commands, toolchains) gets no deny rule.
+- **The gateway's allow rule is opt-in** (`allowGatewayTools`).
+- **Skills**: a folder without the `.jig-skill` mark that holds another text is never replaced.
+
+## Side effects
+
+- **Hook**: reads `jig.json` and what it extends; appends one `decision` record under the state folder for each judged call
+  (`enforcedBy: "hook"`, `agent: "claude-code"`, never arguments or output). A record that cannot be written changes nothing.
+- **`applySetup`**: writes `jig.json` when there is none, merges Claude Code's user `settings.json`, and records both in
+  `<stateDir>/setup-list.json`.
+- **`detect` and `doctor`**: run `claude --version`, with relative `PATH` entries left out. They write nothing.
+
+## Verification
+
+- Run: `npm run test:engine` (no Pi loaded; includes `adapters/*/test/*.test.ts`, which builds the bundles in a temporary folder)
+- Run: `npm run build:claude`
+- Run: `node --import ./test/support/host.mjs --test plugins/jig-core/test/boundaries.test.ts`
+- Run: `npm run check`
+- Not run by any test: Claude Code itself. Check a change to a manifest with `claude plugin validate adapters/claude-code`.

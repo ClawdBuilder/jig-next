@@ -1,0 +1,34 @@
+{
+    "name": "@clawdbuilder/jig-workspace",
+    "version": "0.5.11",
+    "private": true,
+    "description": "Zero-trust governance, policy hooks, and MCP gateway for coding agents.",
+    "type": "module",
+    "workspaces": [
+        "packages/*",
+        "connectors/*",
+        "adapters/*"
+    ],
+    "license": "MIT",
+    "engines": {
+        "node": ">=22.19.0"
+    },
+    "scripts": {
+        "test": "node --test --test-timeout=600000 \"packages/*/test/*.test.ts\" \"adapters/*/test/*.test.ts\" \"connectors/*/test/*.test.ts\"",
+        "check": "node scripts/check-pinned-deps.mjs && node scripts/check-runtime-deps.mjs && tsc -p tsconfig.json && biome ci .",
+        "format": "biome format --write .",
+        "lint": "biome lint .",
+        "build:claude": "node scripts/build-claude-plugin.mjs",
+        "check:claude": "node scripts/check-claude.mjs",
+        "check:emails": "node scripts/check-commit-emails.mjs"
+    },
+    "devDependencies": {
+        "@biomejs/biome": "2.6.6",
+        "@types/node": "26.6.10",
+        "esbuild": "0.28.2",
+        "typescript": "7.0.2"
+    },
+    "overrides": {
+        "zod": "4.6.7"
+    }
+}

@@ -1,0 +1,51 @@
+---
+name: jig
+description: How Jig governs your tool calls here. Use when Jig asks about, refuses or blocks a call, or its configuration has a problem.
+---
+
+# Jig
+
+Jig judges your tool calls before they run. Its answer is one of three:
+
+- **allow**: nothing is said, and Claude Code's own permissions apply as usual.
+- **ask**: the person is asked. Wait for their answer.
+- **deny**: the call does not run. The reason says why.
+
+## When a call is declined or refused
+
+- Do not retry a call the person declined.
+- Do not get around a refusal: not with another tool, another spelling, a script, an alias or an unsandboxed command.
+  A floor refusal (a protected path, a production write) holds whatever the settings say.
+- Tell the person what was refused and why, in the refusal's own words, and what you wanted to do.
+- Never edit what governs you: `jig.json`, the files it extends, Claude Code's settings and hooks, or this plugin.
+  If one of them should change, ask the person to change it.
+
+## Jig's own tools
+
+The tools of this plugin's `jig` MCP server go through Jig, which asks its own questions through a form while the call
+waits.
+
+- Call the `jig` tool with `action: "status"` to see the latest calls through these tools, configuration problems,
+  settings and what did not start. It changes nothing. A refusal of one of your built-in tools says its reason itself.
+- When Jig wraps a system in a tool of its own, use that tool instead of the raw command or the vendor's server: it
+  shows the person the change before it is sent. A refusal may name such a tool.
+- Pull requests, merge requests and releases have two built in: `pr` and `release`, on GitHub and GitLab. When Jig
+  refuses a `gh` or `glab` write in the shell, make that change with them. Pass `dir`, the absolute path of the folder you
+  work in, when it is not the folder the session started in. Reads run at once; every change on the forge asks first, and
+  a merge goes through only at the head commit the person saw. They do not push: the branch has to be pushed already.
+- Logs have one built in: `logs`, over Elasticsearch, OpenSearch (also through a Dashboards or Kibana proxy) and Loki,
+  once the person has set up the `logs` section of `jig.json`. It only reads and does not ask. Call it with
+  `action: "sources"` to see the environments there are, then search one with `phrase` (an id or an error text) or
+  `query` (Lucene, or a LogQL pipeline that starts with `|`). Start with a narrow window around the event, such as
+  `window: "30m"`, and widen step by step. A `partial` result has gaps: say so. In production results personal values
+  are masked as tokens that stay the same all day; follow a token, and never try to unmask it.
+- Jira has one built in: `jira`, over Jira Data Center and Jira Cloud, once the person has set up the `jira` section of
+  `jig.json`. Reads (`get`, `search` with JQL, `comments` and the rest) run at once; every change asks first and shows
+  the text as Jira will render it. Text is Jira wiki markup, not Markdown. `get` an issue before you change it. When a
+  write says the issue changed since the preview, nothing was sent: read it again, then retry.
+- If a refusal names a tool this session does not have, ask the person to make the change themselves.
+
+## A broken configuration
+
+While `jig.json`, or a file it extends, has a problem, only reads go on. Do not try to repair it: show the person the
+problem and ask them to fix it. `jig` with `action: "status"` names each one.

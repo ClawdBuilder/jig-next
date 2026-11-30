@@ -1,0 +1,47 @@
+# packages/protocol
+
+## Overview
+
+`@clawdbuilder/jig-protocol`: the types and contracts that Jig's packages, connectors and agent adapters share. It is the bottom
+of the stack: it knows no agent and does no work. [`jig-core`'s `contract.ts`](../../plugins/jig-core/src/contract.ts) re-exports
+its public part of it, which stays the one import plugins use. Parent: [root](../../EGM.md).
+
+## Interface
+
+One entry point, `src/index.ts`, which names every export:
+
+- **`operation.ts`**: `Operation` (`file.read`, `file.write`, `file.search`, `shell.exec`, `tool.call`), `OperationKind`.
+- **`policy.ts`**: environments, `Effect`, `Decision`, `DecisionSource`, `CallClass`, `Preview`, `ToolDeclaration`, rules, gates,
+  `DecisionEvent`, `StageDoneEvent`, `JIG_EVENTS`.
+- **`network.ts`**: sign-in, transport, tunnel, HTTP and `exec.run` shapes. **`sandbox.ts`**, **`watch.ts`** (with `WatchDoneEvent`).
+- **`onboarding.ts`**: setup and sign-in method types, `DETECTS`, `DetectName`.
+- **`api.ts`**: `JigApi`, `ProfileRegistration`, `ProfileSelection`.
+- **`tool.ts`**: `EngineTool`, `CallContext`, `ToolResult`, `JsonSchema`, `isRefusal`, `ConnectorModule`, `ConnectorSectionSpec`.
+- **`records.ts`**: record line shapes (`CallRecord`, `DecisionRecord`, `TurnRecord`). `jig-core`'s `records.ts` builds and writes
+  Pi's lines; its `callRecord` does not write `opKind`, `enforcedBy` or `agent`. [`packages/policy`](../policy/EGM.md) writes them
+  when given and builds `DecisionRecord` lines; nothing in a plugin writes one.
+- **`adapter.ts`**: `AgentAdapter` and what it is given and returns.
+
+`ConnectorModule` and `AgentAdapter` are contracts only: nothing loads either.
+
+## Invariants
+
+- **No dependency of any kind** in `package.json`.
+- **`src/` imports only its own files**, type imports included: no package, no Node module, nothing of Pi, MCP or `node:http`.
+  Ambient types (`AbortSignal`, `NodeJS.ProcessEnv`) are allowed.
+- **Types, plus minimal constants and guards.** At run time it exports `JIG_EVENTS`, `DETECTS` and `isRefusal`.
+- **Type-erasable TypeScript** (no enums, namespaces or parameter properties): Node runs the source as it is.
+- **The barrel is explicit**, never `export *`. A name added here does not join `jig-core`'s contract: that takes a line in
+  `contract.ts` and in the pin in `surface.test.ts` ([compatibility](../../docs/compatibility.md)).
+- **Shipped inside the root package.** The root `package.json` lists it in `workspaces` (as `packages/*`), in `dependencies` at this
+  package's exact version, and in `bundledDependencies`. Change this version and that pin together, then update the lockfile.
+
+## Side Effects
+
+None.
+
+## Verification
+
+- Run: `npm run check` (the type contracts, among them each `@ts-expect-error` in the test).
+- Run: `node --import ./test/support/host.mjs --test packages/protocol/test/protocol.test.ts plugins/jig-core/test/boundaries.test.ts plugins/jig-core/test/surface.test.ts`.
+- Packaging: `node --import ./test/support/host.mjs --test test/package.test.ts`.

@@ -1,0 +1,114 @@
+// @clawdbuilder/jig-policy: Jig's policy engine. Pure and stateless, it knows no agent and reaches no network. Every public
+// name is listed here; there is no `export *`, so adding to the surface is a line in this file.
+export { canonicalAction, RENAMED_ACTIONS, renamedAction, renamedInRules } from "./action-names.ts";
+export {
+    BUILT_IN_TOOLS,
+    classify,
+    classifyOperation,
+    effectFromHints,
+    InvalidInputError,
+    matchesName,
+    UNKNOWN_CLASS,
+} from "./classify.ts";
+export type { ClassifyDeps, Classification, ClassSource, ToolAnnotations, ToolInfo } from "./classify.ts";
+export { floorViolation, SECRET_BACKENDS } from "./config-parse.ts";
+export type { PassSettings, PathLists, SecretSettings } from "./config-parse.ts";
+export {
+    commandMatches,
+    decide,
+    isOutside,
+    namesNothing,
+    namesOutsideCommand,
+    ruleMatches,
+    sessionKey,
+} from "./decide.ts";
+export type { DecidedCall, DecideInput, Verdict } from "./decide.ts";
+export { BUILT_IN_ENVIRONMENTS, buildEnvironments, describeProblem } from "./environments.ts";
+export type { EnvironmentLayer, Environments, PolicyProblem } from "./environments.ts";
+export { evaluateOperation } from "./evaluate.ts";
+export type { PolicyEvalContext, PolicyEvaluation } from "./evaluate.ts";
+export { loadPolicyConfig } from "./extends.ts";
+export type { LoadedPolicyConfig, PolicyAddition, PolicyFileConfig } from "./extends.ts";
+export { flavour } from "./path-forms.ts";
+export {
+    appendPrivateLine,
+    CONFIG_FILE_NAME,
+    configDir,
+    configFile,
+    createPrivateFile,
+    privateDir,
+    privateDirIn,
+    privateFolder,
+    removeIfEmpty,
+    removeOldFiles,
+    replacePrivateFile,
+    resolveConfigFile,
+    stateDir,
+} from "./paths.ts";
+export type { ResolvedConfigFile } from "./paths.ts";
+export { defaultProtectedPaths, stateFolderPaths } from "./protected-defaults.ts";
+export type { DefaultProtectedInput } from "./protected-defaults.ts";
+export {
+    checkOperationPath,
+    coversHome,
+    expandProtected,
+    guardedEntry,
+    isListablePath,
+    mergeProtected,
+    secretEntry,
+} from "./protected-paths.ts";
+export type {
+    PathContext,
+    ProtectedCheckContext,
+    ProtectedKind,
+    ProtectedPath,
+    ProtectedSource,
+    Refusal,
+} from "./protected-paths.ts";
+export {
+    callRecord,
+    cleanFacts,
+    cleanupRecords,
+    conditionOf,
+    conditionProblem,
+    decisionRecord,
+    formatDuration,
+    oneLine,
+    recordsDir,
+    recordsFile,
+    summarize,
+    turnRecord,
+    writeRecord,
+} from "./records.ts";
+export type {
+    Answer,
+    CallInput,
+    CallRecord,
+    DecisionInput,
+    DecisionRecord,
+    EnforcedBy,
+    ErrorKind,
+    Outcome,
+    RecordLine,
+    Summary,
+    TurnInput,
+    TurnRecord,
+    Who,
+} from "./records.ts";
+export { createRedactor, mapStrings, REDACTED, RedactionError, secretForms } from "./redact.ts";
+export type { Redactor } from "./redact.ts";
+export { GATE_NAME, roleGate, roleVerdict } from "./role-gate.ts";
+export {
+    ACTION_NAME_PATTERN,
+    checkRolePolicy,
+    readRolePolicy,
+    ROLE_POLICY_VARIABLE,
+    TOOL_NAME_PATTERN,
+    writeRolePolicy,
+} from "./role-policy.ts";
+export type { ActionMap, PolicyReading, RolePolicy } from "./role-policy.ts";
+export { isRepositoryRunsLater, projectFoldersBelowHome, RUNS_LATER, runsLaterPaths } from "./runs-later.ts";
+export type { RunsLaterPath } from "./runs-later.ts";
+export { matchShipped } from "./shipped-match.ts";
+export { SHIPPED_RULES } from "./shipped-rules.ts";
+export type { ShippedHit, ShippedRule } from "./shipped-rules.ts";

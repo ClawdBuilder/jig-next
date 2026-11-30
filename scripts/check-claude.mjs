@@ -1,0 +1,270 @@
+// `npm run check:claude`: the Claude Code plugin packed the way npm ships it, unpacked into an empty folder with no
+// node_modules and no Pi, then exercised through both of its bundled programs:
+//   1. `npm pack --workspace=@clawdbuilder/jig-claude-code` runs `prepack` (esbuild) and writes the tarball;
+//   2. the tarball is unpacked into a temporary folder and checked: manifests, hooks, skill and both bundles are there,
+//      and no `bin/`, `test/` or `EGM.md` slipped in;
+//   3. `dist/jig-hook.mjs` stays small and pure (no Pi, MCP, `node:http`, `marked` or connector) and denies a secret
+//      path read and a `gh pr merge` command while allowing a normal workspace read;
+//   4. `dist/jig-gateway.mjs` starts over stdio MCP with no `node_modules`, lists `jig`, `jira`, `logs`, `pr` and
+//      `release`, answers `jig status` cleanly, and exits 0 when stdin closes.
+//   node scripts/check-claude.mjs [--keep]
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+const REPO = path.resolve(import.meta.dirname, "..");
+const MAX_HOOK_BYTES = 250 * 1024;
+const REQUIRED_FILES = [
+    ".claude-plugin/plugin.json",
+    ".claude-plugin/marketplace.json",
+    "hooks/hooks.json",
+    "skills/jig/SKILL.md",
+    "dist/jig-hook.mjs",
+    "dist/jig-gateway.mjs",
+];
+const FORBIDDEN_HOOK_TOKENS = [
+    "@earendil-works/pi-",
+    "@modelcontextprotocol/",
+    "node:http",
+    "marked",
+    "git-forge",
+    "jig-logs",
+    "jig-jira",
+    "createJiraConnector",
+    // esbuild names each bundled source file in a comment, so this finds any connector's code.
+    "connectors/",
+];
+const keep = process.argv.includes("--keep");
+
+function run(file, args, options = {}) {
+    const result = spawnSync(file, args, { encoding: "utf8", timeout: 120_000, ...options });
+    if (result.status !== 0) {
+        const output = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim();
+        throw new Error(
+            `${[path.basename(file), ...args].join(" ")} failed (${result.status ?? result.error?.message}):\n${output}`,
+        );
+    }
+    return result.stdout;
+}
+
+/** Checks tarball membership and hook bundle purity. */
+function checkPackageContents(pkgDir, tarEntries) {
+    const problems = [];
+    for (const rel of REQUIRED_FILES) {
+        if (!existsSync(path.join(pkgDir, rel))) problems.push(`missing required file in tarball: ${rel}`);
+    }
+    for (const entry of tarEntries) {
+        const stripped = entry.replace(/^package\//, "");
+        if (stripped === "bin" || stripped.startsWith("bin/")) {
+            problems.push(`forbidden bin/ entry in Claude Code plugin tarball: ${stripped}`);
+        }
+        if (stripped.endsWith("EGM.md")) problems.push(`EGM.md must not be packed: ${stripped}`);
+        if (stripped === "test" || stripped.startsWith("test/")) {
+            problems.push(`test file must not be packed: ${stripped}`);
+        }
+    }
+    const hookFile = path.join(pkgDir, "dist/jig-hook.mjs");
+    if (existsSync(hookFile)) {
+        const bytes = statSync(hookFile).size;
+        if (bytes > MAX_HOOK_BYTES) {
+            problems.push(`dist/jig-hook.mjs is ${(bytes / 1024).toFixed(1)} KiB (limit ${MAX_HOOK_BYTES / 1024} KiB)`);
+        }
+        const source = readFileSync(hookFile, "utf8");
+        for (const token of FORBIDDEN_HOOK_TOKENS) {
+            if (source.includes(token)) problems.push(`dist/jig-hook.mjs must not bundle ${token}`);
+        }
+    }
+    return problems;
+}
+
+/** Runs the unpacked hook bundle in an isolated environment and checks key policy verdicts. */
+function checkHook(hookFile, { env, cwd, home }) {
+    const ask = (payload) => {
+        const out = run(process.execPath, [hookFile], {
+            env,
+            cwd,
+            input: JSON.stringify(payload),
+        }).trim();
+        return out === "" ? {} : JSON.parse(out);
+    };
+
+    const awsDeny = ask({
+        hook_event_name: "PreToolUse",
+        session_id: "check-claude",
+        cwd,
+        tool_name: "Read",
+        tool_input: { file_path: path.join(home, ".aws", "credentials") },
+    });
+    if (awsDeny.hookSpecificOutput?.permissionDecision !== "deny") {
+        throw new Error(`hook did not deny ~/.aws/credentials read: ${JSON.stringify(awsDeny)}`);
+    }
+
+    const ghDeny = ask({
+        hook_event_name: "PreToolUse",
+        session_id: "check-claude",
+        cwd,
+        tool_name: "Bash",
+        tool_input: { command: "gh pr merge 42 --squash" },
+    });
+    if (ghDeny.hookSpecificOutput?.permissionDecision !== "deny") {
+        throw new Error(`hook did not deny gh pr merge: ${JSON.stringify(ghDeny)}`);
+    }
+
+    const allow = ask({
+        hook_event_name: "PreToolUse",
+        session_id: "check-claude",
+        cwd,
+        tool_name: "Read",
+        tool_input: { file_path: path.join(cwd, "README.md") },
+    });
+    if (allow.hookSpecificOutput?.permissionDecision !== undefined) {
+        throw new Error(`hook unexpectedly blocked workspace read: ${JSON.stringify(allow)}`);
+    }
+}
+
+/** Talks raw newline-delimited JSON-RPC 2.0 MCP over stdio to the unpacked gateway bundle. */
+async function checkGateway(gatewayFile, { env, cwd, configDir }) {
+    const child = spawn(
+        process.execPath,
+        [gatewayFile, "--agent", "claude-code", "--cwd", cwd, "--config-dir", configDir],
+        { cwd, env, stdio: ["pipe", "pipe", "pipe"] },
+    );
+    let stderr = "";
+    let buffer = "";
+    const waiting = new Map();
+    child.stderr.on("data", (chunk) => {
+        stderr += chunk;
+    });
+    child.stdout.on("data", (chunk) => {
+        buffer += chunk;
+        for (let end = buffer.indexOf("\n"); end >= 0; end = buffer.indexOf("\n")) {
+            const line = buffer.slice(0, end).replace(/\r$/, "");
+            buffer = buffer.slice(end + 1);
+            if (line === "") continue;
+            let msg;
+            try {
+                msg = JSON.parse(line);
+            } catch {
+                continue;
+            }
+            if (msg.id !== undefined && waiting.has(msg.id)) {
+                const resolve = waiting.get(msg.id);
+                waiting.delete(msg.id);
+                resolve(msg);
+            }
+        }
+    });
+    const exited = new Promise((resolve) => child.once("exit", (code) => resolve(code)));
+    const request = (id, method, params) => {
+        const reply = Promise.race([
+            new Promise((resolve) => waiting.set(id, resolve)),
+            exited.then((code) => {
+                throw new Error(`jig-gateway exited (${code}) before answering ${method}\nstderr:\n${stderr.trim()}`);
+            }),
+            new Promise((_, reject) =>
+                setTimeout(() => reject(new Error(`jig-gateway timed out on ${method}`)), 30_000).unref(),
+            ),
+        ]);
+        child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+        return reply;
+    };
+    const notify = (method, params) => {
+        child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method, params })}\n`);
+    };
+
+    let names;
+    let exitCode = null;
+    try {
+        const init = await request(1, "initialize", {
+            protocolVersion: "2025-03-26",
+            capabilities: {},
+            clientInfo: { name: "check-claude", version: "1.0.0" },
+        });
+        if (init.error !== undefined) throw new Error(`initialize failed: ${JSON.stringify(init.error)}`);
+        notify("notifications/initialized", {});
+
+        const listed = await request(2, "tools/list", {});
+        if (listed.error !== undefined) throw new Error(`tools/list failed: ${JSON.stringify(listed.error)}`);
+        names = (listed.result?.tools ?? []).map((tool) => tool.name).sort();
+        for (const required of ["jig", "jira", "logs", "pr", "release"]) {
+            if (!names.includes(required)) {
+                throw new Error(`gateway did not list ${required}; listed: ${names.join(", ")}`);
+            }
+        }
+
+        const status = await request(3, "tools/call", { name: "jig", arguments: { action: "status" } });
+        if (status.error !== undefined || status.result?.isError === true) {
+            throw new Error(`jig status failed: ${JSON.stringify(status)}`);
+        }
+    } finally {
+        child.stdin.end();
+        const kill = setTimeout(() => child.kill("SIGKILL"), 10_000);
+        exitCode = await exited;
+        clearTimeout(kill);
+    }
+    if (exitCode !== 0) {
+        throw new Error(`jig-gateway exited with code ${exitCode} after stdin closed\nstderr:\n${stderr.trim()}`);
+    }
+    return names;
+}
+
+async function main() {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "jig-claude-check-")));
+    const packDir = path.join(root, "pack");
+    const unpackDir = path.join(root, "unpacked");
+    const home = path.join(root, "home");
+    const xdgConfig = path.join(root, "xdg-config");
+    const configDir = path.join(xdgConfig, "jig");
+    const stateDir = path.join(root, "state");
+    const claudeDir = path.join(root, "claude");
+    const cwd = path.join(root, "work");
+    for (const folder of [packDir, unpackDir, home, configDir, stateDir, claudeDir, cwd]) {
+        mkdirSync(folder, { recursive: true });
+    }
+    const env = {
+        PATH: process.env.PATH,
+        HOME: home,
+        XDG_CONFIG_HOME: xdgConfig,
+        JIG_STATE_DIR: stateDir,
+        CLAUDE_CONFIG_DIR: claudeDir,
+    };
+
+    let failed = false;
+    try {
+        run("npm", ["pack", "--workspace=@clawdbuilder/jig-claude-code", "--pack-destination", packDir], {
+            cwd: REPO,
+        });
+        const filename = readdirSync(packDir).find((entry) => entry.endsWith(".tgz"));
+        if (filename === undefined) throw new Error("npm pack did not write a tarball");
+        const tarball = path.join(packDir, filename);
+        const tarEntries = run("tar", ["-tzf", tarball]).split("\n").filter(Boolean);
+        run("tar", ["-xzf", tarball, "-C", unpackDir]);
+
+        const pkgDir = path.join(unpackDir, "package");
+        const problems = checkPackageContents(pkgDir, tarEntries);
+        if (problems.length > 0) {
+            throw new Error(`Claude Code plugin tarball failed checks:\n  ${problems.join("\n  ")}`);
+        }
+
+        const hookFile = path.join(pkgDir, "dist/jig-hook.mjs");
+        const gatewayFile = path.join(pkgDir, "dist/jig-gateway.mjs");
+        checkHook(hookFile, { env, cwd, home });
+        const tools = await checkGateway(gatewayFile, { env, cwd, configDir });
+
+        const hookKiB = (statSync(hookFile).size / 1024).toFixed(1);
+        const gatewayKiB = (statSync(gatewayFile).size / 1024).toFixed(1);
+        console.log(
+            `ok: packed @clawdbuilder/jig-claude-code (${hookKiB} KiB hook, ${gatewayKiB} KiB gateway; tools: ${tools.join(", ")})`,
+        );
+    } catch (error) {
+        failed = true;
+        console.error(error instanceof Error ? error.message : error);
+        process.exitCode = 1;
+    } finally {
+        if (keep || failed) console.log(`kept: ${root}`);
+        else rmSync(root, { recursive: true, force: true });
+    }
+}
+
+await main();

@@ -1,0 +1,13 @@
+{
+    "name": "clawdbuilder",
+    "owner": { "name": "Jig Contributors" },
+    "description": "Jig: zero-trust governance, policy hooks, and MCP gateway for coding agents.",
+    "plugins": [
+        {
+            "name": "jig",
+            "source": "./",
+            "version": "0.5.11",
+            "description": "Jig governs what Claude Code does: every tool call is judged by one policy, with protected paths, rules and a floor no setting lowers."
+        }
+    ]
+}

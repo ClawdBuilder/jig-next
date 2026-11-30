@@ -1,0 +1,303 @@
+// What the plugin ships: its manifests, and the two bundles, built into a temporary folder and each run by a fresh Node
+// that has no `node_modules` in reach.
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { writeFileSync } from "node:fs";
+import { isBuiltin } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, before, describe, test } from "node:test";
+import { buildClaudePlugin } from "../../../scripts/build-claude-plugin.mjs";
+import { ADAPTER_VERSION } from "../src/index.ts";
+
+const PLUGIN = path.resolve(import.meta.dirname, "..");
+const json = (file: string) => JSON.parse(readFileSync(path.join(PLUGIN, file), "utf8"));
+const HOOK = `\${CLAUDE_PLUGIN_ROOT}/dist/jig-hook.mjs`;
+
+/** Every folder and file of the adapter, without what npm and the build put there. */
+function entries(folder: string): string[] {
+    return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
+        if (entry.name === "node_modules") return [];
+        const full = path.join(folder, entry.name);
+        return entry.isDirectory() ? [full, ...entries(full)] : [full];
+    });
+}
+
+describe("the plugin's files", () => {
+    test("no bin folder anywhere: Claude Code puts a plugin's bin on PATH", () => {
+        assert.deepEqual(
+            entries(PLUGIN).filter((file) => path.basename(file) === "bin"),
+            [],
+        );
+        assert.equal(json("package.json").bin, undefined);
+    });
+
+    test("plugin.json names the hooks, the skills and the gateway", () => {
+        const plugin = json(".claude-plugin/plugin.json");
+        assert.equal(plugin.name, "jig");
+        assert.deepEqual(plugin.author, { name: "Jig Contributors" });
+        assert.partialDeepStrictEqual(plugin.userConfig.jig_config_dir, { type: "directory", required: false });
+        assert.match(plugin.userConfig.jig_config_dir.description, /~\/\.config\/jig\/jig\.json/);
+        assert.deepEqual(plugin.mcpServers.jig, {
+            command: "node",
+            args: [
+                `\${CLAUDE_PLUGIN_ROOT}/dist/jig-gateway.mjs`,
+                "--agent",
+                "claude-code",
+                "--config-dir",
+                `\${user_config.jig_config_dir}`,
+            ],
+        });
+        assert.equal(plugin.skills, "./skills");
+        assert.equal(plugin.hooks, "./hooks/hooks.json");
+    });
+
+    test("one version everywhere, and the marketplace lists the plugin", () => {
+        const market = json(".claude-plugin/marketplace.json");
+        assert.equal(market.name, "clawdbuilder");
+        assert.partialDeepStrictEqual(market.plugins, [{ name: "jig", source: "./" }]);
+        const manifest = json("package.json");
+        const versions = [
+            json(".claude-plugin/plugin.json").version,
+            market.plugins[0].version,
+            ADAPTER_VERSION,
+            ...Object.values(manifest.dependencies),
+            JSON.parse(readFileSync(path.join(PLUGIN, "../../package.json"), "utf8")).version,
+        ];
+        assert.deepEqual([...new Set(versions)], [manifest.version]);
+    });
+
+    test("every hook runs the bundle without a shell, and a failing PreToolUse hook blocks", () => {
+        const { hooks } = json("hooks/hooks.json");
+        assert.deepEqual(Object.keys(hooks), ["SessionStart", "PreToolUse", "PostToolUse", "PostToolUseFailure"]);
+        for (const [event, groups] of Object.entries<any[]>(hooks)) {
+            assert.equal(groups.length, 1);
+            const handler = groups[0].hooks[0];
+            assert.partialDeepStrictEqual(handler, { type: "command", command: "node", args: [HOOK] }, event);
+            assert.equal(handler.onFailure, event === "PreToolUse" ? "block" : undefined, event);
+            if (event === "SessionStart") continue;
+            assert.equal(groups[0].matcher, "*", event);
+            assert.equal(handler.timeout, 10, event);
+        }
+    });
+
+    test("the skill has Agent Skills frontmatter and says what not to do", () => {
+        const skill = readFileSync(path.join(PLUGIN, "skills/jig/SKILL.md"), "utf8");
+        const [, frontmatter = ""] = /^---\n([\s\S]*?)\n---\n/.exec(skill) ?? [];
+        assert.match(frontmatter, /^name: jig$/m);
+        const description = /^description: (.+)$/m.exec(frontmatter)?.[1] ?? "";
+        assert.ok(description.length > 20 && description.length < 1024);
+        assert.match(skill, /action: "status"/);
+        assert.match(skill, /Do not retry a call the person declined/);
+        assert.match(skill, /`logs`/);
+        assert.match(skill, /`jira`/);
+    });
+});
+
+describe("the bundles", () => {
+    let root = "";
+    let dist = "";
+    before(async () => {
+        root = realpathSync(mkdtempSync(path.join(tmpdir(), "jig-claude-bundle-")));
+        dist = path.join(root, "plugin", "dist");
+        await buildClaudePlugin({ outDir: dist });
+        mkdirSync(path.join(root, "home", "project"), { recursive: true });
+    });
+    after(() => rmSync(root, { recursive: true, force: true }));
+
+    const environment = () => ({
+        PATH: process.env.PATH,
+        HOME: path.join(root, "home"),
+        XDG_CONFIG_HOME: path.join(root, "home", ".config"),
+        JIG_STATE_DIR: path.join(root, "home", "state"),
+    });
+    const project = () => path.join(root, "home", "project");
+    const textOf = (name: string) => readFileSync(path.join(dist, name), "utf8");
+
+    test("import Node's own modules only, and nothing of Pi", () => {
+        for (let folder = dist; folder !== path.dirname(folder); folder = path.dirname(folder)) {
+            assert.ok(!existsSync(path.join(folder, "node_modules")), `a node_modules is in reach at ${folder}`);
+        }
+        for (const name of ["jig-hook.mjs", "jig-gateway.mjs"]) {
+            const text = textOf(name);
+            const imported = [...text.matchAll(/^import\s[^;]*?from\s+"([^"]+)";/gm)].map((match) => match[1] ?? "");
+            assert.ok(imported.length > 0, name);
+            assert.deepEqual(
+                imported.filter((specifier) => !isBuiltin(specifier)),
+                [],
+                name,
+            );
+            assert.ok(!text.includes("@earendil-works"), name);
+        }
+    });
+
+    test("the hook bundle holds no network, no Markdown, no MCP and no connector code, and stays small", () => {
+        const text = textOf("jig-hook.mjs");
+        for (const word of ["node:http", "node:https", "node:net", "node:child_process", "marked"]) {
+            assert.ok(!text.includes(word), word);
+        }
+        assert.ok(!text.includes("@modelcontextprotocol"));
+        const connectors = ["git-forge", "createGitForgeConnector", "jig-logs", "connectors/", "createLogsConnector"];
+        const jira = ["jig-jira", "createJiraConnector", "jira-preview", "/rest/api/2"];
+        for (const word of [...connectors, ...jira, "query_range", "runGatewayMain"]) {
+            assert.ok(!text.includes(word), word);
+        }
+        assert.ok(Buffer.byteLength(text) < 128 * 1024, `the hook bundle is ${Buffer.byteLength(text)} bytes`);
+    });
+
+    function runHook(tool: string, input: Record<string, unknown>) {
+        const started = performance.now();
+        const result = spawnSync(process.execPath, [path.join(dist, "jig-hook.mjs")], {
+            cwd: project(),
+            env: environment(),
+            input: JSON.stringify({
+                hook_event_name: "PreToolUse",
+                session_id: "bundle",
+                cwd: project(),
+                tool_name: tool,
+                tool_input: input,
+            }),
+            encoding: "utf8",
+            timeout: 10_000,
+        });
+        return { ...result, ms: performance.now() - started };
+    }
+
+    test("the built hook blocks, allows and starts fast", (t) => {
+        const blocked = runHook("Bash", { command: "gh pr merge 5" });
+        assert.equal(blocked.status, 0, blocked.stderr);
+        assert.equal(
+            blocked.stdout,
+            `${JSON.stringify({
+                hookSpecificOutput: {
+                    hookEventName: "PreToolUse",
+                    permissionDecision: "deny",
+                    permissionDecisionReason:
+                        "`gh pr merge` is refused by Jig's shipped rules. Use Jig's `pr` tool. It shows the change before it is sent.",
+                },
+            })}\n`,
+        );
+        const reads = [1, 2, 3].map(() => runHook("Read", { file_path: path.join(project(), "a.ts") }));
+        for (const read of reads) {
+            assert.equal(read.status, 0, read.stderr);
+            assert.equal(read.stdout, "");
+            assert.equal(read.stderr, "");
+        }
+        // The best of three, so that a busy machine does not decide. Claude Code gives the hook 10 seconds.
+        const fastest = Math.min(...reads.map((read) => read.ms));
+        t.diagnostic(`cold start: ${Math.round(fastest)} ms`);
+        assert.ok(fastest < 1500, `the hook took ${Math.round(fastest)} ms to start and answer`);
+    });
+
+    interface Message {
+        id?: number;
+        result?: {
+            serverInfo?: { name: string; version: string };
+            content?: { text: string }[];
+            tools?: { name: string; inputSchema: { properties?: Record<string, unknown> } }[];
+        };
+    }
+
+    /** Starts the gateway, initializes it, asks its status and its tools, and closes its input. */
+    async function gatewayStatus(extra: string[]) {
+        const child = spawn(process.execPath, [path.join(dist, "jig-gateway.mjs"), ...extra], {
+            cwd: project(),
+            env: environment(),
+            stdio: ["pipe", "pipe", "pipe"],
+        });
+        const messages: Message[] = [];
+        let errors = "";
+        let pending = "";
+        const send = (message: Record<string, unknown>) =>
+            child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+        child.stderr.on("data", (chunk) => {
+            errors += chunk;
+        });
+        child.stdout.on("data", (chunk) => {
+            pending += chunk;
+            const lines = pending.split("\n");
+            pending = lines.pop() ?? "";
+            for (const line of lines) {
+                const message = JSON.parse(line) as Message;
+                messages.push(message);
+                if (message.id === 1) {
+                    send({ method: "notifications/initialized" });
+                    send({ id: 2, method: "tools/call", params: { name: "jig", arguments: { action: "status" } } });
+                }
+                if (message.id === 2) send({ id: 3, method: "tools/list" });
+                if (message.id === 3) child.stdin.end();
+            }
+        });
+        send({
+            id: 1,
+            method: "initialize",
+            params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "0" } },
+        });
+        const timer = setTimeout(() => child.kill("SIGKILL"), 20_000);
+        const code = await new Promise((done) => child.on("close", done));
+        clearTimeout(timer);
+        assert.equal(code, 0, errors);
+        return {
+            server: messages.find((message) => message.id === 1)?.result?.serverInfo,
+            status: messages.find((message) => message.id === 2)?.result?.content?.[0]?.text ?? "",
+            tools: messages.find((message) => message.id === 3)?.result?.tools ?? [],
+        };
+    }
+
+    test("the built gateway says how it is used", () => {
+        const result = spawnSync(process.execPath, [path.join(dist, "jig-gateway.mjs"), "--help"], {
+            cwd: project(),
+            env: environment(),
+            encoding: "utf8",
+            timeout: 20_000,
+        });
+        assert.equal(result.status, 0, result.stderr);
+        assert.match(result.stderr, /usage: jig-gateway/);
+        assert.equal(result.stdout, "");
+    });
+
+    test("the built gateway serves MCP over stdio with its own version", async () => {
+        const { server, status } = await gatewayStatus(["--agent", "claude-code"]);
+        assert.deepEqual(server, { name: "jig-gateway", version: ADAPTER_VERSION });
+        assert.match(status, /Tools: jig, pr, release, logs, jira\n/);
+        assert.match(status, /Startup and upstream notes:\n- none/);
+    });
+
+    test("the built gateway has pr, release, logs and jira built in; the two that work on a folder have dir", async () => {
+        const { tools } = await gatewayStatus([]);
+        assert.deepEqual(
+            tools.map((tool) => tool.name),
+            ["jig", "pr", "release", "logs", "jira"],
+        );
+        assert.deepEqual(tools.map((tool) => tool.name).sort(), ["jig", "jira", "logs", "pr", "release"]);
+        const jira = tools[4]?.inputSchema.properties;
+        assert.ok(jira?.jql && jira.commented, "the jira schema travels with the bundle");
+        assert.equal(jira?.dir, undefined);
+        for (const tool of tools.slice(1, 3)) assert.ok(tool.inputSchema.properties?.dir, tool.name);
+        const logs = tools[3]?.inputSchema.properties;
+        assert.ok(logs?.environment, "the logs schema travels with the bundle");
+        assert.equal(logs?.dir, undefined);
+    });
+
+    test("an unset config option never makes the gateway read jig.json from the working folder", async () => {
+        // A jig.json that the agent could have written in its project.
+        writeFileSync(path.join(project(), "jig.json"), "{}");
+        const expected = `no settings file at ${path.join(root, "home", ".config", "jig", "jig.json")}`;
+        for (const unset of ["", " ", `\${user_config.jig_config_dir}`]) {
+            const { status } = await gatewayStatus(["--config-dir", unset]);
+            assert.ok(status.includes(expected), `${JSON.stringify(unset)}: ${status}`);
+        }
+    });
+
+    test("the bundles run from a copy of the plugin folder, as an install does", () => {
+        const copy = path.join(root, "installed");
+        cpSync(path.join(root, "plugin"), copy, { recursive: true });
+        const result = spawnSync(process.execPath, [path.join(copy, "dist", "jig-gateway.mjs"), "--help"], {
+            env: environment(),
+            encoding: "utf8",
+            timeout: 20_000,
+        });
+        assert.equal(result.status, 0, result.stderr);
+    });
+});
