@@ -6,7 +6,7 @@ import { configFile, coversHome, expandProtected } from "@clawdbuilder/jig-polic
 import type { LoadedPolicyConfig, ProtectedPath } from "@clawdbuilder/jig-policy";
 
 /** The optional rule that lets this plugin's gateway tools run without Claude Code's own question. The gateway asks. */
-export const GATEWAY_ALLOW_RULE = "mcp__plugin_jig_jig__*";
+export const GATEWAY_ALLOW_RULE = "mcp__plugin_jig_gateway__*";
 
 export interface ClaudePlanInput {
     /** The configuration with everything it extends merged in. */

@@ -183,17 +183,17 @@ describe("translateOperation", () => {
 });
 
 describe("isOutOfScope", () => {
-    const own = { name: "plugin:jig:jig", source: "plugin" };
+    const own = { name: "plugin:jig:gateway", source: "plugin" };
     test("only REPL and this plugin's gateway, as Claude Code names its source", () => {
         assert.equal(isOutOfScope(event("REPL")), true);
-        assert.equal(isOutOfScope(event("mcp__plugin_jig_jig__jig", {}, { mcpServer: own })), true);
+        assert.equal(isOutOfScope(event("mcp__plugin_jig_gateway__jig", {}, { mcpServer: own })), true);
         for (const mcpServer of [
             undefined,
             { ...own, source: "user" },
             { ...own, source: "project" },
-            { name: "plugin:other:jig", source: "plugin" },
+            { name: "plugin:other:gateway", source: "plugin" },
         ]) {
-            const call = event("mcp__plugin_jig_jig__jig", {}, mcpServer === undefined ? {} : { mcpServer });
+            const call = event("mcp__plugin_jig_gateway__jig", {}, mcpServer === undefined ? {} : { mcpServer });
             assert.equal(isOutOfScope(call), false, JSON.stringify(mcpServer));
         }
         assert.equal(isOutOfScope(event("Bash")), false);
@@ -256,8 +256,8 @@ describe("cleanPostToolOutput", () => {
     });
 
     test("leaves this plugin's gateway to the gateway", () => {
-        const mcpServer = { name: "plugin:jig:jig", source: "plugin" };
-        assert.equal(clean("mcp__plugin_jig_jig__jig", TOKEN, { mcpServer }), undefined);
+        const mcpServer = { name: "plugin:jig:gateway", source: "plugin" };
+        assert.equal(clean("mcp__plugin_jig_gateway__jig", TOKEN, { mcpServer }), undefined);
     });
 
     test("withholds a result it cannot check", () => {

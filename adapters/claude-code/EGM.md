@@ -41,7 +41,7 @@ MCP server entry) and Jig's `AgentAdapter` for Claude Code. Parent: [root](../..
 - **Fail closed.** Unreadable input and any error while judging print a `deny`. `PreToolUse` has `onFailure: "block"`, which
   Claude Code reads from 2.1.295 on; `doctor` reports an older version as an error.
 - **Out of scope**: `REPL` (its inner calls fire the hook) and the tools of this plugin's gateway, recognised by
-  `mcp_server.source` `plugin` and the name `plugin:jig:jig`, never by the tool's name.
+  `mcp_server.source` `plugin` and the name `plugin:jig:gateway`, never by the tool's name.
 - **A blank or unfilled `jig_config_dir` is unset.** An empty path would read `jig.json` from the working folder.
 - **Settings are the person's.** A merge adds, never overwrites a value that differs unless `overwrite` lists it, and removal
   takes out only what the list records and the person has not changed. A layout survives: indent, byte-order mark, line

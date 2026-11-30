@@ -163,10 +163,10 @@ describe("handleHook before a call", () => {
     test("leaves REPL and its own gateway alone, but not a server that only borrows the name", () => {
         const { call } = world();
         assert.equal(call("REPL", { code: "1" }).decision, "allow");
-        const server = (source: string) => ({ mcp_server: { name: "plugin:jig:jig", source } });
-        assert.equal(call("mcp__plugin_jig_jig__jig", {}, server("plugin")).decision, "allow");
-        assert.equal(call("mcp__plugin_jig_jig__jig", {}, server("project")).decision, "ask");
-        assert.equal(call("mcp__plugin_jig_jig__jig", {}).decision, "ask");
+        const server = (source: string) => ({ mcp_server: { name: "plugin:jig:gateway", source } });
+        assert.equal(call("mcp__plugin_jig_gateway__jig", {}, server("plugin")).decision, "allow");
+        assert.equal(call("mcp__plugin_jig_gateway__jig", {}, server("project")).decision, "ask");
+        assert.equal(call("mcp__plugin_jig_gateway__jig", {}).decision, "ask");
     });
 
     test("reads jig.json where the plugin's option says, and ignores a blank or unfilled option", () => {

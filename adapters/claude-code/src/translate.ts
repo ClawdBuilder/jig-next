@@ -24,7 +24,7 @@ export interface ToolEvent {
 }
 
 /** The tool's name for Claude Code's own server entry of this plugin. */
-const OWN_SERVER = "plugin:jig:jig";
+const OWN_SERVER = "plugin:jig:gateway";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === "object" && value !== null && !Array.isArray(value);

@@ -11,6 +11,34 @@ const SKILL_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const withoutFrontmatter = (text: string): string =>
     text.replace(/^\u{feff}/u, "").replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/, "");
 
+function syncFrontmatter(base: string, name: string, overlayNames: readonly string[]): string {
+    const clean = base.replace(/^\u{feff}/u, "");
+    const match = /^(---\r?\n)([\s\S]*?)(\r?\n---[ \t]*(?:\r?\n|$))/.exec(clean);
+    if (match === null) return base;
+    const [, open, rawBlock = "", close] = match;
+    let block = rawBlock.replace(/^name:[ \t]*.*$/m, `name: ${name}`);
+    if (overlayNames.length > 0) {
+        const note = `Includes ${overlayNames.join(", ")} rules.`;
+        block = block.replace(/^description:[ \t]*(.+)$/m, (line, rawValue: string) => {
+            const value = rawValue.trim();
+            if (value === "" || value.startsWith("|") || value.startsWith(">")) return line;
+            if (value.startsWith('"') && value.endsWith('"') && value.length >= 2) {
+                const inner = value.slice(1, -1).trimEnd();
+                const sep = inner.endsWith(".") ? " " : ". ";
+                return `description: "${inner}${sep}${note.replace(/"/g, '\\"')}"`;
+            }
+            if (value.startsWith("'") && value.endsWith("'") && value.length >= 2) {
+                const inner = value.slice(1, -1).trimEnd();
+                const sep = inner.endsWith(".") ? " " : ". ";
+                return `description: '${inner}${sep}${note.replace(/'/g, "''")}'`;
+            }
+            const sep = value.endsWith(".") ? " " : ". ";
+            return `description: ${value}${sep}${note}`;
+        });
+    }
+    return `${open}${block}${close}${clean.slice(match[0].length)}`;
+}
+
 interface Prepared {
     /** The folder to copy whole, for a skill that is one. */
     folder: string | undefined;
@@ -23,13 +51,14 @@ function prepare(source: SkillSource, overlays: readonly SkillOverlay[], skillsD
         throw new Error(`"${source.name}" is not a skill name: use letters, digits, "-" and "_"`);
     }
     const folder = statSync(source.path).isDirectory() ? source.path : undefined;
-    const base = readFileSync(folder === undefined ? source.path : join(folder, "SKILL.md"), "utf8");
-    const sections = overlays
-        .filter((overlay) => overlay.skill === source.name)
-        .map((overlay) => {
-            const body = withoutFrontmatter(readFileSync(overlay.path, "utf8")).trim();
-            return `\n\n## ${overlay.displayName} rules\n\n${body}`;
-        });
+    const rawBase = readFileSync(folder === undefined ? source.path : join(folder, "SKILL.md"), "utf8");
+    const matched = overlays.filter((overlay) => overlay.skill === source.name);
+    const overlayNames = [...new Set(matched.map((overlay) => overlay.displayName))];
+    const base = syncFrontmatter(rawBase, source.name, overlayNames);
+    const sections = matched.map((overlay) => {
+        const body = withoutFrontmatter(readFileSync(overlay.path, "utf8")).trim();
+        return `\n\n## ${overlay.displayName} rules\n\n${body}`;
+    });
     const text = sections.length === 0 ? base : `${base.trimEnd()}${sections.join("")}\n`;
     const target = join(skillsDir, source.name);
     const there = readTextIfAny(join(target, "SKILL.md"));

@@ -330,4 +330,23 @@ describe("syncSkills", () => {
             await assert.rejects(adapter.syncSkills([{ name, path: first?.path ?? "" }], []), /not a skill name/, name);
         }
     });
+
+    test("rewrites frontmatter name to match the configured skill name and notes attached overlays in description", async () => {
+        const folder = temporary();
+        const target = temporary();
+        put(
+            path.join(folder, "jira", "SKILL.md"),
+            "---\nname: jira\ndescription: Generic Jira helper.\n---\n\n# Jira\n",
+        );
+        put(path.join(folder, "company-jira.md"), "Use ACME-123 keys.\n");
+        const { adapter } = machine({ skillsDir: target });
+        await adapter.syncSkills(
+            [{ name: "acme-jira", path: path.join(folder, "jira") }],
+            [{ skill: "acme-jira", displayName: "Acme", path: path.join(folder, "company-jira.md") }],
+        );
+        assert.equal(
+            read(path.join(target, "acme-jira", "SKILL.md")),
+            "---\nname: acme-jira\ndescription: Generic Jira helper. Includes Acme rules.\n---\n\n# Jira\n\n## Acme rules\n\nUse ACME-123 keys.\n",
+        );
+    });
 });

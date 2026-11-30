@@ -215,7 +215,7 @@ describe("buildClaudePlan", () => {
         assert.equal(sandbox.enabled, true);
         assert.equal(sandbox.allowUnsandboxedCommands, false);
         assert.deepEqual(plan.allow, [GATEWAY_ALLOW_RULE]);
-        assert.equal(GATEWAY_ALLOW_RULE, "mcp__plugin_jig_jig__*");
+        assert.equal(GATEWAY_ALLOW_RULE, "mcp__plugin_jig_gateway__*");
         assert.equal("allow" in plan.wants.permissions, false, "the allow rule is only offered");
     });
 

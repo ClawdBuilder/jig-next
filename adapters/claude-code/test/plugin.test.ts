@@ -39,7 +39,7 @@ describe("the plugin's files", () => {
         assert.deepEqual(plugin.author, { name: "Jig Contributors" });
         assert.partialDeepStrictEqual(plugin.userConfig.jig_config_dir, { type: "directory", required: false });
         assert.match(plugin.userConfig.jig_config_dir.description, /~\/\.config\/jig\/jig\.json/);
-        assert.deepEqual(plugin.mcpServers.jig, {
+        assert.deepEqual(plugin.mcpServers.gateway, {
             command: "node",
             args: [
                 `\${CLAUDE_PLUGIN_ROOT}/dist/jig-gateway.mjs`,
