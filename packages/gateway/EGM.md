@@ -47,7 +47,7 @@ choices are `allow`, `allow-session` (left out where it cannot be remembered), `
 ## Invariants
 
 - **Imports**: its own files, the protocol, the policy engine, the runtime, the two MCP packages and `node:` modules
-  (`boundaries.test.ts`). **Zero Pi**, no plugin, no connector. Zero `globalThis`.
+  (checked by `npm run check`). **Zero Pi**, no plugin, no connector. Zero `globalThis`.
 - **No side route.** A question is answered only by the form or by the `look` page the waiting call opened. There is no
   relay, no "not run yet" reply and no command that answers.
 - **`requestState` is attacker-controlled.** It is HMAC-SHA256 signed with a per-process secret, compared in constant time,
@@ -87,6 +87,5 @@ folder). Starts upstream servers and the browser opener without a shell (`cmd /c
 
 ## Verification
 
-- Run: `npm run test:engine` (no Pi loaded; includes `packages/gateway/test/*.test.ts`)
-- Run: `node --import ./test/support/host.mjs --test plugins/jig-core/test/boundaries.test.ts`
+- Run: `npm test` (includes `packages/gateway/test/*.test.ts`)
 - Run: `npm run check`

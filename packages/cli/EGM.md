@@ -4,7 +4,7 @@
 
 `@clawdbuilder/jig-cli`: Jig's command line for any agent. It needs no Pi, no Jig home (`~/.jig`) and no plugin. It reads
 the settings and records, and sets agents up through their `AgentAdapter`. The command is installed as `jig-v2`; the root
-package's `jig` is the [Pi launcher](../../bin/EGM.md) and is separate. Its help calls itself `jig`. Parent:
+package's `jig` is the legacy Pi launcher and is separate. Its help calls itself `jig`. Parent:
 [root](../../EGM.md).
 
 ## Interface
@@ -51,7 +51,7 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
 
 ## Invariants
 
-- **Imports** (`boundaries.test.ts`): its own files, `node:` modules, the protocol, the policy engine and the Claude Code
+- **Imports** : its own files, `node:` modules, the protocol, the policy engine and the Claude Code
   and Pi adapters. The gateway and the runtime only as `import type` or `await import()`; no Pi, `typebox` or plugin.
 - **Only `pin --check` and `pin --accept` load the gateway and the runtime.** No other command loads
   `@modelcontextprotocol/*`, `node:http` or `marked`, and none loads Pi (`cli.test.ts` and `multi-agent.test.ts` audit

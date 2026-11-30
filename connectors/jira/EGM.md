@@ -4,9 +4,7 @@
 
 `@clawdbuilder/jig-jira`: the `jira` tool over Jira's REST API version 2 (Jira Data Center and Jira Cloud; text is wiki
 markup) as a `ConnectorModule` that any host of [`packages/runtime`](../../packages/runtime/EGM.md) can register. It
-knows no agent. [`plugins/jig-jira`](../../plugins/jig-jira/EGM.md) is Pi's own version and is separate: the two share no
-code, so a fix to one may be needed in the other. Its [README](../../plugins/jig-jira/README.md) and
-[docs](../../plugins/jig-jira/docs/writes.md) describe the actions, the settings and the writes in detail. Parent:
+knows no agent. Its [README](README.md) describes the actions, settings and write previews. Parent:
 [root](../../EGM.md).
 
 ## Interface
@@ -50,7 +48,7 @@ first problem.
 ## Invariants
 
 - **Imports**: its own files, `@clawdbuilder/jig-{protocol,policy,runtime}` and `node:` modules. No Pi, no `typebox`, no
-  MCP, no plugin, no other connector (`boundaries.test.ts`).
+  MCP, no plugin, no other connector (checked by `npm run check`).
 - **No globals.** No module-level mutable value and no global `jig()`. `execute` uses `call.jig`; only the connector
   instance keeps the registered API. Settings are read on every call. The one thing kept between calls, in the tool
   instance, is what was learned about a site and sign-in (search endpoint, field list, whether ScriptRunner is there).
@@ -76,7 +74,6 @@ Nothing is written to disk by this code, and nothing runs in the background.
 
 ## Verification
 
-- Run: `npm run test:engine` (no Pi loaded; includes `connectors/*/test/*.test.ts`, with a made-up Jira)
-- Run: `node --import ./test/support/host.mjs --test plugins/jig-core/test/boundaries.test.ts`
+- Run: `npm test` (includes `connectors/jira/test/*.test.ts`, with a made-up Jira)
 - Run: `npm run check` and `npm run check:claude`
 - Not run by any test of this folder: a real Jira Data Center or Cloud, a real relay, ScriptRunner.

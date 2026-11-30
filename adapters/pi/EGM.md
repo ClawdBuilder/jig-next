@@ -4,7 +4,7 @@
 
 `@clawdbuilder/jig-pi`: Jig's `AgentAdapter` for Pi. It detects Pi, checks and sets up Pi's user settings, and syncs skills
 into Pi's skills folder. It never loads Pi. It is not a Pi plugin: what judges a call inside Pi is the root package's
-[`jig-core`](../../plugins/jig-core/EGM.md). Parent: [root](../../EGM.md).
+Parent: [root](../../EGM.md).
 
 ## Interface
 
@@ -28,7 +28,7 @@ into Pi's skills folder. It never loads Pi. It is not a Pi plugin: what judges a
 ## Invariants
 
 - **Zero Pi.** `src/` imports its own files, the protocol, the policy engine and `node:` modules other than the HTTP ones
-  (`boundaries.test.ts`). No `@earendil-works/*`, MCP, `marked`, plugin or other adapter. What it shares with
+  No `@earendil-works/*`, MCP, `marked`, plugin or other adapter. What it shares with
   [`claude-code`](../claude-code/EGM.md) (`files.ts`, `skills.ts`, the setup list) is repeated: change both together.
 - **Settings are the person's.** A merge only adds one entry, and only when Jig is not listed. Removal takes out only the
   string setup added, as it was written. The file goes only when setup made it and it ends up empty; an empty `packages` goes
@@ -56,7 +56,6 @@ into Pi's skills folder. It never loads Pi. It is not a Pi plugin: what judges a
 
 ## Verification
 
-- Run: `npm run test:engine` (no Pi loaded; includes `adapters/*/test/*.test.ts`)
-- Run: `node --import ./test/support/host.mjs --test plugins/jig-core/test/boundaries.test.ts`
+- Run: `npm test` (includes `adapters/pi/test/*.test.ts`)
 - Run: `npm run check`
 - Not run by any test: Pi itself. After a change to what setup or skill sync writes, check it with a real `pi list`.

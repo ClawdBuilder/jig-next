@@ -4,8 +4,7 @@
 
 `@clawdbuilder/jig-logs`: the read-only `logs` tool over Elasticsearch, OpenSearch, an OpenSearch Dashboards or Kibana
 console proxy, and Loki, as a `ConnectorModule` that any host of [`packages/runtime`](../../packages/runtime/EGM.md) can
-register. It knows no agent. [`plugins/jig-logs`](../../plugins/jig-logs/EGM.md) is Pi's own version and is separate: the
-two share no code, so a fix to one may be needed in the other. Parent: [root](../../EGM.md).
+register. It knows no agent. See [README](README.md) for usage and configuration. Parent: [root](../../EGM.md).
 
 ## Interface
 
@@ -41,7 +40,7 @@ The `logs` section, with the same keys as jig-logs reads: `backend` (`type` `ela
 ## Invariants
 
 - **Imports**: its own files, `@clawdbuilder/jig-{protocol,policy,runtime}` and `node:` modules. No Pi, no `typebox`, no
-  MCP, no plugin, no other connector (`boundaries.test.ts`).
+  MCP, no plugin, no other connector (checked by `npm run check`).
 - **Read-only.** Every call is classified `effect: "read"`. The only requests are a search (or Loki's `query_range`) and
   the same without the query, to see whether a window holds data. A console proxy request is a `POST` that names the
   inner method.
@@ -67,7 +66,6 @@ by this code, and nothing runs in the background.
 
 ## Verification
 
-- Run: `npm run test:engine` (no Pi loaded; includes `connectors/*/test/*.test.ts`, with a made-up network)
-- Run: `node --import ./test/support/host.mjs --test plugins/jig-core/test/boundaries.test.ts`
+- Run: `npm test` (includes `connectors/logs/test/*.test.ts`, with a made-up network)
 - Run: `npm run check`
 - Not run by any test of this folder: a real Elasticsearch, OpenSearch, Dashboards, Kibana or Loki.

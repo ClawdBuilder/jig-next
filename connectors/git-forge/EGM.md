@@ -4,8 +4,7 @@
 
 `@clawdbuilder/jig-git-forge`: Jig's first native v2 connector. It brings the `pr` and `release` tools for GitHub (through
 `gh`) and GitLab (through `glab`) as a `ConnectorModule` that any host of [`packages/runtime`](../../packages/runtime/EGM.md)
-can register. It knows no agent. [`plugins/jig-git`](../../plugins/jig-git/EGM.md) is Pi's own version and is separate: the
-two share no code, so a fix to one may be needed in the other. Parent: [root](../../EGM.md).
+can register. It knows no agent. See [README](README.md) for usage and configuration. Parent: [root](../../EGM.md).
 
 ## Interface
 
@@ -40,7 +39,7 @@ host reports why.
 ## Invariants
 
 - **Imports**: its own files, `@clawdbuilder/jig-{protocol,policy,runtime}` and `node:` modules. No Pi, no `typebox`, no
-  MCP, no plugin, no other connector (`boundaries.test.ts`).
+  MCP, no plugin, no other connector (checked by `npm run check`).
 - **No state between calls.** No module-level mutable value, no `process.cwd()`, no global `jig()`. Every lookup gets the
   call's folder and Jig API through `Call`. Only the connector instance keeps the registered API.
 - **A preview never guesses a folder.** Without the call's `cwd` it fails.

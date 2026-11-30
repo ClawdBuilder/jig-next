@@ -1,0 +1,52 @@
+# Changelog
+
+Every change that matters to someone using Jig is written here. Versions follow [Semantic Versioning](https://semver.org/).
+
+## Unreleased
+
+## 0.1.0
+
+The first standalone release of Jig v2. It needs no Pi, no Jig home folder and no company code.
+
+### Policy
+
+- One stateless policy engine for every agent: environments (`local`, `external`, `production`, plus your own
+  `test` and `production` names), classification, first-match rules and a floor no setting lowers.
+- Declarative `extends`: a company's policy as files. Production stays production, masks stay on, protected paths and
+  mask fields add up.
+- Protected paths by default: credential stores are secret, Jig's configuration and state are guarded, and paths moved by
+  environment variables are followed.
+- Shipped shell rules point `gh` and `glab` writes at Jig's `pr` and `release` tools.
+- Workflow holds read across processes from `workflow-holds.json`, so a hold stops a shell `git push` as surely as a
+  tool call.
+- Records without arguments or output.
+
+### Runtime
+
+- One call from judgement through question, run, redaction, masking and capping to record.
+- Secret backends: `pass`, `env`, `keychain`, `op`, `cmd` and `file`.
+- Relays and transports configured in `jig.json` (relay protocol 1).
+- Masking of personal data in production results, with stable daily tokens.
+- A loopback preview server for "Look in browser", with a CSP, a single-use CSRF token and a time limit.
+
+### Gateway
+
+- An MCP server with native approval forms (`allow`, `allow-session`, `look`, `decline`).
+- Connectors built in or loaded from the `connectors` section.
+- Upstream MCP proxy: allowlisted tools, secrets in the environment only, SHA-256 tool pins (`strict` or `tofu`).
+
+### Connectors
+
+- `git-forge`: `pr` and `release` on GitHub (`gh`) and GitLab (`glab`), with `git.accounts`, `git.forges`,
+  previews, fingerprints and merges pinned to the head commit.
+- `logs`: read-only search over Elasticsearch, OpenSearch, a Dashboards or Kibana console proxy, and Loki.
+- `jira`: Jira Data Center and Cloud, with rendered wiki-markup previews and `updateFields`.
+- `workflow`: staged work per ticket, with holds the policy engine enforces.
+
+### Agents
+
+- Claude Code plugin: a pure policy hook (`PreToolUse` blocks on failure), the bundled gateway
+  (`mcp__plugin_jig_gateway__*`) and a `jig` skill. Setup writes the OS sandbox and deny rules.
+- Pi adapter: detect, doctor, setup of Pi's packages, skill sync.
+- `jig` CLI: `doctor`, `setup` (with `--dry-run` and `--remove`), `status`, `lens` (table, JSON, JSON lines,
+  OpenTelemetry), `skills sync` with overlays, and `pin`.

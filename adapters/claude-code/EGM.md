@@ -29,7 +29,7 @@ MCP server entry) and Jig's `AgentAdapter` for Claude Code. Parent: [root](../..
 
 ## Invariants
 
-- **Zero Pi.** `src/` imports its own files, the protocol, the policy engine and `node:` modules (`boundaries.test.ts`).
+- **Zero Pi.** `src/` imports its own files, the protocol, the policy engine and `node:` modules (verified by `npm run check` and `npm run check:claude`).
   The one exception is `gateway-main.ts`, which may also import `@clawdbuilder/jig-gateway`,
   `@clawdbuilder/jig-git-forge`, `@clawdbuilder/jig-jira` and `@clawdbuilder/jig-logs`. No file imports it, and `index.ts` does not export it. The hook bundle holds no
   connector, MCP or HTTP code (`plugin.test.ts`).
@@ -62,8 +62,7 @@ MCP server entry) and Jig's `AgentAdapter` for Claude Code. Parent: [root](../..
 
 ## Verification
 
-- Run: `npm run test:engine` (no Pi loaded; includes `adapters/*/test/*.test.ts`, which builds the bundles in a temporary folder)
-- Run: `npm run build:claude`
-- Run: `node --import ./test/support/host.mjs --test plugins/jig-core/test/boundaries.test.ts`
+- Run: `npm test` (includes `adapters/claude-code/test/*.test.ts`, which builds the bundles in a temporary folder)
+- Run: `npm run build:claude` and `npm run check:claude`
 - Run: `npm run check`
 - Not run by any test: Claude Code itself. Check a change to a manifest with `claude plugin validate adapters/claude-code`.

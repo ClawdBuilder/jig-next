@@ -1,0 +1,101 @@
+# logs
+
+`@clawdbuilder/jig-logs` gives an agent one read-only tool, `logs`, over:
+
+- **Elasticsearch** and **OpenSearch**;
+- an **OpenSearch Dashboards** or **Kibana** console proxy, for a cluster reachable only through Dashboards;
+- **Grafana Loki**.
+
+It never changes anything and never asks. In Claude Code it is `mcp__plugin_jig_gateway__logs`.
+
+## Actions
+
+| Action | What it does |
+| --- | --- |
+| `sources` | Lists the configured environments, from the settings alone. Shows no address, sign-in or filter value |
+| `search` (default) | One search in one environment |
+
+A search takes `environment`, one of `phrase` (an exact phrase) or `query` (Lucene, or a LogQL pipeline starting
+with `|`), and `window` (`30m`, `2h`, `1d`) or `from`/`to`. It can also take `size` (default 50, at most 200),
+`order`, `match`, `exclude`, `around`, `chars` (up to 4000) and `offset`. The answer says whether the window was
+searched `complete`ly, `partial`ly (naming the gaps) or `failed`.
+
+## Settings: the `logs` section
+
+### Elasticsearch or OpenSearch
+
+```json
+"logs": {
+  "backend": {
+    "url": "https://search.example.com:9200",
+    "auth": { "apiKey": "pass:work/es-api-key" }
+  },
+  "environments": {
+    "staging": { "index": "app-staging-*", "filter": { "service": ["orders", "billing"] } },
+    "prod": { "index": "app-prod-*", "timeField": "@timestamp", "messageField": "message" }
+  },
+  "maxWindow": "7d",
+  "timeoutSeconds": 30
+}
+```
+
+### Through a Dashboards or Kibana console proxy
+
+```json
+"backend": {
+  "url": "https://dashboards.example.com",
+  "consoleProxy": "/api/console/proxy",
+  "auth": { "username": "svc-logs", "password": "pass:work/dashboards" }
+}
+```
+
+Each search is sent as a `POST` to the proxy path, naming the inner method.
+
+### Loki
+
+```json
+"logs": {
+  "backend": { "type": "loki", "url": "https://loki.example.com", "tenant": "orders", "auth": { "token": "env:LOKI_TOKEN" } },
+  "environments": {
+    "staging": { "selector": "{app=\"orders-api\", env=\"staging\"}" },
+    "prod": { "selector": "{app=\"orders-api\", env=\"prod\"}", "filter": { "region": "eu" } }
+  }
+}
+```
+
+### Keys
+
+| Key | Meaning |
+| --- | --- |
+| `backend.type` | `elasticsearch` (default; also OpenSearch) or `loki` |
+| `backend.url` | The base address. `https` when a credential travels with it |
+| `backend.auth` | Exactly one: `username` + `password`, `apiKey`, `token` (bearer), or `signIn` (a sign-in service the host registered). Values are secret references |
+| `backend.transport` | Instead of `auth`: a transport or [relay](../../docs/relay-protocol.md) that signs each request in |
+| `backend.consoleProxy` | Elasticsearch only: the console proxy path, starting with `/` |
+| `backend.tenant` | Loki only: sent as `X-Scope-OrgID` |
+| `environments.<name>.index` | Elasticsearch: an index pattern |
+| `environments.<name>.timeField`, `messageField` | Elasticsearch: defaults `@timestamp` and `message` |
+| `environments.<name>.selector` | Loki: a LogQL stream selector |
+| `environments.<name>.filter` | Fields (or Loki labels) that must equal a value, or any of a list |
+| `environments.<name>.jigEnvironment` | The Jig environment the search is classified in. Default: the environment's own name. Never `local` |
+| `maxWindow` | The longest window one call searches: `1h` to `90d`, default `7d` |
+| `timeoutSeconds` | One request's timeout: 5 to 120, default 30 |
+
+A person's `backend.auth` replaces a company's whole, and `auth` and `transport` exclude each other.
+
+## Production masking
+
+The Jig environment of a search decides masking. A **production** environment, or a name `jig.json` does not define,
+is masked: personal values become tokens such as `email#3fa9c1`, stable for the day, so an agent can follow them
+across searches. Identifiers are kept. Name your log environments as in `jig.json`'s `environments`, or set
+`jigEnvironment`, so that a test environment is not masked as production by mistake.
+
+## Safety and limits
+
+- **The model's text is one value.** It never becomes an index, a selector, a field or a path. Those come from the
+  settings only. A Loki `query` must be a pipeline with no `{` outside quotes.
+- No redirect is followed, and no error repeats a reply's body.
+- Bounded: 200 hits, 20 lines a page, 16 MiB a reply, 64 requests, and no new request after 80 seconds. What was not
+  searched is named as a gap.
+
+More: [EGM.md](EGM.md) and [skills/logs/SKILL.md](skills/logs/SKILL.md).

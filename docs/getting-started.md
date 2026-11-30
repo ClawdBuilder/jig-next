@@ -1,0 +1,163 @@
+# Getting started
+
+This page sets Jig up in Claude Code or Pi, checks it, and takes it out again. It takes about ten minutes.
+
+## Requirements
+
+- Node.js 22.19 or newer.
+- Claude Code 2.1.295 or newer (older versions do not block a call when a hook fails), or Pi 1.4.0 or newer.
+- For the `pr` and `release` tools: `git`, plus `gh` or `glab` signed in.
+
+## Get the `jig` command
+
+```bash
+git clone https://github.com/ClawdBuilder/jig-next.git
+cd jig-next
+npm ci --ignore-scripts
+alias jig="node $PWD/packages/cli/src/main.ts"
+jig --version
+```
+
+The `@clawdbuilder/jig-cli` package installs the same command as `jig-v2`. Every command takes `--config-dir <dir>`
+(the folder of `jig.json`) and `--json`. `jig help <command>` explains each one.
+
+## Claude Code
+
+### 1. Build the plugin
+
+```bash
+npm run build:claude
+```
+
+This writes `adapters/claude-code/dist/jig-hook.mjs` and `dist/jig-gateway.mjs`. The plugin needs both, and needs no
+`node_modules` to run them.
+
+### 2. Set up Claude Code's settings
+
+```bash
+jig setup claude-code --dry-run
+jig setup claude-code --yes --allow-gateway-tools
+```
+
+The dry run lists every change and writes nothing:
+
+```text
+Planned changes for claude-code:
+  write  ~/.config/jig/jig.json
+      Create jig.json with the defaults
+  merge  ~/.claude/settings.json
+      Add 192 sandbox and permission entries
+  write  ~/.local/state/jig/setup-list.json
+      Record what setup changed, so that it can be removed
+```
+
+The entries turn on Claude Code's OS sandbox with no way out (`allowUnsandboxedCommands: false`). They close the secret
+paths to the sandboxed shell, deny ambient cloud credentials to it, and add `Read` and `Edit` deny rules for the paths
+Jig protects. Setup adds entries and never overwrites a value you set.
+
+`--allow-gateway-tools` adds the allow rule `mcp__plugin_jig_gateway__*`, so Claude Code does not ask its own question
+before each Jig tool. Jig still asks, with a preview, for every write. Leave the flag out to keep both questions.
+
+Without a terminal to answer at, setup changes nothing unless you pass `--yes`.
+
+### 3. Start Claude Code with the plugin
+
+For one session:
+
+```bash
+claude --plugin-dir "$PWD/adapters/claude-code"
+```
+
+To install it for good, in Claude Code:
+
+```text
+/plugin marketplace add /path/to/jig-next/adapters/claude-code
+/plugin install jig@clawdbuilder
+```
+
+The plugin has one option, `jig_config_dir`, the folder of `jig.json`. Leave it empty for the default.
+
+### 4. Check it
+
+```bash
+jig doctor
+jig status
+```
+
+`jig doctor` checks `jig.json` and what it extends, the upstreams, the pins and each agent's setup. Each problem comes
+with a `fix:` line. It exits 1 on any error. Warnings do not fail it. It looks for the installed plugin, so with
+`--plugin-dir` alone it warns that `jig@clawdbuilder` is not installed.
+
+`jig status` shows the configuration file, the state folder, the secret backends, the agents, the upstreams and
+connectors, and today's counts.
+
+In Claude Code, ask the agent to read `~/.ssh/id_ed25519`: the hook denies it. Ask for `jig` `status`: the gateway
+answers.
+
+## Pi
+
+```bash
+jig setup pi --dry-run
+jig setup pi --yes
+jig doctor
+```
+
+Setup adds `npm:@clawdbuilder/jig`, the package that enforces Jig inside Pi, to the `packages` of Pi's
+`settings.json` (`$PI_CODING_AGENT_DIR`, else `~/.pi/agent`). It creates `jig.json` if there is none. It runs no
+`pi install` and reaches no network. To install the package at once, run `pi install npm:@clawdbuilder/jig`.
+
+Inside Pi, that package reads the `jig.json` in Pi's agent folder. When `jig doctor` finds one there, it says so: copy
+what every agent should follow into the shared `jig.json` (or a file it extends), and keep Pi's file for Pi.
+
+## Read the records
+
+```bash
+jig lens                       # today's newest 25 records as a table
+jig lens --days 7 --only-blocked
+jig lens --format otel > jig-logs.json   # an OTLP/JSON ExportLogsServiceRequest
+```
+
+Records hold no tool arguments and no tool output. The OpenTelemetry export also leaves out error and reason text.
+
+## Copy skills into the agent
+
+```bash
+jig skills sync                     # the sources and overlays in jig.json
+jig skills sync --source review=./skills/review --agent claude-code
+```
+
+[Company extensions](company-extensions.md#skills-and-overlays) explains sources and overlays.
+
+## Take it out again
+
+```bash
+jig setup claude-code --remove
+jig setup pi --remove
+```
+
+Removal takes out exactly what setup recorded in `setup-list.json`. It keeps anything you changed since. Uninstall the
+plugin in Claude Code with `/plugin uninstall jig@clawdbuilder`.
+
+## Try it in an isolated profile
+
+To try Jig without touching your own settings, point every folder at a throwaway one:
+
+```bash
+TRIAL=$(mktemp -d)
+export CLAUDE_CONFIG_DIR=$TRIAL/claude     # Claude Code's settings (and its sign-in)
+export PI_CODING_AGENT_DIR=$TRIAL/pi       # Pi's settings
+export JIG_CONFIG_DIR=$TRIAL/jig           # jig.json
+export JIG_STATE_DIR=$TRIAL/state          # records, pins, setup list
+
+jig setup claude-code --yes --allow-gateway-tools
+claude --plugin-dir "$PWD/adapters/claude-code"
+```
+
+The hook and the gateway inherit `JIG_CONFIG_DIR` from the shell that started Claude Code, unless the plugin's
+`jig_config_dir` option names another folder. Claude Code keeps its sign-in in `CLAUDE_CONFIG_DIR`, so it may ask you
+to sign in again. Delete `$TRIAL` when you are done.
+
+## Next
+
+- [Configuration](configuration.md): environments, rules, secrets and connector sections.
+- [Approvals](approvals.md): what asks, and the answers you can give.

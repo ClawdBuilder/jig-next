@@ -1,25 +1,130 @@
-# Jig (v2)
+# Jig
 
-Zero-trust governance, policy hooks, and MCP gateway for coding agents.
+**Policy, approvals and audit for coding agents.** Jig judges every tool call an agent makes before it runs: file reads
+and writes, shell commands and MCP tools. Reads go on. Writes that matter ask a person, who sees the real change.
+A floor holds whatever the settings say: production writes, credential files and Jig's own configuration.
 
-## Workspaces
+Jig is plain configuration (`jig.json`) plus a small engine that any agent can host. It ships with adapters for
+**Claude Code** and **Pi**, and with connectors for **GitHub and GitLab**, **log stores** and **Jira**.
 
-- `packages/protocol` — shared contracts (`Operation`, `EngineTool`, `ConnectorModule`, `AgentAdapter`, `RecordLine`)
-- `packages/policy` — stateless policy engine (`~/.config/jig/jig.json`, declarative `extends`, protected paths, shipped rules, redact, records)
-- `packages/runtime` — stateful execution engine (vault secrets, relays, masking, capping, clickable browser preview server)
-- `packages/gateway` — MCP server with native approval forms + clickable browser Look, external connectors, and upstream MCP proxy with SHA-256 tool pinning
-- `packages/cli` — cross-agent CLI (`doctor`, `setup`, `status`, `skills sync`, `pin`, `lens` + OpenTelemetry JSON export)
-- `connectors/git-forge` — GitHub & GitLab `pr` and `release` connector
-- `connectors/logs` — read-only Elasticsearch, OpenSearch, Dashboards proxy, and Loki connector
-- `connectors/jira` — Jira Data Center & Cloud connector with rendered wiki previews and fingerprint checks
-- `adapters/claude-code` — self-contained Claude Code plugin (bundled hook + gateway) and `AgentAdapter`
-- `adapters/pi` — Pi `AgentAdapter`
+`v0.1.0` · MIT · Node.js 22.19 or newer
 
-## Quick Verification
+## Why Jig
+
+- **One policy engine, every agent.** A hook and a gateway judge with the same engine and the same `jig.json`. One
+  CLI sets up, checks and reads every agent.
+- **A floor no setting lowers.** Production writes are denied. Credential folders are closed to the file tools and to the
+  sandboxed shell. Jig's configuration cannot be edited by the agent it governs. A company layer can only tighten it.
+- **Approvals that show the real change.** A pull request, a release or a Jira comment is previewed as it will be sent.
+  What the person approved is fingerprinted (SHA-256). If the target changed in the meantime, the write is refused.
+- **Secrets never reach the model.** Settings hold references (`pass:`, `env:`, `op://`, …), not values. Jig
+  attaches credentials itself. Results from production are masked before the agent sees them.
+- **Records, not transcripts.** Every decision is logged without arguments or output. `jig lens` reads the records,
+  and can export them as OpenTelemetry logs.
+
+## How it works
+
+```mermaid
+flowchart LR
+    agent["Coding agent<br/>Claude Code · Pi"]
+    hook["Hook<br/>stateless policy"]
+    sandbox["OS sandbox"]
+    gateway["Jig gateway<br/>MCP server"]
+    config[("jig.json<br/>+ extends")]
+    connectors["Connectors<br/>git-forge · logs · jira · workflow"]
+    upstreams["Upstream MCP servers<br/>pinned"]
+    person(("Person"))
+    systems["GitHub · GitLab<br/>log stores · Jira"]
+
+    agent -- "every tool call" --> hook
+    agent -- "shell commands" --> sandbox
+    agent -- "MCP tools" --> gateway
+    hook --> config
+    gateway --> config
+    gateway --> connectors
+    gateway --> upstreams
+    gateway -. "asks" .-> person
+    connectors --> systems
+```
+
+- **The hook** judges every built-in tool call (`Read`, `Write`, `Edit`, `Bash`, …). It loads only the policy
+  engine. It keeps nothing between calls, and it blocks the call if anything goes wrong.
+- **The OS sandbox** confines what a shell command can reach. `jig setup` writes the agent's sandbox and deny rules from
+  the same protected paths the hook uses.
+- **The gateway** is an MCP server. It runs Jig's connectors and proxies vendors' MCP servers, whose tools it pins by
+  SHA-256. It asks the person through the agent's native MCP form or a local browser page.
+- **Adapters** set up an agent (`jig setup`), check it (`jig doctor`) and copy skills into it (`jig skills sync`).
+
+[Architecture](docs/architecture.md) explains the layers in depth.
+
+## Quickstart
+
+From a checkout (the `@clawdbuilder/jig-cli` package installs the same command as `jig-v2`):
 
 ```bash
+git clone https://github.com/ClawdBuilder/jig-next.git && cd jig-next
 npm ci --ignore-scripts
-npm run check
-npm test
-npm run check:claude
+alias jig="node $PWD/packages/cli/src/main.ts"
 ```
+
+### Claude Code
+
+```bash
+npm run build:claude                                 # bundles the hook and the gateway into adapters/claude-code/dist
+jig setup claude-code --dry-run                      # shows what would change
+jig setup claude-code --yes --allow-gateway-tools    # writes jig.json, the sandbox and the deny rules
+claude --plugin-dir "$PWD/adapters/claude-code"      # starts Claude Code with the Jig plugin
+jig doctor && jig status
+```
+
+### Pi
+
+```bash
+jig setup pi --dry-run
+jig setup pi --yes        # lists npm:@clawdbuilder/jig among Pi's packages
+jig doctor
+```
+
+[Getting started](docs/getting-started.md) covers installation, removal and trying Jig in an isolated profile.
+
+## Connectors
+
+| Connector | Tool | Works with | Writes |
+| --- | --- | --- | --- |
+| [`git-forge`](connectors/git-forge/README.md) | `pr`, `release` | GitHub (`gh`), GitLab (`glab`) | Ask with a preview; a merge only goes through at the head commit the person saw |
+| [`logs`](connectors/logs/README.md) | `logs` | Elasticsearch, OpenSearch, a Dashboards or Kibana console proxy, Loki | None: read-only. Production results are masked |
+| [`jira`](connectors/jira/README.md) | `jira` | Jira Data Center and Jira Cloud | Ask, with the text rendered as Jira will show it |
+| [`workflow`](connectors/workflow/README.md) | `workflow` | Jig's state folder | Holds that stop writes and pushes in a ticket's repositories until its conditions are met |
+
+A connector is configured by a section of `jig.json` named after it: `git`, `logs`, `jira` or `workflow`. A
+company can add its own connectors through the `connectors` section ([Company extensions](docs/company-extensions.md)).
+
+## Security guarantees
+
+- **Fail closed.** A call that cannot be judged is denied. If the configuration has a problem, only reads go on.
+- **Production is read-only.** No rule, extended file or session answer allows a production write.
+- **Protected paths.** Credential stores (`~/.ssh`, `~/.aws`, `gh` and `glab` logins, the password store, …) are
+  secret, and Jig's configuration and state are guarded, for the file tools and the sandboxed shell alike.
+- **Masking and redaction.** Production and unknown environments are masked for personal data. Credentials are
+  redacted from results, records and errors.
+- **Defense in depth.** The hook, the OS sandbox and the gateway each enforce the same policy. None depends on the
+  model behaving well.
+
+The threat model and its limits are in [SECURITY.md](SECURITY.md).
+
+## Documentation
+
+| Read | For |
+| --- | --- |
+| [docs/getting-started.md](docs/getting-started.md) | Installing and checking Jig in Claude Code and Pi |
+| [docs/configuration.md](docs/configuration.md) | Every key of `jig.json` |
+| [docs/approvals.md](docs/approvals.md) | How reads, writes and questions work |
+| [docs/company-extensions.md](docs/company-extensions.md) | Layering an organization's policy, connectors, workflows and skills |
+| [docs/architecture.md](docs/architecture.md) | The layers and how a call flows through them |
+| [docs/relay-protocol.md](docs/relay-protocol.md) | The HTTP relay contract (protocol 1) |
+| [EGM.md](EGM.md) | The engineering map of this repository |
+| [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) | Working on Jig |
+
+## License
+
+[MIT](LICENSE)
