@@ -121,11 +121,39 @@ function sandboxOf(state: RuntimeState): JigApi["sandbox"] {
     };
 }
 
+/** Events within one runtime. A payload is handed over as a frozen copy, so no listener changes what another sees. */
+function eventsOf(): NonNullable<JigApi["events"]> {
+    const listeners = new Map<string, Set<(payload: unknown) => void>>();
+    return {
+        emit(name, payload) {
+            const shared = Object.freeze(structuredClone(payload));
+            for (const listener of [...(listeners.get(name) ?? [])]) {
+                try {
+                    listener(shared);
+                } catch {
+                    // A listener's failure is its own.
+                }
+            }
+        },
+        on(name, listener) {
+            const set = listeners.get(name) ?? new Set();
+            listeners.set(name, set);
+            set.add(listener);
+            return () => {
+                set.delete(listener);
+            };
+        },
+    };
+}
+
 export function buildJigApi(state: RuntimeState): JigApi {
     const inTurn = createQueue();
     const watchKinds = new Set<WatchKind<never, never>>();
     return {
         version: 1,
+        stateDir: state.stateDir,
+        configDir: state.configDir,
+        home: state.home,
 
         declareTool(declaration) {
             if (typeof declaration?.tool !== "string" || declaration.tool === "") {
@@ -192,6 +220,7 @@ export function buildJigApi(state: RuntimeState): JigApi {
         setTicket(key) {
             state.ticket = key === undefined || key === "" ? undefined : key;
         },
+        events: eventsOf(),
 
         secrets: { resolve: (ref, signal) => state.secrets.resolve(ref, signal) },
         environments: {

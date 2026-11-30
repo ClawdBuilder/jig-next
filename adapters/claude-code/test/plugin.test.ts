@@ -92,6 +92,8 @@ describe("the plugin's files", () => {
         assert.match(skill, /Do not retry a call the person declined/);
         assert.match(skill, /`logs`/);
         assert.match(skill, /`jira`/);
+        assert.match(skill, /`workflow`/);
+        assert.match(skill, /held by workflow/);
     });
 });
 
@@ -140,7 +142,8 @@ describe("the bundles", () => {
         assert.ok(!text.includes("@modelcontextprotocol"));
         const connectors = ["git-forge", "createGitForgeConnector", "jig-logs", "connectors/", "createLogsConnector"];
         const jira = ["jig-jira", "createJiraConnector", "jira-preview", "/rest/api/2"];
-        for (const word of [...connectors, ...jira, "query_range", "runGatewayMain"]) {
+        const workflow = ["jig-workflow", "createWorkflowConnector", "workflowGate", "planSubmit"];
+        for (const word of [...connectors, ...jira, ...workflow, "query_range", "runGatewayMain"]) {
             assert.ok(!text.includes(word), word);
         }
         assert.ok(Buffer.byteLength(text) < 128 * 1024, `the hook bundle is ${Buffer.byteLength(text)} bytes`);
@@ -260,17 +263,17 @@ describe("the bundles", () => {
     test("the built gateway serves MCP over stdio with its own version", async () => {
         const { server, status } = await gatewayStatus(["--agent", "claude-code"]);
         assert.deepEqual(server, { name: "jig-gateway", version: ADAPTER_VERSION });
-        assert.match(status, /Tools: jig, pr, release, logs, jira\n/);
+        assert.match(status, /Tools: jig, pr, release, logs, jira, workflow\n/);
         assert.match(status, /Startup and upstream notes:\n- none/);
     });
 
-    test("the built gateway has pr, release, logs and jira built in; the two that work on a folder have dir", async () => {
+    test("the built gateway has pr, release, logs, jira and workflow built in; those that work on a folder have dir", async () => {
         const { tools } = await gatewayStatus([]);
         assert.deepEqual(
             tools.map((tool) => tool.name),
-            ["jig", "pr", "release", "logs", "jira"],
+            ["jig", "pr", "release", "logs", "jira", "workflow"],
         );
-        assert.deepEqual(tools.map((tool) => tool.name).sort(), ["jig", "jira", "logs", "pr", "release"]);
+        assert.deepEqual(tools.map((tool) => tool.name).sort(), ["jig", "jira", "logs", "pr", "release", "workflow"]);
         const jira = tools[4]?.inputSchema.properties;
         assert.ok(jira?.jql && jira.commented, "the jira schema travels with the bundle");
         assert.equal(jira?.dir, undefined);
@@ -278,6 +281,37 @@ describe("the bundles", () => {
         const logs = tools[3]?.inputSchema.properties;
         assert.ok(logs?.environment, "the logs schema travels with the bundle");
         assert.equal(logs?.dir, undefined);
+        const workflow = tools[5]?.inputSchema.properties;
+        assert.ok(workflow?.ticket && workflow.dir, "the workflow schema travels with the bundle, with dir");
+    });
+
+    test("the built hook enforces the workflow holds another process wrote, and lets reads go", () => {
+        const holds = path.join(environment().JIG_STATE_DIR, "workflow-holds.json");
+        mkdirSync(path.dirname(holds), { recursive: true });
+        const hold = {
+            ticket: "ACME-1",
+            workflow: "feature",
+            stage: "build",
+            until: "tests-pass-at-head",
+            calls: ["write", "edit", "git push"],
+            repos: [project()],
+        };
+        writeFileSync(holds, JSON.stringify({ version: 1, holds: [hold] }));
+        try {
+            const decision = (result: ReturnType<typeof runHook>) =>
+                result.stdout === "" ? "allow" : JSON.parse(result.stdout).hookSpecificOutput.permissionDecision;
+            const written = runHook("Write", { file_path: path.join(project(), "a.ts"), content: "x" });
+            assert.equal(decision(written), "deny");
+            assert.match(
+                written.stdout,
+                /held by workflow feature on ACME-1 \(stage build\): write in project waits for tests-pass-at-head/,
+            );
+            assert.equal(decision(runHook("Bash", { command: "git push origin HEAD" })), "deny");
+            assert.equal(decision(runHook("Bash", { command: `cd ${project()} && git status` })), "allow");
+            assert.equal(decision(runHook("Read", { file_path: path.join(project(), "a.ts") })), "allow");
+        } finally {
+            rmSync(holds, { force: true });
+        }
     });
 
     test("an unset config option never makes the gateway read jig.json from the working folder", async () => {

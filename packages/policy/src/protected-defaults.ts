@@ -69,8 +69,16 @@ const MOVED_BY_ENV: ReadonlyArray<{ variable: string; list?: true; inside?: stri
     { variable: "DOCKER_CONFIG", inside: "config.json" },
 ];
 
-/** In the state folder: written by Jig alone. A write there could change what Jig trusts. */
-const STATE_GUARDED = ["agent-sessions", "setup-list.json", "company-sections.json", "connectors", "connector-pins"];
+/** In the state folder: written by Jig alone. A write there could change what Jig trusts, or lift a workflow's hold. */
+const STATE_GUARDED = [
+    "agent-sessions",
+    "setup-list.json",
+    "company-sections.json",
+    "connectors",
+    "connector-pins",
+    "workflows",
+    "workflow-holds.json",
+];
 /** In the state folder: the masking keys would let a reader confirm a masked value, and a preview page holds text that
  *  was never masked. `jig-core` writes today's keys to `mask`; `mask-keys` is protected with it. */
 const STATE_SECRETS = ["mask", "mask-keys", "previews"];

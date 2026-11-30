@@ -1,0 +1,302 @@
+// The eight conditions, decided. None is taken from what the agent says: each is read from a result this connector made
+// (a test run, an approval) and compared with the repository or the plan as it is now, so a new commit or an edited plan
+// ends a result without anyone having to notice. `status` and `advance` read pull requests now (`live`); the holds file
+// is written from the last reading, so it never waits on the network.
+import type { JigApi } from "@clawdbuilder/jig-protocol";
+import type { WorkflowSettings } from "./config.ts";
+import type { Condition, Stage } from "./definition.ts";
+import { readPullRequest } from "./forge.ts";
+import { fingerprintOf, parsePlan } from "./plan.ts";
+import { inspect } from "./repos.ts";
+import type { RepoView } from "./repos.ts";
+import type { PullRequestReading, WorkflowState } from "./store.ts";
+import { readText, ticketFiles } from "./ticket.ts";
+import type { TicketFiles } from "./ticket.ts";
+import { count, sha256, short } from "./values.ts";
+
+export interface EvidenceInit {
+    jig: JigApi;
+    settings: WorkflowSettings;
+    state: WorkflowState;
+    /** The stage whose `scenarios` limit `scenarios-pass`. */
+    stage?: Stage;
+    /** Read pull requests now, rather than use the last reading. */
+    live: boolean;
+    now: () => Date;
+    /** The person said yes to the question `advance` asked. */
+    approvedNow?: boolean;
+    signal?: AbortSignal;
+}
+
+/** One repository's part of a repository condition. */
+export interface RepoResult {
+    root: string;
+    ok: boolean;
+    /** The commit it was decided at. */
+    head?: string;
+    line: string;
+}
+
+export interface ConditionResult {
+    condition: Condition;
+    ok: boolean;
+    /** What holds, when it does; what is missing and what fixes it, when it does not. One line each. */
+    lines: string[];
+    /** For a repository condition: each bound repository's part. */
+    repos?: RepoResult[];
+}
+
+/** What the conditions are checked against, each read once: the repositories, the pull requests, the plan and notes. */
+export interface Evidence {
+    readonly init: EvidenceInit;
+    readonly files: TicketFiles;
+    view(root: string): Promise<RepoView>;
+    /** A repository's pull request: read now when live, else the last reading. */
+    reading(root: string): Promise<PullRequestReading | undefined>;
+    /** The readings made now, by repository, for the caller to save. */
+    readonly fresh: Map<string, PullRequestReading>;
+}
+
+export function evidenceFor(init: EvidenceInit): Evidence {
+    const views = new Map<string, Promise<RepoView>>();
+    const readings = new Map<string, Promise<PullRequestReading | undefined>>();
+    const fresh = new Map<string, PullRequestReading>();
+    const evidence: Evidence = {
+        init,
+        files: ticketFiles(init.settings.ticketsDir, init.state.ticket),
+        fresh,
+        view(root) {
+            let view = views.get(root);
+            if (view === undefined) {
+                view = inspect(init.jig, root, init.signal);
+                views.set(root, view);
+            }
+            return view;
+        },
+        reading(root) {
+            let reading = readings.get(root);
+            if (reading === undefined) {
+                reading = init.live
+                    ? evidence.view(root).then(async (view) => {
+                          const read = await readPullRequest(init.jig, view, init.now(), init.signal);
+                          fresh.set(root, read);
+                          return read;
+                      })
+                    : Promise.resolve(init.state.pullRequests[root]);
+                readings.set(root, reading);
+            }
+            return reading;
+        },
+    };
+    return evidence;
+}
+
+const result = (condition: Condition, ok: boolean, lines: string[], repos?: RepoResult[]): ConditionResult => ({
+    condition,
+    ok,
+    lines,
+    ...(repos === undefined ? {} : { repos }),
+});
+
+type RepoCheck = (view: RepoView, ev: Evidence) => Promise<{ ok: boolean; line: string }>;
+
+/** A repository condition: each bound repository gives its line, and the condition holds when every one does. */
+async function eachRepository(condition: Condition, ev: Evidence, check: RepoCheck): Promise<ConditionResult> {
+    const { ticket, repos } = ev.init.state;
+    if (repos.length === 0) {
+        return result(condition, false, [`no repository is bound to ${ticket}: bind one with workflow bind`], []);
+    }
+    const parts = await Promise.all(
+        repos.map(async (root): Promise<RepoResult> => {
+            const view = await ev.view(root);
+            if (view.head === undefined) {
+                return { root, ok: false, line: `${view.name}: ${view.problem ?? "there is no commit yet"}` };
+            }
+            const { ok, line } = await check(view, ev);
+            return { root, ok, head: view.head, line: `${view.name}: ${line}` };
+        }),
+    );
+    return result(
+        condition,
+        parts.every((part) => part.ok),
+        parts.map((part) => part.line),
+        parts,
+    );
+}
+
+function notesUpdated(ev: Evidence): ConditionResult {
+    const notes = readText(ev.files.notes);
+    const { notesAtStage, stage } = ev.init.state;
+    if (notes === undefined) {
+        return result("notes-updated", false, [`notes.md does not exist: write what you learn in ${ev.files.notes}`]);
+    }
+    const changed = notesAtStage === null ? notes.trim() !== "" : sha256(notes) !== notesAtStage;
+    return changed
+        ? result("notes-updated", true, [`notes.md changed since the stage ${stage} began`])
+        : result("notes-updated", false, [
+              `notes.md has not changed since the stage ${stage} began: write what you learned in ${ev.files.notes}`,
+          ]);
+}
+
+function planApproved(ev: Evidence): ConditionResult {
+    const text = readText(ev.files.plan);
+    const approved = ev.init.state.planApproved;
+    if (text === undefined) {
+        return result("plan-approved", false, [
+            `plan.md does not exist: write ${ev.files.plan}, then workflow submit_plan`,
+        ]);
+    }
+    if (approved === undefined) {
+        return result("plan-approved", false, ["the plan has not been approved: run workflow submit_plan"]);
+    }
+    const problems = parsePlan(text).problems;
+    if (approved.fingerprint !== fingerprintOf(text) || problems.length > 0) {
+        return result("plan-approved", false, [
+            "plan.md changed since it was approved: run workflow submit_plan again",
+        ]);
+    }
+    return result("plan-approved", true, [`the person approved this plan (${count(approved.scenarios, "scenario")})`]);
+}
+
+const testsPassAtHead: RepoCheck = async (view, ev) => {
+    const run = ev.init.state.tests[view.root];
+    const head = view.head as string;
+    if (run === undefined) return { ok: false, line: `no test run at ${short(head)}: run workflow test` };
+    if (run.head !== head) {
+        return {
+            ok: false,
+            line: `the last test run was at ${short(run.head)} and HEAD is ${short(head)}: run workflow test`,
+        };
+    }
+    if (!run.clean) {
+        return {
+            ok: false,
+            line: `the tests ran with uncommitted changes, which says nothing about ${short(head)}: commit, then workflow test`,
+        };
+    }
+    if (!run.passed) return { ok: false, line: `the tests ${run.summary}: fix them, commit, and run workflow test` };
+    return { ok: true, line: `the tests ${run.summary}` };
+};
+
+const reviewDone: RepoCheck = async (view, ev) => {
+    const review = ev.init.state.reviews[view.root];
+    const head = view.head as string;
+    if (review?.head === head) return { ok: true, line: `the person approved the change at ${short(head)}` };
+    const was = review === undefined ? "" : ` (the last approval was at ${short(review.head)})`;
+    return { ok: false, line: `no approved review at ${short(head)}${was}: run workflow review` };
+};
+
+const pullRequestOpen: RepoCheck = async (view, ev) => {
+    const seen = await ev.reading(view.root);
+    if (seen === undefined || (!ev.init.live && seen.branch !== view.branch)) {
+        return { ok: false, line: "the pull request has not been looked up: run workflow status" };
+    }
+    if (seen.error !== undefined) return { ok: false, line: `cannot read the pull request (${seen.error})` };
+    if (seen.pr === undefined) {
+        return { ok: false, line: `no pull request for ${seen.branch}: push the branch and open one with pr create` };
+    }
+    if (seen.pr.state !== "OPEN") {
+        return { ok: false, line: `pull request #${seen.pr.number} is ${seen.pr.state.toLowerCase()}, not open` };
+    }
+    return { ok: true, line: `pull request #${seen.pr.number} is open${seen.pr.isDraft ? " (a draft)" : ""}` };
+};
+
+const checksPass: RepoCheck = async (view, ev) => {
+    const seen = await ev.reading(view.root);
+    const head = view.head as string;
+    if (seen?.pr === undefined || seen.error !== undefined || seen.pr.state !== "OPEN") {
+        return {
+            ok: false,
+            line: "checks are read from an open pull request, and there is none (see pull-request-open)",
+        };
+    }
+    if (seen.pr.headRefOid !== head) {
+        return {
+            ok: false,
+            line: `the pull request is at ${short(seen.pr.headRefOid)} and HEAD is ${short(head)}: push first`,
+        };
+    }
+    if (!ev.init.live && seen.head !== head) {
+        return { ok: false, line: `the checks were not read at ${short(head)}: run workflow status` };
+    }
+    const checks = seen.checks ?? { pass: 0, fail: 0, pending: 0, total: 0 };
+    if (checks.total === 0) return { ok: false, line: "the pull request has no checks yet" };
+    if (checks.fail > 0) {
+        return { ok: false, line: `${count(checks.fail, "check")} of ${checks.total} failed: fix, commit and push` };
+    }
+    if (checks.pending > 0) {
+        return { ok: false, line: `${checks.pending} of ${checks.total} checks are still running` };
+    }
+    return { ok: true, line: `all ${checks.total} checks passed at ${short(head)}` };
+};
+
+function scenariosPass(ev: Evidence): ConditionResult {
+    if (!planApproved(ev).ok) {
+        return result("scenarios-pass", false, ["the plan must be approved first, so the scenarios are the ones read"]);
+    }
+    const all = parsePlan(readText(ev.files.plan) ?? "").scenarios;
+    const wanted = ev.init.stage?.scenarios;
+    const scenarios = wanted === undefined ? all : all.filter((scenario) => wanted.includes(scenario.number));
+    const lines = (wanted ?? [])
+        .filter((number) => !all.some((scenario) => scenario.number === number))
+        .map((number) => `scenario ${number}: this stage names it, and the plan does not have it`);
+    const passed: string[] = [];
+    for (const scenario of scenarios) {
+        const recorded = ev.init.state.scenarios[String(scenario.number)];
+        const at = `scenario ${scenario.number}`;
+        if (recorded === undefined)
+            lines.push(`${at}: no result yet: run it, then workflow scenario or workflow waive`);
+        else if (recorded.hash !== scenario.hash) lines.push(`${at}: its text changed since its result: run it again`);
+        else if (recorded.status === "fail") lines.push(`${at}: failed: fix the cause and record a pass with evidence`);
+        else passed.push(`${at}: ${recorded.status === "waived" ? `waived (${recorded.reason ?? ""})` : "passed"}`);
+    }
+    if (scenarios.length === 0 && lines.length === 0) lines.push("the plan has no scenarios in this stage's scope");
+    return lines.length === 0
+        ? result("scenarios-pass", true, [`${count(scenarios.length, "scenario")} passed or waived`, ...passed])
+        : result("scenarios-pass", false, lines);
+}
+
+function youApprove(ev: Evidence): ConditionResult {
+    return ev.init.approvedNow === true
+        ? result("you-approve", true, ["the person said yes to moving on"])
+        : result("you-approve", false, ["the person is asked when workflow advance runs"]);
+}
+
+/** Decides one condition. */
+export function evaluate(condition: Condition, ev: Evidence): Promise<ConditionResult> {
+    switch (condition) {
+        case "notes-updated":
+            return Promise.resolve(notesUpdated(ev));
+        case "plan-approved":
+            return Promise.resolve(planApproved(ev));
+        case "tests-pass-at-head":
+            return eachRepository(condition, ev, testsPassAtHead);
+        case "review-done":
+            return eachRepository(condition, ev, reviewDone);
+        case "pull-request-open":
+            return eachRepository(condition, ev, pullRequestOpen);
+        case "checks-pass":
+            return eachRepository(condition, ev, checksPass);
+        case "scenarios-pass":
+            return Promise.resolve(scenariosPass(ev));
+        case "you-approve":
+            return Promise.resolve(youApprove(ev));
+    }
+}
+
+/** Decides several conditions, each once, in order. */
+export async function evaluateAll(
+    conditions: readonly Condition[],
+    ev: Evidence,
+): Promise<Map<Condition, ConditionResult>> {
+    const results = new Map<Condition, ConditionResult>();
+    for (const condition of conditions) {
+        if (!results.has(condition)) results.set(condition, await evaluate(condition, ev));
+    }
+    return results;
+}
+
+/** Whether deciding these conditions reads a pull request. */
+export function readsPullRequests(conditions: readonly Condition[]): boolean {
+    return conditions.some((condition) => condition === "pull-request-open" || condition === "checks-pass");
+}

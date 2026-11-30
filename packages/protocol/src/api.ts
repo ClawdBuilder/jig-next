@@ -33,6 +33,15 @@ import type { StartWatch, WatchInfo, WatchKind } from "./watch.ts";
 export interface JigApi {
     readonly version: 1;
 
+    /** Jig's state folder, where a connector that keeps state of its own (a workflow's) writes it. Jig guards what it
+     *  writes there from the agent's file tools. Always present in a Jig runtime; optional here only so that a test's
+     *  stand-in need not have it. */
+    readonly stateDir?: string;
+    /** The folder of `jig.json`, where a relative path in a section starts. Optional like `stateDir`. */
+    readonly configDir?: string;
+    /** The home folder the runtime was given, where `~/` in a section points. Optional like `stateDir`. */
+    readonly home?: string;
+
     /** Declares how a tool's calls are classified. Declaring the same tool again replaces it. */
     declareTool(declaration: ToolDeclaration): void;
 
@@ -70,6 +79,15 @@ export interface JigApi {
 
     /** The ticket the session works on, set by jig-workflow. Records carry it. */
     setTicket(key: string | undefined): void;
+
+    /** Jig's events in this runtime (`JIG_EVENTS`, such as a workflow's stage move): a connector publishes one, a host or
+     *  another connector listens. A listener that throws does not stop the others, nor the publisher. Always present in a
+     *  Jig runtime; optional here only so that a test's stand-in need not have it. */
+    readonly events?: {
+        emit(name: string, payload: unknown): void;
+        /** Returns the function that stops listening. */
+        on(name: string, listener: (payload: unknown) => void): () => void;
+    };
 
     readonly secrets: {
         /** Resolves a reference such as `pass:github/token` through an allowed backend. The value is

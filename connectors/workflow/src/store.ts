@@ -1,0 +1,305 @@
+// A ticket's workflow state: one file, `<stateDir>/workflows/<KEY>/workflow.json`, written by this connector alone and
+// guarded from the agent's file tools. It holds the stage and each piece of evidence with the commit or the text it is
+// about, so a result stops counting when either changes. The workflow's definition is not copied: the name points at it.
+import { createPrivateFile, privateDirIn, replacePrivateFile } from "@clawdbuilder/jig-policy";
+import { isObject } from "@clawdbuilder/jig-runtime";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+
+export const WORKFLOWS_DIR = "workflows";
+export const STATE_FILE = "workflow.json";
+export const HISTORY_DIR = "workflow-history";
+const MAX_STATE_BYTES = 1024 * 1024;
+const MAX_HISTORY = 200;
+const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+export interface TestRecord {
+    /** The full commit HEAD was at when the run began. */
+    head: string;
+    passed: boolean;
+    exitCode: number | null;
+    command: string;
+    ranAt: string;
+    /** One line: how it ended, and where it ran. */
+    summary: string;
+    /** The tree had no changes, tracked or untracked, when the run began. */
+    clean: boolean;
+    sandboxed: boolean;
+    /** The JDK a Gradle build was given, or why it was left alone. */
+    java?: string;
+}
+
+/** A person's approval of a repository's change, at the exact commit they were shown. */
+export interface ReviewRecord {
+    head: string;
+    branch?: string;
+    at: string;
+}
+
+export interface ScenarioRecord {
+    status: "pass" | "fail" | "waived";
+    /** The hash of the scenario's text when it was recorded: an edited scenario needs a new result. */
+    hash: string;
+    /** For a pass: what was observed. */
+    evidence?: string;
+    /** For a waiver: the person's reason. */
+    reason?: string;
+    at: string;
+}
+
+/** The last reading of a repository's pull request. */
+export interface PullRequestReading {
+    at: string;
+    branch: string;
+    /** The local HEAD when it was read. */
+    head: string;
+    pr?: { number: number; state: string; isDraft: boolean; url: string; headRefOid: string };
+    checks?: { pass: number; fail: number; pending: number; total: number };
+    /** Why there is no reading, when there is none. */
+    error?: string;
+}
+
+export interface Move {
+    at: string;
+    via: "start" | "advance" | "back";
+    from: string | null;
+    to: string;
+}
+
+export interface WorkflowState {
+    version: 1;
+    ticket: string;
+    workflow: string;
+    startedAt: string;
+    stage: string;
+    stageSince: string;
+    /** The SHA-256 of `notes.md` when the stage began; null when there was none. */
+    notesAtStage: string | null;
+    /** The real paths of the bound repositories. */
+    repos: string[];
+    planApproved?: { fingerprint: string; at: string; scenarios: number };
+    tests: Record<string, TestRecord>;
+    reviews: Record<string, ReviewRecord>;
+    scenarios: Record<string, ScenarioRecord>;
+    pullRequests: Record<string, PullRequestReading>;
+    history: Move[];
+}
+
+export type ReadState =
+    | { kind: "none" }
+    | { kind: "state"; state: WorkflowState }
+    | { kind: "invalid"; problem: string; file: string };
+
+export function ticketDir(stateDir: string, ticket: string): string {
+    return path.join(stateDir, WORKFLOWS_DIR, ticket);
+}
+
+export function statePath(stateDir: string, ticket: string): string {
+    return path.join(ticketDir(stateDir, ticket), STATE_FILE);
+}
+
+export function newState(input: {
+    ticket: string;
+    workflow: string;
+    stage: string;
+    notes: string | null;
+    now: Date;
+}): WorkflowState {
+    const at = input.now.toISOString();
+    return {
+        version: 1,
+        ticket: input.ticket,
+        workflow: input.workflow,
+        startedAt: at,
+        stage: input.stage,
+        stageSince: at,
+        notesAtStage: input.notes,
+        repos: [],
+        tests: {},
+        reviews: {},
+        scenarios: {},
+        pullRequests: {},
+        history: [{ at, via: "start", from: null, to: input.stage }],
+    };
+}
+
+// ---- reading ------------------------------------------------------------------------------------------------------
+
+const str = (value: unknown): value is string => typeof value === "string";
+const commit = (value: unknown): value is string => str(value) && COMMIT.test(value);
+
+/** The entries of a record whose value `keep` reads; the others are dropped. */
+function entries<T>(raw: unknown, keep: (value: Record<string, unknown>) => T | undefined): Record<string, T> {
+    const out: Record<string, T> = {};
+    if (!isObject(raw)) return out;
+    for (const [key, value] of Object.entries(raw)) {
+        const kept = isObject(value) ? keep(value) : undefined;
+        if (kept !== undefined) out[key] = kept;
+    }
+    return out;
+}
+
+function testOf(raw: Record<string, unknown>): TestRecord | undefined {
+    if (!commit(raw.head) || typeof raw.passed !== "boolean" || !str(raw.command) || !str(raw.ranAt)) return undefined;
+    return {
+        head: raw.head,
+        passed: raw.passed,
+        exitCode: typeof raw.exitCode === "number" ? raw.exitCode : null,
+        command: raw.command,
+        ranAt: raw.ranAt,
+        summary: str(raw.summary) ? raw.summary : "",
+        clean: raw.clean === true,
+        sandboxed: raw.sandboxed === true,
+        ...(str(raw.java) ? { java: raw.java } : {}),
+    };
+}
+
+function reviewOf(raw: Record<string, unknown>): ReviewRecord | undefined {
+    if (!commit(raw.head) || !str(raw.at)) return undefined;
+    return { head: raw.head, at: raw.at, ...(str(raw.branch) ? { branch: raw.branch } : {}) };
+}
+
+function scenarioOf(raw: Record<string, unknown>): ScenarioRecord | undefined {
+    if (!["pass", "fail", "waived"].includes(String(raw.status)) || !str(raw.hash) || !str(raw.at)) return undefined;
+    return {
+        status: raw.status as ScenarioRecord["status"],
+        hash: raw.hash,
+        at: raw.at,
+        ...(str(raw.evidence) ? { evidence: raw.evidence } : {}),
+        ...(str(raw.reason) ? { reason: raw.reason } : {}),
+    };
+}
+
+function countsOf(raw: unknown): PullRequestReading["checks"] {
+    if (!isObject(raw)) return undefined;
+    const { pass, fail, pending, total } = raw;
+    const numbers = [pass, fail, pending, total].every((n) => typeof n === "number" && Number.isInteger(n) && n >= 0);
+    return numbers ? ({ pass, fail, pending, total } as NonNullable<PullRequestReading["checks"]>) : undefined;
+}
+
+function readingOf(raw: Record<string, unknown>): PullRequestReading | undefined {
+    if (!str(raw.at) || !str(raw.branch) || !str(raw.head)) return undefined;
+    const { pr } = raw;
+    const checks = countsOf(raw.checks);
+    return {
+        at: raw.at,
+        branch: raw.branch,
+        head: raw.head,
+        ...(isObject(pr) && typeof pr.number === "number" && str(pr.state) && str(pr.url) && str(pr.headRefOid)
+            ? {
+                  pr: {
+                      number: pr.number,
+                      state: pr.state,
+                      isDraft: pr.isDraft === true,
+                      url: pr.url,
+                      headRefOid: pr.headRefOid,
+                  },
+              }
+            : {}),
+        ...(checks === undefined ? {} : { checks }),
+        ...(str(raw.error) ? { error: raw.error } : {}),
+    };
+}
+
+/** The state, or why it is not one. A malformed entry of a collection is dropped and the rest kept. */
+function normalize(raw: unknown, ticket: string): WorkflowState | string {
+    if (!isObject(raw)) return "not a JSON object";
+    if (raw.version !== 1) return `version ${JSON.stringify(raw.version)} is not one this connector reads`;
+    for (const key of ["workflow", "startedAt", "stage", "stageSince"] as const) {
+        if (!str(raw[key])) return `${key} is missing`;
+    }
+    if (raw.ticket !== ticket) return `it is the state of ${JSON.stringify(raw.ticket)}, not ${ticket}`;
+    const plan = raw.planApproved;
+    return {
+        version: 1,
+        ticket,
+        workflow: raw.workflow as string,
+        startedAt: raw.startedAt as string,
+        stage: raw.stage as string,
+        stageSince: raw.stageSince as string,
+        notesAtStage: str(raw.notesAtStage) ? raw.notesAtStage : null,
+        repos: Array.isArray(raw.repos) ? raw.repos.filter((repo) => str(repo) && path.isAbsolute(repo)) : [],
+        ...(isObject(plan) && str(plan.fingerprint) && str(plan.at) && typeof plan.scenarios === "number"
+            ? { planApproved: { fingerprint: plan.fingerprint, at: plan.at, scenarios: plan.scenarios } }
+            : {}),
+        tests: entries(raw.tests, testOf),
+        reviews: entries(raw.reviews, reviewOf),
+        scenarios: entries(raw.scenarios, scenarioOf),
+        pullRequests: entries(raw.pullRequests, readingOf),
+        history: Array.isArray(raw.history)
+            ? raw.history.flatMap((move): Move[] =>
+                  isObject(move) &&
+                  str(move.at) &&
+                  str(move.to) &&
+                  ["start", "advance", "back"].includes(String(move.via))
+                      ? [
+                            {
+                                at: move.at,
+                                via: move.via as Move["via"],
+                                from: str(move.from) ? move.from : null,
+                                to: move.to,
+                            },
+                        ]
+                      : [],
+              )
+            : [],
+    };
+}
+
+export function readState(stateDir: string, ticket: string): ReadState {
+    const file = statePath(stateDir, ticket);
+    let raw: unknown;
+    try {
+        if (statSync(file).size > MAX_STATE_BYTES)
+            return { kind: "invalid", file, problem: "it is larger than it can be" };
+        raw = JSON.parse(readFileSync(file, "utf8"));
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return { kind: "none" };
+        return { kind: "invalid", file, problem: `it cannot be read (${(error as Error).message.split("\n")[0]})` };
+    }
+    const state = normalize(raw, ticket);
+    return typeof state === "string" ? { kind: "invalid", file, problem: state } : { kind: "state", state };
+}
+
+/** The tickets that have a state file, sorted. */
+export function tickets(stateDir: string): string[] {
+    try {
+        return readdirSync(path.join(stateDir, WORKFLOWS_DIR))
+            .filter((name) => !name.startsWith("."))
+            .sort();
+    } catch {
+        return [];
+    }
+}
+
+// ---- writing ------------------------------------------------------------------------------------------------------
+
+/** Writes the state through a temporary file and a rename, private: a crash leaves the old state or the new. */
+export function writeState(stateDir: string, state: WorkflowState): void {
+    privateDirIn(stateDir, WORKFLOWS_DIR, state.ticket);
+    const trimmed = { ...state, history: state.history.slice(-MAX_HISTORY) };
+    replacePrivateFile(statePath(stateDir, state.ticket), `${JSON.stringify(trimmed, null, 2)}\n`);
+}
+
+/** Keeps the state that is being replaced, as it was on disk, in the ticket's history folder. Returns the file. */
+export function archiveState(stateDir: string, ticket: string, now: Date): string {
+    const folder = privateDirIn(stateDir, WORKFLOWS_DIR, ticket, HISTORY_DIR);
+    const stamp = now.toISOString().replace(/[:.]/g, "-");
+    const file = path.join(folder, `${stamp}.json`);
+    createPrivateFile(file, readFileSync(statePath(stateDir, ticket), "utf8"));
+    return file;
+}
+
+/** What replacing a state would set aside, as short phrases, for the question and the refusal. */
+export function whatIsKept(state: WorkflowState): string[] {
+    const kept = [`the stage (${state.stage})`];
+    if (state.planApproved !== undefined) kept.push("the plan approval");
+    const counts: Array<[number, string]> = [
+        [state.repos.length, "bound repository"],
+        [Object.keys(state.tests).length, "test result"],
+        [Object.keys(state.reviews).length, "review"],
+        [Object.keys(state.scenarios).length, "scenario result"],
+    ];
+    for (const [n, what] of counts) if (n > 0) kept.push(`${n} ${what}${n === 1 ? "" : "s"}`);
+    return kept;
+}

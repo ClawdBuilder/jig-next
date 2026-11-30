@@ -25,6 +25,11 @@ One entry point, `src/index.ts`, which names every export.
 - **Paths**: `defaultProtectedPaths`, `stateFolderPaths` (`protected-defaults.ts`); `checkOperationPath`, `mergeProtected`
   (`protected-paths.ts`; path reading in `path-forms.ts`); `RUNS_LATER` (`runs-later.ts`).
 - **Folders**: `configDir`, `resolveConfigFile`, `stateDir` and the private file writers (`paths.ts`).
+- **Workflow holds** (`workflow-holds.ts`): `readWorkflowHolds(stateDir)` reads `<stateDir>/workflow-holds.json`
+  (`WORKFLOW_HOLDS_FILE`, written by `connectors/workflow`), and `checkWorkflowHolds(op, ctx)` matches an operation
+  against it: file writes, shell commands (`cd`, `git -C`, `sh -c` followed) and tool calls inside a hold's bound
+  repositories. `evaluateOperation` runs it after the role policy (`finalSource: "gate"`). `headOf(repo)` reads a HEAD
+  from git's files for holds met at a commit (`metAt`); `workflowFolders` names the guarded folders of workflow files.
 - **Also**: role policy and gate (`role-policy.ts`, `role-gate.ts`), `createRedactor` (`redact.ts`), record lines
   (`records.ts`), renamed actions (`action-names.ts`).
 
@@ -37,7 +42,8 @@ One entry point, `src/index.ts`, which names every export.
   `extraPaths` or `extraProtectedPaths`.
 - **Strict when unsure.** In `evaluateOperation`, `hasUI` and `sandboxActive` default to false, the shipped rules are on, and
   a configuration with a problem lets only reads go on. The loader leaves out a wrong entry and keeps the valid ones.
-- **Only tighter.** Shipped rules, the role policy and the configuration check never loosen a decision. A rule that names
+- **Only tighter.** Shipped rules, the role policy, the workflow holds and the configuration check never loosen a
+  decision. A holds file that is there and cannot be read denies every call that is not a read. A rule that names
   `bash` covers every `shell.exec`. A classification rule cannot turn a file write or a shell command into a read.
 - **What `extends` cannot loosen**: production stays production, a mask stays on, protected paths and mask fields add up,
   and no rule lowers the floor.
@@ -53,7 +59,8 @@ One entry point, `src/index.ts`, which names every export.
 
 ## Side Effects
 
-- Reads `jig.json` and the files it extends; reads folder entries and links to match paths.
+- Reads `jig.json` and the files it extends; reads folder entries and links to match paths; reads the workflow holds
+  file and, for a hold met at a commit, the repository's `HEAD` and refs.
 - Writes only when a caller asks: the private file helpers, `writeRecord` and `cleanupRecords`.
 - No network, no child process.
 

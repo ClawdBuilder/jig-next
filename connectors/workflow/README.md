@@ -1,0 +1,105 @@
+# @clawdbuilder/jig-workflow
+
+Ticket workflows for Jig. A workflow is a JSON file of stages: each stage has a goal and exit conditions, and the work
+leaves a stage only when its conditions are met. The `workflow` tool decides every condition itself, from evidence it
+records (an approved plan, tests at HEAD, a reviewed commit, the pull request and its checks, scenario results), and
+writes the **holds** in force to Jig's state folder, where every Jig judgement reads them: a Claude Code hook in
+another process holds `git push` in the shell just as the gateway holds the `pr` tool.
+
+## A workflow file
+
+Put `<name>.json` in the `workflows` folder beside `jig.json` (or in a folder `workflow.folders` names):
+
+```json
+{
+    "name": "feature",
+    "description": "A change from plan to acceptance",
+    "match": { "ticket": "^PROJ-\\d+$" },
+    "branch": "feature/{ticket}",
+    "stages": [
+        { "id": "understand", "goal": "Write what you learn in the notes", "exit": ["notes-updated"] },
+        { "id": "plan", "goal": "Write plan.md and have it approved", "exit": ["plan-approved"] },
+        { "id": "build", "exit": ["tests-pass-at-head", "review-done"] },
+        { "id": "deliver", "exit": ["pull-request-open", "checks-pass"], "tools": ["pr"] },
+        { "id": "accept", "exit": ["scenarios-pass", "you-approve"], "scenarios": [1, 2] },
+        { "id": "done" }
+    ],
+    "holds": [
+        { "until": "plan-approved", "calls": ["git commit", "write", "edit"] },
+        { "until": "tests-pass-at-head", "calls": ["git push", "pr create"] }
+    ]
+}
+```
+
+A file is checked strictly: an unknown field, condition or stage, or a duplicate stage id, rejects that file with the
+key at fault, and `workflow list` reports it; the other files still load. `name` must match the file's name.
+
+## The conditions
+
+| Condition | Met when |
+|---|---|
+| `notes-updated` | `notes.md` in the ticket folder changed since the stage began |
+| `plan-approved` | `plan.md` is valid and is the text the person approved (SHA-256 fingerprint) |
+| `tests-pass-at-head` | each bound repository passed `workflow test` at its HEAD, on a clean tree |
+| `review-done` | the person approved `workflow review` of each bound repository at its HEAD |
+| `pull-request-open` | each bound repository's branch has an open pull request (`gh pr view`) |
+| `checks-pass` | that pull request is at HEAD and all its checks passed |
+| `scenarios-pass` | each scenario in scope (`stage.scenarios`, else all) passed with evidence, or was waived |
+| `you-approve` | the person said yes to `workflow advance` out of this stage |
+
+## Holds
+
+A hold's `calls` name what waits for its `until` condition, inside the ticket's bound repositories:
+
+- `write` or `edit`: every file write (either word holds both);
+- `bash`: every shell command;
+- `git push`, `git commit`, any `<program> <subcommand>`: that command in the shell, also after `cd <dir> &&`, through
+  `git -C <dir>` and inside `sh -c`; `pr create` and `release create` also hold `gh`'s and `glab`'s own commands;
+- any other tool, or `<tool> <action>`, such as `pr create`: that tool's calls in a bound repository.
+
+The connector writes `<stateDir>/workflow-holds.json` whenever a workflow changes and on `status`. A condition about a
+commit (`tests-pass-at-head`, `review-done`, `checks-pass`) is written with the commit it was met at, so the hold is
+back the moment HEAD moves, without waiting for the next workflow call. Ticket conditions (the plan, the notes, the
+scenarios) are read again at the next `workflow` call. A workflow at its last stage holds nothing. A holds file that
+cannot be read blocks every call that is not a read until `workflow status` writes it again.
+
+## The `workflow` section of `jig.json`
+
+| Field | Default | Meaning |
+|---|---|---|
+| `folders` | none | More folders of workflow files: absolute, `~/...`, or from `jig.json`'s folder. A company's and yours add up |
+| `disabled` | none | Workflows to leave out, by name. A company's and yours add up |
+| `ticketsDir` | `$XDG_DATA_HOME/jig/tickets` | Where `<KEY>/notes.md` and `<KEY>/plan.md` are; the agent writes there |
+| `tests` | by build file | A test command per repository (folder name or origin's name): a string, or `{ command, env, outside }` |
+| `testTimeoutSeconds` | `900` | How long one test run may take, at most 7200 |
+
+```json
+{ "workflow": { "tests": {
+    "orders-api": { "command": "./gradlew test", "env": { "JAVA_HOME": "~/.sdkman/candidates/java/17.0.9-tem" } },
+    "billing": { "command": "npm test", "outside": true }
+} } }
+```
+
+Without an entry, the command comes from the build file: `./gradlew test`, `gradle test`, `mvn test`, `npm test`,
+`go test ./...`, `cargo test` or `pytest`. For a Gradle wrapper the connector picks an installed JDK that the wrapper's
+Gradle runs on and the build asks for (from `JAVA_HOME`, `PATH`, `~/.sdkman/candidates/java` and `/usr/lib/jvm`). An
+`env` name that looks like a credential (`TOKEN`, `SECRET`, `KEY`, `PASSWORD`, `AUTH`, `COOKIE`, `AWS_*`, ...) is
+refused: `jig.json` must not hold one in clear.
+
+## Files
+
+- `<ticketsDir>/<KEY>/notes.md`, `plan.md`: the agent's, made on `start` when missing and never overwritten.
+- `<stateDir>/workflows/<KEY>/workflow.json`: the state, mode 0600 in a 0700 folder, written through a temporary file
+  and a rename. `start` with `replace: true` keeps the old one in `workflow-history/`.
+- `<stateDir>/workflow-holds.json`: the holds in force, mode 0600.
+
+Jig guards the state, the holds file and the workflow folders from the agent's file tools.
+
+## Use
+
+```ts
+import { createWorkflowConnector } from "@clawdbuilder/jig-workflow";
+const connectors = [createWorkflowConnector()];
+```
+
+The Claude Code plugin's gateway has it built in. The skill in `skills/workflow/SKILL.md` teaches an agent the flow.

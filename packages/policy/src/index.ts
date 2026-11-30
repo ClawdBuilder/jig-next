@@ -112,3 +112,12 @@ export type { RunsLaterPath } from "./runs-later.ts";
 export { matchShipped } from "./shipped-match.ts";
 export { SHIPPED_RULES } from "./shipped-rules.ts";
 export type { ShippedHit, ShippedRule } from "./shipped-rules.ts";
+export {
+    checkWorkflowHolds,
+    headOf,
+    readWorkflowHolds,
+    WORKFLOW_HOLDS_FILE,
+    workflowFolders,
+    WORKFLOWS_FOLDER,
+} from "./workflow-holds.ts";
+export type { ActiveWorkflowHold, WorkflowHoldsContext, WorkflowHoldsFile } from "./workflow-holds.ts";

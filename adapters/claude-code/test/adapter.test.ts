@@ -120,7 +120,9 @@ describe("setup and removal", () => {
         assert.ok(settings.permissions.deny.includes("Edit(~/.claude/settings.json)"));
         assert.ok(settings.permissions.deny.includes("Read(~/.claude/.credentials.json)"));
         assert.equal(settings.permissions.allow, undefined);
-        assert.ok(!settings.permissions.deny.some((rule: string) => rule.includes("work")), "nothing of one project");
+        const project = /\/work(?:[/)]|$)/;
+        assert.ok(!settings.permissions.deny.some((rule: string) => project.test(rule)), "nothing of one project");
+        assert.ok(settings.permissions.deny.some((rule: string) => rule.includes("workflow-holds.json")));
         assert.equal(readSetupManifest(ctx.stateDir)?.appliedAt, "2026-03-04T05:06:07.000Z");
         assert.deepEqual(await adapter.planSetup(ctx), []);
         await remove();

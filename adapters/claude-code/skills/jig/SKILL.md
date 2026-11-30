@@ -43,6 +43,12 @@ waits.
   `jig.json`. Reads (`get`, `search` with JQL, `comments` and the rest) run at once; every change asks first and shows
   the text as Jira will render it. Text is Jira wiki markup, not Markdown. `get` an issue before you change it. When a
   write says the issue changed since the preview, nothing was sent: read it again, then retry.
+- Ticket workflows have one built in: `workflow`. It takes a ticket through the stages of a workflow file, beside `pr`,
+  `release`, `logs` and `jira`. Start with `action: "status"` and the `ticket`; it says the stage, what each exit
+  condition still needs and the next step. The tool records the evidence itself (`submit_plan`, `test`, `review`,
+  `scenario`), and `advance` moves on only when every condition is met. A refusal that says `held by workflow` names
+  the condition a call waits for, such as `git push` waiting for tests at HEAD: do the step it names, then try again.
+  Holds cover the shell as well as the tools, and only evidence lifts them.
 - If a refusal names a tool this session does not have, ask the person to make the change themselves.
 
 ## A broken configuration

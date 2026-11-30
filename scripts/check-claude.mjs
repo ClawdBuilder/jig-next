@@ -3,18 +3,30 @@
 //   1. `npm pack --workspace=@clawdbuilder/jig-claude-code` runs `prepack` (esbuild) and writes the tarball;
 //   2. the tarball is unpacked into a temporary folder and checked: manifests, hooks, skill and both bundles are there,
 //      and no `bin/`, `test/` or `EGM.md` slipped in;
-//   3. `dist/jig-hook.mjs` stays small and pure (no Pi, MCP, `node:http`, `marked` or connector) and denies a secret
-//      path read and a `gh pr merge` command while allowing a normal workspace read;
-//   4. `dist/jig-gateway.mjs` starts over stdio MCP with no `node_modules`, lists `jig`, `jira`, `logs`, `pr` and
-//      `release`, answers `jig status` cleanly, and exits 0 when stdin closes.
+//   3. `dist/jig-hook.mjs` stays small and pure (no Pi, MCP, `node:http`, `node:child_process`, `marked` or connector),
+//      denies a secret path read and a `gh pr merge` command while allowing a normal workspace read, and enforces the
+//      workflow holds another process wrote to the state folder: a write and `git push` in a held folder are denied
+//      while a read there still goes;
+//   4. `dist/jig-gateway.mjs` starts over stdio MCP with no `node_modules`, lists `jig`, `jira`, `logs`, `pr`,
+//      `release` and `workflow`, answers `jig status` cleanly, and exits 0 when stdin closes.
 //   node scripts/check-claude.mjs [--keep]
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+    statSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 const REPO = path.resolve(import.meta.dirname, "..");
-const MAX_HOOK_BYTES = 250 * 1024;
+const MAX_HOOK_BYTES = 128 * 1024;
 const REQUIRED_FILES = [
     ".claude-plugin/plugin.json",
     ".claude-plugin/marketplace.json",
@@ -27,11 +39,14 @@ const FORBIDDEN_HOOK_TOKENS = [
     "@earendil-works/pi-",
     "@modelcontextprotocol/",
     "node:http",
+    "node:child_process",
     "marked",
     "git-forge",
     "jig-logs",
     "jig-jira",
     "createJiraConnector",
+    "jig-workflow",
+    "createWorkflowConnector",
     // esbuild names each bundled source file in a comment, so this finds any connector's code.
     "connectors/",
 ];
@@ -79,7 +94,7 @@ function checkPackageContents(pkgDir, tarEntries) {
 }
 
 /** Runs the unpacked hook bundle in an isolated environment and checks key policy verdicts. */
-function checkHook(hookFile, { env, cwd, home }) {
+function checkHook(hookFile, { env, cwd, home, stateDir }) {
     const ask = (payload) => {
         const out = run(process.execPath, [hookFile], {
             env,
@@ -120,6 +135,44 @@ function checkHook(hookFile, { env, cwd, home }) {
     });
     if (allow.hookSpecificOutput?.permissionDecision !== undefined) {
         throw new Error(`hook unexpectedly blocked workspace read: ${JSON.stringify(allow)}`);
+    }
+
+    checkWorkflowHolds(ask, { cwd, stateDir });
+}
+
+/** The holds the workflow connector writes, read by the hook in its own process: what they hold in `cwd` is denied. */
+function checkWorkflowHolds(ask, { cwd, stateDir }) {
+    const file = path.join(stateDir, "workflow-holds.json");
+    const hold = {
+        ticket: "ACME-1",
+        workflow: "feature",
+        stage: "build",
+        until: "tests-pass-at-head",
+        calls: ["write", "edit", "git push"],
+        repos: [cwd],
+    };
+    writeFileSync(file, JSON.stringify({ version: 1, holds: [hold] }));
+    try {
+        const decided = (payload) =>
+            ask({ hook_event_name: "PreToolUse", session_id: "check-claude", cwd, ...payload });
+        const write = decided({
+            tool_name: "Write",
+            tool_input: { file_path: path.join(cwd, "src.ts"), content: "x" },
+        });
+        const reason = write.hookSpecificOutput?.permissionDecisionReason ?? "";
+        if (write.hookSpecificOutput?.permissionDecision !== "deny" || !reason.startsWith("held by workflow feature")) {
+            throw new Error(`hook did not hold a Write in a held folder: ${JSON.stringify(write)}`);
+        }
+        const push = decided({ tool_name: "Bash", tool_input: { command: "git push origin HEAD" } });
+        if (push.hookSpecificOutput?.permissionDecision !== "deny") {
+            throw new Error(`hook did not hold git push in a held folder: ${JSON.stringify(push)}`);
+        }
+        const read = decided({ tool_name: "Read", tool_input: { file_path: path.join(cwd, "README.md") } });
+        if (read.hookSpecificOutput?.permissionDecision !== undefined) {
+            throw new Error(`hook held a read in a held folder: ${JSON.stringify(read)}`);
+        }
+    } finally {
+        rmSync(file, { force: true });
     }
 }
 
@@ -187,7 +240,7 @@ async function checkGateway(gatewayFile, { env, cwd, configDir }) {
         const listed = await request(2, "tools/list", {});
         if (listed.error !== undefined) throw new Error(`tools/list failed: ${JSON.stringify(listed.error)}`);
         names = (listed.result?.tools ?? []).map((tool) => tool.name).sort();
-        for (const required of ["jig", "jira", "logs", "pr", "release"]) {
+        for (const required of ["jig", "jira", "logs", "pr", "release", "workflow"]) {
             if (!names.includes(required)) {
                 throw new Error(`gateway did not list ${required}; listed: ${names.join(", ")}`);
             }
@@ -249,7 +302,7 @@ async function main() {
 
         const hookFile = path.join(pkgDir, "dist/jig-hook.mjs");
         const gatewayFile = path.join(pkgDir, "dist/jig-gateway.mjs");
-        checkHook(hookFile, { env, cwd, home });
+        checkHook(hookFile, { env, cwd, home, stateDir });
         const tools = await checkGateway(gatewayFile, { env, cwd, configDir });
 
         const hookKiB = (statSync(hookFile).size / 1024).toFixed(1);

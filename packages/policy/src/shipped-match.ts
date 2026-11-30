@@ -6,7 +6,7 @@ import { SHIPPED_RULES } from "./shipped-rules.ts";
 import type { ShippedHit, ShippedRule } from "./shipped-rules.ts";
 
 /** How deep `sh -c` text inside `sh -c` text is followed. */
-const MAX_DEPTH = 8;
+export const MAX_DEPTH = 8;
 
 const SEPARATORS = /[;&|<>`(){}\r\n]/;
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/;
@@ -32,7 +32,7 @@ const WRAPPERS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
 
 /** The words of one segment, split on white space outside quotes, with quotes and escapes removed. A quote that is not
  *  closed runs to the end. */
-function wordsOf(segment: string): string[] {
+export function wordsOf(segment: string): string[] {
     const words: string[] = [];
     let word = "";
     let started = false;
@@ -73,7 +73,7 @@ function programName(word: string): string {
 }
 
 /** The program a segment runs, and the words after it. Assignments, shell keywords and wrappers come first. */
-function commandOf(words: readonly string[]): { program: string; args: string[]; text?: string } | undefined {
+export function commandOf(words: readonly string[]): { program: string; args: string[]; text?: string } | undefined {
     let wrapper: string | undefined;
     for (let i = 0; i < words.length; i++) {
         const word = words[i] as string;
@@ -100,7 +100,7 @@ function commandOf(words: readonly string[]): { program: string; args: string[];
 }
 
 /** The text a shell is given with `-c`, also inside a group of flags such as `-lc`. */
-function shellText(args: readonly string[]): string | undefined {
+export function shellText(args: readonly string[]): string | undefined {
     let takesText = false;
     for (let i = 0; i < args.length; i++) {
         const arg = args[i] as string;
@@ -112,7 +112,7 @@ function shellText(args: readonly string[]): string | undefined {
 }
 
 /** The first `count` subcommand words: flags are skipped, and `-R`/`--repo` with the value that follows. */
-function subcommands(args: readonly string[], count: number): string[] {
+export function subcommands(args: readonly string[], count: number): string[] {
     const out: string[] = [];
     for (let i = 0; i < args.length && out.length < count; i++) {
         const arg = args[i] as string;
@@ -122,10 +122,19 @@ function subcommands(args: readonly string[], count: number): string[] {
     return out;
 }
 
+/** Whether a program is a shell, whose `-c` text is a command of its own. */
+export function isShell(program: string): boolean {
+    return SHELLS.has(program);
+}
+
+/** A command with its line continuations joined: a backslash before a line break joins the lines; a doubled backslash
+ *  is a backslash, and the break stays. */
+export function joinedLines(command: string): string {
+    return command.replace(/(\\\\)|\\\r?\n/g, (_match, pair: string | undefined) => pair ?? "");
+}
+
 function collect(command: string, rules: readonly ShippedRule[], depth: number, hits: ShippedHit[]): void {
-    // A backslash before a line break joins the lines; a doubled backslash is a backslash, and the break stays.
-    const joined = command.replace(/(\\\\)|\\\r?\n/g, (_match, pair: string | undefined) => pair ?? "");
-    for (const segment of joined.split(SEPARATORS)) {
+    for (const segment of joinedLines(command).split(SEPARATORS)) {
         const run = commandOf(wordsOf(segment));
         if (run === undefined) continue;
         const nested = run.text ?? (SHELLS.has(run.program) ? shellText(run.args) : undefined);

@@ -1,7 +1,8 @@
 // One call, judged from nothing but its arguments: what a hook or a gateway uses, with no session to keep. It puts the
 // parts together in the order that matters: protected paths, classification, the decision with the shipped shell rules,
-// the role's policy, and failing closed on a broken configuration. Each part after the decision can only make it
-// stricter. It keeps nothing between calls and writes nothing; `records.ts` writes what a caller wants kept.
+// the role's policy, the workflow holds in force, and failing closed on a broken configuration. Each part after the
+// decision can only make it stricter. It keeps nothing between calls and writes nothing; `records.ts` writes what a caller
+// wants kept.
 import type {
     Decision,
     DecisionSource,
@@ -26,6 +27,7 @@ import { readRolePolicy } from "./role-policy.ts";
 import { SHIPPED_RULES } from "./shipped-rules.ts";
 import type { ShippedRule } from "./shipped-rules.ts";
 import { errorMessage } from "./values.ts";
+import { checkWorkflowHolds, workflowFolders } from "./workflow-holds.ts";
 
 /** Everything one judgement needs. What is left out takes the stricter choice. */
 export interface PolicyEvalContext {
@@ -61,6 +63,8 @@ export interface PolicyEvaluation {
     /** What the rules and the floor decided, before the role policy and the configuration check. */
     verdict: Verdict;
     roleVerdict?: GateVerdict;
+    /** Set when a workflow's hold denied the call. */
+    workflowHold?: GateVerdict;
     finalDecision: Decision;
     finalSource: DecisionSource;
     finalReason?: string;
@@ -100,6 +104,9 @@ function protectedFor(op: Operation, ctx: PolicyEvalContext, env: NodeJS.Process
         folders.add(expandProtected(op.cwd, home) ?? flavour(undefined).resolve(ctx.cwd, op.cwd));
     }
     const secretFiles = referencedSecretFiles(config, home);
+    const configDir = ctx.configDir ?? flavour(undefined).dirname(config.configFile);
+    const sections = [config.sectionDefaults.workflow, config.sections.workflow];
+    const workflows = workflowFolders(sections, configDir, home);
     const defaults = [...folders].flatMap((cwd) =>
         defaultProtectedPaths({
             home,
@@ -110,8 +117,9 @@ function protectedFor(op: Operation, ctx: PolicyEvalContext, env: NodeJS.Process
             ...(ctx.agentName === undefined ? {} : { agentName: ctx.agentName }),
             pass: config.secrets.pass,
             ...(secretFiles.length === 0 ? {} : { secretFiles }),
-            // Every file the policy came from, and the one it would come from, even before it exists.
-            extraPaths: [config.configFile, ...config.files, ...(ctx.extraProtectedPaths ?? [])],
+            // Every file the policy came from, and the one it would come from, even before it exists, and the folders of
+            // the workflow files, whose holds an edit would change.
+            extraPaths: [config.configFile, ...config.files, ...workflows, ...(ctx.extraProtectedPaths ?? [])],
         }),
     );
     const configured = (["personal", "company"] as const).flatMap((source) =>
@@ -229,6 +237,19 @@ function judge(op: Operation, ctx: PolicyEvalContext): PolicyEvaluation {
                 : { decision: role.decision, source: "gate", reason: role.reason };
     }
 
+    // A workflow's hold, which another process may have put in force, as the workflow connector's gate would.
+    const hold =
+        final.decision === "deny"
+            ? undefined
+            : checkWorkflowHolds(op, {
+                  stateDir: ctx.stateDir ?? stateDir(env),
+                  cwd: ctx.cwd,
+                  home: ctx.home,
+                  effect: classification.effect,
+                  ...(classification.action === undefined ? {} : { action: classification.action }),
+              });
+    if (hold !== undefined) final = { decision: "deny", source: "gate", reason: hold.reason };
+
     const problem = config.problems[0];
     const reads = classification.effect === "read" && op.kind !== "shell.exec" && op.kind !== "file.write";
     // A protected path's own refusal says more than the configuration's problem does.
@@ -246,6 +267,7 @@ function judge(op: Operation, ctx: PolicyEvalContext): PolicyEvaluation {
         classification,
         verdict,
         ...(role === undefined ? {} : { roleVerdict: role }),
+        ...(hold === undefined ? {} : { workflowHold: hold }),
         finalDecision: final.decision,
         finalSource: final.source,
         ...(final.reason === undefined ? {} : { finalReason: final.reason }),
