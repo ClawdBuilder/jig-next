@@ -119,5 +119,6 @@ export {
     WORKFLOW_HOLDS_FILE,
     workflowFolders,
     WORKFLOWS_FOLDER,
+    workflowTicketsDir,
 } from "./workflow-holds.ts";
 export type { ActiveWorkflowHold, WorkflowHoldsContext, WorkflowHoldsFile } from "./workflow-holds.ts";

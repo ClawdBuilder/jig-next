@@ -15,6 +15,7 @@ import {
     readWorkflowHolds,
     WORKFLOW_HOLDS_FILE,
     workflowFolders,
+    workflowTicketsDir,
 } from "@clawdbuilder/jig-policy";
 import type { ActiveWorkflowHold, WorkflowHoldsContext } from "@clawdbuilder/jig-policy";
 import type { Operation } from "@clawdbuilder/jig-protocol";
@@ -444,5 +445,75 @@ describe("the folders workflow files come from", () => {
             assert.equal(judged(target).finalDecision, "deny", target);
         }
         assert.notEqual(judged(path.join(configDir, "notes.md")).finalDecision, "deny");
+    });
+
+    test("ticket notes and plans in ticketsDir can be written without asking, while escapes and home stay protected", () => {
+        const configDir = path.join(root, "tickets-config");
+        mkdirSync(configDir, { recursive: true });
+        const file = path.join(configDir, "jig.json");
+        writeFileSync(file, "{}");
+        const config = loadPolicyConfig({ file });
+        const defaultTicketDir = path.join(home, ".local", "share", "jig", "tickets", "ACME-9");
+        mkdirSync(defaultTicketDir, { recursive: true });
+        const env = { HOME: home };
+
+        const noteWrite = evaluateOperation(write(path.join(defaultTicketDir, "notes.md")), {
+            config,
+            cwd: workspace,
+            home,
+            configDir,
+            stateDir: "",
+            env,
+            hasUI: true,
+        });
+        assert.equal(noteWrite.finalDecision, "allow");
+
+        // A sibling outside ticketsDir and workspace still asks.
+        const outsideWrite = evaluateOperation(write(path.join(home, "outside.txt")), {
+            config,
+            cwd: workspace,
+            home,
+            configDir,
+            stateDir: "",
+            env,
+            hasUI: true,
+        });
+        assert.equal(outsideWrite.finalDecision, "ask");
+
+        // A symlink inside ticketsDir escaping outside still asks or denies.
+        const escapeLink = path.join(defaultTicketDir, "escape.md");
+        symlinkSync(path.join(home, "outside.txt"), escapeLink);
+        const escapeWrite = evaluateOperation(write(escapeLink), {
+            config,
+            cwd: workspace,
+            home,
+            configDir,
+            stateDir: "",
+            env,
+            hasUI: true,
+        });
+        assert.equal(escapeWrite.finalDecision, "ask");
+
+        // Configured ticketsDir works, and a ticketsDir covering home or root is ignored.
+        assert.equal(
+            workflowTicketsDir([{ ticketsDir: "~/custom-tickets" }], configDir, home, env),
+            path.join(home, "custom-tickets"),
+        );
+        assert.equal(workflowTicketsDir([{ ticketsDir: "~" }], configDir, home, env), undefined);
+        assert.equal(workflowTicketsDir([{ ticketsDir: "/" }], configDir, home, env), undefined);
+
+        // Protected paths stay denied even if someone points ticketsDir at them.
+        writeFileSync(file, JSON.stringify({ workflow: { ticketsDir: "~/.ssh" } }));
+        const badConfig = loadPolicyConfig({ file });
+        const sshWrite = evaluateOperation(write(path.join(home, ".ssh", "config")), {
+            config: badConfig,
+            cwd: workspace,
+            home,
+            configDir,
+            stateDir: "",
+            env,
+            hasUI: true,
+        });
+        assert.equal(sshWrite.finalDecision, "deny");
     });
 });

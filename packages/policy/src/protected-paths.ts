@@ -145,7 +145,7 @@ export function mergeProtected(
 
 /** Whether a path's real form (links followed, the nearest existing folder for a file not made yet) is inside the real
  *  form of one of these folders. A link out of a folder is outside it. */
-function writableFolders(folders: readonly string[], platform: NodeJS.Platform | undefined) {
+export function writableFolders(folders: readonly string[], platform?: NodeJS.Platform) {
     const pathApi = flavour(platform);
     const real = (value: string): string => formsOf(pathApi.resolve(value), platform).at(-1) ?? value;
     const wanted = folders.map((folder) => real(folder));

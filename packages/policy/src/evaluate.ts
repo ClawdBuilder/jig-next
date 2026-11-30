@@ -20,14 +20,14 @@ import type { LoadedPolicyConfig } from "./extends.ts";
 import { flavour } from "./path-forms.ts";
 import { stateDir } from "./paths.ts";
 import { defaultProtectedPaths } from "./protected-defaults.ts";
-import { checkOperationPath, expandProtected, mergeProtected } from "./protected-paths.ts";
+import { checkOperationPath, expandProtected, mergeProtected, writableFolders } from "./protected-paths.ts";
 import type { ProtectedPath } from "./protected-paths.ts";
 import { roleGate } from "./role-gate.ts";
 import { readRolePolicy } from "./role-policy.ts";
 import { SHIPPED_RULES } from "./shipped-rules.ts";
 import type { ShippedRule } from "./shipped-rules.ts";
 import { errorMessage } from "./values.ts";
-import { checkWorkflowHolds, workflowFolders } from "./workflow-holds.ts";
+import { checkWorkflowHolds, workflowFolders, workflowTicketsDir } from "./workflow-holds.ts";
 
 /** Everything one judgement needs. What is left out takes the stricter choice. */
 export interface PolicyEvalContext {
@@ -184,11 +184,19 @@ function judge(op: Operation, ctx: PolicyEvalContext): PolicyEvaluation {
         toolInfo: ctx.toolInfo ?? (() => undefined),
         cwd: op.cwd ?? ctx.cwd,
     });
+    const configDir = ctx.configDir ?? flavour(undefined).dirname(config.configFile);
+    const tickets = workflowTicketsDir(
+        [config.sectionDefaults.workflow, config.sections.workflow],
+        configDir,
+        ctx.home,
+        env,
+    );
     const refusal = op.kind.startsWith("file.")
         ? checkOperationPath(op, {
               entries: protectedFor(op, ctx, env),
               cwd: ctx.cwd,
               home: ctx.home,
+              ...(tickets === undefined ? {} : { canWrite: writableFolders([ctx.cwd, tickets]) }),
               ...(ctx.agentName === undefined ? {} : { agentName: ctx.agentName }),
           })
         : undefined;

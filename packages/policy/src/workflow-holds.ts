@@ -14,6 +14,7 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import type { Effect, GateVerdict, Operation } from "@clawdbuilder/jig-protocol";
+import { coversHome } from "./protected-paths.ts";
 import { commandOf, isShell, joinedLines, MAX_DEPTH, shellText, subcommands, wordsOf } from "./shipped-match.ts";
 import { errorMessage, isObject } from "./values.ts";
 
@@ -450,6 +451,44 @@ export function workflowFolders(sections: readonly unknown[], configDir: string,
         }
     }
     return folders;
+}
+
+/**
+ * The folder where workflow ticket notes and plans (`<KEY>/notes.md`, `plan.md`) live: the last configured
+ * `workflow.ticketsDir` among `sections` (company defaults, then your own), else `${XDG_DATA_HOME:-~/.local/share}/jig/tickets`.
+ * Returns undefined when the resolved path covers `home` or the filesystem root, so a misconfigured value never opens
+ * the home folder to silent writes.
+ */
+export function workflowTicketsDir(
+    sections: readonly unknown[],
+    configDir: string,
+    home: string,
+    env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+    let chosen: string | undefined;
+    for (const section of sections) {
+        if (!isObject(section) || !isText(section.ticketsDir)) continue;
+        const folder = section.ticketsDir.trim();
+        if (folder === "") continue;
+        const absolute =
+            folder === "~" || folder.startsWith("~/")
+                ? home === ""
+                    ? undefined
+                    : path.join(home, folder.slice(1))
+                : path.isAbsolute(folder)
+                  ? path.resolve(folder)
+                  : configDir === ""
+                    ? undefined
+                    : path.resolve(configDir, folder);
+        if (absolute !== undefined) chosen = absolute;
+    }
+    if (chosen === undefined) {
+        const data = env.XDG_DATA_HOME;
+        if (data !== undefined && path.isAbsolute(data)) chosen = path.join(data, "jig", "tickets");
+        else if (home !== "") chosen = path.join(home, ".local", "share", "jig", "tickets");
+    }
+    if (chosen === undefined) return undefined;
+    return home !== "" && coversHome(chosen, home) ? undefined : chosen;
 }
 
 // ---- the check -----------------------------------------------------------------------------------------------------
