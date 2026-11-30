@@ -164,4 +164,32 @@ describe("programs", () => {
         const credential = { program: "gh", account: "someone", host: "github.com" } as const;
         await assert.rejects(execRun("gh", ["status"], { credential }, { env: {} }), /cannot redact/);
     });
+
+    test("reads an account token when gh lives under HOME (e.g. ~/.local/bin) outside the workspace", async () => {
+        const home = path.join(root, "home");
+        const bin = path.join(home, ".local", "bin");
+        const work = path.join(root, "repo");
+        mkdirSync(bin, { recursive: true });
+        mkdirSync(work, { recursive: true });
+        writeFileSync(
+            path.join(bin, "gh"),
+            '#!/bin/sh\nif [ "$1" = "auth" ]; then echo "gho_fake_token_123"; else echo "token=$GH_TOKEN"; fi\n',
+        );
+        chmodSync(path.join(bin, "gh"), 0o755);
+        const redacted: string[] = [];
+        const credential = { program: "gh", account: "work", host: "github.com" } as const;
+        const result = await execRun(
+            "gh",
+            ["pr", "list"],
+            { cwd: work, credential },
+            {
+                cwd: work,
+                env: { PATH: `${bin}:${process.env.PATH}`, HOME: home },
+                registerCredential: (token) => redacted.push(token),
+            },
+        );
+        assert.equal(result.code, 0);
+        assert.equal(result.stdout.trim(), "token=gho_fake_token_123");
+        assert.deepEqual(redacted, ["gho_fake_token_123"]);
+    });
 });

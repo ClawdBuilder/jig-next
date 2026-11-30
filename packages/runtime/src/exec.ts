@@ -207,8 +207,9 @@ async function ghCredentialEnv(
         {
             timeoutMs: 15_000,
             maxOutputBytes: 16 * 1024,
-            // The home folder: reading a token is not a repository operation, and an unsafe repository's config must not block it.
-            cwd: (context.env ?? process.env).HOME ?? path.parse(process.cwd()).root,
+            // The filesystem root: reading a token is not a repository operation, so an unsafe repository's config
+            // cannot block it, and HOME is not treated as an agent-writable folder (which would block `gh` in ~/.local/bin).
+            cwd: path.parse(process.cwd()).root,
             ...(options.signal === undefined ? {} : { signal: options.signal }),
         },
         context,
