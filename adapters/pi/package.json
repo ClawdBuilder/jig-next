@@ -1,6 +1,6 @@
 {
     "name": "@clawdbuilder/jig-pi",
-    "version": "0.5.11",
+    "version": "0.1.0",
     "description": "Jig adapter for Pi: detects Pi, checks and sets up Pi settings, and syncs skills with overlays without loading Pi.",
     "type": "module",
     "license": "MIT",
@@ -11,8 +11,8 @@
         ".": "./src/index.ts"
     },
     "dependencies": {
-        "@clawdbuilder/jig-policy": "0.5.11",
-        "@clawdbuilder/jig-protocol": "0.5.11"
+        "@clawdbuilder/jig-policy": "0.1.0",
+        "@clawdbuilder/jig-protocol": "0.1.0"
     },
     "files": [
         "src/**",

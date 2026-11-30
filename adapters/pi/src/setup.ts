@@ -11,7 +11,7 @@ import { piAgentDir } from "./paths.ts";
 import { mergePiSettings, PiSettingsError, unmergePiSettings } from "./settings.ts";
 import type { PiCreated, PiLocation, PiSettingsMerge } from "./settings.ts";
 
-const ADAPTER_VERSION = "0.5.11";
+const ADAPTER_VERSION = "0.1.0";
 const LIST_NAME = "setup-list.json";
 const NEW_CONFIG = "{}\n";
 

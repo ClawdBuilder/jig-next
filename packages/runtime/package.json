@@ -1,6 +1,6 @@
 {
     "name": "@clawdbuilder/jig-runtime",
-    "version": "0.5.11",
+    "version": "0.1.0",
     "description": "Stateful, agent-agnostic Jig execution runtime: secrets, PII masking, output capping, HTTP/transports/tunnels/sign-in, safe exec, lazy localhost preview server, and explicit-DI runtime container.",
     "type": "module",
     "license": "MIT",
@@ -11,8 +11,8 @@
         ".": "./src/index.ts"
     },
     "dependencies": {
-        "@clawdbuilder/jig-policy": "0.5.11",
-        "@clawdbuilder/jig-protocol": "0.5.11",
+        "@clawdbuilder/jig-policy": "0.1.0",
+        "@clawdbuilder/jig-protocol": "0.1.0",
         "marked": "18.0.11"
     },
     "files": [
