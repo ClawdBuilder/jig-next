@@ -19,6 +19,8 @@ export interface ClaudeCodeAdapterOptions {
     skillsDir?: string;
     /** Whether setup also allows this plugin's gateway tools in Claude Code's permissions. Default false. */
     allowGatewayTools?: boolean;
+    /** Optional outbound network hosts to add to `sandbox.network.allowedDomains` during setup. Default none. */
+    allowedDomains?: readonly string[];
     now?: () => Date;
 }
 
@@ -31,7 +33,11 @@ export function createClaudeCodeAdapter(options: ClaudeCodeAdapterOptions = {}):
         detect: (env) => detectClaudeCode(env, run, home(env)),
         doctor: (ctx) => doctor(ctx, { run, home: home(ctx.env) }),
         planSetup: (ctx) =>
-            planSetup(ctx, { home: home(ctx.env), allowGatewayTools: options.allowGatewayTools === true }),
+            planSetup(ctx, {
+                home: home(ctx.env),
+                allowGatewayTools: options.allowGatewayTools === true,
+                ...(options.allowedDomains === undefined ? {} : { allowedDomains: options.allowedDomains }),
+            }),
         applySetup: (changes) => applySetup(changes, now),
         removeSetup,
         async syncSkills(sources, overlays) {

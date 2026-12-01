@@ -182,6 +182,22 @@ describe("setup and removal", () => {
         assert.deepEqual(parsed(files.settings).permissions.allow, [GATEWAY_ALLOW_RULE]);
     });
 
+    test("adds sandbox.network.allowedDomains only when asked, and removal keeps the person's own domains", async () => {
+        const { adapter, ctx, files, remove } = machine({
+            allowedDomains: ["GitHub.com", "github.com", "*.gitlab.com"],
+        });
+        put(files.settings, '{ "sandbox": { "network": { "allowedDomains": ["corp.example"] } } }');
+        const changes = await adapter.planSetup(ctx);
+        await adapter.applySetup(changes);
+        assert.deepEqual(parsed(files.settings).sandbox.network.allowedDomains, [
+            "corp.example",
+            "github.com",
+            "*.gitlab.com",
+        ]);
+        await remove();
+        assert.deepEqual(parsed(files.settings), { sandbox: { network: { allowedDomains: ["corp.example"] } } });
+    });
+
     test("changes nothing when the settings or the setup list cannot be read", async () => {
         const broken = machine();
         put(broken.files.settings, "{ nope");

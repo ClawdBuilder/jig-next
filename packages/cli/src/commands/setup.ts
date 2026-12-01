@@ -4,7 +4,7 @@ import { loadPolicyConfig } from "@clawdbuilder/jig-policy";
 import type { AgentSetupContext, SetupChange } from "@clawdbuilder/jig-protocol";
 import { adapterNamed, adapterNames, detectAll } from "../adapters.ts";
 import type { RegisteredAdapter } from "../adapters.ts";
-import { booleanFlag } from "../args.ts";
+import { booleanFlag, listFlag } from "../args.ts";
 import type { ParsedArgs } from "../args.ts";
 import type { CliContext } from "../context.ts";
 import { UsageError } from "../errors.ts";
@@ -119,20 +119,41 @@ async function remove(ctx: CliContext, name: string | undefined, flags: Omit<Req
     return carryOut(ctx, request, manifest.changes, () => registered.adapter.removeSetup(manifest));
 }
 
+const DOMAIN = /^(?:\*\.)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
+
+function parseDomains(raw: readonly string[]): string[] {
+    const parsed: string[] = [];
+    for (const entry of raw) {
+        const host = entry.trim().toLowerCase();
+        if (!DOMAIN.test(host)) {
+            throw new UsageError(
+                `invalid --allow-domain "${entry}": pass a host name such as github.com or *.github.com`,
+            );
+        }
+        if (!parsed.includes(host)) parsed.push(host);
+    }
+    return parsed;
+}
+
 async function install(
     ctx: CliContext,
     name: string | undefined,
     flags: Omit<Request, "agent">,
-    allowGatewayTools: boolean,
+    options: { allowGatewayTools: boolean; allowedDomains: readonly string[] },
 ): Promise<number> {
     const registered = name === undefined ? await detectedOne(ctx) : adapterNamed(ctx.adapters, name);
     const agent = registered.adapter.name;
     let adapter = registered.adapter;
-    if (allowGatewayTools) {
+    const { allowGatewayTools, allowedDomains } = options;
+    if (allowGatewayTools || allowedDomains.length > 0) {
         if (registered.createWithOptions === undefined) {
-            throw new UsageError(`${agent} has no --allow-gateway-tools option`);
+            const flag = allowGatewayTools ? "--allow-gateway-tools" : "--allow-domain";
+            throw new UsageError(`${agent} has no ${flag} option`);
         }
-        adapter = registered.createWithOptions({ allowGatewayTools });
+        adapter = registered.createWithOptions({
+            ...(allowGatewayTools ? { allowGatewayTools } : {}),
+            ...(allowedDomains.length > 0 ? { allowedDomains } : {}),
+        });
     }
     const { env, cwd, configDir, stateDir, configFile } = ctx;
     const setup: AgentSetupContext = { env, cwd, configDir, stateDir, dryRun: flags.dryRun };
@@ -151,7 +172,9 @@ async function install(
 export async function setupCommand(ctx: CliContext, args: ParsedArgs): Promise<number> {
     const removing = booleanFlag(args, "remove");
     const allowGatewayTools = booleanFlag(args, "allow-gateway-tools");
+    const allowedDomains = parseDomains(listFlag(args, "allow-domain"));
     if (removing && allowGatewayTools) throw new UsageError("--allow-gateway-tools does not go with --remove");
+    if (removing && allowedDomains.length > 0) throw new UsageError("--allow-domain does not go with --remove");
     const flags = {
         action: removing ? ("remove" as const) : ("install" as const),
         dryRun: booleanFlag(args, "dry-run"),
@@ -159,5 +182,5 @@ export async function setupCommand(ctx: CliContext, args: ParsedArgs): Promise<n
         json: booleanFlag(args, "json"),
     };
     const [name] = args.positionals;
-    return removing ? remove(ctx, name, flags) : install(ctx, name, flags, allowGatewayTools);
+    return removing ? remove(ctx, name, flags) : install(ctx, name, flags, { allowGatewayTools, allowedDomains });
 }

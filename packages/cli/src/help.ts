@@ -30,7 +30,8 @@ of each detected agent. It changes nothing, starts no upstream server and loads 
   --json           { schema, ok, configFile, extendsFiles, agents, lines }
 
 Exits 1 when any line is an error. Warnings do not fail it.`,
-    setup: `Usage: jig setup [agent] [--dry-run] [--yes] [--remove] [--allow-gateway-tools] [--config-dir <dir>] [--json]
+    setup: `Usage: jig setup [agent] [--dry-run] [--yes] [--remove] [--allow-gateway-tools] [--allow-domain <host>]...
+                 [--config-dir <dir>] [--json]
 
 Shows what would change, asks, then applies it. The agent may be left out when one is detected; with --remove, when one
 is set up. With no terminal to ask at, nothing changes without --yes.
@@ -39,6 +40,7 @@ is set up. With no terminal to ask at, nothing changes without --yes.
   -y, --yes               Apply without asking
   --remove                Take out what setup applied; what you changed since stays
   --allow-gateway-tools   Also let the agent run Jig's gateway tools without its own question (Jig still asks)
+  --allow-domain <host>   Also allow this outbound host in the sandbox (repeatable, e.g. github.com)
   --json                  { schema, agent, action, dryRun, applied, changes }`,
     status: `Usage: jig status [--config-dir <dir>] [--json]
 

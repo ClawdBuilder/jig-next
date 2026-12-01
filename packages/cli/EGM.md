@@ -32,12 +32,12 @@ command is given, all injectable through `CliOptions`), `adapters.ts`, `settings
 
 **Agents.** `defaultAdapters(options)` gives [Claude Code](../../adapters/claude-code/EGM.md) (`claude-code`) and
 [Pi](../../adapters/pi/EGM.md) (`pi`), in that order, sharing `env`, `home`, `now` and `runProgram` (which is told which
-program to run). `skillsDir` and `allowGatewayTools` reach Claude Code alone. With both detected, `setup` needs a name,
+program to run). `skillsDir`, `allowGatewayTools` and `allowedDomains` reach Claude Code alone. With both detected, `setup` needs a name,
 and so does `setup --remove` once both are set up; `doctor`, `status` and `skills sync` take every detected one. Both
 read the one `jig.json` and record setup in the one `setup-list.json`.
 
 **A new agent** is one more entry in `defaultAdapters()`. `RegisteredAdapter` adds what the `AgentAdapter` contract does not
-have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allow-gateway-tools`). No command names an agent.
+have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allow-gateway-tools` and `--allow-domain`). No command names an agent.
 
 ## Settings
 

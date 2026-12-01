@@ -58,6 +58,14 @@ Jig protects. Setup adds entries and never overwrites a value you set.
 `--allow-gateway-tools` adds the allow rule `mcp__plugin_jig_gateway__*`, so Claude Code does not ask its own question
 before each Jig tool. Jig still asks, with a preview, for every write. Leave the flag out to keep both questions.
 
+Outbound network in the OS sandbox is blocked by default. When a command such as `git push` needs a host, Claude Code
+can prompt for it in the terminal (`allowed_domains`). To pre-allow specific hosts in `sandbox.network.allowedDomains`
+instead, pass `--allow-domain <host>` (repeatable), for example:
+
+```bash
+jig setup claude-code --yes --allow-gateway-tools --allow-domain github.com
+```
+
 Without a terminal to answer at, setup changes nothing unless you pass `--yes`.
 
 ### 3. Start Claude Code with the plugin

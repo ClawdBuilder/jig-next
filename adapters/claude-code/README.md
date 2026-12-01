@@ -77,6 +77,9 @@ itself. `jig setup claude-code` merges these into Claude Code's user `settings.j
 
 - `~/.ssh` gets an `Edit` deny only: a `Read` deny would close it to the sandbox too, and `git push` over SSH would
   stop working. The hook still refuses the file tools there.
+- Outbound network stays closed by default in the OS sandbox. On first use (such as `git push`), Claude Code can ask in
+  the terminal via `allowed_domains`, or you can pre-allow specific hosts with `jig setup claude-code --allow-domain <host>`
+  (repeatable), which adds them to `sandbox.network.allowedDomains` and records them for `--remove`.
 - `gh` and `glab` logins stay closed to the sandbox. `pr` and `release` run in the gateway, outside it, so the
   sandboxed shell never reads a forge token.
 - A path whose write only asks (skills, agents, commands) gets no deny rule, which would refuse what Jig lets a person

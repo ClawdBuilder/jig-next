@@ -13,7 +13,13 @@ const SHORT: Readonly<Record<string, string>> = { h: "help", v: "version", y: "y
 
 export const COMMAND_FLAGS: Readonly<Record<string, FlagSpec>> = {
     doctor: { agent: "string" },
-    setup: { "dry-run": "boolean", yes: "boolean", remove: "boolean", "allow-gateway-tools": "boolean" },
+    setup: {
+        "dry-run": "boolean",
+        yes: "boolean",
+        remove: "boolean",
+        "allow-gateway-tools": "boolean",
+        "allow-domain": "list",
+    },
     status: {},
     lens: {
         days: "string",

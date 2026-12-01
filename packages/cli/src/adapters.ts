@@ -10,6 +10,8 @@ import { messageOf, UsageError } from "./errors.ts";
 export interface AdapterSetupOptions {
     /** Also let the agent run Jig's gateway tools without a question of its own. The gateway still asks. */
     allowGatewayTools?: boolean;
+    /** Also allow these outbound network hosts inside the agent's sandbox (such as `github.com`). */
+    allowedDomains?: readonly string[];
 }
 
 export interface RegisteredAdapter {
@@ -21,7 +23,7 @@ export interface RegisteredAdapter {
 }
 
 /** What `defaultAdapters` takes. All of them get `env`, `home`, `now` and `runProgram`, which runs the program it is
- *  given the name of. `skillsDir` and `allowGatewayTools` are Claude Code's alone. */
+ *  given the name of. `skillsDir`, `allowGatewayTools` and `allowedDomains` are Claude Code's alone. */
 export interface DefaultAdapterOptions {
     env?: NodeJS.ProcessEnv;
     home?: string;
@@ -29,12 +31,18 @@ export interface DefaultAdapterOptions {
     runProgram?: (file: string, args: readonly string[], env: NodeJS.ProcessEnv) => Promise<string>;
     skillsDir?: ClaudeCodeAdapterOptions["skillsDir"];
     allowGatewayTools?: ClaudeCodeAdapterOptions["allowGatewayTools"];
+    allowedDomains?: ClaudeCodeAdapterOptions["allowedDomains"];
 }
 
 /** The adapters that ship with the CLI. `options.env` is where an adapter looks when a call is given no environment. */
 export function defaultAdapters(options: DefaultAdapterOptions = {}): RegisteredAdapter[] {
     // One `skillsDir` for two agents would have each replace the other's skills, so it is not passed on to Pi.
-    const { skillsDir: _skillsDir, allowGatewayTools: _allowGatewayTools, ...shared } = options;
+    const {
+        skillsDir: _skillsDir,
+        allowGatewayTools: _allowGatewayTools,
+        allowedDomains: _allowedDomains,
+        ...shared
+    } = options;
     return [
         {
             adapter: createClaudeCodeAdapter(options),

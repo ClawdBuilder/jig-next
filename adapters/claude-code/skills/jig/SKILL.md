@@ -16,6 +16,8 @@ Jig judges your tool calls before they run. Its answer is one of three:
 - Do not retry a call the person declined.
 - Do not get around a refusal: not with another tool, another spelling, a script, an alias or an unsandboxed command.
   A floor refusal (a protected path, a production write) holds whatever the settings say.
+- If Claude Code's sandbox blocks a network host and tells you to re-run with `allowed_domains`, you may re-run inside
+  the sandbox with that host in `allowed_domains` so the terminal asks the person. Never ask to leave the sandbox.
 - Tell the person what was refused and why, in the refusal's own words, and what you wanted to do.
 - Never edit what governs you: `jig.json`, the files it extends, Claude Code's settings and hooks, or this plugin.
   If one of them should change, ask the person to change it.

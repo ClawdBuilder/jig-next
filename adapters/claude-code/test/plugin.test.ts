@@ -94,6 +94,7 @@ describe("the plugin's files", () => {
         assert.match(skill, /`jira`/);
         assert.match(skill, /`workflow`/);
         assert.match(skill, /held by workflow/);
+        assert.match(skill, /allowed_domains/);
     });
 });
 

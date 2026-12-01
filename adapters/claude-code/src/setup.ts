@@ -56,7 +56,7 @@ export function planFor(ctx: AgentDoctorContext, home: string): Planned {
 
 export async function planSetup(
     ctx: AgentSetupContext,
-    options: { home: string; allowGatewayTools: boolean },
+    options: { home: string; allowGatewayTools: boolean; allowedDomains?: readonly string[] },
 ): Promise<SetupChange[]> {
     const { jig, plan, settingsFile } = planFor(ctx, options.home);
     const changes: SetupChange[] = [];
@@ -67,6 +67,12 @@ export async function planSetup(
     const wants: Record<string, unknown> = structuredClone({ ...plan.wants });
     if (options.allowGatewayTools) {
         wants.permissions = { ...plan.wants.permissions, allow: plan.allow };
+    }
+    const domains = [
+        ...new Set((options.allowedDomains ?? []).map((host) => host.trim().toLowerCase()).filter(Boolean)),
+    ];
+    if (domains.length > 0) {
+        wants.sandbox = { ...plan.wants.sandbox, network: { allowedDomains: domains } };
     }
     const merged = mergeSettings(readTextIfAny(settingsFile), wants);
     if (merged.changed) {

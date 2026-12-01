@@ -258,6 +258,27 @@ describe("setup", () => {
         assert.deepEqual(readJson(m.files.settings).permissions.allow, [GATEWAY_ALLOW_RULE]);
     });
 
+    test("allows sandbox network hosts only with --allow-domain, and removes them cleanly", async () => {
+        const m = machine();
+        await m.run(["setup", "--yes"]);
+        assert.equal(readJson(m.files.settings).sandbox.network, undefined);
+        const result = await m.run([
+            "setup",
+            "--yes",
+            "--allow-domain",
+            "GitHub.com",
+            "--allow-domain",
+            "github.com",
+            "--allow-domain",
+            "*.gitlab.com",
+        ]);
+        assert.equal(result.code, 0, result.stderr);
+        assert.deepEqual(readJson(m.files.settings).sandbox.network.allowedDomains, ["github.com", "*.gitlab.com"]);
+        const removed = await m.run(["setup", "--remove", "--yes"]);
+        assert.equal(removed.code, 0, removed.stderr);
+        assert.ok(!existsSync(m.files.settings));
+    });
+
     test("--remove takes out what was applied and keeps what was the person's", async () => {
         const m = machine();
         const mine = { theme: "dark", permissions: { deny: ["Read(~/mine)"] } };
@@ -301,8 +322,13 @@ describe("setup", () => {
             [["setup"], m.adapters(null), /no supported agent was detected; name one of claude-code, pi$/m],
             [["setup"], [stranger("one"), stranger("two")], /more than one agent: name one of one, two/],
             [["setup", "one", "--allow-gateway-tools"], [stranger("one")], /one has no --allow-gateway-tools option/],
+            [["setup", "one", "--allow-domain", "github.com"], [stranger("one")], /one has no --allow-domain option/],
             [["setup", "one", "--remove"], [stranger("one")], /cannot be removed by this command/],
             [["setup", "--remove", "--allow-gateway-tools"], m.adapters(), /does not go with --remove/],
+            [["setup", "--remove", "--allow-domain", "github.com"], m.adapters(), /does not go with --remove/],
+            [["setup", "--allow-domain", "*"], m.adapters(), /invalid --allow-domain/],
+            [["setup", "--allow-domain", "https://github.com"], m.adapters(), /invalid --allow-domain/],
+            [["setup", "--allow-domain", "github.com:22"], m.adapters(), /invalid --allow-domain/],
         ];
         for (const [argv, adapters, message] of cases) {
             const result = await m.run([...argv, "--yes"], { adapters });

@@ -49,7 +49,7 @@ MCP server entry) and Jig's `AgentAdapter` for Claude Code. Parent: [root](../..
 - **`~/.ssh`, `gh` and `glab` folders get an `Edit` deny only.** A `Read` deny would close them to the sandbox too, and
   `git push` would stop working. A shell command can therefore read them; the file tools are still refused by the hook.
 - **A path whose write asks** (skills, agents, commands, toolchains) gets no deny rule.
-- **The gateway's allow rule is opt-in** (`allowGatewayTools`).
+- **The gateway's allow rule and sandbox network domains are opt-in** (`allowGatewayTools`, `allowedDomains`).
 - **Skills**: a folder without the `.jig-skill` mark that holds another text is never replaced.
 
 ## Side effects
