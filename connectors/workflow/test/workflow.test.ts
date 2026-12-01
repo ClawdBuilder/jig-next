@@ -488,6 +488,64 @@ describe("conditions and the questions", () => {
         );
     });
 
+    test("pull-request-open resolves SSH alias remotes and passes -R without bogus GH_HOST", async () => {
+        const gitSection: ConnectorModule = {
+            name: "git",
+            version: "0.0.0",
+            tools: [],
+            sections: [{ name: "git", validate: () => [] }],
+        };
+        const h = harness({
+            connectors: [gitSection],
+            settings: {
+                git: {
+                    accounts: {
+                        "github.com:acme/*": "acme-work",
+                        "ghe.example.com:acme/*": "acme-ghe",
+                    },
+                    forges: {
+                        "ghe-alias": { forge: "github", host: "ghe.example.com" },
+                    },
+                },
+            },
+        });
+        await toBuild(h);
+        git(h.repo, "checkout", "--quiet", "-b", "feature/ACME-1");
+        const head = commit(h.repo);
+        git(h.repo, "remote", "set-url", "origin", "git@github.com-work:acme/orders-api.git");
+        writeFileSync(stateFile(h), JSON.stringify({ ...state(h), stage: "deliver" }));
+        h.gh = () =>
+            ok(
+                JSON.stringify({
+                    number: 12,
+                    state: "OPEN",
+                    isDraft: false,
+                    url: "https://github.com/acme/orders-api/pull/12",
+                    headRefOid: head,
+                    statusCheckRollup: [{ status: "COMPLETED", conclusion: "SUCCESS" }],
+                }),
+            );
+
+        const status = succeeded(await h.call({ action: "status", ticket: "ACME-1" }));
+        assert.match(status, /pull-request-open: met\n {4}orders-api: pull request #12 is open/);
+        assert.match(status, /checks-pass: met\n {4}orders-api: all 1 checks passed/);
+        assert.equal(h.ghRuns[0]?.args.includes("-R"), true);
+        assert.equal(h.ghRuns[0]?.args.at(-1), "acme/orders-api");
+        assert.equal(h.ghRuns[0]?.options.env?.GH_HOST, undefined);
+        assert.deepEqual(h.ghRuns[0]?.options.credential, { program: "gh", account: "acme-work", host: "github.com" });
+
+        // Self-hosted SSH alias mapped through git.forges sets GH_HOST and host-qualified -R.
+        git(h.repo, "remote", "set-url", "origin", "git@ghe-alias:acme/orders-api.git");
+        succeeded(await h.call({ action: "status", ticket: "ACME-1" }));
+        assert.equal(h.ghRuns[1]?.args.at(-1), "ghe.example.com/acme/orders-api");
+        assert.equal(h.ghRuns[1]?.options.env?.GH_HOST, "ghe.example.com");
+        assert.deepEqual(h.ghRuns[1]?.options.credential, {
+            program: "gh",
+            account: "acme-ghe",
+            host: "ghe.example.com",
+        });
+    });
+
     test("scenarios need the approved plan; a pass needs evidence; a waiver asks; you-approve asks with the evidence", async () => {
         const h = harness();
         await started(h);

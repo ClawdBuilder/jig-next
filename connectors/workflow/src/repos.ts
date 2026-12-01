@@ -11,6 +11,8 @@ export interface Remote {
     host: string;
     /** `owner/name`, or longer where groups nest, without `.git`. */
     path: string;
+    /** Whether origin's address uses SSH (`user@host:path` or `ssh://`), where `host` may be an `~/.ssh/config` alias. */
+    ssh?: boolean;
 }
 
 export interface RepoView {
@@ -39,15 +41,19 @@ const GIT_TIMEOUT_MS = 30_000;
 /** The host and path of a remote address in any of git's forms with a host: https, ssh, git, or `user@host:path`. */
 export function parseRemote(url: string | undefined): Remote | undefined {
     if (url === undefined) return undefined;
+    const trimmed = url.trim();
     const match =
         /^(?:https?:\/\/(?:[^@/]+@)?|ssh:\/\/(?:[^@/]+@)?|git:\/\/|[^@/\s]+@)([^/:\s]+)(?::\d+)?[/:]([^\s?#]+?)(?:\.git)?\/?$/.exec(
-            url.trim(),
+            trimmed,
         );
     const parts = match?.[2]?.split("/") ?? [];
     if (match === null || parts.length < 2 || parts.length > 20 || !parts.every((part) => PART.test(part))) {
         return undefined;
     }
-    return { host: (match[1] as string).toLowerCase(), path: parts.join("/") };
+    const ssh =
+        /^ssh:\/\//i.test(trimmed) ||
+        (!/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) && /^[^@/\s]+@[^/:\s]+:/.test(trimmed));
+    return { host: (match[1] as string).toLowerCase(), path: parts.join("/"), ...(ssh ? { ssh: true } : {}) };
 }
 
 export type GitAnswer = { ok: true; out: string } | { ok: false; why: string };

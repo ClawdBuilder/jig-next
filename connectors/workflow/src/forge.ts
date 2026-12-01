@@ -1,13 +1,17 @@
 // The pull request of a repository's branch, as `gh` shows it, for `pull-request-open` and `checks-pass`. `gh` runs
 // through Jig's `exec.run`, which attaches the token of the account `git.accounts` names for origin, so this connector
-// never sees a credential. A host other than github.com is told to `gh` with `GH_HOST`.
+// never sees a credential. An SSH alias in origin (such as `github.com-work`) is resolved to its real host before
+// talking to `gh`, matching `connectors/git-forge`.
 import type { JigApi, RunOptions } from "@clawdbuilder/jig-protocol";
 import { errorMessage, isObject } from "@clawdbuilder/jig-runtime";
-import type { RepoView } from "./repos.ts";
+import type { Remote, RepoView } from "./repos.ts";
 import type { PullRequestReading } from "./store.ts";
 import { firstLine } from "./values.ts";
 
+const GITHUB_COM = "github.com";
 const GH_TIMEOUT_MS = 30_000;
+const SSH_G_TIMEOUT_MS = 3_000;
+const HOST = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const FIELDS = "state,url,number,headRefOid,isDraft,statusCheckRollup";
 const NO_PR = /no (?:open )?pull requests? found|could not find any pull requests?/i;
 const SIGN_IN = /gh auth login|not logged in|HTTP 401|bad credentials|authentication required/i;
@@ -28,6 +32,56 @@ export function accountFor(gitSection: unknown, host: string, repoPath: string):
         if (typeof account === "string" && accountPattern(pattern).test(remote)) return account;
     }
     return undefined;
+}
+
+function byConvention(host: string): string {
+    if (host.startsWith("github.com-") || host === "ssh.github.com") return GITHUB_COM;
+    return host;
+}
+
+/** `hostname` from `ssh -G <host>`, in lower case, or undefined when ssh could not say. Never connects. */
+async function askSsh(jig: JigApi, host: string, cwd: string, signal?: AbortSignal): Promise<string | undefined> {
+    if (!HOST.test(host)) return undefined;
+    try {
+        const result = await jig.exec.run("ssh", ["-G", host], {
+            cwd,
+            timeoutMs: SSH_G_TIMEOUT_MS,
+            input: "",
+            ...(signal === undefined ? {} : { signal }),
+        });
+        if (result.code !== 0 || result.timedOut) return undefined;
+        const name = /^hostname[ \t]+(\S+)[ \t]*$/m.exec(result.stdout)?.[1]?.toLowerCase();
+        return name !== undefined && HOST.test(name) ? name : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+function configuredHost(gitSection: unknown, alias: string, real: string): string | undefined {
+    const forges = isObject(gitSection) && isObject(gitSection.forges) ? gitSection.forges : undefined;
+    if (forges === undefined) return undefined;
+    for (const key of [alias, real]) {
+        const entry = forges[key];
+        if (isObject(entry) && typeof entry.host === "string" && entry.host.trim() !== "") {
+            return entry.host.trim().toLowerCase();
+        }
+    }
+    return undefined;
+}
+
+/** Resolves an origin host (including SSH config aliases and `git.forges` overrides) to the host `gh` should talk to. */
+async function resolveOriginHost(
+    jig: JigApi,
+    origin: Remote,
+    cwd: string,
+    gitSection: unknown,
+    signal?: AbortSignal,
+): Promise<{ host: string; accountCandidates: string[] }> {
+    const alias = origin.host.toLowerCase();
+    const answered = origin.ssh === true ? await askSsh(jig, alias, cwd, signal) : undefined;
+    const real = byConvention(answered ?? alias);
+    const host = configuredHost(gitSection, alias, real) ?? real;
+    return { host, accountCandidates: [...new Set([host, real, alias])] };
 }
 
 /** The checks of a roll-up, counted: a check run by its conclusion, a commit status by its state. */
@@ -55,19 +109,30 @@ export async function readPullRequest(
     const reading = { at: now.toISOString(), branch: view.branch ?? "", head: view.head ?? "" };
     if (view.head === undefined) return { ...reading, error: view.problem ?? "there is no commit yet" };
     if (view.branch === undefined) return { ...reading, error: "HEAD is detached, so there is no branch to look up" };
-    const host = view.origin?.host ?? "github.com";
+    const gitSection = jig.config.section("git");
+    const resolved =
+        view.origin === undefined
+            ? { host: GITHUB_COM, accountCandidates: [GITHUB_COM] }
+            : await resolveOriginHost(jig, view.origin, view.root, gitSection, signal);
+    const { host } = resolved;
     const account =
-        view.origin === undefined ? undefined : accountFor(jig.config.section("git"), host, view.origin.path);
+        view.origin === undefined
+            ? undefined
+            : resolved.accountCandidates
+                  .map((candidate) => accountFor(gitSection, candidate, view.origin?.path ?? ""))
+                  .find((found) => found !== undefined);
+    const repoFlags =
+        view.origin === undefined ? [] : ["-R", host === GITHUB_COM ? view.origin.path : `${host}/${view.origin.path}`];
     const options: RunOptions = {
         cwd: view.root,
         timeoutMs: GH_TIMEOUT_MS,
         ...(signal === undefined ? {} : { signal }),
         ...(account === undefined ? {} : { credential: { program: "gh", account, host } }),
-        ...(host === "github.com" ? {} : { env: { GH_HOST: host } }),
+        ...(host === GITHUB_COM ? {} : { env: { GH_HOST: host } }),
     };
     let result: Awaited<ReturnType<JigApi["exec"]["run"]>>;
     try {
-        result = await jig.exec.run("gh", ["pr", "view", view.branch, "--json", FIELDS], options);
+        result = await jig.exec.run("gh", ["pr", "view", view.branch, "--json", FIELDS, ...repoFlags], options);
     } catch (error) {
         return { ...reading, error: firstLine(errorMessage(error)) };
     }
