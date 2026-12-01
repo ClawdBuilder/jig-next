@@ -76,7 +76,7 @@ export function previewFingerprint(preview: Preview): string {
 }
 
 export function offeredChoices(allowSession: boolean): ApprovalChoice[] {
-    return ["allow", ...(allowSession ? (["allow-session"] as const) : []), "look", "decline"];
+    return ["allow", ...(allowSession ? (["allow-session"] as const) : []), "look"];
 }
 
 function formMessage(request: ApprovalRequest): string {
@@ -104,6 +104,7 @@ export function approvalForm(request: ApprovalRequest) {
                     title: "Your decision",
                     enum: choices,
                     enumNames: choices.map((choice) => TITLES[choice]),
+                    default: "allow",
                 },
             },
             required: ["decision"],
@@ -124,6 +125,7 @@ export function readDecision(responses: Record<string, unknown> | undefined, all
     if (typeof content !== "object" || content === null || Array.isArray(content)) return "invalid";
     if (Object.keys(content).join() !== "decision") return "invalid";
     const { decision } = content as { decision: unknown };
+    if (decision === "decline") return "decline";
     return offeredChoices(allowSession).find((choice) => choice === decision) ?? "invalid";
 }
 

@@ -41,8 +41,9 @@ Both sections may come from a file `jig.json` extends, with your entries laid ov
 ## Approvals
 
 A call that would ask is judged and previewed (`runtime.assess`), then answered with an MCP `inputRequired.elicit` form. The
-choices are `allow`, `allow-session` (left out where it cannot be remembered), `look` and `decline`. The retry runs through
-`executeCall` with `answered`. On 2025 protocol revisions the SDK's shim does the round trip.
+choices are `allow` (the form's default), `allow-session` (left out where it cannot be remembered) and `look`; declining or
+cancelling the form declines or dismisses the call. The retry runs through `executeCall` with `answered`. On 2025 protocol
+revisions the SDK's shim does the round trip.
 
 ## Invariants
 

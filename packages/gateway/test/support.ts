@@ -156,6 +156,7 @@ export interface Asked {
     message: string;
     choices: string[];
     titles: string[];
+    defaultValue?: string;
 }
 
 export type Answerer = (asked: Asked) => ElicitResult | Promise<ElicitResult>;
@@ -195,10 +196,17 @@ export async function connect(gateway: Gateway, options: ConnectOptions = {}): P
         client.setRequestHandler("elicitation/create", async (elicit) => {
             const params = elicit.params as unknown as {
                 message: string;
-                requestedSchema: { properties: { decision: { enum: string[]; enumNames: string[] } } };
+                requestedSchema: {
+                    properties: { decision: { enum: string[]; enumNames: string[]; default?: string } };
+                };
             };
             const { decision } = params.requestedSchema.properties;
-            const form = { message: params.message, choices: decision.enum, titles: decision.enumNames };
+            const form: Asked = {
+                message: params.message,
+                choices: decision.enum,
+                titles: decision.enumNames,
+                ...(decision.default === undefined ? {} : { defaultValue: decision.default }),
+            };
             asked.push(form);
             return answer(form);
         });

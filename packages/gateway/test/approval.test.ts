@@ -51,8 +51,9 @@ for (const era of ERAS) {
             const { call, asked } = await connect(gateway, { era, answer: () => choose("allow") });
             assert.deepEqual(await call("orders", write()), { text: "updated", isError: false });
             assert.equal(asked.length, 1);
-            assert.deepEqual(asked[0]?.choices, ["allow", "allow-session", "look", "decline"]);
-            assert.deepEqual(asked[0]?.titles, ["Go ahead", "Allow for this session", "Look in browser", "Don't"]);
+            assert.deepEqual(asked[0]?.choices, ["allow", "allow-session", "look"]);
+            assert.deepEqual(asked[0]?.titles, ["Go ahead", "Allow for this session", "Look in browser"]);
+            assert.equal(asked[0]?.defaultValue, "allow");
             assert.match(asked[0]?.message ?? "", /orders · update · staging · write\nupdate order ORD-1/);
             assert.equal(orders.ran[0]?.seen?.fingerprint, "ORD-1@1");
             const [record, ...rest] = made.records();
@@ -79,7 +80,8 @@ for (const era of ERAS) {
             await purge.call("orders", { action: "purge", env: "staging", id: "ORD-1" });
             await purge.call("orders", { action: "purge", env: "staging", id: "ORD-1" });
             assert.equal(purge.asked.length, 2);
-            assert.deepEqual(purge.asked[0]?.choices, ["allow", "look", "decline"]);
+            assert.deepEqual(purge.asked[0]?.choices, ["allow", "look"]);
+            assert.equal(purge.asked[0]?.defaultValue, "allow");
         });
 
         test('runs nothing on "Don\'t", a declined form or a closed one', async () => {
