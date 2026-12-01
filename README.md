@@ -31,7 +31,7 @@ flowchart LR
     sandbox["OS sandbox"]
     gateway["Jig gateway<br/>MCP server"]
     config[("jig.json<br/>+ extends")]
-    connectors["Connectors<br/>git-forge · logs · jira · workflow"]
+    connectors["Connectors<br/>git-forge · logs · jira · workflow · review"]
     upstreams["Upstream MCP servers<br/>pinned"]
     person(("Person"))
     systems["GitHub · GitLab<br/>log stores · Jira"]
@@ -95,8 +95,9 @@ jig doctor
 | [`logs`](connectors/logs/README.md) | `logs` | Elasticsearch, OpenSearch, a Dashboards or Kibana console proxy, Loki | None: read-only. Production results are masked |
 | [`jira`](connectors/jira/README.md) | `jira` | Jira Data Center and Jira Cloud | Ask, with the text rendered as Jira will show it |
 | [`workflow`](connectors/workflow/README.md) | `workflow` | Jig's state folder | Holds that stop writes and pushes in a ticket's repositories until its conditions are met |
+| [`review`](connectors/review/README.md) | `review` | git, a local page in the person's browser | Line comments handed to the agent round by round; approval only by the person's passkey, which a workflow counts as `review-done` |
 
-A connector is configured by a section of `jig.json` named after it: `git`, `logs`, `jira` or `workflow`. A
+A connector is configured by a section of `jig.json` named after it: `git`, `logs`, `jira`, `workflow` or `review`. A
 company can add its own connectors through the `connectors` section ([Company extensions](docs/company-extensions.md)).
 
 ## Security guarantees

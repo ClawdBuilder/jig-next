@@ -44,7 +44,7 @@ entry is left out and the valid ones are kept. **While there is any problem, onl
 
 Top-level keys the policy engine knows: `extends`, `environments`, `rules`, `classify`, `protectedPaths`,
 `maskFields`, `secrets`, `sections` and `$schema`. **Every other key is a section**, read by the part of Jig it
-names (`git`, `logs`, `jira`, `workflow`, `transports`, `upstreams`, `connectors`, `skills`). Sections can
+names (`git`, `logs`, `jira`, `workflow`, `review`, `transports`, `upstreams`, `connectors`, `skills`). Sections can
 also be nested under `"sections": { … }`. Because any key may be a section, a misspelt policy key is not reported as
 one: check `jig status`.
 
@@ -290,5 +290,6 @@ A path is relative to the folder of your `jig.json` (`~/` is your home folder), 
 | `logs` | `logs` | [connectors/logs](../connectors/logs/README.md) |
 | `jira` | `jira` | [connectors/jira](../connectors/jira/README.md) |
 | `workflow` | `workflow` | [connectors/workflow](../connectors/workflow/README.md) |
+| `review` | `review` | [connectors/review](../connectors/review/README.md) |
 
 An invalid section is not used at all: the tool says what is wrong instead of running half configured.

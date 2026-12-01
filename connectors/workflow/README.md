@@ -41,7 +41,7 @@ key at fault, and `workflow list` reports it; the other files still load. `name`
 | `notes-updated` | `notes.md` in the ticket folder changed since the stage began |
 | `plan-approved` | `plan.md` is valid and is the text the person approved (SHA-256 fingerprint) |
 | `tests-pass-at-head` | each bound repository passed `workflow test` at its HEAD, on a clean tree |
-| `review-done` | the person approved `workflow review` of each bound repository at its HEAD |
+| `review-done` | the person approved each bound repository at its HEAD: with `workflow review`, or with their passkey in the review page (the [`review`](../review/README.md) tool's branch review) |
 | `pull-request-open` | each bound repository's branch has an open pull request (`gh pr view`) |
 | `checks-pass` | that pull request is at HEAD and all its checks passed |
 | `scenarios-pass` | each scenario in scope (`stage.scenarios`, else all) passed with evidence, or was waived |

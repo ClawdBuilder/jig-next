@@ -1,0 +1,27 @@
+{
+    "name": "@clawdbuilder/jig-review",
+    "version": "0.1.1",
+    "description": "Interactive code review for Jig: the agent's change in a local browser page, line comments handed back round by round, and approval only by the person's passkey.",
+    "type": "module",
+    "license": "MIT",
+    "engines": {
+        "node": ">=22.19.0"
+    },
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "dependencies": {
+        "@clawdbuilder/jig-policy": "0.1.1",
+        "@clawdbuilder/jig-protocol": "0.1.1",
+        "@clawdbuilder/jig-runtime": "0.1.1"
+    },
+    "devDependencies": {
+        "@clawdbuilder/jig-workflow": "0.1.1"
+    },
+    "files": [
+        "src/**",
+        "skills/**",
+        "web/dist/**",
+        "README.md"
+    ]
+}

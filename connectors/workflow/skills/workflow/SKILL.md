@@ -31,7 +31,7 @@ branch and binds that; change the code there. Holds, tests and reviews apply onl
 | `notes-updated` | writing what you learned in the ticket's `notes.md` | that the notes changed since the stage began |
 | `plan-approved` | writing `plan.md`, then `submit_plan` | the person's yes to this exact text, by fingerprint |
 | `tests-pass-at-head` | committing, then `test` | a pass at the full commit, on a clean tree |
-| `review-done` | committing, then `review` | the person's approval of the change at those commits |
+| `review-done` | committing, then `review` (or the `review` tool's browser review, approved with the person's passkey) | the person's approval of the change at those commits |
 | `pull-request-open` | pushing, then opening it with `pr create` | the open pull request of the branch, read with `gh` |
 | `checks-pass` | pushing, then waiting for CI; `status` reads the checks | every check passed at HEAD |
 | `scenarios-pass` | running each scenario, then `scenario` (or `waive`) | each pass with what you observed, or the person's waiver |

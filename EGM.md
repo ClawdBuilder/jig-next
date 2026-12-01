@@ -21,7 +21,8 @@ Nothing here needs Pi, a Jig home folder or a company's code. A company's settin
 | `connectors/git-forge` | `@clawdbuilder/jig-git-forge` | `pr` and `release` on GitHub and GitLab | [EGM](connectors/git-forge/EGM.md) · [README](connectors/git-forge/README.md) |
 | `connectors/logs` | `@clawdbuilder/jig-logs` | Read-only `logs` over Elasticsearch, OpenSearch, console proxies and Loki | [EGM](connectors/logs/EGM.md) · [README](connectors/logs/README.md) |
 | `connectors/jira` | `@clawdbuilder/jig-jira` | `jira` over Jira Data Center and Cloud | [EGM](connectors/jira/EGM.md) · [README](connectors/jira/README.md) |
-| `connectors/workflow` | | Staged work per ticket, and the holds the policy engine enforces | [README](connectors/workflow/README.md) |
+| `connectors/workflow` | `@clawdbuilder/jig-workflow` | Staged work per ticket, and the holds the policy engine enforces | [EGM](connectors/workflow/EGM.md) · [README](connectors/workflow/README.md) |
+| `connectors/review` | `@clawdbuilder/jig-review` | `review`: the change in a local browser page, line comments round by round, approval only by passkey | [EGM](connectors/review/EGM.md) · [README](connectors/review/README.md) |
 | `adapters/claude-code` | `@clawdbuilder/jig-claude-code` | The Claude Code plugin (hook, gateway, skill) and its `AgentAdapter` | [EGM](adapters/claude-code/EGM.md) · [README](adapters/claude-code/README.md) |
 | `adapters/pi` | `@clawdbuilder/jig-pi` | Pi's `AgentAdapter`: detect, doctor, setup, skills | [EGM](adapters/pi/EGM.md) · [README](adapters/pi/README.md) |
 | `scripts/` | | Build and repository checks (below) | |
@@ -53,7 +54,7 @@ and the dependencies its own `package.json` names. The CLI loads the gateway and
 | --- | --- | --- |
 | `scripts/check-pinned-deps.mjs` | `npm run check` | Every dependency version in every `package.json` is exact |
 | `scripts/check-runtime-deps.mjs` | `npm run check` | Every bare import in shipped code names a dependency of its own package |
-| `scripts/build-claude-plugin.mjs` | `npm run build:claude`, the adapter's `prepack` | Bundles `dist/jig-hook.mjs` and `dist/jig-gateway.mjs` with esbuild |
+| `scripts/build-claude-plugin.mjs` | `npm run build:claude`, the adapter's `prepack` | Bundles `dist/jig-hook.mjs` and `dist/jig-gateway.mjs` with esbuild, and copies the review page to `dist/review-web/` |
 | `scripts/check-claude.mjs` | `npm run check:claude` | Packs the plugin as npm ships it, unpacks it with no `node_modules` and runs both bundles |
 | `scripts/check-commit-emails.mjs` | `npm run check:emails` | Commit author and committer emails against a private scan list (`JIG_SCAN_WORDS`) |
 | `scripts/imports.mjs` | the checks above | Reads the import specifiers of a source file |
@@ -88,7 +89,8 @@ The packages write only under the folders they are given:
 - `jig.json` and what it extends: `--config-dir`, else `$JIG_CONFIG_DIR`, else `$JIG_HOME`, else
   `${XDG_CONFIG_HOME:-~/.config}/jig`.
 - State: `$JIG_STATE_DIR`, else `${XDG_STATE_HOME:-~/.local/state}/jig`. It holds `records/`, spill files, the mask key,
-  `connector-pins/`, `setup-list.json` and `workflow-holds.json`.
+  `connector-pins/`, `setup-list.json`, `workflow-holds.json` and `review/` (reviews, page settings and passkeys).
+- While a review is open, a server on `127.0.0.1` and a random port, and the person's browser opened at its page.
 - An agent's own settings, only through `jig setup` after a yes.
 
 ## Verification

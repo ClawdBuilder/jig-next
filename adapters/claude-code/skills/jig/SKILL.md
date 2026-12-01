@@ -51,6 +51,10 @@ waits.
   `scenario`), and `advance` moves on only when every condition is met. A refusal that says `held by workflow` names
   the condition a call waits for, such as `git push` waiting for tests at HEAD: do the step it names, then try again.
   Holds cover the shell as well as the tools, and only evidence lifts them.
+- Code review in the browser has one built in: `review`, beside `workflow`, `pr`, `logs` and `jira`. `action: "start"`
+  opens your change in the person's browser and waits in the call until they comment or approve. Answer each comment,
+  record it with `action: "resolve"`, then `start` again for the next round. Only the person's passkey approves a review;
+  you cannot. An approved branch review counts as `review-done` for the ticket's workflow.
 - If a refusal names a tool this session does not have, ask the person to make the change themselves.
 
 ## A broken configuration

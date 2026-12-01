@@ -14,6 +14,7 @@ Start with the page for what you want to do.
 Each connector and adapter has its own README:
 [git-forge](../connectors/git-forge/README.md) · [logs](../connectors/logs/README.md) ·
 [jira](../connectors/jira/README.md) · [workflow](../connectors/workflow/README.md) ·
+[review](../connectors/review/README.md) ·
 [Claude Code](../adapters/claude-code/README.md) · [Pi](../adapters/pi/README.md).
 
 The threat model is in [SECURITY.md](../SECURITY.md). Contributors start with [CONTRIBUTING.md](../CONTRIBUTING.md)

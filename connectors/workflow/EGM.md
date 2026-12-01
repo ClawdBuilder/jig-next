@@ -14,8 +14,12 @@ Parent: [root](../../EGM.md).
 
 - `createWorkflowConnector()`: the connector (`name` `workflow`, tool `workflow`, section `workflow` with
   `union: ["folders", "disabled"]`, `skillsDir` `skills/`). `register(api)` keeps that runtime's API, registers the gate
-  `workflow`, and guards the folders of workflow files with `config.addProtectedPaths`. A second runtime is refused.
-- `WORKFLOW_VERSION`, `validateWorkflowSection`, `settingsFrom`, `parseWorkflow`, `CONDITIONS`, `parsePlan`,
+  `workflow`, guards the folders of workflow files with `config.addProtectedPaths`, and listens for
+  `JIG_EVENTS.reviewApproved` (`review-approved.ts`). A second runtime is refused.
+- `recordReviewApproval(jig, payload)`: a branch approval from the review page with exact commits in `covered` is
+  recorded as `state.reviews[root] = { head, at, summary }` in every workflow that binds a covered repository (only the
+  event's ticket, when it names one), then the holds file is written again. Any other payload changes nothing.
+- `WORKFLOW_VERSION`, `recordReviewApproval`, `validateWorkflowSection`, `settingsFrom`, `parseWorkflow`, `CONDITIONS`, `parsePlan`,
   `chooseJava`, `ACTION_NAMES`, `TOOL_NAME`, `GATE_NAME`, and their types.
 - **Actions** (`usesFolder: true`, so the gateway adds `dir`; `sequential`): `list`, `status` (local reads); `start`
   (`always: "ask"` with `replace`), `bind`, `submit_plan` and `review` (`always: "ask"`, review screen), `test`
@@ -55,7 +59,8 @@ Parent: [root](../../EGM.md).
 
 Writes the ticket folder (on `start`), the state files and the holds file; runs git, `gh` and test commands; may add a
 worktree (`bind` with `worktree`). Emits `JIG_EVENTS.stageDone` on `jig.events` for each start, advance and back, and
-sets the session's ticket (`setTicket`).
+sets the session's ticket (`setTicket`). Listens for `JIG_EVENTS.reviewApproved` and writes the state and holds files
+when it covers a bound repository.
 
 ## Verification
 

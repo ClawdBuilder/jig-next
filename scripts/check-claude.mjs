@@ -8,7 +8,8 @@
 //      workflow holds another process wrote to the state folder: a write and `git push` in a held folder are denied
 //      while a read there still goes;
 //   4. `dist/jig-gateway.mjs` starts over stdio MCP with no `node_modules`, lists `jig`, `jira`, `logs`, `pr`,
-//      `release` and `workflow`, answers `jig status` cleanly, and exits 0 when stdin closes.
+//      `release`, `review` and `workflow`, answers `jig status` cleanly, and exits 0 when stdin closes; the review page
+//      it serves (`dist/review-web`) is in the tarball.
 //   node scripts/check-claude.mjs [--keep]
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -34,6 +35,7 @@ const REQUIRED_FILES = [
     "skills/jig/SKILL.md",
     "dist/jig-hook.mjs",
     "dist/jig-gateway.mjs",
+    "dist/review-web/index.html",
 ];
 const FORBIDDEN_HOOK_TOKENS = [
     "@earendil-works/pi-",
@@ -47,6 +49,8 @@ const FORBIDDEN_HOOK_TOKENS = [
     "createJiraConnector",
     "jig-workflow",
     "createWorkflowConnector",
+    "jig-review",
+    "createReviewConnector",
     // esbuild names each bundled source file in a comment, so this finds any connector's code.
     "connectors/",
 ];
@@ -240,7 +244,7 @@ async function checkGateway(gatewayFile, { env, cwd, configDir }) {
         const listed = await request(2, "tools/list", {});
         if (listed.error !== undefined) throw new Error(`tools/list failed: ${JSON.stringify(listed.error)}`);
         names = (listed.result?.tools ?? []).map((tool) => tool.name).sort();
-        for (const required of ["jig", "jira", "logs", "pr", "release", "workflow"]) {
+        for (const required of ["jig", "jira", "logs", "pr", "release", "review", "workflow"]) {
             if (!names.includes(required)) {
                 throw new Error(`gateway did not list ${required}; listed: ${names.join(", ")}`);
             }

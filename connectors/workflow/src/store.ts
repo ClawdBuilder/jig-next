@@ -34,6 +34,8 @@ export interface ReviewRecord {
     head: string;
     branch?: string;
     at: string;
+    /** Where the approval came from, when it was not `workflow review`: the review page's approval. */
+    summary?: string;
 }
 
 export interface ScenarioRecord {
@@ -156,7 +158,12 @@ function testOf(raw: Record<string, unknown>): TestRecord | undefined {
 
 function reviewOf(raw: Record<string, unknown>): ReviewRecord | undefined {
     if (!commit(raw.head) || !str(raw.at)) return undefined;
-    return { head: raw.head, at: raw.at, ...(str(raw.branch) ? { branch: raw.branch } : {}) };
+    return {
+        head: raw.head,
+        at: raw.at,
+        ...(str(raw.branch) ? { branch: raw.branch } : {}),
+        ...(str(raw.summary) ? { summary: raw.summary } : {}),
+    };
 }
 
 function scenarioOf(raw: Record<string, unknown>): ScenarioRecord | undefined {

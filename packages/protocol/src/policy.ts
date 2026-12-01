@@ -210,6 +210,27 @@ export interface StageDoneEvent {
     via: "start" | "advance" | "back";
 }
 
+/**
+ * A review the person approved in the review page with a verified passkey. Text-free: names, paths, commits and file paths,
+ * never a comment or the diff. Anyone in the runtime can publish an event, so a listener checks the payload's shape.
+ */
+export interface ReviewApprovedEvent {
+    reviewId: string;
+    /** What the diff covered: `branch` is everything since the branch left its mainline. */
+    scope: "branch" | "staged" | "unstaged";
+    /** The ticket whose bound repositories the review covered. */
+    ticket?: string;
+    /** Every repository the review covered: its real top folder, the name the review showed, and its HEAD then. */
+    repos: Array<{ root: string; name: string; head?: string }>;
+    /** Repository root to the exact commit the approval vouches for. Empty when it vouches for no commit: a review of
+     *  uncommitted changes, a tree with changes beside the commits, or code that moved after the person looked. */
+    covered: Record<string, string>;
+    /** The files of the approved diff, each prefixed with its repository's name when the review covered several. */
+    files: string[];
+    /** `passkey`: a WebAuthn assertion bound to the diff shown; `confirm`: the person's yes in the agent session. */
+    method: "passkey" | "confirm";
+}
+
 /** Events jig-core publishes on Pi's event bus (`pi.events`). */
 export const JIG_EVENTS = {
     /** After every decision on a call. Payload: `DecisionEvent`. */
@@ -218,4 +239,6 @@ export const JIG_EVENTS = {
     watchDone: "jig:watch-done",
     /** After a workflow moves: start, advance or back. Payload: `StageDoneEvent`. */
     stageDone: "jig:stage-done",
+    /** After a review is approved in its page. Payload: `ReviewApprovedEvent`. */
+    reviewApproved: "jig:review-approved",
 } as const;

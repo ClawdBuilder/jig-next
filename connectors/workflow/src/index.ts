@@ -10,6 +10,7 @@ export { GATE_NAME } from "./gate.ts";
 export { chooseJava } from "./java.ts";
 export type { JavaChoice, JavaSources } from "./java.ts";
 export { parsePlan } from "./plan.ts";
+export { recordReviewApproval } from "./review-approved.ts";
 export type { Plan, Scenario } from "./plan.ts";
 export { ACTION_NAMES, TOOL_NAME } from "./schema.ts";
 export type { Action } from "./schema.ts";

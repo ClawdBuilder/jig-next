@@ -93,6 +93,7 @@ describe("the plugin's files", () => {
         assert.match(skill, /`logs`/);
         assert.match(skill, /`jira`/);
         assert.match(skill, /`workflow`/);
+        assert.match(skill, /`review`/);
         assert.match(skill, /held by workflow/);
         assert.match(skill, /allowed_domains/);
     });
@@ -144,7 +145,8 @@ describe("the bundles", () => {
         const connectors = ["git-forge", "createGitForgeConnector", "jig-logs", "connectors/", "createLogsConnector"];
         const jira = ["jig-jira", "createJiraConnector", "jira-preview", "/rest/api/2"];
         const workflow = ["jig-workflow", "createWorkflowConnector", "workflowGate", "planSubmit"];
-        for (const word of [...connectors, ...jira, ...workflow, "query_range", "runGatewayMain"]) {
+        const review = ["jig-review", "createReviewConnector", "verifyAssertion", "ReviewServer"];
+        for (const word of [...connectors, ...jira, ...workflow, ...review, "query_range", "runGatewayMain"]) {
             assert.ok(!text.includes(word), word);
         }
         assert.ok(Buffer.byteLength(text) < 128 * 1024, `the hook bundle is ${Buffer.byteLength(text)} bytes`);
@@ -264,17 +266,25 @@ describe("the bundles", () => {
     test("the built gateway serves MCP over stdio with its own version", async () => {
         const { server, status } = await gatewayStatus(["--agent", "claude-code"]);
         assert.deepEqual(server, { name: "jig-gateway", version: ADAPTER_VERSION });
-        assert.match(status, /Tools: jig, pr, release, logs, jira, workflow\n/);
+        assert.match(status, /Tools: jig, pr, release, logs, jira, workflow, review\n/);
         assert.match(status, /Startup and upstream notes:\n- none/);
     });
 
-    test("the built gateway has pr, release, logs, jira and workflow built in; those that work on a folder have dir", async () => {
+    test("the built gateway has pr, release, logs, jira, workflow and review built in; those that work on a folder have dir", async () => {
         const { tools } = await gatewayStatus([]);
         assert.deepEqual(
             tools.map((tool) => tool.name),
-            ["jig", "pr", "release", "logs", "jira", "workflow"],
+            ["jig", "pr", "release", "logs", "jira", "workflow", "review"],
         );
-        assert.deepEqual(tools.map((tool) => tool.name).sort(), ["jig", "jira", "logs", "pr", "release", "workflow"]);
+        assert.deepEqual(tools.map((tool) => tool.name).sort(), [
+            "jig",
+            "jira",
+            "logs",
+            "pr",
+            "release",
+            "review",
+            "workflow",
+        ]);
         const jira = tools[4]?.inputSchema.properties;
         assert.ok(jira?.jql && jira.commented, "the jira schema travels with the bundle");
         assert.equal(jira?.dir, undefined);
@@ -284,6 +294,9 @@ describe("the bundles", () => {
         assert.equal(logs?.dir, undefined);
         const workflow = tools[5]?.inputSchema.properties;
         assert.ok(workflow?.ticket && workflow.dir, "the workflow schema travels with the bundle, with dir");
+        const review = tools[6]?.inputSchema.properties;
+        assert.ok(review?.scope && review.comment && review.dir, "the review schema travels with the bundle, with dir");
+        assert.ok(existsSync(path.join(dist, "review-web", "index.html")), "the review page is beside the gateway");
     });
 
     test("the built hook enforces the workflow holds another process wrote, and lets reads go", () => {

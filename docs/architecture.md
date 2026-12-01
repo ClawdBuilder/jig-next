@@ -106,6 +106,7 @@ can change them.
 | --- | --- | --- |
 | `records/YYYY-MM-DD.jsonl` | hook, runtime | `jig lens`, `jig status`, `jig` status tool |
 | `workflow-holds.json` | the `workflow` connector, in the gateway | every judgement, in the hook and the gateway |
+| `review/` | the `review` connector, in the gateway: reviews, page settings, passkeys | the `review` connector |
 | `connector-pins/<name>.json` | `jig pin --accept`, the gateway (`tofu`) | the gateway |
 | `setup-list.json` | `jig setup` | `jig setup --remove` |
 | `mask/` | the runtime | the runtime (the per-machine mask key) |

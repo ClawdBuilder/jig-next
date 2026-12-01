@@ -81,7 +81,12 @@ describe("what exists at run time", () => {
         assert.deepEqual(Object.keys(protocol).sort(), ["DETECTS", "JIG_EVENTS", "isRefusal"]);
         assert.deepEqual(
             { ...protocol.JIG_EVENTS },
-            { decision: "jig:decision", watchDone: "jig:watch-done", stageDone: "jig:stage-done" },
+            {
+                decision: "jig:decision",
+                watchDone: "jig:watch-done",
+                stageDone: "jig:stage-done",
+                reviewApproved: "jig:review-approved",
+            },
         );
         assert.deepEqual([...protocol.DETECTS], ["user", "git-email", "gh-account", "aws-profile"]);
     });

@@ -1,8 +1,9 @@
-// Bundles the Claude Code plugin's two programs into adapters/claude-code/dist: the hook and the gateway. A plugin is
-// installed with no node_modules, so each bundle holds everything it needs. dist/ is never committed; `npm pack` of the
+// Bundles the Claude Code plugin's two programs into adapters/claude-code/dist: the hook and the gateway, and copies the
+// review connector's built page to dist/review-web, where the bundled gateway serves it. A plugin is installed with no
+// node_modules, so each bundle holds everything it needs. dist/ is never committed; `npm pack` of the
 // adapter builds it (`prepack`).
 //   node scripts/build-claude-plugin.mjs [--out <folder>]
-import { mkdirSync, readFileSync, statSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -10,6 +11,8 @@ import { build } from "esbuild";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(ROOT, "adapters/claude-code/dist");
+// The review page, built and committed in the review connector: the bundled gateway serves it from `dist/review-web`.
+const REVIEW_WEB = path.join(ROOT, "connectors/review/web/dist");
 
 // A CommonJS dependency of the gateway asks for Node modules with `require`, which an ES module does not have.
 const REQUIRE = [
@@ -42,7 +45,17 @@ const gatewayVersion = {
     },
 };
 
-/** Builds both programs into `outDir` and gives each one's size. */
+/** The bytes of every file under a folder. */
+function folderBytes(dir) {
+    let total = 0;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        total += entry.isDirectory() ? folderBytes(full) : statSync(full).size;
+    }
+    return total;
+}
+
+/** Builds both programs into `outDir`, copies the review page beside them, and gives each one's size. */
 export async function buildClaudePlugin({ outDir = OUT } = {}) {
     const target = path.resolve(outDir);
     mkdirSync(target, { recursive: true });
@@ -64,6 +77,13 @@ export async function buildClaudePlugin({ outDir = OUT } = {}) {
         });
         built.push({ name, file, bytes: statSync(file).size });
     }
+    if (!existsSync(path.join(REVIEW_WEB, "index.html"))) {
+        throw new Error(`${path.relative(ROOT, REVIEW_WEB)} has no index.html: build the review page first`);
+    }
+    const web = path.join(target, "review-web");
+    rmSync(web, { recursive: true, force: true });
+    cpSync(REVIEW_WEB, web, { recursive: true });
+    built.push({ name: "review-web/", file: web, bytes: folderBytes(web) });
     return built;
 }
 

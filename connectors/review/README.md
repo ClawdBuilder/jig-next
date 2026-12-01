@@ -1,0 +1,75 @@
+# @clawdbuilder/jig-review
+
+Interactive code review for Jig. The agent opens its change in your browser and waits; you comment on lines; it answers
+each comment and opens the next round; you approve with your passkey. The agent cannot approve for you: only a signature
+made by your device, after it checked it is you, approves a review.
+
+## A review
+
+1. **The agent calls `review start`.** The connector collects the diff, starts a server on `127.0.0.1` and opens your
+   browser at the review page. The call waits, saying so every 15 seconds.
+2. **You comment.** **Ask** sends one comment now; **Finish review** sends every draft. The waiting call returns your
+   comments to the agent, each with an id (`c1`), its file, line and side.
+3. **The agent answers.** For each comment it changes the code or explains, and records it with `review resolve`
+   (`fixed`, `answered` or `wont-fix`, a note, and optionally a small diff and the lines it touched). The page shows the
+   answer at once.
+4. **The next round.** `review start` again: a new commit, or answers, make a new round, and the page shows what changed.
+5. **You approve** with your passkey. The call returns the approval and what it vouches for, and
+   `JIG_EVENTS.reviewApproved` is announced. The workflow connector then counts `review-done` at the covered commits.
+
+`review status` shows the open review: its round, open comments, approval, and whether the page is open. `review close`
+ends it and stops the server.
+
+### What a review covers
+
+| Parameter | Meaning |
+|---|---|
+| `ticket` | the repositories the `workflow` tool bound to the ticket |
+| `repo` | one repository, by path (or by folder name among the ticket's); default: the call's folder |
+| `scope` | `branch`: everything since the branch left `develop`, `main` or `master`, committed or not; `staged`; `unstaged` (with untracked files). Default: `branch` with a ticket or on a feature branch, else `unstaged` |
+| `path` | only this path inside each repository |
+
+## Approving
+
+- **With a passkey.** The page asks the server for a challenge bound to this review and the diff it shows, your device
+  signs it, and the server verifies the signature (`node:crypto`, no library). If the review moved on in between, the
+  approval is refused.
+- **Registering a passkey.** The first time, the page creates a key on your device. It is not trusted yet: the agent is
+  told, calls `review passkey`, and Jig asks **you** in its approval prompt, showing the key's SHA-256 fingerprint. Say yes
+  only if you just made it. Removing a key is confirmed the same way.
+- **Without a passkey.** "Approve without a passkey" approves nothing. It is noted on the review and the agent is told to
+  finish the approval where Jig asks you: `workflow review` for a ticket.
+
+What an approval **vouches for** (`covered`): for a `branch` review, each repository's HEAD of the round, if the diff is
+still the one you approved, HEAD has not moved and no uncommitted change to tracked files sits beside the commits (one
+could hide part of them). A `staged` or `unstaged` review vouches for no commit.
+
+## Security
+
+The agent's shell shares this machine's network, so the server assumes the agent can send it any request.
+
+- It listens on `127.0.0.1` and a random port. A request needs the Host `localhost:<port>` or `127.0.0.1:<port>`.
+- The browser is opened at an address with a **one-time token**, good for five minutes, which is swapped for an
+  `HttpOnly; SameSite=Strict` cookie. Every request needs the cookie; every write needs this server's own `Origin`.
+- **The address, port, token and cookie never appear in a tool result or a Jig record.** The address can be seen in the
+  opener's arguments while it runs, which is why the token works once and why approving needs your passkey.
+- Every answer carries a strict Content-Security-Policy, `nosniff`, `no-referrer` and `no-store`.
+- Reviews, settings and passkeys live in `<stateDir>/review/`, private and guarded from the agent's file tools: if the
+  agent could write `passkeys.json` it could add its own key.
+
+## Configuration
+
+```json
+{ "review": { "openBrowser": true } }
+```
+
+`openBrowser: false` starts the server without opening a browser, for a machine where nobody looks. The page's diff view
+and theme are saved from its settings page in `<stateDir>/review/settings.json`.
+
+On WSL the page opens in the Windows browser with `cmd.exe /c start`, reaching the server through WSL's localhost
+forwarding. If no browser can be opened, `start` says so and nothing waits.
+
+## The page
+
+`web/` is the page's own package (React, Vite), built to `web/dist/`, which is committed so an install needs no build.
+The Claude Code plugin ships it as `dist/review-web/` beside its gateway.

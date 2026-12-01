@@ -11,7 +11,8 @@ One entry point, `src/index.ts`, which names every export:
 
 - **`operation.ts`**: `Operation` (`file.read`, `file.write`, `file.search`, `shell.exec`, `tool.call`), `OperationKind`.
 - **`policy.ts`**: environments, `Effect`, `Decision`, `DecisionSource`, `CallClass`, `Preview`, `ToolDeclaration`, rules, gates,
-  `DecisionEvent`, `StageDoneEvent`, `JIG_EVENTS`.
+  `DecisionEvent`, `StageDoneEvent`, `ReviewApprovedEvent`, `JIG_EVENTS` (`decision`, `watchDone`, `stageDone`,
+  `reviewApproved`).
 - **`network.ts`**: sign-in, transport, tunnel, HTTP and `exec.run` shapes. **`sandbox.ts`**, **`watch.ts`** (with `WatchDoneEvent`).
 - **`onboarding.ts`**: setup and sign-in method types, `DETECTS`, `DetectName`.
 - **`api.ts`**: `JigApi`, `ProfileRegistration`, `ProfileSelection`.

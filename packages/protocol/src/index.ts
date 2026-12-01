@@ -69,6 +69,7 @@ export type {
     GateVerdict,
     Preview,
     ProtectedPathInfo,
+    ReviewApprovedEvent,
     Rule,
     StageDoneEvent,
     ToolDeclaration,
