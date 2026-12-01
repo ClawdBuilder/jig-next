@@ -97,7 +97,7 @@ export function createWorkflowTool(registered: () => JigApi): EngineTool {
         async execute(input, call): Promise<ToolResult> {
             const action = checkParams(input);
             if (input.ticket !== undefined) call.jig.setTicket(ticketKey(input.ticket));
-            const planned = await plan(action, input, workOf(call.jig, call.cwd, call.signal));
+            const planned = await plan(action, input, workOf(call.jig, call.cwd, call.signal, call.progress));
             checkApproved(call.seen, planned, `workflow ${action}`);
             const reply = await planned.run();
             if (reply.move !== undefined) call.jig.events?.emit(JIG_EVENTS.stageDone, reply.move);

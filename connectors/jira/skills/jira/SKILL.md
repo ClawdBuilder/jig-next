@@ -21,7 +21,7 @@ Writes: `create`, `comment`, `edit_comment`, `delete_comment`, `transition`, `up
 
 - `get` the issue first: its fields, description and latest comments. Use `comments` when the thread is longer, and `transitions` before moving the issue.
 - Results cut a description at 4,000 characters and a comment at 1,500. Before you rewrite a description or a comment, read it whole with `full: true`, or the rest is lost.
-- A person is given to `update` or `create` by the id that `assignable` shows. A custom field is found by name with `find_field`; give it to `update` by name or id.
+- A person is given to `update` or `create` by the id that `assignable` shows (`assignable` takes an issue `key`, not `project`). A custom field is found by name with `find_field`; give it to `update` by name or id.
 - After a change, read it back with `get` (add `include` for a custom field) and compare it with what you meant.
 
 ## Previews, changes and refusals
@@ -77,7 +77,7 @@ Text in Jira fields is wiki markup, not Markdown. `**bold**`, backticks, `# Head
 
 - `search` takes JQL, such as `project = PROJ AND status = "In Progress" ORDER BY updated DESC`. With no `jql` it looks in the listed projects, newest first, and the result names the query it ran; with none listed, a search without `jql` is refused.
 - To get the next page, pass the `page` value the result gave. `include` adds fields by name or id.
-- JQL has no "commented by". To find the issues a person commented on, use `commented: {by, from?, to?}` on `search`, not the Participants field and not one `comments` call per issue. `by` is `"me"` or an account id, user name or email; `from` and `to` are days (`2026-10-01`) on the person's own clock, both included. Give the `jql` that says where to look (a project, a status): at most 500 issues are checked, and a bigger set is refused with advice.
+- JQL has no "commented by". To find the issues a person commented on, use `commented: {by, from?, to?}` on `search` (without `limit` or `page`, which do not apply with `commented`), not the Participants field and not one `comments` call per issue. `by` is `"me"` or an account id, user name or email; `from` and `to` are days (`2026-10-01`) on the person's own clock, both included. Narrow `jql` (project, component, status or date range) so at most 500 issues match; a bigger set is refused with advice.
 - The result lists each match with the ids and dates of the comments, not their text. Read a text with `comments`. If it lists issues whose comments could not be read, say so; do not treat them as having none.
 - A note under a result about `labels != x` means that clause also drops the issues with no labels. Use `(labels is EMPTY OR labels != x)` if those should stay.
 

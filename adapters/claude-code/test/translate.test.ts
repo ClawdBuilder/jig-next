@@ -167,15 +167,15 @@ describe("translateOperation", () => {
         const classed = (name: string) => classifyOperation(translated(name, {}), { declarations });
         const reads =
             "AskUserQuestion ToolSearch TodoWrite EnterPlanMode ExitPlanMode Skill TaskStop SendMessage".split(" ");
-        reads.push("Agent", "Workflow", "ListAgents", "ReportFindings", "ScheduleWakeup", "Poll");
-        assert.equal(reads.length, 14);
+        reads.push("Agent", "Workflow", "ListAgents", "ReportFindings", "ScheduleWakeup", "Poll", "SubagentHandback");
+        assert.equal(reads.length, 15);
         for (const name of reads) {
             assert.deepEqual([classed(name).environment, classed(name).effect], ["local", "read"], name);
         }
         for (const name of ["EnterWorktree", "ExitWorktree"]) {
             assert.deepEqual([classed(name).environment, classed(name).effect], ["local", "write"], name);
         }
-        assert.equal(declarations.size, 16);
+        assert.equal(declarations.size, 17);
         for (const name of ["WebFetch", "WebSearch", "mcp__docs__search"]) {
             assert.equal(classed(name).source, "unknown", name);
         }

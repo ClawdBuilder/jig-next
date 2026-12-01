@@ -149,6 +149,7 @@ const LOCAL_READS = [
     "ReportFindings",
     "ScheduleWakeup",
     "Poll",
+    "SubagentHandback",
 ];
 /** These make and remove git worktrees. */
 const LOCAL_WRITES = ["EnterWorktree", "ExitWorktree"];

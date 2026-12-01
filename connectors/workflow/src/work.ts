@@ -17,19 +17,21 @@ export interface Work {
     /** The call's working folder. */
     cwd: string;
     signal?: AbortSignal;
+    progress?: (text: string) => void;
     places: Places;
     settings: WorkflowSettings;
     loaded: Loaded;
     now: () => Date;
 }
 
-export function workOf(jig: JigApi, cwd: string, signal?: AbortSignal): Work {
+export function workOf(jig: JigApi, cwd: string, signal?: AbortSignal, progress?: (text: string) => void): Work {
     const places = placesOf(jig);
     const settings = settingsFrom(jig.config.section(SECTION), places);
     return {
         jig,
         cwd,
         ...(signal === undefined ? {} : { signal }),
+        ...(progress === undefined ? {} : { progress }),
         places,
         settings,
         loaded: loadWorkflows(settings.folders, settings.disabled),

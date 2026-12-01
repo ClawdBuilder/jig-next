@@ -394,6 +394,22 @@ describe("conditions and the questions", () => {
         assert.equal(h.asked.at(-1)?.allowSession, false);
     });
 
+    test("test reports progress while running", async () => {
+        const h = harness({ section: { tests: { "orders-api": "echo ok" } } });
+        await toBuild(h);
+        const notes: string[] = [];
+        const result = await h.runtime.executeCall({
+            callId: "progress-test",
+            tool: "workflow",
+            input: { action: "test", ticket: "ACME-1" },
+            cwd: h.repo,
+            progress: (text) => notes.push(text),
+        });
+        succeeded(result);
+        assert.equal(notes.length >= 1, true);
+        assert.match(notes[0] ?? "", /^Running tests in orders-api: echo ok$/);
+    });
+
     test("tests on a tree with uncommitted changes do not count", async () => {
         const h = harness();
         await toBuild(h);

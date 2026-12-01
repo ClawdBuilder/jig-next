@@ -100,6 +100,8 @@ export async function planTestRun(work: Work, input: Input): Promise<Planned> {
     };
 }
 
+const TEST_HEARTBEAT_MS = 15_000;
+
 async function runAll(
     work: Work,
     ticket: string,
@@ -111,6 +113,17 @@ async function runAll(
     let passed = 0;
     for (const [index, plan] of plans.entries()) {
         const view = views[index] as RepoView;
+        const startedAt = Date.now();
+        work.progress?.(`Running tests in ${view.name}: ${plan.command}`);
+        let heartbeat: ReturnType<typeof setInterval> | undefined;
+        if (work.progress !== undefined) {
+            const report = work.progress;
+            heartbeat = setInterval(() => {
+                const elapsed = Math.round((Date.now() - startedAt) / 1000);
+                report(`Still running tests in ${view.name} (${elapsed} s)…`);
+            }, TEST_HEARTBEAT_MS);
+            heartbeat.unref?.();
+        }
         try {
             const run = await runTest(work.jig, plan, view, {
                 sandboxed: sandboxed[index] === true,
@@ -137,6 +150,8 @@ async function runAll(
             // A cancelled call stops here; a repository that cannot be run does not stop the others.
             if (work.signal?.aborted === true) throw error;
             lines.push(`${view.name}: could not run: ${(error as Error).message.split("\n")[0]}`);
+        } finally {
+            if (heartbeat !== undefined) clearInterval(heartbeat);
         }
     }
     lines.push(`${passed} of ${count(plans.length, "repository", "repositories")} passed at HEAD on a clean tree.`);
