@@ -305,6 +305,9 @@ export class ReviewSession {
                     await run();
                     continue;
                 }
+                // A waiting tool call needs the server's socket to keep the event loop alive (e.g. while waiting for
+                // pageGoneTimer after the last tab closes); once wait() returns, finally unrefs it again.
+                this.server?.keepAlive(true);
                 await new Promise<void>((resolve) => {
                     const stop = () => resolve();
                     this.wake = () => {
@@ -316,6 +319,7 @@ export class ReviewSession {
             }
         } finally {
             this.wake = undefined;
+            this.server?.keepAlive(false);
         }
     }
 

@@ -107,6 +107,12 @@ export class ReviewServer {
         return `http://${PAGE_HOST}:${this.port}${pathname}?k=${token}`;
     }
 
+    /** Keeps the process alive while a tool call waits on this server, and lets it exit once idle. */
+    public keepAlive(active: boolean): void {
+        if (active) this.server?.ref();
+        else this.server?.unref();
+    }
+
     /** Pages with the event stream open now. */
     public openPages(): number {
         return this.pages.size;
