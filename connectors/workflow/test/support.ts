@@ -105,7 +105,7 @@ export interface Harness {
     workspace: string;
     repo: string;
     asked: ApprovalRequest[];
-    person: (request: ApprovalRequest) => "allow" | "decline";
+    person: (request: ApprovalRequest) => "allow" | "allow-session" | "decline";
     /** Answers a `gh` call; undefined is a call no test expected. */
     gh: (line: string, options: RunOptions) => RunResult | undefined;
     ghRuns: Run[];

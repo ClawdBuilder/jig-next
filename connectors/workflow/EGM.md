@@ -18,8 +18,8 @@ Parent: [root](../../EGM.md).
 - `WORKFLOW_VERSION`, `validateWorkflowSection`, `settingsFrom`, `parseWorkflow`, `CONDITIONS`, `parsePlan`,
   `chooseJava`, `ACTION_NAMES`, `TOOL_NAME`, `GATE_NAME`, and their types.
 - **Actions** (`usesFolder: true`, so the gateway adds `dir`; `sequential`): `list`, `status` (local reads); `start`
-  (`atLeast: "ask"` with `replace`), `bind`, `submit_plan` and `review` (`always: "ask"`, review screen), `test`
-  (`atLeast: "ask"` when no sandbox can run it or a `tests` entry is `outside`), `scenario`, `waive` (`always: "ask"`),
+  (`always: "ask"` with `replace`), `bind`, `submit_plan` and `review` (`always: "ask"`, review screen), `test`
+  (`always: "ask"` when no sandbox can run it or a `tests` entry is `outside`), `scenario`, `waive` (`always: "ask"`),
   `advance` (`always: "ask"` when the stage lists `you-approve`), `back`. All local writes.
 
 ## Layout

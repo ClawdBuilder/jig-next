@@ -370,6 +370,30 @@ describe("conditions and the questions", () => {
         assert.deepEqual(ran, [`${boxed.repo}: export JAVA_HOME='${boxed.home}/jdk'; make test`]);
     });
 
+    test("test outside a sandbox and start --replace always ask and never offer allow-session", async () => {
+        const h = harness({ section: { tests: { "orders-api": "echo ok" } } });
+        await toBuild(h);
+        h.person = () => "allow-session";
+
+        succeeded(await h.call({ action: "test", ticket: "ACME-1" }));
+        assert.equal(h.asked.at(-1)?.allowSession, false, "test outside sandbox must not offer session allow");
+
+        const beforeSecondTest = h.asked.length;
+        succeeded(await h.call({ action: "test", ticket: "ACME-1" }));
+        assert.equal(h.asked.length, beforeSecondTest + 1, "second test call must ask again instead of deadlocking");
+        assert.equal(h.asked.at(-1)?.allowSession, false);
+
+        const beforeFirstReplace = h.asked.length;
+        succeeded(await h.call({ action: "start", ticket: "ACME-1", workflow: "feature", replace: true }));
+        assert.equal(h.asked.length, beforeFirstReplace + 1);
+        assert.equal(h.asked.at(-1)?.allowSession, false, "start --replace must not offer session allow");
+
+        const beforeSecondReplace = h.asked.length;
+        succeeded(await h.call({ action: "start", ticket: "ACME-1", workflow: "feature", replace: true }));
+        assert.equal(h.asked.length, beforeSecondReplace + 1);
+        assert.equal(h.asked.at(-1)?.allowSession, false);
+    });
+
     test("tests on a tree with uncommitted changes do not count", async () => {
         const h = harness();
         await toBuild(h);

@@ -35,9 +35,9 @@ function classify(input: Input, jig: JigApi, cwd: string | undefined): CallClass
         case "waive":
             return { ...write, always: "ask" };
         case "start":
-            return input.replace === true ? { ...write, atLeast: "ask" } : write;
+            return input.replace === true ? { ...write, always: "ask" } : write;
         case "test":
-            return testsMayRunOutside({ jig, settings: settingsOf(jig) }) ? { ...write, atLeast: "ask" } : write;
+            return testsMayRunOutside({ jig, settings: settingsOf(jig) }) ? { ...write, always: "ask" } : write;
         case "advance":
             return advanceAsks(workOf(jig, cwd ?? ""), ticket as string)
                 ? { ...write, always: "ask", approval: "review" }
