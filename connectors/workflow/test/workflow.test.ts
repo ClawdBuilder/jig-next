@@ -370,19 +370,42 @@ describe("conditions and the questions", () => {
         assert.deepEqual(ran, [`${boxed.repo}: export JAVA_HOME='${boxed.home}/jdk'; make test`]);
     });
 
-    test("test outside a sandbox and start --replace always ask and never offer allow-session", async () => {
+    test("test outside a sandbox supports allow-session and rules, while start --replace always asks", async () => {
         const h = harness({ section: { tests: { "orders-api": "echo ok" } } });
         await toBuild(h);
         h.person = () => "allow-session";
 
         succeeded(await h.call({ action: "test", ticket: "ACME-1" }));
-        assert.equal(h.asked.at(-1)?.allowSession, false, "test outside sandbox must not offer session allow");
+        assert.equal(h.asked.at(-1)?.allowSession, true, "test outside sandbox offers session allow");
 
+        // After allow-session, a test run at a new commit runs without prompting or deadlocking.
+        commit(h.repo, "after-session.txt", "v2");
         const beforeSecondTest = h.asked.length;
         succeeded(await h.call({ action: "test", ticket: "ACME-1" }));
-        assert.equal(h.asked.length, beforeSecondTest + 1, "second test call must ask again instead of deadlocking");
-        assert.equal(h.asked.at(-1)?.allowSession, false);
+        assert.equal(h.asked.length, beforeSecondTest, "second test call uses session allow without prompting");
 
+        // An explicit user rule in jig.json lets workflow test run with 0 prompts.
+        const ruled = harness({
+            section: { tests: { "orders-api": "echo ok" } },
+            settings: { rules: [{ tool: "workflow", action: "test", decision: "allow" }] },
+        });
+        await toBuild(ruled);
+        const beforeRuled = ruled.asked.length;
+        succeeded(await ruled.call({ action: "test", ticket: "ACME-1" }));
+        assert.equal(ruled.asked.length, beforeRuled, "explicit allow rule runs tests without prompting");
+
+        // A preview that changes before the person answers is still refused.
+        const shifting = harness({ section: { tests: { "orders-api": "echo ok" } } });
+        await toBuild(shifting);
+        shifting.person = () => {
+            commit(shifting.repo, "mid-preview.txt", "changed");
+            return "allow";
+        };
+        const stale = await shifting.call({ action: "test", ticket: "ACME-1" });
+        assert.equal(stale.isError, true);
+        assert.match(stale.text, /changed since the preview/);
+
+        // start --replace still always asks and never offers session allow.
         const beforeFirstReplace = h.asked.length;
         succeeded(await h.call({ action: "start", ticket: "ACME-1", workflow: "feature", replace: true }));
         assert.equal(h.asked.length, beforeFirstReplace + 1);

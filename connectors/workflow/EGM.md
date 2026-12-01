@@ -19,7 +19,7 @@ Parent: [root](../../EGM.md).
   `chooseJava`, `ACTION_NAMES`, `TOOL_NAME`, `GATE_NAME`, and their types.
 - **Actions** (`usesFolder: true`, so the gateway adds `dir`; `sequential`): `list`, `status` (local reads); `start`
   (`always: "ask"` with `replace`), `bind`, `submit_plan` and `review` (`always: "ask"`, review screen), `test`
-  (`always: "ask"` when no sandbox can run it or a `tests` entry is `outside`), `scenario`, `waive` (`always: "ask"`),
+  (`atLeast: "ask"` when no sandbox can run it or a `tests` entry is `outside`, so session allow and user rules apply), `scenario`, `waive` (`always: "ask"`),
   `advance` (`always: "ask"` when the stage lists `you-approve`), `back`. All local writes.
 
 ## Layout

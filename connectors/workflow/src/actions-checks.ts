@@ -93,9 +93,12 @@ export async function planTestRun(work: Work, input: Input): Promise<Planned> {
             body,
             format: "markdown",
             fingerprint,
-            answers: { allow: "Run them once", decline: "No" },
+            answers: { allow: "Run once", session: "Allow tests this session", decline: "No" },
         },
-        needsApproval: outside > 0,
+        // Tests run the configured/detected command rather than recording a human sign-off, so "Allow for this session"
+        // or an explicit jig.json rule may let subsequent runs proceed without prompting again. A shown preview's
+        // fingerprint is still checked by checkApproved().
+        needsApproval: false,
         run: () => runAll(work, ticket, plans, views, sandboxed),
     };
 }
