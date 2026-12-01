@@ -1,0 +1,40 @@
+import { useEffect, useState } from "react";
+import { getJson } from "./api.ts";
+
+export interface Loaded<T> {
+  data: T | undefined;
+  error: string | undefined;
+  loading: boolean;
+}
+
+/** GETs a path whenever it or `revision` changes; keeps the last answer while the next one loads. `null` loads nothing. */
+export function useJson<T>(path: string | null, revision: number): Loaded<T> {
+  const [state, setState] = useState<Loaded<T>>({ data: undefined, error: undefined, loading: path !== null });
+  useEffect(() => {
+    if (path === null) {
+      setState({ data: undefined, error: undefined, loading: false });
+      return undefined;
+    }
+    const controller = new AbortController();
+    setState((before) => ({ ...before, loading: true }));
+    getJson<T>(path, controller.signal).then(
+      (data) => setState({ data, error: undefined, loading: false }),
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        setState((before) => ({ ...before, error: error instanceof Error ? error.message : String(error), loading: false }));
+      },
+    );
+    return () => controller.abort();
+  }, [path, revision]);
+  return state;
+}
+
+/** A value that follows `value` after it has stayed the same for `ms`. */
+export function useDebounced<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return settled;
+}

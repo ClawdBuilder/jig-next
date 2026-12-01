@@ -11,6 +11,7 @@ Commands:
   lens          Read the records: a table, JSON, JSON lines or OpenTelemetry logs
   skills sync   Copy skills and their overlays into each agent
   pin           List, check or accept the pinned tools of upstream MCP servers
+  ui            Open the read-only browser workbench: tickets, the trace, plugins and agents
   help [cmd]    Show help for a command
 
 Flags of every command:
@@ -84,6 +85,17 @@ The gateway exposes an upstream's tools only while they are the pinned ones.
 
 --check and --accept run the upstream's command with its secrets, as the gateway does. A pin covers the tools named in
 readTools and writeTools: their names, descriptions and input schemas. It does not cover what a tool does.`,
+    ui: `Usage: jig ui [--no-open] [--config-dir <dir>] [--json]
+
+Starts Jig's workbench on 127.0.0.1 and a port the system picks, and opens it in your browser: the active tickets with
+their workflow stage, holds, repositories and notes; the records, live; and the connectors, upstreams and their pins,
+skills, agents and what doctor says. It is read-only: a change is a command it shows for you to run here. It runs until
+you press Ctrl+C.
+
+The address it prints holds a token that works once, for five minutes; the page then keeps a session of its own.
+
+  --no-open   Print the address and do not open a browser
+  --json      { schema, url, port, opened } once it has started`,
     help: `Usage: jig help [command]`,
 };
 

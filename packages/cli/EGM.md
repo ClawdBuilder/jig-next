@@ -12,7 +12,8 @@ package's `jig` is the legacy Pi launcher and is separate. Its help calls itself
 `src/index.ts` names every export: `runCli(argv, options)` (gives the exit code, never exits the process or throws),
 `CLI_NAME`, `CLI_VERSION`, the types `CliIo`, `CliContext`, `CliOptions`, `RegisteredAdapter`, `AdapterSetupOptions`,
 `DefaultAdapterOptions`, `defaultAdapters`,
-`readRecords`, `summarizeRecords`, `isBlocked` and `toOtlpLogs`. `main.ts` is the executable.
+`readRecords`, `summarizeRecords`, `isBlocked` and `toOtlpLogs`. `main.ts` is the executable. `CliOptions.signal` ends a
+long-running command (`ui`), which then exits 0.
 
 Exit codes: 0 done; 1 something is wrong or failed (a doctor error, pin drift, a declined question); 2 the command was not
 written correctly, no agent could be chosen, or setup had no terminal and no `--yes`.
@@ -25,10 +26,13 @@ written correctly, no agent could be chosen, or setup had no terminal and no `--
 | `lens` | records as `table`, `json`, `jsonl` or `otel` | `commands/lens.ts`, `records-read.ts`, `otel.ts` |
 | `skills sync` | `AgentAdapter.syncSkills` | `commands/skills.ts` |
 | `pin` | list, `--check`, `--accept` upstream tool pins | `commands/pin.ts` |
+| `ui` | the read-only browser workbench ([jig-ui](../ui/EGM.md)) until SIGINT, SIGTERM or `signal` | `commands/ui.ts`, `ui-source.ts`, `ui-trace.ts`, `workflow-read.ts` |
 
 The rest: `args.ts` (the parser; each command's flags are declared there), `help.ts`, `run.ts`, `context.ts` (everything a
 command is given, all injectable through `CliOptions`), `adapters.ts`, `settings.ts` and `pin-files.ts` (light readers),
-`output.ts`.
+`output.ts`. `workflow-read.ts` reads the workflow connector's `workflow.json` (the protocol's `WorkflowStateFile`) and the
+stage ids of a workflow definition, without loading the connector. `ui-source.ts` builds the `UiSource` from these readers,
+`collectDoctor` (`commands/doctor.ts`) and `configuredSkills` (`commands/skills.ts`).
 
 **Agents.** `defaultAdapters(options)` gives [Claude Code](../../adapters/claude-code/EGM.md) (`claude-code`) and
 [Pi](../../adapters/pi/EGM.md) (`pi`), in that order, sharing `env`, `home`, `now` and `runProgram` (which is told which
@@ -53,6 +57,7 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
 
 - **Imports** : its own files, `node:` modules, the protocol, the policy engine and the Claude Code
   and Pi adapters. The gateway and the runtime only as `import type` or `await import()`; no Pi, `typebox` or plugin.
+  `@clawdbuilder/jig-ui` only as `import type`, and as `await import()` inside `commands/ui.ts`.
 - **Only `pin --check` and `pin --accept` load the gateway and the runtime.** No other command loads
   `@modelcontextprotocol/*`, `node:http` or `marked`, and none loads Pi (`cli.test.ts` and `multi-agent.test.ts` audit
   the modules a new process loads, with `module-audit.ts`).
@@ -60,6 +65,12 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
   `pin.test.ts` holds them to the gateway's. Change both together.
 - **A pin is the gateway's.** `pin` takes the launch (`upstreamLaunch`), the tools a pin covers (`pinnableTools`: the
   allowlisted ones, redacted), `checkPin` and `savePin` from the gateway, so a pin accepted here is the one it expects.
+- **Only `ui` loads `@clawdbuilder/jig-ui` and `node:http`**, and `ui` loads no `@modelcontextprotocol/*`, gateway,
+  runtime, connector, Pi or `marked` (`ui.test.ts` audits both sides).
+- **`ui` is read-only.** Its source reads the settings, records, pins, workflow holds and states and ticket folders, and
+  runs each adapter's `detect` and `doctor` (cached until a Refresh). A change is a command it shows. Built-in
+  connectors are listed from `BUILT_IN_CONNECTORS`, which `ui.test.ts` holds to `adapters/claude-code/src/gateway-main.ts`.
+  Pin drift is found only by running the upstream, so the page offers `jig pin <name> --check` rather than starting it.
 - **`doctor`, `status` and the pin listing start no server and import no connector.**
 - **While the settings have a problem**, `pin --check` and `--accept` start nothing and `skills sync` copies nothing.
 - **Setup writes nothing without a yes**: a terminal's answer or `--yes`. `--dry-run` wins over `--yes`.
@@ -78,6 +89,8 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
 - `pin --accept`: `<stateDir>/connector-pins/<name>.json`. Both `--accept` and `--check` start the upstream's command with
   its secrets, as the gateway does, with the working folder left off `PATH`.
 - `lens`: reads `<stateDir>/records/YYYY-MM-DD.jsonl` for 1 to 365 UTC days; a file over 200 MB is skipped with a warning.
+- `ui`: a server on `127.0.0.1` and a random port while it runs; prints the one-time boot address to standard output;
+  opens the browser unless `--no-open`. Writes nothing.
 
 ## Verification
 

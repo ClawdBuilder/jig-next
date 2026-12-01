@@ -14,5 +14,5 @@
         "types": ["node"]
     },
     "include": ["packages/**/*.ts", "connectors/**/*.ts", "adapters/**/*.ts", "test/**/*.ts"],
-    "exclude": ["**/node_modules", "connectors/review/web"]
+    "exclude": ["**/node_modules", "connectors/review/web", "packages/ui/web"]
 }

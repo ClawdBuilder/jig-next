@@ -27,6 +27,8 @@ export interface CliOptions {
     adapters?: readonly RegisteredAdapter[];
     /** How `pin` reaches an upstream. Default: starts it and talks over stdio. */
     connectUpstream?: ConnectUpstream;
+    /** Ends a long-running command, such as `ui`, which then exits 0. Default: only SIGINT and SIGTERM end it. */
+    signal?: AbortSignal;
 }
 
 export interface CliContext {
@@ -41,6 +43,7 @@ export interface CliContext {
     readonly configDir: string;
     readonly stateDir: string;
     readonly connectUpstream: ConnectUpstream | undefined;
+    readonly signal: AbortSignal | undefined;
 }
 
 /** Questions go to standard error, so that standard output stays what the command reports. */
@@ -91,5 +94,6 @@ export function createContext(options: CliOptions, configDirFlag: string | undef
         configDir: configFile.dir,
         stateDir: stateDir(env),
         connectUpstream: options.connectUpstream,
+        signal: options.signal,
     };
 }

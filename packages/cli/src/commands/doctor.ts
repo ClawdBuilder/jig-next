@@ -98,13 +98,6 @@ async function agentLines(ctx: CliContext, { registered }: Detection): Promise<A
 
 const sameFact = (line: DoctorLine): string => JSON.stringify([line.status, line.label, line.detail]);
 
-/** The agents to check: the named one whether or not it is found, else every one that is found. */
-async function chosenAgents(ctx: CliContext, name: string | undefined): Promise<Detection[]> {
-    if (name !== undefined) return detectAll([adapterNamed(ctx.adapters, name)], ctx.env);
-    const all = await detectAll(ctx.adapters, ctx.env);
-    return all.filter((one) => one.installation !== undefined || one.problem !== undefined);
-}
-
 function printLines(ctx: CliContext, lines: readonly AgentDoctorLine[]): void {
     for (const line of lines) {
         const label = line.agent === undefined ? line.label : `[${line.agent}] ${line.label}`;
@@ -117,8 +110,16 @@ function printLines(ctx: CliContext, lines: readonly AgentDoctorLine[]): void {
     say(ctx.io, `${count(errors, "error")}, ${count(warnings, "warning")}`);
 }
 
-export async function doctorCommand(ctx: CliContext, args: ParsedArgs): Promise<number> {
-    const agents = await chosenAgents(ctx, stringFlag(args, "agent"));
+export interface DoctorReport {
+    jig: LoadedPolicyConfig;
+    /** The agents that were checked. */
+    agents: Detection[];
+    lines: AgentDoctorLine[];
+    ok: boolean;
+}
+
+/** Every doctor line: the settings', and each given agent's. Shared by `doctor` and `ui`. */
+export async function collectDoctor(ctx: CliContext, agents: readonly Detection[]): Promise<DoctorReport> {
     const jig = loadPolicyConfig({ file: ctx.configFile.file });
     const lines: AgentDoctorLine[] = [...configLines(jig)];
     const condition = conditionProblem(ctx.env);
@@ -138,6 +139,18 @@ export async function doctorCommand(ctx: CliContext, args: ParsedArgs): Promise<
         lines.push(...found.filter((line) => !said.has(sameFact(line))));
     }
     const ok = lines.every((line) => line.status !== "error");
+    return { jig, agents: [...agents], lines, ok };
+}
+
+/** The agents to check: the named one whether or not it is found, else every one that is found. */
+export async function chosenAgents(ctx: CliContext, name: string | undefined): Promise<Detection[]> {
+    if (name !== undefined) return detectAll([adapterNamed(ctx.adapters, name)], ctx.env);
+    const all = await detectAll(ctx.adapters, ctx.env);
+    return all.filter((one) => one.installation !== undefined || one.problem !== undefined);
+}
+
+export async function doctorCommand(ctx: CliContext, args: ParsedArgs): Promise<number> {
+    const { jig, agents, lines, ok } = await collectDoctor(ctx, await chosenAgents(ctx, stringFlag(args, "agent")));
     if (booleanFlag(args, "json")) {
         writeJson(ctx.io, {
             schema: 1,

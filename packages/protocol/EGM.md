@@ -12,7 +12,10 @@ One entry point, `src/index.ts`, which names every export:
 - **`operation.ts`**: `Operation` (`file.read`, `file.write`, `file.search`, `shell.exec`, `tool.call`), `OperationKind`.
 - **`policy.ts`**: environments, `Effect`, `Decision`, `DecisionSource`, `CallClass`, `Preview`, `ToolDeclaration`, rules, gates,
   `DecisionEvent`, `StageDoneEvent`, `ReviewApprovedEvent`, `JIG_EVENTS` (`decision`, `watchDone`, `stageDone`,
-  `reviewApproved`).
+  `reviewApproved`). `WorkflowStateFile` (with `WorkflowTestResult`, `WorkflowReviewResult`, `WorkflowScenarioResult`,
+  `WorkflowPullRequestReading`, `WorkflowMove`): the read contract of the workflow connector's
+  `<stateDir>/workflows/<KEY>/workflow.json`, version 1, for readers such as `jig ui`. The connector's own `WorkflowState`
+  is held to it by a type check in `connectors/workflow/test/parts.test.ts`.
 - **`network.ts`**: sign-in, transport, tunnel, HTTP and `exec.run` shapes. **`sandbox.ts`**, **`watch.ts`** (with `WatchDoneEvent`).
 - **`onboarding.ts`**: setup and sign-in method types, `DETECTS`, `DetectName`.
 - **`api.ts`**: `JigApi`, `ProfileRegistration`, `ProfileSelection`.

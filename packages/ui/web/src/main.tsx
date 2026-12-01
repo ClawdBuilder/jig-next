@@ -1,0 +1,13 @@
+import "./styles.css";
+
+import { createRoot } from "react-dom/client";
+
+import { App } from "./App.tsx";
+
+const root = document.querySelector("#root");
+
+if (root === null) {
+  throw new Error("Unable to find React root element.");
+}
+
+createRoot(root).render(<App />);

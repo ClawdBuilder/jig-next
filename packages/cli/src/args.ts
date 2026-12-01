@@ -32,6 +32,7 @@ export const COMMAND_FLAGS: Readonly<Record<string, FlagSpec>> = {
     },
     skills: { agent: "string", source: "list", overlay: "list" },
     pin: { check: "boolean", accept: "boolean" },
+    ui: { "no-open": "boolean" },
     help: {},
 };
 
@@ -43,6 +44,7 @@ const MAX_POSITIONALS: Readonly<Record<string, number>> = {
     lens: 0,
     skills: 1,
     pin: 1,
+    ui: 0,
     help: 2,
 };
 

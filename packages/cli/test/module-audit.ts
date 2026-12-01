@@ -9,7 +9,8 @@ const REPOSITORY = path.resolve(import.meta.dirname, "../../..");
 export const HEAVY_MODULES =
     /@earendil-works|typebox|@modelcontextprotocol|^node:(http|https|http2|net|tls)$|\/marked\/|\/packages\/(gateway|runtime)\/|\/plugins\//;
 
-/** Runs the commands in one new process and gives every module it loaded. */
+/** Runs the commands in one new process and gives every module it loaded. A command that keeps running, such as
+ *  `ui`, is stopped through its `signal` as soon as it has printed its address. */
 export function loadedBy(commands: string[][], env: NodeJS.ProcessEnv, cwd: string): string[] {
     const script = [
         'import { registerHooks } from "node:module";',
@@ -21,9 +22,11 @@ export function loadedBy(commands: string[][], env: NodeJS.ProcessEnv, cwd: stri
         "} });",
         'const { runCli } = await import("@clawdbuilder/jig-cli");',
         "let said = '';",
-        "const io = { stdout: (t) => { said += t; }, stderr: (t) => { said += t; }, isTty: false };",
+        "let stop = new AbortController();",
+        "const io = { stdout: (t) => { said += t; if (t.includes('http://localhost:')) stop.abort(); }, stderr: (t) => { said += t; }, isTty: false };",
         `for (const argv of ${JSON.stringify(commands)}) {`,
-        `    const code = await runCli(argv, { env: ${JSON.stringify(env)}, cwd: ${JSON.stringify(cwd)}, io });`,
+        "    stop = new AbortController();",
+        `    const code = await runCli(argv, { env: ${JSON.stringify(env)}, cwd: ${JSON.stringify(cwd)}, io, signal: stop.signal });`,
         "    if (code > 1) throw new Error(argv.join(' ') + ' exited ' + code + ': ' + said);",
         "}",
         "console.log(JSON.stringify(loaded));",

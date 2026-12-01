@@ -4,6 +4,16 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
+### Workbench
+
+- `jig ui` (`@clawdbuilder/jig-ui`): a read-only browser workbench for any agent. Tickets with their workflow stage,
+  holds, repositories, scenarios and notes; the records, live; and the connectors, upstream pins, skills, agents and
+  doctor lines, with each change shown as a command to run. It listens on `127.0.0.1` only, sets no cookie (a one-time
+  fragment token is swapped for a bearer session), allows only `GET` besides that swap, and reads ticket files with
+  `O_NOFOLLOW` and a one-link check.
+- `WorkflowStateFile` in `@clawdbuilder/jig-protocol`: the read contract of a ticket's `workflow.json`.
+- `CliOptions.signal` stops a long-running command.
+
 ## 0.1.0
 
 The first standalone release of Jig v2. It needs no Pi, no Jig home folder and no company code.

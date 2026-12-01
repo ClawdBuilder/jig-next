@@ -1,7 +1,7 @@
 {
     "name": "@clawdbuilder/jig-cli",
     "version": "0.1.1",
-    "description": "Cross-agent CLI for Jig: doctor, setup, status, lens (including OpenTelemetry JSON export), skills sync, and upstream MCP pin management.",
+    "description": "Cross-agent CLI for Jig: doctor, setup, status, lens (including OpenTelemetry JSON export), skills sync, upstream MCP pin management, and the read-only browser workbench (ui).",
     "type": "module",
     "license": "MIT",
     "engines": {
@@ -19,7 +19,8 @@
         "@clawdbuilder/jig-pi": "0.1.1",
         "@clawdbuilder/jig-policy": "0.1.1",
         "@clawdbuilder/jig-protocol": "0.1.1",
-        "@clawdbuilder/jig-runtime": "0.1.1"
+        "@clawdbuilder/jig-runtime": "0.1.1",
+        "@clawdbuilder/jig-ui": "0.1.1"
     },
     "files": [
         "src/**",

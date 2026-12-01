@@ -231,6 +231,84 @@ export interface ReviewApprovedEvent {
     method: "passkey" | "confirm";
 }
 
+/**
+ * A ticket's workflow state as the workflow connector writes it to `<stateDir>/workflows/<KEY>/workflow.json`, for
+ * readers that are not the connector (such as `jig ui`). Read-only: only the workflow connector writes the file, and a
+ * reader checks each field, since an entry it cannot read is dropped by the connector too. Version 1.
+ */
+export interface WorkflowStateFile {
+    version: 1;
+    ticket: string;
+    /** The workflow's name: its definition is `<name>.json` in a workflow folder, and is not copied here. */
+    workflow: string;
+    startedAt: string;
+    stage: string;
+    stageSince: string;
+    /** The SHA-256 of `notes.md` when the stage began; null when there was none. */
+    notesAtStage: string | null;
+    /** The real paths of the bound repositories. */
+    repos: readonly string[];
+    planApproved?: { fingerprint: string; at: string; scenarios: number };
+    /** By repository root. */
+    tests: Readonly<Record<string, WorkflowTestResult>>;
+    /** By repository root. */
+    reviews: Readonly<Record<string, WorkflowReviewResult>>;
+    /** By scenario number. */
+    scenarios: Readonly<Record<string, WorkflowScenarioResult>>;
+    /** By repository root. */
+    pullRequests: Readonly<Record<string, WorkflowPullRequestReading>>;
+    history: readonly WorkflowMove[];
+}
+
+/** A test run of one repository, at the commit HEAD was at when it began. */
+export interface WorkflowTestResult {
+    head: string;
+    passed: boolean;
+    exitCode: number | null;
+    command: string;
+    ranAt: string;
+    /** One line: how it ended, and where it ran. */
+    summary: string;
+    clean: boolean;
+    sandboxed: boolean;
+    java?: string;
+}
+
+/** A person's approval of a repository's change, at the exact commit they were shown. */
+export interface WorkflowReviewResult {
+    head: string;
+    branch?: string;
+    at: string;
+    summary?: string;
+}
+
+export interface WorkflowScenarioResult {
+    status: "pass" | "fail" | "waived";
+    /** The hash of the scenario's text when it was recorded. */
+    hash: string;
+    evidence?: string;
+    reason?: string;
+    at: string;
+}
+
+/** The last reading of a repository's pull request. */
+export interface WorkflowPullRequestReading {
+    at: string;
+    branch: string;
+    head: string;
+    pr?: { number: number; state: string; isDraft: boolean; url: string; headRefOid: string };
+    checks?: { pass: number; fail: number; pending: number; total: number };
+    error?: string;
+}
+
+/** One stage move of a ticket's workflow. */
+export interface WorkflowMove {
+    at: string;
+    via: "start" | "advance" | "back";
+    from: string | null;
+    to: string;
+}
+
 /** Events jig-core publishes on Pi's event bus (`pi.events`). */
 export const JIG_EVENTS = {
     /** After every decision on a call. Payload: `DecisionEvent`. */

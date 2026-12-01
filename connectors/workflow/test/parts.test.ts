@@ -11,6 +11,9 @@ import {
     settingsFrom,
     validateWorkflowSection,
 } from "@clawdbuilder/jig-workflow";
+import type { WorkflowStateFile } from "@clawdbuilder/jig-protocol";
+import { newState, readState, writeState } from "../src/store.ts";
+import type { WorkflowState } from "../src/store.ts";
 import { detectCommand, planTest, withEnvironment } from "../src/tests.ts";
 import { FEATURE, folder, PLAN } from "./support.ts";
 
@@ -311,5 +314,30 @@ describe("the JDK for a Gradle build", () => {
             {},
         );
         assert.deepEqual(planTest(configured, { root, name: "api" }, "PROJ-1", sources).env, { JAVA_HOME: "/mine" });
+    });
+});
+
+describe("the state file's read contract", () => {
+    // Readers outside the connector, such as `jig ui`, read workflow.json as the protocol's `WorkflowStateFile`. This
+    // assignment is checked by `tsc` in `npm run check`: a field changed here without the protocol fails there.
+    const asContract = (state: WorkflowState): WorkflowStateFile => state;
+
+    test("what the connector writes is a WorkflowStateFile", () => {
+        const stateDir = folder();
+        const state = newState({
+            ticket: "ORDERS-12",
+            workflow: "feature",
+            stage: "plan",
+            notes: null,
+            now: new Date(0),
+        });
+        writeState(stateDir, { ...state, repos: ["/work/orders-api"] });
+        const read = readState(stateDir, "ORDERS-12");
+        assert.equal(read.kind, "state");
+        const file = asContract((read as { state: WorkflowState }).state);
+        assert.deepEqual(
+            [file.version, file.ticket, file.stage, file.repos],
+            [1, "ORDERS-12", "plan", ["/work/orders-api"]],
+        );
     });
 });

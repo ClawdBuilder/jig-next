@@ -13,7 +13,7 @@ import { machine, run } from "./support.ts";
 
 const REPOSITORY = path.resolve(import.meta.dirname, "../../..");
 const MAIN = path.join(REPOSITORY, "packages/cli/src/main.ts");
-const COMMANDS = ["doctor", "setup", "status", "lens", "skills", "pin"];
+const COMMANDS = ["doctor", "setup", "status", "lens", "skills", "pin", "ui"];
 
 describe("arguments", () => {
     test("reads flags in both forms, collects lists and keeps the last of a flag given twice", () => {
@@ -205,6 +205,11 @@ describe("the everyday commands load fast and alone", () => {
         }
         assert.deepEqual(
             loaded.filter((url) => HEAVY_MODULES.test(url)),
+            [],
+        );
+        // The workbench is loaded by `jig ui` alone.
+        assert.deepEqual(
+            loaded.filter((url) => url.includes("/packages/ui/") || url.includes("@clawdbuilder/jig-ui")),
             [],
         );
     });

@@ -21,7 +21,8 @@ its interface and invariants.
 | `adapters/claude-code` hook files | policy and protocol, `node:fs`, `node:os`, `node:path` |
 | `adapters/claude-code/src/gateway-main.ts` | also the gateway and the built-in connectors. Nothing imports this file |
 | `adapters/pi` | protocol, policy, `node:` modules other than HTTP |
-| `packages/cli` | protocol, policy, the adapters. The gateway and the runtime only as `import type` or `await import()` |
+| `packages/ui` | protocol, policy, `node:` modules. No gateway, runtime, CLI, connector or MCP; no runtime npm dependency |
+| `packages/cli` | protocol, policy, the adapters. The gateway and the runtime only as `import type` or `await import()`; `packages/ui` only as `import type` or `await import()` in `commands/ui.ts` |
 
 Nothing imports Pi. Every bare import must be a dependency in the importing package's own `package.json`
 (`scripts/check-runtime-deps.mjs`).

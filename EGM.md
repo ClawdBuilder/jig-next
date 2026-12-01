@@ -17,7 +17,8 @@ Nothing here needs Pi, a Jig home folder or a company's code. A company's settin
 | `packages/policy` | `@clawdbuilder/jig-policy` | The stateless policy engine: `jig.json` and `extends`, environments, classification, decisions, the floor, protected paths, shipped shell rules, workflow holds, redaction, records | [EGM](packages/policy/EGM.md) |
 | `packages/runtime` | `@clawdbuilder/jig-runtime` | The stateful engine: one call from judgement to record, secrets, relays and transports, HTTP, programs, masking and capping, the preview server | [EGM](packages/runtime/EGM.md) |
 | `packages/gateway` | `@clawdbuilder/jig-gateway` | The MCP server: connectors, upstream MCP proxy with SHA-256 tool pins, native approval forms and the browser "Look" | [EGM](packages/gateway/EGM.md) |
-| `packages/cli` | `@clawdbuilder/jig-cli` | The `jig` command (installed as `jig-v2`): `doctor`, `setup`, `status`, `lens`, `skills sync`, `pin` | [EGM](packages/cli/EGM.md) |
+| `packages/cli` | `@clawdbuilder/jig-cli` | The `jig` command (installed as `jig-v2`): `doctor`, `setup`, `status`, `lens`, `skills sync`, `pin`, `ui` | [EGM](packages/cli/EGM.md) |
+| `packages/ui` | `@clawdbuilder/jig-ui` | The read-only browser workbench behind `jig ui`: a `127.0.0.1` server with fragment-token sessions, a confined ticket-file reader and a committed React page | [EGM](packages/ui/EGM.md) · [README](packages/ui/README.md) |
 | `connectors/git-forge` | `@clawdbuilder/jig-git-forge` | `pr` and `release` on GitHub and GitLab | [EGM](connectors/git-forge/EGM.md) · [README](connectors/git-forge/README.md) |
 | `connectors/logs` | `@clawdbuilder/jig-logs` | Read-only `logs` over Elasticsearch, OpenSearch, console proxies and Loki | [EGM](connectors/logs/EGM.md) · [README](connectors/logs/README.md) |
 | `connectors/jira` | `@clawdbuilder/jig-jira` | `jira` over Jira Data Center and Cloud | [EGM](connectors/jira/EGM.md) · [README](connectors/jira/README.md) |
@@ -42,11 +43,13 @@ flowchart BT
     policy --> cli
     hook --> cli
     pi --> cli
+    protocol --> ui
+    ui -. "await import(), jig ui only" .-> cli
 ```
 
 An arrow points from a package to one that depends on it. Each package imports only its own files, `node:` modules
 and the dependencies its own `package.json` names. The CLI loads the gateway and the runtime only for
-`jig pin --check` and `--accept`.
+`jig pin --check` and `--accept`, and the workbench (`packages/ui`, with `node:http`) only for `jig ui`.
 
 ### Scripts
 
@@ -79,7 +82,8 @@ and the dependencies its own `package.json` names. The CLI loads the gateway and
 - **Records hold no arguments or output.** Each record line is built from named fields.
 - **Type-erasable TypeScript.** `erasableSyntaxOnly` is on: no enums, namespaces or parameter properties. Imports name
   their `.ts` file. Each package's `src/index.ts` lists its exports by name, never `export *`.
-- **`dist/` is never committed.** It is gitignored and built by `prepack`.
+- **`dist/` is never committed.** It is gitignored and built by `prepack`. The browser pages' `web/dist` folders
+  (`connectors/review/web`, `packages/ui/web`) are the exception: they are committed, with a `build.json` a test checks.
 - **No company names, people or secrets** in code, tests, fixtures or docs ([AGENTS.md](AGENTS.md)).
 
 ## Side effects
@@ -91,6 +95,7 @@ The packages write only under the folders they are given:
 - State: `$JIG_STATE_DIR`, else `${XDG_STATE_HOME:-~/.local/state}/jig`. It holds `records/`, spill files, the mask key,
   `connector-pins/`, `setup-list.json`, `workflow-holds.json` and `review/` (reviews, page settings and passkeys).
 - While a review is open, a server on `127.0.0.1` and a random port, and the person's browser opened at its page.
+- While `jig ui` runs, a read-only server on `127.0.0.1` and a random port, and the browser opened at its page.
 - An agent's own settings, only through `jig setup` after a yes.
 
 ## Verification

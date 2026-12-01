@@ -5,6 +5,7 @@ Start with the page for what you want to do.
 | You want to | Read |
 | --- | --- |
 | Install Jig in Claude Code or Pi and check it works | [Getting started](getting-started.md) |
+| See tickets, the trace and the setup in a browser | [Getting started: the workbench](getting-started.md#the-workbench) and [jig-ui](../packages/ui/README.md) |
 | Write or change `jig.json` | [Configuration](configuration.md) |
 | Understand what asks, what runs at once, and how a question is answered | [Approvals](approvals.md) |
 | Roll Jig out across an organization without writing code | [Company extensions](company-extensions.md) |

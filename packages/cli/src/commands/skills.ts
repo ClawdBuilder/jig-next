@@ -110,6 +110,12 @@ function together(parts: readonly Skills[]): Skills {
     return { sources: [...sources.values()], overlays: [...overlays.values()] };
 }
 
+/** The skills that `jig.json` and what it extends name, and the problems in how they are written. For `ui`. */
+export function configuredSkills(ctx: CliContext, jig: LoadedPolicyConfig): Skills & { problems: string[] } {
+    const problems: string[] = [];
+    return { ...together(settingsSkills(ctx, jig, problems)), problems };
+}
+
 interface Synced {
     agent: string;
     ok: boolean;

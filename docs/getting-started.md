@@ -127,6 +127,25 @@ jig lens --format otel > jig-logs.json   # an OTLP/JSON ExportLogsServiceRequest
 
 Records hold no tool arguments and no tool output. The OpenTelemetry export also leaves out error and reason text.
 
+## The workbench
+
+```bash
+jig ui              # opens the workbench in your browser
+jig ui --no-open    # prints the address only
+```
+
+`jig ui` starts a page on `127.0.0.1` and a port the system picks, for whichever agent you use. It has three tabs:
+
+- **Tickets**: the active tickets, each with its workflow stage, the holds in force, its repositories (tests, review,
+  pull request) and scenarios, and its `plan.md`, `notes.md` and other `.md` or `.txt` files, rendered as text.
+- **Trace**: the records as they arrive, filtered by days, agent, kind, session or text, with counts and durations.
+- **Plugins & Agents**: the built-in and configured connectors, the upstream MCP servers and their pins, the skills,
+  each agent and what `jig doctor` says.
+
+It is read-only. A change, such as accepting a pin or setting an agent up, is shown as a command to copy and run in
+your own terminal. The address it prints holds a token that works once, for five minutes; open it in one browser
+tab. Press Ctrl+C to stop it. [jig-ui](../packages/ui/README.md) explains how the page is kept to you.
+
 ## Copy skills into the agent
 
 ```bash

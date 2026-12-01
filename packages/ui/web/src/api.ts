@@ -1,0 +1,167 @@
+// The page's one way to the server. The browser is opened at `/#t=<one-time token>`: the token is taken from the fragment,
+// the fragment is wiped at once, and the token is swapped for a session token (`POST /api/session`) that is kept in this
+// tab's `sessionStorage` and sent as `Authorization: Bearer` on every request. No cookie is used. The live stream is
+// read with `fetch` too, since `EventSource` cannot send that header.
+import type { UiSection } from "../../src/types.ts";
+
+const SESSION_KEY = "jig-ui-session";
+const BOOT_FRAGMENT = /^#t=([A-Za-z0-9_-]{43})$/;
+
+export class ApiError extends Error {
+  public readonly status: number;
+  public constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+let session: string | undefined;
+
+function stored(): string | undefined {
+  try {
+    return sessionStorage.getItem(SESSION_KEY) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The boot token in an address's fragment, or undefined. */
+export function bootTokenOf(hash: string): string | undefined {
+  return BOOT_FRAGMENT.exec(hash)?.[1];
+}
+
+/**
+ * Gets this tab a session: from a boot token in the address (wiped from the address and history before anything else),
+ * else from this tab's storage. Throws an `ApiError` when there is neither, or the token was refused.
+ */
+export async function startSession(): Promise<void> {
+  const boot = bootTokenOf(window.location.hash);
+  if (window.location.hash !== "") history.replaceState(null, "", window.location.pathname + window.location.search);
+  if (boot !== undefined) {
+    const response = await fetch("/api/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: boot }),
+      credentials: "omit",
+      cache: "no-store",
+    });
+    const body = (await response.json().catch(() => ({}))) as { token?: unknown; error?: unknown };
+    if (response.ok && typeof body.token === "string") {
+      session = body.token;
+      try {
+        sessionStorage.setItem(SESSION_KEY, body.token);
+      } catch {
+        // Without storage the session lasts until this page is reloaded.
+      }
+      return;
+    }
+    // A used token may still leave an earlier session of this tab good.
+    if (stored() === undefined) {
+      throw new ApiError(response.status, typeof body.error === "string" ? body.error : "The address was refused.");
+    }
+  }
+  session = stored();
+  if (session === undefined) {
+    throw new ApiError(401, "Open the workbench from the address `jig ui` printed in your terminal.");
+  }
+}
+
+function forget(): void {
+  session = undefined;
+  try {
+    sessionStorage.removeItem(SESSION_KEY);
+  } catch {
+    // Nothing to forget.
+  }
+}
+
+const authorization = (): Record<string, string> => (session === undefined ? {} : { Authorization: `Bearer ${session}` });
+
+/** GETs an API path as JSON. A 401 forgets the session: the server was restarted, or it was never good. */
+export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(path, { headers: authorization(), credentials: "omit", cache: "no-store", signal });
+  const body = (await response.json().catch(() => ({}))) as { error?: unknown };
+  if (!response.ok) {
+    if (response.status === 401) forget();
+    throw new ApiError(response.status, typeof body.error === "string" ? body.error : `The server answered ${response.status}.`);
+  }
+  return body as T;
+}
+
+export type StreamState = "connecting" | "live" | "offline" | "signed-out";
+
+/** The events of a stream's text, and what is left over: `[name, data]` for each complete event. */
+export function parseEvents(buffer: string): { events: [string, string][]; rest: string } {
+  const events: [string, string][] = [];
+  const blocks = buffer.split(/\r?\n\r?\n/);
+  const rest = blocks.pop() ?? "";
+  for (const blockText of blocks) {
+    let name = "message";
+    const data: string[] = [];
+    for (const line of blockText.split(/\r?\n/)) {
+      if (line.startsWith(":")) continue;
+      if (line.startsWith("event:")) name = line.slice(6).trim();
+      else if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
+    }
+    if (data.length > 0 || name !== "message") events.push([name, data.join("\n")]);
+  }
+  return { events, rest };
+}
+
+const SECTIONS: readonly UiSection[] = ["tickets", "trace", "status"];
+
+/** The sections an `update` event names. */
+export function sectionsOf(data: string): UiSection[] {
+  try {
+    const value = JSON.parse(data) as { sections?: unknown };
+    return Array.isArray(value.sections) ? SECTIONS.filter((section) => (value.sections as unknown[]).includes(section)) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Listens to `/api/events` until `signal` aborts, reconnecting with a growing pause. Calls `onUpdate` with the sections
+ * that changed, and `onState` whenever the connection changes.
+ */
+export async function listen(
+  onUpdate: (sections: UiSection[]) => void,
+  onState: (state: StreamState) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  let pause = 1000;
+  while (!signal.aborted) {
+    onState("connecting");
+    try {
+      const response = await fetch("/api/events", { headers: authorization(), credentials: "omit", cache: "no-store", signal });
+      if (response.status === 401) {
+        forget();
+        onState("signed-out");
+        return;
+      }
+      if (!response.ok || response.body === null) throw new Error(String(response.status));
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value;
+        const parsed = parseEvents(buffer);
+        buffer = parsed.rest;
+        for (const [name, data] of parsed.events) {
+          if (name === "connected") {
+            pause = 1000;
+            onState("live");
+            // What changed while the page was away is read again.
+            onUpdate([...SECTIONS]);
+          } else if (name === "update") onUpdate(sectionsOf(data));
+        }
+      }
+    } catch {
+      if (signal.aborted) return;
+    }
+    onState("offline");
+    await new Promise((resolve) => setTimeout(resolve, pause));
+    pause = Math.min(pause * 2, 15_000);
+  }
+}

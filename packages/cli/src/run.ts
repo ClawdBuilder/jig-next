@@ -7,6 +7,7 @@ import { pinCommand } from "./commands/pin.ts";
 import { setupCommand } from "./commands/setup.ts";
 import { skillsCommand } from "./commands/skills.ts";
 import { statusCommand } from "./commands/status.ts";
+import { uiCommand } from "./commands/ui.ts";
 import { createContext, createIo } from "./context.ts";
 import type { CliContext, CliIo, CliOptions } from "./context.ts";
 import { messageOf, UsageError } from "./errors.ts";
@@ -23,6 +24,7 @@ const COMMANDS: Readonly<Record<string, Command>> = {
     lens: lensCommand,
     skills: skillsCommand,
     pin: pinCommand,
+    ui: uiCommand,
 };
 
 /** The command that help is asked about: `jig help <cmd>` or `jig <cmd> --help`. */

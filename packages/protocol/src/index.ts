@@ -73,6 +73,12 @@ export type {
     Rule,
     StageDoneEvent,
     ToolDeclaration,
+    WorkflowMove,
+    WorkflowPullRequestReading,
+    WorkflowReviewResult,
+    WorkflowScenarioResult,
+    WorkflowStateFile,
+    WorkflowTestResult,
 } from "./policy.ts";
 export type {
     Answer,

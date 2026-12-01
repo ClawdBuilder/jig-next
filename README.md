@@ -21,6 +21,9 @@ Jig is plain configuration (`jig.json`) plus a small engine that any agent can h
   attaches credentials itself. Results from production are masked before the agent sees them.
 - **Records, not transcripts.** Every decision is logged without arguments or output. `jig lens` reads the records,
   and can export them as OpenTelemetry logs.
+- **A read-only workbench for any agent.** `jig ui` opens a local browser page with the active tickets and their notes,
+  the records as they arrive, and the plugins, upstream pins and agents. It changes nothing: every change is a command
+  it shows you to run.
 
 ## How it works
 
@@ -54,6 +57,8 @@ flowchart LR
 - **The gateway** is an MCP server. It runs Jig's connectors and proxies vendors' MCP servers, whose tools it pins by
   SHA-256. It asks the person through the agent's native MCP form or a local browser page.
 - **Adapters** set up an agent (`jig setup`), check it (`jig doctor`) and copy skills into it (`jig skills sync`).
+- **The workbench** (`jig ui`) shows tickets, the trace and the setup in a browser page on `127.0.0.1`, whichever agent
+  and terminal you use.
 
 [Architecture](docs/architecture.md) explains the layers in depth.
 
@@ -75,6 +80,7 @@ jig setup claude-code --dry-run                      # shows what would change
 jig setup claude-code --yes --allow-gateway-tools    # writes jig.json, the sandbox and the deny rules
 claude --plugin-dir "$PWD/adapters/claude-code"      # starts Claude Code with the Jig plugin
 jig doctor && jig status
+jig ui                                               # the read-only workbench in your browser; Ctrl+C stops it
 ```
 
 ### Pi
