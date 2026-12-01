@@ -2,6 +2,7 @@
 // this keeps nothing between events and loads only the policy engine: no runtime, no MCP and no network. Anything that
 // stops a call from being judged blocks it.
 import { homedir } from "node:os";
+import { isAbsolute } from "node:path";
 import {
     createRedactor,
     decisionRecord,
@@ -68,6 +69,8 @@ function judge(payload: HookPayload, event: ToolEvent, options: Required<HookOpt
     const resolved = resolveConfigFile({ ...(explicitDir === undefined ? {} : { explicitDir }), env });
     const state = stateDir(env);
     const pluginRoot = env.CLAUDE_PLUGIN_ROOT;
+    const projectDir = folderOption(env.CLAUDE_PROJECT_DIR, home);
+    const extraWritableDirs = projectDir !== undefined && isAbsolute(projectDir) ? [projectDir] : undefined;
     const evaluation = evaluateOperation(translateOperation(event), {
         config: loadPolicyConfig({ file: resolved.file }),
         cwd: event.cwd,
@@ -75,6 +78,7 @@ function judge(payload: HookPayload, event: ToolEvent, options: Required<HookOpt
         env,
         configDir: resolved.dir,
         stateDir: state,
+        ...(extraWritableDirs === undefined ? {} : { extraWritableDirs }),
         extraProtectedPaths: claudeCodeProtectedPaths({
             configDir: claudeConfigDir(env, home),
             ...(pluginRoot === undefined ? {} : { pluginRoot }),

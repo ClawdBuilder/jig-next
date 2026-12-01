@@ -240,6 +240,19 @@ describe("handleHook before a call", () => {
         assert.equal(call("Bash", { command: "gh pr merge 5" }).decision, "deny");
         assert.equal(call("Bash", { command: "ls" }).decision, "allow");
     });
+
+    test("keeps CLAUDE_PROJECT_DIR writable when cwd drifts into a subfolder, and ignores a project dir covering home", () => {
+        const { home, project, call, env } = world();
+        const nested = path.join(project, "src", "repository");
+        const siblingFile = path.join(project, "src", "service", "App.java");
+        put(path.join(nested, "Repo.java"), "");
+        env.CLAUDE_PROJECT_DIR = project;
+        assert.equal(call("Write", { file_path: siblingFile }, { cwd: nested }).decision, "allow");
+        assert.equal(call("Write", { file_path: path.join(home, "outside.txt") }, { cwd: nested }).decision, "ask");
+        // A CLAUDE_PROJECT_DIR that covers HOME must never silently open HOME to writes.
+        env.CLAUDE_PROJECT_DIR = home;
+        assert.equal(call("Write", { file_path: path.join(home, "outside.txt") }, { cwd: nested }).decision, "ask");
+    });
 });
 
 describe("handleHook for the other events", () => {

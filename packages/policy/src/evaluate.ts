@@ -20,14 +20,14 @@ import type { LoadedPolicyConfig } from "./extends.ts";
 import { flavour } from "./path-forms.ts";
 import { stateDir } from "./paths.ts";
 import { defaultProtectedPaths } from "./protected-defaults.ts";
-import { checkOperationPath, expandProtected, mergeProtected, writableFolders } from "./protected-paths.ts";
+import { checkOperationPath, coversHome, expandProtected, mergeProtected, writableFolders } from "./protected-paths.ts";
 import type { ProtectedPath } from "./protected-paths.ts";
 import { roleGate } from "./role-gate.ts";
 import { readRolePolicy } from "./role-policy.ts";
 import { SHIPPED_RULES } from "./shipped-rules.ts";
 import type { ShippedRule } from "./shipped-rules.ts";
 import { errorMessage } from "./values.ts";
-import { checkWorkflowHolds, workflowFolders, workflowTicketsDir } from "./workflow-holds.ts";
+import { checkWorkflowHolds, readWorkflowHolds, workflowFolders, workflowTicketsDir } from "./workflow-holds.ts";
 
 /** Everything one judgement needs. What is left out takes the stricter choice. */
 export interface PolicyEvalContext {
@@ -41,6 +41,8 @@ export interface PolicyEvalContext {
     stateDir?: string;
     /** What only this agent has to protect, such as its logins and settings. */
     extraProtectedPaths?: readonly ProtectedPath[];
+    /** Extra folders the agent may write to without asking (such as the session's project root when `cwd` drifted). */
+    extraWritableDirs?: readonly string[];
     declarations?: ReadonlyMap<string, ToolDeclaration>;
     toolInfo?: (name: string) => ToolInfo | undefined;
     /** Default: `SHIPPED_RULES`. */
@@ -175,6 +177,34 @@ interface Final {
     reason: string | undefined;
 }
 
+/** Folders `file.write` may write to without asking: `cwd`, safe caller project roots, ticket notes/plans and bound workflow repos. */
+function writableFor(ctx: PolicyEvalContext, env: NodeJS.ProcessEnv): string[] {
+    const pathApi = flavour(undefined);
+    const { config, home } = ctx;
+    const folders = new Set<string>([ctx.cwd]);
+    const addSafe = (candidate: string | undefined): void => {
+        if (candidate === undefined || candidate === "" || !pathApi.isAbsolute(candidate)) return;
+        const resolved = pathApi.resolve(candidate);
+        if (home !== "" && coversHome(resolved, home)) return;
+        folders.add(resolved);
+    };
+    for (const dir of ctx.extraWritableDirs ?? []) addSafe(dir);
+    const configDir = ctx.configDir ?? pathApi.dirname(config.configFile);
+    addSafe(workflowTicketsDir([config.sectionDefaults.workflow, config.sections.workflow], configDir, home, env));
+    const effectiveState = ctx.stateDir ?? stateDir(env);
+    if (effectiveState !== "") {
+        try {
+            const active = readWorkflowHolds(effectiveState);
+            for (const hold of active?.holds ?? []) {
+                for (const repo of hold.repos) addSafe(repo);
+            }
+        } catch {
+            // Corrupt holds files are caught and fail-closed in checkWorkflowHolds.
+        }
+    }
+    return [...folders];
+}
+
 function judge(op: Operation, ctx: PolicyEvalContext): PolicyEvaluation {
     const env = ctx.env ?? process.env;
     const { config } = ctx;
@@ -184,19 +214,12 @@ function judge(op: Operation, ctx: PolicyEvalContext): PolicyEvaluation {
         toolInfo: ctx.toolInfo ?? (() => undefined),
         cwd: op.cwd ?? ctx.cwd,
     });
-    const configDir = ctx.configDir ?? flavour(undefined).dirname(config.configFile);
-    const tickets = workflowTicketsDir(
-        [config.sectionDefaults.workflow, config.sections.workflow],
-        configDir,
-        ctx.home,
-        env,
-    );
     const refusal = op.kind.startsWith("file.")
         ? checkOperationPath(op, {
               entries: protectedFor(op, ctx, env),
               cwd: ctx.cwd,
               home: ctx.home,
-              ...(tickets === undefined ? {} : { canWrite: writableFolders([ctx.cwd, tickets]) }),
+              canWrite: writableFolders(writableFor(ctx, env)),
               ...(ctx.agentName === undefined ? {} : { agentName: ctx.agentName }),
           })
         : undefined;

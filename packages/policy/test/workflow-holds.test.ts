@@ -516,4 +516,30 @@ describe("the folders workflow files come from", () => {
         });
         assert.equal(sshWrite.finalDecision, "deny");
     });
+
+    test("bound workflow repos allow silent writes when write/edit is not held, even when cwd drifted", () => {
+        const state = stateWith([hold({ until: "tests-pass-at-head", calls: ["git push"], repos: [repo] })]);
+        const driftedCwd = path.join(repo, "src", "sub");
+        mkdirSync(driftedCwd, { recursive: true });
+        const config = loadPolicyConfig({ file: path.join(root, "no-jig.json") });
+        const sibling = evaluateOperation(write(path.join(repo, "other.ts")), {
+            config,
+            cwd: driftedCwd,
+            home,
+            stateDir: state,
+            hasUI: true,
+        });
+        assert.equal(sibling.finalDecision, "allow");
+
+        // When write IS held (e.g. before plan-approved), writes inside that bound repo are still denied.
+        const heldState = stateWith([hold({ until: "plan-approved", calls: ["write", "edit"], repos: [repo] })]);
+        const blocked = evaluateOperation(write(path.join(repo, "other.ts")), {
+            config,
+            cwd: driftedCwd,
+            home,
+            stateDir: heldState,
+            hasUI: true,
+        });
+        assert.equal(blocked.finalDecision, "deny");
+    });
 });
