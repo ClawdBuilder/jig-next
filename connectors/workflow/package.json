@@ -1,6 +1,6 @@
 {
     "name": "@clawdbuilder/jig-workflow",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "description": "Ticket workflows for Jig: stages, exit conditions decided from evidence, and holds that every Jig judgement enforces across processes.",
     "type": "module",
     "license": "MIT",
@@ -11,9 +11,9 @@
         ".": "./src/index.ts"
     },
     "dependencies": {
-        "@clawdbuilder/jig-policy": "0.1.0",
-        "@clawdbuilder/jig-protocol": "0.1.0",
-        "@clawdbuilder/jig-runtime": "0.1.0"
+        "@clawdbuilder/jig-policy": "0.1.1",
+        "@clawdbuilder/jig-protocol": "0.1.1",
+        "@clawdbuilder/jig-runtime": "0.1.1"
     },
     "files": [
         "src/**",

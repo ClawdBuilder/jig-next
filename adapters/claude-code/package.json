@@ -1,6 +1,6 @@
 {
     "name": "@clawdbuilder/jig-claude-code",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "description": "Jig for Claude Code: a plugin whose hooks judge every tool call with Jig's policy engine, the Jig MCP gateway, and the adapter that sets it up.",
     "type": "module",
     "license": "MIT",
@@ -15,13 +15,13 @@
         "prepack": "npm run build"
     },
     "dependencies": {
-        "@clawdbuilder/jig-gateway": "0.1.0",
-        "@clawdbuilder/jig-git-forge": "0.1.0",
-        "@clawdbuilder/jig-jira": "0.1.0",
-        "@clawdbuilder/jig-logs": "0.1.0",
-        "@clawdbuilder/jig-policy": "0.1.0",
-        "@clawdbuilder/jig-protocol": "0.1.0",
-        "@clawdbuilder/jig-workflow": "0.1.0"
+        "@clawdbuilder/jig-gateway": "0.1.1",
+        "@clawdbuilder/jig-git-forge": "0.1.1",
+        "@clawdbuilder/jig-jira": "0.1.1",
+        "@clawdbuilder/jig-logs": "0.1.1",
+        "@clawdbuilder/jig-policy": "0.1.1",
+        "@clawdbuilder/jig-protocol": "0.1.1",
+        "@clawdbuilder/jig-workflow": "0.1.1"
     },
     "files": [
         ".claude-plugin/**",

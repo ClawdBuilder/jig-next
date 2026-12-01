@@ -1,6 +1,6 @@
 {
     "name": "@clawdbuilder/jig-git-forge",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "description": "GitHub and GitLab pull/merge request and release connector for Jig (`pr` and `release`).",
     "type": "module",
     "license": "MIT",
@@ -11,9 +11,9 @@
         ".": "./src/index.ts"
     },
     "dependencies": {
-        "@clawdbuilder/jig-policy": "0.1.0",
-        "@clawdbuilder/jig-protocol": "0.1.0",
-        "@clawdbuilder/jig-runtime": "0.1.0"
+        "@clawdbuilder/jig-policy": "0.1.1",
+        "@clawdbuilder/jig-protocol": "0.1.1",
+        "@clawdbuilder/jig-runtime": "0.1.1"
     },
     "files": [
         "src/**",
