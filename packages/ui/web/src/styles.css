@@ -358,6 +358,12 @@ code, kbd, .mono { font-family: var(--mono); letter-spacing: 0; }
 .meter i[data-cell="pass"] { background: var(--ink); border-color: var(--ink); }
 .meter i[data-cell="fail"] { background: var(--deny); border-color: var(--deny); }
 .meter i[data-cell="waived"] { border-color: var(--muted); border-style: dashed; }
+/* High-contrast mode drops backgrounds; the meter keeps its own, in the system's colours. */
+@media (forced-colors: active) {
+  .meter i { border-color: CanvasText; forced-color-adjust: none; }
+  .meter i[data-cell="pass"] { background: CanvasText; }
+  .meter i[data-cell="fail"] { background: Highlight; border-color: Highlight; }
+}
 .tv-body { display: grid; flex: 1; grid-template-columns: minmax(320px, 440px) minmax(0, 1fr); min-height: 0; }
 .line-col {
   background-color: var(--bg);

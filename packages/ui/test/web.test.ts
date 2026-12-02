@@ -32,6 +32,13 @@ test("web/dist is the build of the committed sources", () => {
     assert.deepEqual(hashOutputs(WEB), manifest.files, "dist/ is not what the build wrote");
 });
 
+test("the built page inlines no font, which its Content-Security-Policy would refuse", () => {
+    const assets = path.join(WEB, "dist", "assets");
+    const css = readdirSync(assets).filter((file) => file.endsWith(".css"));
+    assert.ok(css.length > 0, "the build has a stylesheet");
+    for (const file of css) assert.doesNotMatch(readFileSync(path.join(assets, file), "utf8"), /url\(\s*["']?data:/, file);
+});
+
 test("the server finds the built page beside its sources", () => {
     assert.equal(defaultWebRoot(), path.join(WEB, "dist"));
     const index = readFileSync(path.join(WEB, "dist", "index.html"), "utf8");
