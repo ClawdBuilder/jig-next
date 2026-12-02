@@ -1,5 +1,5 @@
 // What the page works out from the server's answers. Pure functions, so model.test.ts can check them in Node.
-import type { UiHold, UiOverview, UiStatus, UiTicket, UiTickets } from "../../src/types.ts";
+import type { UiHold, UiOverview, UiRepoStatus, UiStatus, UiTicket, UiTickets } from "../../src/types.ts";
 import { shortCommit } from "./format.ts";
 
 /** plan.md, then notes.md, then the rest in name order. */
@@ -77,6 +77,71 @@ export function checksOf(checks: { pass: number; fail: number; pending: number; 
   if (checks.fail > 0) return { text: `${checks.fail} of ${checks.total} failing`, tone: "deny" };
   if (checks.pending > 0) return { text: `${checks.pass} of ${checks.total} pass, ${checks.pending} running`, tone: "ask" };
   return { text: `${checks.pass} of ${checks.total} pass`, tone: "quiet" };
+}
+
+/** A repository's state in a word or two, for a board card: its pull request when it has one, else its tests. */
+export function repoStateOf(repo: UiRepoStatus): { text: string; tone: Tone } {
+  const pr = repo.pullRequest;
+  if (pr?.error !== undefined) return { text: "PR unreadable", tone: "deny" };
+  if (pr?.number !== undefined) {
+    const state = pr.isDraft === true ? "draft" : (pr.state ?? "open").toLowerCase();
+    const tone = pr.checks === undefined ? "quiet" : checksOf(pr.checks).tone;
+    return { text: `#${pr.number} ${state}`, tone };
+  }
+  if (repo.tests !== undefined) return repo.tests.passed ? { text: "tests pass", tone: "quiet" } : { text: "tests fail", tone: "deny" };
+  return { text: "no tests yet", tone: "quiet" };
+}
+
+/** One column of the board: the tickets in one stage. `gone` marks a stage the workflow no longer has. */
+export interface BoardColumn {
+  stage: string;
+  tickets: UiTicket[];
+  gone: boolean;
+}
+
+/** One workflow's row of columns; `workflow` is null for the tickets with no workflow. */
+export interface BoardLane {
+  workflow: string | null;
+  columns: BoardColumn[];
+}
+
+/** Unreadable first, then held, then the longest in their stage. */
+const boardOrder = (a: UiTicket, b: UiTicket): number => {
+  const attention = (ticket: UiTicket) => (ticket.problem !== undefined ? 0 : ticket.holds.length > 0 ? 1 : 2);
+  return (
+    attention(a) - attention(b) ||
+    timeOf(a.workflow?.stageSince ?? "") - timeOf(b.workflow?.stageSince ?? "") ||
+    a.key.localeCompare(b.key)
+  );
+};
+
+/**
+ * The board: per workflow, one column per stage in the definition's order. The stages come with every ticket list, read
+ * from the definition then, so a changed workflow changes its columns. A ticket in a stage the definition no longer has
+ * gets a column of its own at the end rather than vanishing.
+ */
+export function boardOf(tickets: readonly UiTicket[]): BoardLane[] {
+  const byWorkflow = new Map<string | null, UiTicket[]>();
+  for (const ticket of tickets) {
+    const name = ticket.workflow?.name ?? null;
+    byWorkflow.set(name, [...(byWorkflow.get(name) ?? []), ticket]);
+  }
+  return [...byWorkflow.entries()]
+    .sort(([a], [b]) => (a === null ? 1 : b === null ? -1 : a.localeCompare(b)))
+    .map(([workflow, members]) => {
+      if (workflow === null) return { workflow, columns: [{ stage: "no workflow", tickets: [...members].sort(boardOrder), gone: false }] };
+      const defined = members.find((ticket) => (ticket.workflow?.stages.length ?? 0) > 0)?.workflow?.stages;
+      const stages = defined ?? [...new Set(members.flatMap((ticket) => stagesOf(ticket).stages))];
+      const current = (ticket: UiTicket) => ticket.workflow?.stage ?? "";
+      const gone = [...new Set(members.map(current).filter((stage) => !stages.includes(stage)))];
+      return {
+        workflow,
+        columns: [...stages.map((stage) => ({ stage, gone: false })), ...gone.map((stage) => ({ stage, gone: true }))].map((column) => ({
+          ...column,
+          tickets: members.filter((ticket) => current(ticket) === column.stage).sort(boardOrder),
+        })),
+      };
+    });
 }
 
 export type ScenarioCell = "pass" | "fail" | "waived" | "open";

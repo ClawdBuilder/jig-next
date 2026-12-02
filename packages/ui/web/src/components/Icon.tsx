@@ -9,6 +9,7 @@ const PATHS = {
     </>
   ),
   activity: <path d="M22 12h-4l-3 9L9 3l-3 9H2" />,
+  board: <path d="M3 3h5v14H3zM10 3h5v18h-5zM17 3h4v9h-4z" />,
   plug: (
     <>
       <path d="M12 22v-5" />

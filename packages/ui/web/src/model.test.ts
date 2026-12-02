@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { UiStatus, UiTicket, UiTickets } from "../../src/types.ts";
 import {
   activityPresetOf,
+  boardOf,
   changedKeys,
   checksOf,
   commandIn,
@@ -9,6 +10,7 @@ import {
   inboxOf,
   orderFiles,
   pastEvents,
+  repoStateOf,
   scenarioCells,
   stagesOf,
   tickParts,
@@ -91,6 +93,71 @@ describe("text with backticks", () => {
       { text: " now", code: false },
     ]);
     expect(tickParts("a ` b")).toEqual([{ text: "a ` b", code: false }]);
+  });
+});
+
+describe("the board", () => {
+  const at = (key: string, stage: string, since: string, patch: Partial<UiTicket> = {}): UiTicket => {
+    const base = ticket();
+    if (base.workflow === undefined) throw new Error("the fixture has a workflow");
+    return ticket({ key, workflow: { ...base.workflow, stage, stageSince: since }, ...patch });
+  };
+  const keys = (lane: ReturnType<typeof boardOf>[number]) => lane.columns.map((column) => [column.stage, column.tickets.map((one) => one.key)]);
+
+  test("has a column per stage of the workflow, in its order, empty ones too", () => {
+    const [lane] = boardOf([at("ORD-2", "build", "2026-03-04T10:00:00Z"), at("ORD-1", "deliver", "2026-03-04T10:00:00Z")]);
+    expect(lane?.workflow).toBe("acme-delivery");
+    expect(lane === undefined ? [] : keys(lane)).toEqual([
+      ["research", []],
+      ["plan", []],
+      ["build", ["ORD-2"]],
+      ["review", []],
+      ["deliver", ["ORD-1"]],
+      ["qa", []],
+    ]);
+  });
+
+  test("follows the workflow when its stages change", () => {
+    const changed = at("ORD-1", "build", "2026-03-04T10:00:00Z");
+    if (changed.workflow !== undefined) changed.workflow.stages = ["plan", "build", "ship"];
+    expect(boardOf([changed])[0]?.columns.map((column) => column.stage)).toEqual(["plan", "build", "ship"]);
+  });
+
+  test("keeps a ticket whose stage the workflow no longer has, in a column at the end", () => {
+    const [lane] = boardOf([at("ORD-1", "triage", "2026-03-04T10:00:00Z")]);
+    expect(lane?.columns.at(-1)).toMatchObject({ stage: "triage", gone: true, tickets: [{ key: "ORD-1" }] });
+  });
+
+  test("puts unreadable, then held, then the longest in the stage first", () => {
+    const hold = { ticket: "ORD-3", workflow: "acme-delivery", stage: "build", until: "tests-pass-at-head", calls: [], repos: [] };
+    const column = boardOf([
+      at("ORD-1", "build", "2026-03-01T10:00:00Z"),
+      at("ORD-2", "build", "2026-02-01T10:00:00Z"),
+      at("ORD-3", "build", "2026-03-02T10:00:00Z", { holds: [hold] }),
+      at("ORD-4", "build", "2026-03-03T10:00:00Z", { problem: "state.json is not JSON" }),
+    ])[0]?.columns.find((one) => one.stage === "build");
+    expect(column?.tickets.map((one) => one.key)).toEqual(["ORD-4", "ORD-3", "ORD-2", "ORD-1"]);
+  });
+
+  test("gives each workflow its own row, and the tickets with none the last", () => {
+    const other = at("OPS-7", "triage", "2026-03-04T10:00:00Z");
+    if (other.workflow !== undefined) Object.assign(other.workflow, { name: "acme-ops", stages: ["triage", "fix"] });
+    const { workflow: _none, ...bare } = ticket({ key: "ORD-9" });
+    const lanes = boardOf([bare, other, at("ORD-1", "build", "2026-03-04T10:00:00Z")]);
+    expect(lanes.map((lane) => lane.workflow)).toEqual(["acme-delivery", "acme-ops", null]);
+    expect(lanes[2]?.columns).toMatchObject([{ stage: "no workflow", tickets: [{ key: "ORD-9" }] }]);
+  });
+
+  test("says a repository's state in a word or two", () => {
+    const repo = ticket().repos[0];
+    if (repo === undefined) throw new Error("the fixture has a repository");
+    expect(repoStateOf(repo)).toEqual({ text: "tests pass", tone: "quiet" });
+    expect(repoStateOf({ ...repo, pullRequest: { number: 12, state: "OPEN", checks: { pass: 2, fail: 1, pending: 0, total: 3 } } })).toEqual({
+      text: "#12 open",
+      tone: "deny",
+    });
+    expect(repoStateOf({ ...repo, pullRequest: { number: 12, isDraft: true } })).toEqual({ text: "#12 draft", tone: "quiet" });
+    expect(repoStateOf({ root: "/work/web", name: "web" })).toEqual({ text: "no tests yet", tone: "quiet" });
   });
 });
 

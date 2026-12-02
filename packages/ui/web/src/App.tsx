@@ -5,6 +5,7 @@ import type { UiOverview, UiSection, UiStatus, UiTickets } from "../../src/types
 import { getJson, listen, startSession } from "./api.ts";
 import type { StreamState } from "./api.ts";
 import { ActivityView } from "./components/ActivityView.tsx";
+import { BoardView } from "./components/BoardView.tsx";
 import { InboxView } from "./components/InboxView.tsx";
 import { PluginsView } from "./components/PluginsView.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
@@ -99,6 +100,7 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
             onShowBlocked={() => go({ kind: "activity", blockedOnly: true })}
           />
         ) : null}
+        {view.kind === "board" ? <BoardView tickets={tickets} changed={changed} onOpen={(key) => go({ kind: "ticket", key })} /> : null}
         {view.kind === "activity" ? (
           <ActivityView
             key={`${view.blockedOnly === true}:${view.days ?? 1}`}

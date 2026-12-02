@@ -16,14 +16,16 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   backoff), `parseEvents`, `sectionsOf`, `bootTokenOf`.
 - **`src/markdown.tsx`**: `Markdown`, `PlainText`, `renderMarkdown`, `safeHref`.
 - **`src/model.ts`**: pure functions over the server's answers: `orderFiles`, `stagesOf`, `pastEvents`,
-  `upcomingStages`, `checksOf`, `scenarioCells`, `fingerprint`, `changedKeys`, `inboxOf` (tested in `model.test.ts`).
+  `upcomingStages`, `checksOf`, `repoStateOf`, `boardOf` (the board's rows and columns, from each workflow's stages),
+  `scenarioCells`, `fingerprint`, `changedKeys`, `activityPresetOf`, `inboxOf` (tested in `model.test.ts`).
 - **`src/seen.ts`**: `useChanged`, the tickets that changed since they were last open, kept in
   `sessionStorage["jig-ui-seen"]`. **`src/view.ts`**: the open view, kept in `sessionStorage["jig-ui-view"]`.
-- **`src/components/`**: `Sidebar` (Inbox, Activity, Plugins, the ticket tree with the open ticket's documents),
+- **`src/components/`**: `Sidebar` (Inbox, Board, Activity, Plugins, the ticket tree with the open ticket's documents),
   `TicketView` (folder tab, stage stepper, repository facts, scenarios, the timeline with holds as gates, the reading
-  pane), `InboxView` (problems, holds, blocked calls, and the place approvals take later), `ActivityView` (one-line
+  pane), `InboxView` (problems, holds, blocked calls, and the place approvals take later), `BoardView` (a column per
+  stage of each workflow, a card per ticket, empty stages narrow and dashed), `ActivityView` (one-line
   filters, counts, the records table with keyboard-openable rows, record detail), `PluginsView` (one row per plugin with
-  a right-hand slot for state and command), `StatusBar` (live state, today's counts, theme), `Icon` (Lucide outlines),
+  a right-hand slot for state and command), `StatusBar` (live state, today's counts, theme), `Icon` (Lucide outlines, and `MarkIcon` with company logos from Simple Icons),
   `ui.tsx` (`Chip`, `CopyButton`, `CopyCommand`, `Empty`, `ErrorNote`, `Loading`).
 - **`src/styles.css`**: the design language (see `../DESIGN.md`): dark and light tokens, Bricolage Grotesque and
   JetBrains Mono (self-hosted from `@fontsource-variable`, imported in `main.tsx`), square corners, 1 px rules.
