@@ -34,7 +34,7 @@ export const problems = (lines: readonly DoctorLine[]): DoctorLine[] =>
 /** `version: null` is a machine with no `pi` program. */
 export function machine(options: PiAdapterOptions & { version?: string | null } = {}) {
     const home = temporary();
-    const { version = "1.5.2", ...rest } = options;
+    const { version = "1.7.2", ...rest } = options;
     const calls: string[] = [];
     const adapter = createPiAdapter({
         runProgram: async (file, args) => {

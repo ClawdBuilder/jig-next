@@ -20,6 +20,8 @@
         "lint": "biome lint .",
         "build:claude": "node scripts/build-claude-plugin.mjs",
         "check:claude": "node scripts/check-claude.mjs",
+        "build:pi": "node scripts/build-pi-extension.mjs",
+        "check:pi": "node scripts/check-pi.mjs",
         "check:emails": "node scripts/check-commit-emails.mjs"
     },
     "devDependencies": {

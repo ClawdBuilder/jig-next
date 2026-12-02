@@ -8,7 +8,7 @@ import { HEAVY_MODULES, loadedBy } from "./module-audit.ts";
 import { machine, read, readJson } from "./support.ts";
 import type { Machine } from "./support.ts";
 
-const JIG = "npm:@clawdbuilder/jig";
+const JIG = "npm:@clawdbuilder/jig-pi";
 
 /** Both agents installed, your `jig.json` extending a company file that names a skill and its overlay. */
 function both() {
@@ -24,7 +24,7 @@ function both() {
             ],
         },
     });
-    const adapters = m.adapters("2.1.300", "1.5.2");
+    const adapters = m.adapters("2.1.300", "1.7.2");
     const run: Machine["run"] = (argv, options = {}) => m.run(argv, { adapters, ...options });
     const extend = () => m.settings({ extends: path.join(m.root, "company/jig.json") });
     const listed = () => Object.keys(readJson(m.files.list).agents).sort();
@@ -38,18 +38,19 @@ describe("Claude Code and Pi side by side", () => {
         const report = (await m.run(["doctor", "--json"])).json();
         assert.deepEqual(report.agents, [
             { agent: "claude-code", detected: true, version: "2.1.300", configDir: m.claudeDir },
-            { agent: "pi", detected: true, version: "1.5.2", configDir: m.piDir },
+            { agent: "pi", detected: true, version: "1.7.2", configDir: m.piDir },
         ]);
         assert.equal(report.lines.filter((line: any) => line.label === "Jig configuration").length, 1);
         assert.deepEqual(
             report.lines.filter((line: any) => line.agent === "pi").map((line: any) => [line.status, line.label]),
             [
                 ["ok", "Pi"],
+                ["warn", "Pi OS sandbox"],
                 ["warn", "Pi settings"],
             ],
         );
         const status = await m.run(["status"]);
-        assert.match(status.stdout, /^agent +claude-code 2\.1\.300: detected\nagent +pi 1\.5\.2: detected$/m);
+        assert.match(status.stdout, /^agent +claude-code 2\.1\.300: detected\nagent +pi 1\.7\.2: detected$/m);
         assert.match(status.stdout, /^extends +.*company\/jig\.json$/m);
         const json = (await m.run(["status", "--json"])).json();
         assert.deepEqual(

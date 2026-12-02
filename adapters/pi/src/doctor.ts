@@ -7,7 +7,13 @@ import { readTextIfAny } from "./files.ts";
 import { findPi, meetsMinimum, MINIMUM_PI } from "./install.ts";
 import type { PiFinding, PiProgramRunner } from "./install.ts";
 import { legacyJigConfigPaths } from "./paths.ts";
-import { listedJigSource } from "./settings.ts";
+import {
+    isJigLastInPackages,
+    JIG_PI_PACKAGE,
+    LEGACY_JIG_PACKAGE,
+    listedJigSource,
+    listedLegacyJigSource,
+} from "./settings.ts";
 import type { PiLocation } from "./settings.ts";
 
 const SETUP = "Run `jig setup pi`";
@@ -32,16 +38,43 @@ function configLines(jig: LoadedPolicyConfig): DoctorLine[] {
 }
 
 /**
- * Settings an older Jig keeps elsewhere. Jig's Pi plugins still read the `jig.json` in the agent folder of the session,
- * so the hint is to copy what should be shared, never to move the file away.
+ * Settings an older Jig keeps elsewhere. The older Pi package still reads the `jig.json` in the agent folder of the
+ * session, so while it is in use the hint is to copy what should be shared, never to move the file away. Jig for Pi reads
+ * the canonical file only, so with it the older file is not read at all.
  */
-function legacyLines(ctx: AgentDoctorContext, jig: LoadedPolicyConfig, { piDir, home }: PiLocation): DoctorLine[] {
+function legacyLines(
+    ctx: AgentDoctorContext,
+    jig: LoadedPolicyConfig,
+    { piDir, home }: PiLocation,
+    jigPiListed: boolean,
+): DoctorLine[] {
     return legacyJigConfigPaths(ctx.env, home, piDir, jig.configFile).map((file) => ({
         status: jig.exists ? "info" : "warn",
         label: "Legacy jig.json",
-        detail: `${file} is not read here: this check reads ${jig.configFile}. Jig's Pi plugins still read it in their agent folder`,
-        fix: `Copy what every agent should follow into ${jig.configFile} or a file it extends, and keep ${file} for Pi`,
+        ...(jigPiListed
+            ? {
+                  detail: `${file} is a Jig v1 file that nothing reads now: ${JIG_PI_PACKAGE} reads ${jig.configFile}`,
+                  fix: `Move what you still want from ${file} into ${jig.configFile} or a file it extends`,
+              }
+            : {
+                  detail: `${file} is not read here: this check reads ${jig.configFile}. Jig's Pi plugins still read it in their agent folder`,
+                  fix: `Copy what every agent should follow into ${jig.configFile} or a file it extends, and keep ${file} for Pi`,
+              }),
     }));
+}
+
+/** `$JIG_HOME` was the home of Jig v1. Jig still reads `jig.json` there when `$JIG_CONFIG_DIR` is not set. */
+function jigHomeLines(env: NodeJS.ProcessEnv): DoctorLine[] {
+    const named = env.JIG_HOME?.trim();
+    if (named === undefined || named === "") return [];
+    return [
+        {
+            status: "warn",
+            label: "$JIG_HOME",
+            detail: `JIG_HOME is set (${named}): without JIG_CONFIG_DIR, Jig reads jig.json there instead of ~/.config/jig`,
+            fix: "Unset JIG_HOME, or set JIG_CONFIG_DIR to the folder you mean",
+        },
+    ];
 }
 
 function installLine({ program, folder, version, configDir }: PiFinding): DoctorLine {
@@ -64,19 +97,65 @@ function installLine({ program, folder, version, configDir }: PiFinding): Doctor
     return { status: "ok", label, detail: version };
 }
 
-function settingsLine(location: PiLocation, packageSpec: string): DoctorLine {
+/** What Pi's packages say about Jig: whether Jig for Pi is listed, beside the older package or not, and last. */
+function settingsLines(location: PiLocation, packageSpec: string): { lines: DoctorLine[]; jigPiListed: boolean } {
     const label = "Pi settings";
     const file = join(location.piDir, "settings.json");
+    let text: string | undefined;
+    let source: string | undefined;
+    let legacy: string | undefined;
     try {
-        const source = listedJigSource(readTextIfAny(file), location);
-        if (source !== undefined) return { status: "ok", label, detail: `${file} lists Jig as ${source}` };
-        const fix = `${SETUP} or \`pi install ${packageSpec}\``;
-        return { status: "warn", label, detail: `@clawdbuilder/jig is not among the packages in ${file}`, fix };
+        text = readTextIfAny(file);
+        source = listedJigSource(text, location);
+        legacy = listedLegacyJigSource(text, location);
     } catch (error) {
         const detail = `${file}: ${error instanceof Error ? error.message : String(error)}`;
         const fix = "Repair the file so that it holds one JSON object, with `packages` as a list";
-        return { status: "error", label, detail, fix };
+        return { lines: [{ status: "error", label, detail, fix }], jigPiListed: false };
     }
+    const takeOut = `Remove ${legacy} from packages in ${file}`;
+    if (source === undefined) {
+        const install = `${SETUP} or \`pi install ${packageSpec}\``;
+        if (legacy !== undefined) {
+            const detail = `${file} lists the older Jig v1 package (${legacy}), not ${JIG_PI_PACKAGE}`;
+            return {
+                lines: [
+                    {
+                        status: "warn",
+                        label,
+                        detail,
+                        fix: `${install}, then remove ${legacy} from packages in ${file}`,
+                    },
+                ],
+                jigPiListed: false,
+            };
+        }
+        const detail = `${JIG_PI_PACKAGE} is not among the packages in ${file}`;
+        return { lines: [{ status: "warn", label, detail, fix: install }], jigPiListed: false };
+    }
+    if (legacy !== undefined) {
+        const detail = `${file} lists both ${source} and the older ${LEGACY_JIG_PACKAGE} (${legacy}): their tools collide`;
+        return { lines: [{ status: "error", label, detail, fix: takeOut }], jigPiListed: true };
+    }
+    const lines: DoctorLine[] = [{ status: "ok", label, detail: `${file} lists Jig as ${source}` }];
+    if (!isJigLastInPackages(text, location)) {
+        lines.push({
+            status: "warn",
+            label: "Pi package order",
+            detail: `${source} is not the last of Pi's packages: an extension after it can change a tool call's arguments after Jig judged them`,
+            fix: `Move ${source} to the end of packages in ${file}`,
+        });
+    }
+    return { lines, jigPiListed: true };
+}
+
+/** Pi runs its shell without an OS sandbox: Jig judges each command, but a command that runs can reach what the person
+ *  can. */
+function sandboxLine({ program, folder }: PiFinding): DoctorLine[] {
+    if (!program && !folder) return [];
+    const detail =
+        "no OS sandbox is active in Pi yet; file tools and shell rules are enforced, but bash can reach user-owned files";
+    return [{ status: "warn", label: "Pi OS sandbox", detail }];
 }
 
 export async function doctor(
@@ -86,10 +165,13 @@ export async function doctor(
     const jig = loadPolicyConfig({ file: configFile(ctx.configDir) });
     const found = await findPi(ctx.env, options.run, options.home);
     const location: PiLocation = { piDir: found.configDir, home: options.home };
+    const settings = settingsLines(location, options.packageSpec);
     return [
         ...configLines(jig),
-        ...legacyLines(ctx, jig, location),
+        ...legacyLines(ctx, jig, location, settings.jigPiListed),
+        ...jigHomeLines(ctx.env),
         installLine(found),
-        settingsLine(location, options.packageSpec),
+        ...sandboxLine(found),
+        ...settings.lines,
     ];
 }

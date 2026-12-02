@@ -33,14 +33,14 @@ describe("Pi's folder and versions", () => {
             }
         }
         assert.deepEqual(
-            ["1.3.9", "1.4.0", "1.5.2", "1.4.0-rc.1", undefined, "new"].map((one) => meetsMinimum(one, MINIMUM_PI)),
+            ["1.6.9", "1.7.0", "1.7.2", "1.7.0-rc.1", undefined, "new"].map((one) => meetsMinimum(one, MINIMUM_PI)),
             [false, true, true, false, false, false],
         );
     });
 
     test("states a valid semver minimum Pi version", () => {
         assert.match(MINIMUM_PI, /^\d+\.\d+\.\d+$/);
-        assert.equal(MINIMUM_PI, "1.4.0");
+        assert.equal(MINIMUM_PI, "1.7.0");
     });
 
     test("protects Pi's logins, settings and code, and asks before what Pi loads as instructions", () => {
@@ -58,7 +58,7 @@ describe("detect", () => {
     test("gives the folder and the version the program says", async () => {
         const { adapter, ctx, calls, piDir } = machine();
         assert.equal(adapter.name, "pi");
-        assert.deepEqual(await adapter.detect(ctx.env), { agent: "pi", version: "1.5.2", configDir: piDir });
+        assert.deepEqual(await adapter.detect(ctx.env), { agent: "pi", version: "1.7.2", configDir: piDir });
         assert.deepEqual(calls, ["pi --version"]);
     });
 
@@ -95,9 +95,10 @@ describe("doctor", () => {
         assert.deepEqual(statuses(lines), [
             ["warn", "Jig configuration"],
             ["ok", "Pi"],
+            ["warn", "Pi OS sandbox"],
             ["warn", "Pi settings"],
         ]);
-        assert.equal(lines.at(-1)?.fix, "Run `jig setup pi` or `pi install npm:@clawdbuilder/jig`");
+        assert.equal(lines.at(-1)?.fix, "Run `jig setup pi` or `pi install npm:@clawdbuilder/jig-pi`");
         for (const file of [files.jig, files.list, piDir]) assert.equal(existsSync(file), false, file);
     });
 
@@ -105,12 +106,68 @@ describe("doctor", () => {
         const { adapter, ctx, setUp } = machine();
         await setUp();
         const lines = await adapter.doctor(ctx);
-        assert.deepEqual(problems(lines), []);
+        assert.deepEqual(statuses(problems(lines)), [["warn", "Pi OS sandbox"]]);
+        assert.match(
+            problems(lines)[0]?.detail ?? "",
+            /^no OS sandbox is active in Pi yet; .*bash can reach user-owned files$/,
+        );
         assert.deepEqual(statuses(lines), [
             ["ok", "Jig configuration"],
             ["ok", "Pi"],
+            ["warn", "Pi OS sandbox"],
             ["ok", "Pi settings"],
         ]);
+    });
+
+    test("says no OS sandbox only where Pi is", async () => {
+        const { adapter, ctx } = machine({ version: null });
+        assert.equal(
+            (await adapter.doctor(ctx)).some((line) => line.label === "Pi OS sandbox"),
+            false,
+        );
+    });
+
+    test("tells the older package from Jig for Pi: alone a warning, beside it an error", async () => {
+        const { adapter, ctx, files } = machine();
+        const settingsLines = async () =>
+            (await adapter.doctor(ctx)).filter((line) => line.label.startsWith("Pi settings"));
+        put(files.settings, '{ "packages": ["npm:@clawdbuilder/jig"] }');
+        let [line] = await settingsLines();
+        assert.equal(line?.status, "warn");
+        assert.match(line?.detail ?? "", /older Jig v1 package \(npm:@clawdbuilder\/jig\), not @clawdbuilder\/jig-pi/);
+        assert.match(line?.fix ?? "", /pi install npm:@clawdbuilder\/jig-pi.*then remove npm:@clawdbuilder\/jig /);
+        put(files.settings, '{ "packages": ["npm:@clawdbuilder/jig", "npm:@clawdbuilder/jig-pi"] }');
+        [line] = await settingsLines();
+        assert.equal(line?.status, "error");
+        assert.match(line?.detail ?? "", /lists both npm:@clawdbuilder\/jig-pi and the older @clawdbuilder\/jig/);
+        assert.match(line?.fix ?? "", /^Remove npm:@clawdbuilder\/jig from packages in /);
+    });
+
+    test("warns when Jig for Pi is not the last of Pi's packages", async () => {
+        const { adapter, ctx, files } = machine();
+        const order = async () => (await adapter.doctor(ctx)).find((line) => line.label === "Pi package order");
+        put(files.settings, '{ "packages": [{ "source": "npm:@clawdbuilder/jig-pi" }, "npm:later"] }');
+        const line = await order();
+        assert.equal(line?.status, "warn");
+        assert.match(line?.fix ?? "", /^Move npm:@clawdbuilder\/jig-pi to the end of packages in /);
+        put(files.settings, '{ "packages": ["npm:earlier", "npm:@clawdbuilder/jig-pi@0.1.1"] }');
+        assert.equal(await order(), undefined);
+    });
+
+    test("warns that $JIG_HOME is set", async () => {
+        const { adapter, ctx, home } = machine();
+        const named = path.join(home, "old-jig");
+        const line = (await adapter.doctor({ ...ctx, env: { ...ctx.env, JIG_HOME: named } })).find(
+            (one) => one.label === "$JIG_HOME",
+        );
+        assert.equal(line?.status, "warn");
+        assert.ok(line?.detail?.includes(named));
+        assert.equal(
+            (await adapter.doctor({ ...ctx, env: { ...ctx.env, JIG_HOME: " " } })).some(
+                (one) => one.label === "$JIG_HOME",
+            ),
+            false,
+        );
     });
 
     test("reports a Pi that is too old, missing, silent or without a version", async () => {
@@ -119,10 +176,10 @@ describe("doctor", () => {
             if (folder) mkdirSync(piDir, { recursive: true });
             return (await adapter.doctor(ctx)).find((line) => line.label === "Pi");
         };
-        const old = await piLine("1.3.9");
+        const old = await piLine("1.6.9");
         assert.equal(old?.status, "error");
-        assert.match(old?.detail ?? "", /1\.3\.9 is older than 1\.4\.0/);
-        assert.equal((await piLine("1.4.0"))?.status, "ok");
+        assert.match(old?.detail ?? "", /1\.6\.9 is older than 1\.7\.0/);
+        assert.equal((await piLine("1.7.0"))?.status, "ok");
         assert.equal((await piLine(null, true))?.status, "warn");
         assert.deepEqual([(await piLine(null))?.status, (await piLine(null))?.fix], ["error", "Install Pi"]);
         assert.equal((await piLine("nightly"))?.status, "warn");
@@ -172,6 +229,16 @@ describe("doctor", () => {
             ["info", "info"],
         );
         assert.deepEqual([read(old), read(inPi)], ["{}", "{}"]);
+        // With Jig for Pi listed, nothing reads the older files any more.
+        put(files.settings, '{ "packages": ["npm:@clawdbuilder/jig-pi"] }');
+        found = await hints();
+        for (const [index, file] of [inPi, old].entries()) {
+            assert.equal(
+                found[index]?.detail,
+                `${file} is a Jig v1 file that nothing reads now: @clawdbuilder/jig-pi reads ${files.jig}`,
+            );
+            assert.match(found[index]?.fix ?? "", /^Move what you still want from /);
+        }
     });
 
     test("gives no hint for the canonical file, also under another name", async () => {

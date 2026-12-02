@@ -4,6 +4,20 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
+### Pi
+
+- Jig for Pi: `@clawdbuilder/jig-pi` is now a Pi package (`npm:@clawdbuilder/jig-pi`, Pi 1.7.0 or newer). Its extension,
+  bundled to `dist/jig-pi.mjs`, reads the canonical `jig.json` and judges every call of Pi's file tools, shell and other
+  extensions' tools with the policy engine before it runs (blocking, or asking in Pi's terminal), freezes the arguments
+  it judged, redacts secrets in tool results (failing closed), records decisions and turns with `enforcedBy: "pi"`,
+  and registers `jig`, `pr`, `release`, `logs`, `jira` and `workflow`. "Look in browser" only shows a preview; the
+  answer is given in Pi.
+- `jig setup pi` lists `npm:@clawdbuilder/jig-pi` instead of `npm:@clawdbuilder/jig`.
+- `jig doctor` for Pi: an error when both the v1 and v2 packages are listed, warnings for the v1 package alone, for
+  `jig-pi` not being last among the packages, for `$JIG_HOME`, and that Pi has no OS sandbox yet. A `jig.json` in
+  Pi's agent folder is named as an unused v1 file once `jig-pi` is listed.
+- `npm run build:pi` and `npm run check:pi`.
+
 ### Workbench
 
 - `jig ui` (`@clawdbuilder/jig-ui`): a read-only browser workbench for any agent. Tickets with their workflow stage,

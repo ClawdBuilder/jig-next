@@ -20,7 +20,8 @@ its interface and invariants.
 | `connectors/*` | protocol, policy, runtime, `node:` modules. No MCP, no other connector |
 | `adapters/claude-code` hook files | policy and protocol, `node:fs`, `node:os`, `node:path` |
 | `adapters/claude-code/src/gateway-main.ts` | also the gateway and the built-in connectors. Nothing imports this file |
-| `adapters/pi` | protocol, policy, `node:` modules other than HTTP |
+| `adapters/pi` adapter files (`src/*.ts` but `extension-main.ts`) | protocol, policy, `node:` modules other than HTTP |
+| `adapters/pi/src/extension-main.ts`, `src/extension/` | also the gateway, the runtime and the built-in connectors but `review`. Never Pi or TypeBox: Pi's types are written out structurally. Nothing but the bundle imports `extension-main.ts`, and `src/index.ts` never reaches `src/extension/` |
 | `packages/ui` | protocol, policy, `node:` modules. No gateway, runtime, CLI, connector or MCP; no runtime npm dependency |
 | `packages/cli` | protocol, policy, the adapters. The gateway and the runtime only as `import type` or `await import()`; `packages/ui` only as `import type` or `await import()` in `commands/ui.ts` |
 
@@ -78,9 +79,10 @@ Run these before you call a change done, and report what failed:
 npm run check          # exact pins, runtime imports, tsc, biome ci
 npm test
 npm run check:claude   # when you touched policy, gateway, a connector or adapters/claude-code
+npm run check:pi       # when you touched policy, runtime, gateway, a connector or adapters/pi
 ```
 
-- Never commit `adapters/claude-code/dist/` or `node_modules/`.
+- Never commit `adapters/claude-code/dist/`, `adapters/pi/dist/` or `node_modules/`.
 - When a package's interface, invariants or side effects change, update its `EGM.md` in the same change.
 - A check that needs a real system (Claude Code, Pi, GitHub, Jira, a log store) is not run by the tests. Say so when it
   matters.

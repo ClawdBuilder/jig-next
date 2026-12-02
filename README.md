@@ -87,7 +87,8 @@ jig ui                                               # the read-only workbench i
 
 ```bash
 jig setup pi --dry-run
-jig setup pi --yes        # lists npm:@clawdbuilder/jig among Pi's packages
+jig setup pi --yes        # lists npm:@clawdbuilder/jig-pi, the Jig for Pi extension, last among Pi's packages
+pi install npm:@clawdbuilder/jig-pi                  # installs it now
 jig doctor
 ```
 

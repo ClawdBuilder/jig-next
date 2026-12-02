@@ -7,7 +7,7 @@ import { createClaudeCodeAdapter, readSetupManifest } from "@clawdbuilder/jig-cl
 import { PiSettingsError, readPiSetupManifest } from "../src/index.ts";
 import { machine, parsed, put, read } from "./support.ts";
 
-const JIG = "npm:@clawdbuilder/jig";
+const JIG = "npm:@clawdbuilder/jig-pi";
 
 describe("setup and removal", () => {
     test("a plan writes nothing", async () => {
@@ -92,6 +92,15 @@ describe("setup and removal", () => {
         assert.deepEqual((await adapter.planSetup(ctx)).length, 2);
     });
 
+    test("adds Jig for Pi after the older package, which stays the person's to take out", async () => {
+        const { files, setUp, remove } = machine();
+        put(files.settings, '{"packages":["npm:@clawdbuilder/jig"]}\n');
+        await setUp();
+        assert.deepEqual(parsed(files.settings).packages, ["npm:@clawdbuilder/jig", JIG]);
+        await remove();
+        assert.equal(read(files.settings), '{"packages":["npm:@clawdbuilder/jig"]}\n');
+    });
+
     test("merges with the file as it is when applying, not as it was when planning", async () => {
         const { adapter, ctx, files, remove } = machine();
         const changes = await adapter.planSetup(ctx);
@@ -117,7 +126,7 @@ describe("setup and removal", () => {
     });
 
     test("uses the package it is given", async () => {
-        const packageSpec = "npm:@clawdbuilder/jig@0.5.11";
+        const packageSpec = "npm:@clawdbuilder/jig-pi@0.1.1";
         const { files, setUp, remove } = machine({ packageSpec });
         await setUp();
         assert.deepEqual(parsed(files.settings).packages, [packageSpec]);

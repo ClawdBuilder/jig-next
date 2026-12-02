@@ -46,6 +46,9 @@ jobs:
       - name: Packed Claude Code plugin check
         run: npm run check:claude
 
+      - name: Packed Pi extension check
+        run: npm run check:pi
+
       - name: The working tree is clean
         run: |
           if [ -n "$(git status --porcelain)" ]; then

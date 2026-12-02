@@ -5,7 +5,7 @@ This page sets Jig up in Claude Code or Pi, checks it, and takes it out again. I
 ## Requirements
 
 - Node.js 22.19 or newer.
-- Claude Code 2.1.295 or newer (older versions do not block a call when a hook fails), or Pi 1.4.0 or newer.
+- Claude Code 2.1.295 or newer (older versions do not block a call when a hook fails), or Pi 1.7.0 or newer.
 - For the `pr` and `release` tools: `git`, plus `gh` or `glab` signed in.
 
 ## Get the `jig` command
@@ -110,12 +110,24 @@ jig setup pi --yes
 jig doctor
 ```
 
-Setup adds `npm:@clawdbuilder/jig`, the package that enforces Jig inside Pi, to the `packages` of Pi's
+Setup adds `npm:@clawdbuilder/jig-pi`, the Jig for Pi extension, to the end of the `packages` of Pi's
 `settings.json` (`$PI_CODING_AGENT_DIR`, else `~/.pi/agent`). It creates `jig.json` if there is none. It runs no
-`pi install` and reaches no network. To install the package at once, run `pi install npm:@clawdbuilder/jig`.
+`pi install` and reaches no network. To install the package at once, run `pi install npm:@clawdbuilder/jig-pi`.
 
-Inside Pi, that package reads the `jig.json` in Pi's agent folder. When `jig doctor` finds one there, it says so: copy
-what every agent should follow into the shared `jig.json` (or a file it extends), and keep Pi's file for Pi.
+Inside Pi, the extension reads the same `jig.json` as every other Jig command, with its `extends`. It judges every
+call of Pi's file tools, shell and other extensions' tools before it runs, asks in Pi's terminal when a call needs a
+person, cleans secrets out of what tools return, and adds Jig's `jig`, `pr`, `release`, `logs`, `jira` and `workflow`
+tools. Its records are in the same `records/` folder, with `enforcedBy: "pi"`. Pi has no OS sandbox yet: file tools
+and shell rules are enforced, but a command that runs can reach what you can. A changed `jig.json` is taken at
+`/reload`.
+
+`jig doctor` says what to fix:
+
+- the older Jig v1 package, `npm:@clawdbuilder/jig`, still listed: take it out. Listed beside `jig-pi`, it is an error.
+- `jig-pi` not last among the packages: move it to the end, so that no extension after it can change a call it judged.
+- a `jig.json` in Pi's agent folder: a Jig v1 file that `jig-pi` does not read. Move what you still want into the
+  shared `jig.json`.
+- `$JIG_HOME` set: it moves where `jig.json` is read. Unset it, or set `JIG_CONFIG_DIR`.
 
 ## Read the records
 
