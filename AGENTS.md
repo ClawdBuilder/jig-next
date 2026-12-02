@@ -21,11 +21,14 @@ its interface and invariants.
 | `adapters/claude-code` hook files | policy and protocol, `node:fs`, `node:os`, `node:path` |
 | `adapters/claude-code/src/gateway-main.ts` | also the gateway and the built-in connectors. Nothing imports this file |
 | `adapters/pi` adapter files (`src/*.ts` but `extension-main.ts`) | protocol, policy, `node:` modules other than HTTP |
+| `adapters/opencode` adapter files (`src/*.ts` but `plugin-main.ts` and `gateway-main.ts`) | protocol, policy, `node:` modules other than HTTP |
+| `adapters/opencode/src/plugin-main.ts`, `src/plugin/` | policy and `node:` modules other than HTTP. Never OpenCode, `effect`, Pi or TypeBox: OpenCode's types are written out structurally. `src/index.ts` never reaches them |
+| `adapters/opencode/src/gateway-main.ts` | also the gateway and the built-in connectors but `review`. Nothing imports this file |
 | `adapters/pi/src/extension-main.ts`, `src/extension/` | also the gateway, the runtime and the built-in connectors but `review`. Never Pi or TypeBox: Pi's types are written out structurally. Nothing but the bundle imports `extension-main.ts`, and `src/index.ts` never reaches `src/extension/` |
 | `packages/ui` | protocol, policy, `node:` modules. No gateway, runtime, CLI, connector or MCP; no runtime npm dependency |
 | `packages/cli` | protocol, policy, the adapters. The gateway and the runtime only as `import type` or `await import()`; `packages/ui` only as `import type` or `await import()` in `commands/ui.ts` |
 
-Nothing imports Pi. Every bare import must be a dependency in the importing package's own `package.json`
+Nothing imports Pi or OpenCode. Every bare import must be a dependency in the importing package's own `package.json`
 (`scripts/check-runtime-deps.mjs`).
 
 ## Hook purity
@@ -80,9 +83,10 @@ npm run check          # exact pins, runtime imports, tsc, biome ci
 npm test
 npm run check:claude   # when you touched policy, gateway, a connector or adapters/claude-code
 npm run check:pi       # when you touched policy, runtime, gateway, a connector or adapters/pi
+npm run check:opencode # when you touched policy, gateway, a connector or adapters/opencode
 ```
 
-- Never commit `adapters/claude-code/dist/`, `adapters/pi/dist/` or `node_modules/`.
+- Never commit `adapters/claude-code/dist/`, `adapters/pi/dist/`, `adapters/opencode/dist/` or `node_modules/`.
 - When a package's interface, invariants or side effects change, update its `EGM.md` in the same change.
-- A check that needs a real system (Claude Code, Pi, GitHub, Jira, a log store) is not run by the tests. Say so when it
+- A check that needs a real system (Claude Code, Pi, OpenCode, GitHub, Jira, a log store) is not run by the tests. Say so when it
   matters.

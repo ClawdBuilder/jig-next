@@ -3,6 +3,7 @@
 // that no command names an agent.
 import { createClaudeCodeAdapter, readSetupManifest } from "@clawdbuilder/jig-claude-code";
 import type { ClaudeCodeAdapterOptions } from "@clawdbuilder/jig-claude-code";
+import { createOpenCodeAdapter, readOpenCodeSetupManifest } from "@clawdbuilder/jig-opencode";
 import { createPiAdapter, readPiSetupManifest } from "@clawdbuilder/jig-pi";
 import type { AgentAdapter, AgentInstallation, SetupManifest } from "@clawdbuilder/jig-protocol";
 import { messageOf, UsageError } from "./errors.ts";
@@ -23,7 +24,8 @@ export interface RegisteredAdapter {
 }
 
 /** What `defaultAdapters` takes. All of them get `env`, `home`, `now` and `runProgram`, which runs the program it is
- *  given the name of. `skillsDir`, `allowGatewayTools` and `allowedDomains` are Claude Code's alone. */
+ *  given the name of. `skillsDir`, `allowGatewayTools` and `allowedDomains` are Claude Code's alone; OpenCode takes
+ *  `--allow-gateway-tools` from `jig setup` only. */
 export interface DefaultAdapterOptions {
     env?: NodeJS.ProcessEnv;
     home?: string;
@@ -36,7 +38,7 @@ export interface DefaultAdapterOptions {
 
 /** The adapters that ship with the CLI. `options.env` is where an adapter looks when a call is given no environment. */
 export function defaultAdapters(options: DefaultAdapterOptions = {}): RegisteredAdapter[] {
-    // One `skillsDir` for two agents would have each replace the other's skills, so it is not passed on to Pi.
+    // One `skillsDir` for several agents would have each replace the others' skills, so it goes to Claude Code alone.
     const {
         skillsDir: _skillsDir,
         allowGatewayTools: _allowGatewayTools,
@@ -50,6 +52,18 @@ export function defaultAdapters(options: DefaultAdapterOptions = {}): Registered
             createWithOptions: (setup) => createClaudeCodeAdapter({ ...options, ...setup }),
         },
         { adapter: createPiAdapter(shared), readManifest: readPiSetupManifest },
+        {
+            adapter: createOpenCodeAdapter(shared),
+            readManifest: readOpenCodeSetupManifest,
+            createWithOptions: (setup) => {
+                if (setup.allowedDomains !== undefined && setup.allowedDomains.length > 0) {
+                    throw new UsageError(
+                        "opencode has no --allow-domain option: OpenCode has no sandbox to allow it in",
+                    );
+                }
+                return createOpenCodeAdapter({ ...shared, allowGatewayTools: setup.allowGatewayTools === true });
+            },
+        },
     ];
 }
 

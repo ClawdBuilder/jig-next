@@ -110,6 +110,7 @@ export type { ActionMap, PolicyReading, RolePolicy } from "./role-policy.ts";
 export { isRepositoryRunsLater, projectFoldersBelowHome, RUNS_LATER, runsLaterPaths } from "./runs-later.ts";
 export type { RunsLaterPath } from "./runs-later.ts";
 export { matchShipped } from "./shipped-match.ts";
+export { isSecretEnvVar, SECRET_ENV_VARS } from "./secret-env.ts";
 export { SHIPPED_RULES } from "./shipped-rules.ts";
 export type { ShippedHit, ShippedRule } from "./shipped-rules.ts";
 export {

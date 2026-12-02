@@ -58,6 +58,12 @@ export interface GatewayOptions {
     approvalTtlMs?: number;
     /** How long a preview page lives. Default: 5 minutes. */
     lookTtlMs?: number;
+    /**
+     * Whether "Look in browser" serves a page whose buttons answer the question. Default true. False for an agent whose
+     * shell no OS sandbox keeps off loopback, where a command could press them: the page only shows the preview, and the
+     * form asks again without that choice.
+     */
+    lookApproval?: boolean;
 }
 
 export interface Gateway {
@@ -196,6 +202,7 @@ export async function createGateway(options: GatewayOptions): Promise<Gateway> {
             options.openBrowser ??
             ((url) => openBrowserUrl(url, { env: options.env ?? process.env, agentFolders: [resolve(options.cwd)] })),
         ttlMs: options.lookTtlMs,
+        lookApproval: options.lookApproval !== false,
     });
     const status: StatusSource = {
         version: GATEWAY_VERSION,

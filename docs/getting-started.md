@@ -1,11 +1,11 @@
 # Getting started
 
-This page sets Jig up in Claude Code or Pi, checks it, and takes it out again. It takes about ten minutes.
+This page sets Jig up in Claude Code, Pi or OpenCode, checks it, and takes it out again. It takes about ten minutes.
 
 ## Requirements
 
 - Node.js 22.19 or newer.
-- Claude Code 2.1.295 or newer (older versions do not block a call when a hook fails), or Pi 1.7.0 or newer.
+- Claude Code 2.1.295 or newer (older versions do not block a call when a hook fails), Pi 1.7.0 or newer, or OpenCode 2.0.27 or newer.
 - For the `pr` and `release` tools: `git`, plus `gh` or `glab` signed in.
 
 ## Get the `jig` command
@@ -129,6 +129,26 @@ and shell rules are enforced, but a command that runs can reach what you can. A 
   shared `jig.json`.
 - `$JIG_HOME` set: it moves where `jig.json` is read. Unset it, or set `JIG_CONFIG_DIR`.
 
+## OpenCode
+
+```bash
+npm run build:opencode      # from a checkout: adapters/opencode/dist/
+jig setup opencode --dry-run
+jig setup opencode --yes
+jig doctor
+```
+
+Setup writes `plugins/jig.js` in OpenCode's config folder (`$OPENCODE_CONFIG_DIR`, else `~/.config/opencode`), a
+loader for Jig's plugin, and adds the `jig` MCP server to `opencode.json` there. `--allow-gateway-tools` also allows
+Jig's six tools by exact id. It never writes `opencode.jsonc`.
+
+Inside OpenCode, the plugin judges every call of OpenCode's tools before it runs, codemode's `execute` and other MCP
+servers' tools included, and blocks what would need a person: a plugin cannot ask, so allow such tools with a rule in
+`jig.json`. It strips credentials from shells, cleans secrets out of results, and pins the `jig` server to Jig's
+gateway. Its records have `enforcedBy: "hook"` and `agent: "opencode"`. Jig's tools ask through OpenCode's form;
+`Look in browser` only shows the preview. OpenCode has no OS sandbox, which `jig doctor` says along with a warning about
+OpenCode's auto-approve settings and repository plugins.
+
 ## Read the records
 
 ```bash
@@ -172,6 +192,7 @@ jig skills sync --source review=./skills/review --agent claude-code
 ```bash
 jig setup claude-code --remove
 jig setup pi --remove
+jig setup opencode --remove
 ```
 
 Removal takes out exactly what setup recorded in `setup-list.json`. It keeps anything you changed since. Uninstall the
@@ -185,6 +206,7 @@ To try Jig without touching your own settings, point every folder at a throwaway
 TRIAL=$(mktemp -d)
 export CLAUDE_CONFIG_DIR=$TRIAL/claude     # Claude Code's settings (and its sign-in)
 export PI_CODING_AGENT_DIR=$TRIAL/pi       # Pi's settings
+export OPENCODE_CONFIG_DIR=$TRIAL/opencode # OpenCode's settings
 export JIG_CONFIG_DIR=$TRIAL/jig           # jig.json
 export JIG_STATE_DIR=$TRIAL/state          # records, pins, setup list
 

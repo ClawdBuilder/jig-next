@@ -4,6 +4,25 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
+### OpenCode
+
+- Jig for OpenCode: `@clawdbuilder/jig-opencode` (OpenCode 2.0.27 or newer). Its plugin, `dist/jig-plugin.js`, loaded
+  through `plugins/jig.js`, judges every tool call with the policy engine before it runs (`patch` by every file of its
+  V4A patch, codemode's `execute` and other MCP tools by name), blocks what would need a person, tightens
+  `permission.evaluate`, strips credentials from shells, redacts results (failing closed), records decisions with
+  `agent: "opencode"`, and pins the `jig` MCP server to Jig's gateway with `codemode: false`.
+- `jig setup opencode` (with `--allow-gateway-tools`), `jig doctor` and `jig skills sync` for OpenCode.
+- `npm run build:opencode` and `npm run check:opencode`.
+
+### Gateway
+
+- `--no-look-approval` (`lookApproval: false`): `Look in browser` opens a view-only page and asks again without it,
+  for hosts whose agent shell runs beside the gateway.
+
+### Policy
+
+- `SECRET_ENV_VARS` and `isSecretEnvVar`: the credential variables an agent's shell should not inherit.
+
 ### Pi
 
 - Jig for Pi: `@clawdbuilder/jig-pi` is now a Pi package (`npm:@clawdbuilder/jig-pi`, Pi 1.7.0 or newer). Its extension,

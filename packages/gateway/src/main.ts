@@ -12,7 +12,7 @@ import { parseArgs } from "node:util";
 import { createGateway } from "./gateway.ts";
 import { createMcpServerFactory } from "./server.ts";
 
-const USAGE = "usage: jig-gateway [--config-dir <dir>] [--cwd <dir>] [--agent <name>]";
+const USAGE = "usage: jig-gateway [--config-dir <dir>] [--cwd <dir>] [--agent <name>] [--no-look-approval]";
 
 /** The folder an option names. Blank, or a `${...}` placeholder that a client's launcher left as it was, means not set:
  *  resolving either would read `jig.json` from the working folder, which an agent can write. `~` is the home folder. */
@@ -26,11 +26,18 @@ const say = (line: string): void => {
     process.stderr.write(`jig-gateway: ${line}\n`);
 };
 
+/** What a package that ships the gateway builds into it. */
+export interface GatewayMainExtra {
+    connectors?: readonly ConnectorModule[];
+    /** The default of `GatewayOptions.lookApproval`; `--no-look-approval` turns it off whatever it is. Default true. */
+    lookApproval?: boolean;
+}
+
 /** Serves the gateway over stdio, as the command line `argv` says, with the connectors `extra` builds in. It returns
  *  once the gateway is listening; the process ends when the client closes its end, or on SIGINT or SIGTERM. */
 export async function runGatewayMain(
     argv: readonly string[] = process.argv.slice(2),
-    extra: { connectors?: readonly ConnectorModule[] } = {},
+    extra: GatewayMainExtra = {},
 ): Promise<void> {
     const { values } = parseArgs({
         args: [...argv],
@@ -38,6 +45,7 @@ export async function runGatewayMain(
             "config-dir": { type: "string" },
             cwd: { type: "string" },
             agent: { type: "string" },
+            "no-look-approval": { type: "boolean" },
             help: { type: "boolean" },
         },
     });
@@ -46,11 +54,13 @@ export async function runGatewayMain(
         return;
     }
     const configDir = folderOption(values["config-dir"]);
+    const lookApproval = values["no-look-approval"] === true ? false : extra.lookApproval;
     const gateway = await createGateway({
         cwd: resolve(values.cwd ?? process.cwd()),
         ...(configDir === undefined ? {} : { configDir }),
         ...(values.agent === undefined ? {} : { agentName: values.agent }),
         ...(extra.connectors === undefined ? {} : { connectors: extra.connectors }),
+        ...(lookApproval === undefined ? {} : { lookApproval }),
     });
     for (const note of gateway.notes) say(note);
     const connection = serveStdio(createMcpServerFactory(gateway, gateway.version), {

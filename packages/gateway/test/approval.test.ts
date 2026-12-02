@@ -202,6 +202,114 @@ for (const era of ERAS) {
     });
 }
 
+for (const era of ERAS) {
+    describe(`"Look in browser" without buttons (lookApproval: false) on ${era}`, () => {
+        const status = async (url: string): Promise<number> => (await fetch(url)).status;
+
+        test("opens a view-only page and asks again in the form, without that choice", async () => {
+            const urls: string[] = [];
+            const seen: Array<{ html: string; click: number }> = [];
+            const { made, orders, gateway } = await setUp({
+                lookApproval: false,
+                async openBrowser(url) {
+                    urls.push(url);
+                    const page = await readPage(url);
+                    seen.push({ html: page.html, click: (await page.click("allow")).status });
+                    return true;
+                },
+            });
+            const answers = [choose("look"), choose("allow")];
+            const { call, asked } = await connect(gateway, {
+                era,
+                answer: async (form) => {
+                    // The page stays open while the form asks again.
+                    if (asked.length === 2) assert.equal(await status(urls[0] ?? ""), 200);
+                    assert.ok(form.choices.length > 0);
+                    return answers.shift() ?? choose("decline");
+                },
+            });
+            assert.deepEqual(await call("orders", write()), { text: "updated", isError: false });
+            assert.equal(asked.length, 2);
+            assert.deepEqual(asked[0]?.choices, ["allow", "allow-session", "look"]);
+            assert.deepEqual(asked[1]?.choices, ["allow", "allow-session"]);
+            assert.deepEqual(asked[1]?.titles, ["Go ahead", "Allow for this session"]);
+            assert.match(asked[1]?.message ?? "", /update order ORD-1/);
+            assert.match(asked[1]?.message ?? "", /open in your browser, to read only/);
+            assert.equal(urls.length, 1);
+            assert.match(seen[0]?.html ?? "", /update order ORD-1/);
+            assert.doesNotMatch(seen[0]?.html ?? "", /name="csrf"|\/answer\//, "the page has no buttons");
+            assert.equal(seen[0]?.click, 404, "the page takes no answer");
+            assert.equal(orders.ran.length, 1);
+            const [record, ...rest] = made.records();
+            assert.equal(rest.length, 0, "one call, one record");
+            assert.equal(record?.approval, "form");
+            assert.equal(record?.answer, "allow");
+            assert.equal(await status(urls[0] ?? ""), 404, "the page is closed once the call is settled");
+        });
+
+        test("asks again with a note when no browser opens, and runs nothing on Don't", async () => {
+            const { made, orders, gateway } = await setUp({ lookApproval: false, openBrowser: async () => false });
+            const answers = [choose("look"), choose("decline")];
+            const { call, asked } = await connect(gateway, { era, answer: () => answers.shift() ?? choose("allow") });
+            const result = await call("orders", write());
+            assert.equal(result.isError, true);
+            assert.ok(!result.text.includes("127.0.0.1"), result.text);
+            assert.deepEqual(asked[1]?.choices, ["allow", "allow-session"]);
+            assert.match(asked[1]?.message ?? "", /could not open the preview/);
+            assert.equal(orders.ran.length, 0);
+            assert.equal(made.records()[0]?.errorKind, "declined");
+        });
+
+        test('refuses "look" on the second form, which does not offer it', async () => {
+            const { orders, gateway } = await setUp({ lookApproval: false, openBrowser: async () => true });
+            const { call, asked } = await connect(gateway, { era, answer: () => choose("look") });
+            const result = await call("orders", write());
+            assert.equal(result.isError, true);
+            assert.equal(asked.length, 2);
+            assert.equal(orders.ran.length, 0);
+        });
+    });
+}
+
+describe("a view-only page", () => {
+    const origin: CallOrigin = { canElicit: true };
+    const answerOf = (decision: string): Record<string, unknown> => ({
+        [APPROVAL_KEY]: { action: "accept", content: { decision } },
+    });
+
+    test("is closed when the question it belongs to is refused, and when the gateway stops", async () => {
+        const urls: string[] = [];
+        const { gateway } = await setUp({
+            lookApproval: false,
+            async openBrowser(url) {
+                urls.push(url);
+                return true;
+            },
+        });
+        const stateOf = (answer: GatewayCallResult): string => {
+            assert.equal(answer.kind, "input-required");
+            return answer.kind === "input-required" ? String(answer.spec.requestState) : "";
+        };
+        const ask = async (): Promise<string> => {
+            const first = stateOf(await gateway.call("orders", write(), origin));
+            const again = { ...origin, requestState: first, inputResponses: answerOf("look") };
+            return stateOf(await gateway.call("orders", write(), again));
+        };
+        const opened = await ask();
+        assert.equal((await fetch(urls[0] ?? "")).status, 200);
+        // Another call's arguments: the question is spent and refused, and its page goes with it.
+        const other = { ...origin, requestState: opened, inputResponses: answerOf("allow") };
+        const refused = await gateway.call("orders", write("ORD-2"), other);
+        assert.equal(refused.kind, "result");
+        assert.equal((await fetch(urls[0] ?? "")).status, 404);
+
+        await ask();
+        assert.equal((await fetch(urls[1] ?? "")).status, 200);
+        await gateway.stop();
+        await assert.rejects(fetch(urls[1] ?? ""));
+    });
+});
+
 describe("a retry changed on the wire", () => {
     test("refuses a retry whose state was changed, or whose arguments were", async () => {
         for (const tamper of [

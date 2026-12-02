@@ -79,6 +79,9 @@ running beside the waiting call, could read it there, take the page's token and 
 
 The gateway cannot see or confine the agent's shell, so a host that cannot rule this out should not rely on `look` as
 proof of a person. [AGENTS.md](../../AGENTS.md) allows no such endpoint in the Pi plugins; no plugin uses this package.
+`lookApproval: false` (`--no-look-approval`) is for such hosts: `look` then opens a page that only shows the preview
+(released when the call settles, is refused, expires or the gateway stops) and asks again without `look`, with a note
+saying whether the page opened. OpenCode's gateway runs this way.
 
 ## Side effects
 

@@ -18,12 +18,12 @@ import type { InputRequiredResult } from "@modelcontextprotocol/server";
 import { randomUUID } from "node:crypto";
 import { statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
-import { inputDigest, inputRequiredFor, readDecision } from "./approval-state.ts";
+import { inputDigest, inputRequiredFor, readDecision, releaseApproval } from "./approval-state.ts";
 import type { ApprovalStates, PendingApproval } from "./approval-state.ts";
 import { STATUS_OUTCOMES } from "./jig-tool.ts";
 import type { GatewayOutcome } from "./jig-tool.ts";
 import { createLane } from "./lane.ts";
-import { look } from "./look.ts";
+import { look, showPreview } from "./look.ts";
 import type { LookDeps } from "./look.ts";
 import type { ToolListEntry } from "./tool-list.ts";
 
@@ -54,6 +54,9 @@ export interface CallsDeps extends LookDeps {
     now: () => Date;
     /** Aborted when the gateway stops. */
     stopping: AbortSignal;
+    /** Whether "Look in browser" serves a page with buttons that answer. False: the page only shows, and the form
+     *  asks again. */
+    lookApproval: boolean;
 }
 
 export interface Calls {
@@ -180,7 +183,9 @@ export function createCalls(deps: CallsDeps): Calls {
         errorKind: "expired" | "dismissed",
         reason: string,
     ): Promise<void> {
-        for (const { tool, input, cwd } of pending) {
+        for (const question of pending) {
+            releaseApproval(question);
+            const { tool, input, cwd } = question;
             await execute({ tool, input, cwd, hasUI: true, enforcedBy: "mcp", refusal: { errorKind, reason } });
         }
     }
@@ -231,6 +236,38 @@ export function createCalls(deps: CallsDeps): Calls {
         return { kind: "input-required", spec: inputRequiredFor(pending, requestState) };
     }
 
+    /** "Look in browser" without buttons: the preview opens to read, and the same question comes back as a form without
+     *  that choice. The page stays open until the new question is settled. */
+    async function showAndAskAgain(
+        draft: Draft,
+        pending: PendingApproval,
+        origin: CallOrigin,
+    ): Promise<GatewayCallResult> {
+        const signal = AbortSignal.any([deps.stopping, ...(origin.signal === undefined ? [] : [origin.signal])]);
+        const shown = await showPreview(deps, pending, signal);
+        if (signal.aborted) {
+            shown.release?.();
+            const reason = "the call ended before the question was answered";
+            return done({ ...draft, hasUI: true, refusal: { errorKind: "dismissed", reason } });
+        }
+        const { tool, input, cwd, request, preview, question } = pending;
+        const asked = approvals.mint({
+            tool,
+            input,
+            cwd,
+            request,
+            preview,
+            question,
+            look: false,
+            note: shown.note,
+            ...(shown.release === undefined ? {} : { release: shown.release }),
+        });
+        if (asked.dropped !== undefined) {
+            await unanswered([asked.dropped], "dismissed", "too many questions were waiting for an answer");
+        }
+        return { kind: "input-required", spec: inputRequiredFor(asked.pending, asked.requestState) };
+    }
+
     /** The second request: the state must be ours and for this call, and only a clear yes runs it. */
     async function second(
         draft: Draft,
@@ -247,13 +284,27 @@ export function createCalls(deps: CallsDeps): Calls {
             return refuse({ errorKind: "no-screen", reason: "this client can no longer show the person a form" });
         }
         const { pending } = taken;
-        const choice = readDecision(origin.inputResponses, pending.allowSession);
+        try {
+            return await answer(draft, pending, origin, refuse);
+        } finally {
+            releaseApproval(pending);
+        }
+    }
+
+    async function answer(
+        draft: Draft,
+        pending: PendingApproval,
+        origin: CallOrigin,
+        refuse: (refusal: Refusal) => Promise<GatewayCallResult>,
+    ): Promise<GatewayCallResult> {
+        const choice = readDecision(origin.inputResponses, pending.allowSession, pending.look);
         if (choice === "invalid") {
             const reason = "the form came back without one of the answers it offered";
             return refuse({ errorKind: "dismissed", reason });
         }
         let decision: ApprovalDecision;
         let kind: "form" | "review" = "form";
+        if (choice === "look" && !deps.lookApproval) return showAndAskAgain(draft, pending, origin);
         if (choice === "look") {
             const signal = AbortSignal.any([deps.stopping, ...(origin.signal === undefined ? [] : [origin.signal])]);
             const looked = await look(deps, pending, signal, origin.progress?.bind(origin));

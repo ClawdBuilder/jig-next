@@ -44,11 +44,25 @@ export interface PendingApproval {
     /** The runtime's digest of what is asked about. */
     question: string;
     allowSession: boolean;
+    /** Whether "Look in browser" is among the choices. */
+    look: boolean;
+    /** A line the form adds below the preview, such as where the whole of it is shown. */
+    note?: string;
+    /** Ends what the question keeps open, such as a view-only preview page. Called once, when the question is settled. */
+    release?: () => void;
     askedAt: number;
     expiresAt: number;
 }
 
-export type NewApproval = Pick<PendingApproval, "tool" | "input" | "cwd" | "request" | "preview" | "question">;
+export type NewApproval = Pick<PendingApproval, "tool" | "input" | "cwd" | "request" | "preview" | "question"> &
+    Partial<Pick<PendingApproval, "look" | "note" | "release">>;
+
+/** How the form is put: whether it offers "Look in browser", and a line it adds below the preview. */
+export interface FormOptions {
+    /** Default true. */
+    look?: boolean;
+    note?: string;
+}
 
 export type Taken =
     | { ok: true; pending: PendingApproval }
@@ -75,27 +89,28 @@ export function previewFingerprint(preview: Preview): string {
     return digestOf([preview.summary, preview.body, preview.format, preview.html, preview.fingerprint]);
 }
 
-export function offeredChoices(allowSession: boolean): ApprovalChoice[] {
-    return ["allow", ...(allowSession ? (["allow-session"] as const) : []), "look"];
+export function offeredChoices(allowSession: boolean, look = true): ApprovalChoice[] {
+    return ["allow", ...(allowSession ? (["allow-session"] as const) : []), ...(look ? (["look"] as const) : [])];
 }
 
-function formMessage(request: ApprovalRequest): string {
+function formMessage(request: ApprovalRequest, { look = true, note }: FormOptions): string {
     const { summary, body, html } = request.preview;
     const cut = body !== undefined && body.length > FORM_BODY_CHARS;
-    const more = cut || html !== undefined ? ['(Choose "Look in browser" to read all of it.)'] : [];
+    const more = look && (cut || html !== undefined) ? ['(Choose "Look in browser" to read all of it.)'] : [];
     return [
         `Jig asks: ${request.header}`,
         summary,
         ...(body === undefined ? [] : ["", cut ? `${body.slice(0, FORM_BODY_CHARS)}…` : body]),
         ...more,
+        ...(note === undefined ? [] : [note]),
     ].join("\n");
 }
 
 /** The form that asks: one choice among those offered. */
-export function approvalForm(request: ApprovalRequest) {
-    const choices = offeredChoices(request.allowSession);
+export function approvalForm(request: ApprovalRequest, options: FormOptions = {}) {
+    const choices = offeredChoices(request.allowSession, options.look ?? true);
     return inputRequired.elicit({
-        message: formMessage(request),
+        message: formMessage(request, options),
         requestedSchema: {
             type: "object",
             properties: {
@@ -113,11 +128,19 @@ export function approvalForm(request: ApprovalRequest) {
 }
 
 export function inputRequiredFor(pending: PendingApproval, requestState: string): InputRequiredResult {
-    return inputRequired({ inputRequests: { [APPROVAL_KEY]: approvalForm(pending.request) }, requestState });
+    const form = approvalForm(pending.request, {
+        look: pending.look,
+        ...(pending.note === undefined ? {} : { note: pending.note }),
+    });
+    return inputRequired({ inputRequests: { [APPROVAL_KEY]: form }, requestState });
 }
 
 /** What came back from the form. Only an accepted form with exactly one offered choice is a choice. */
-export function readDecision(responses: Record<string, unknown> | undefined, allowSession: boolean): FormAnswer {
+export function readDecision(
+    responses: Record<string, unknown> | undefined,
+    allowSession: boolean,
+    look = true,
+): FormAnswer {
     const view = inputResponse(responses as InputResponses | undefined, APPROVAL_KEY);
     if (view.kind !== "elicit") return "cancelled";
     if (view.action !== "accept") return view.action === "decline" ? "decline" : "cancelled";
@@ -126,13 +149,22 @@ export function readDecision(responses: Record<string, unknown> | undefined, all
     if (Object.keys(content).join() !== "decision") return "invalid";
     const { decision } = content as { decision: unknown };
     if (decision === "decline") return "decline";
-    return offeredChoices(allowSession).find((choice) => choice === decision) ?? "invalid";
+    return offeredChoices(allowSession, look).find((choice) => choice === decision) ?? "invalid";
 }
 
 /** What of a question is signed into its state. */
 function claimsOf(pending: PendingApproval) {
-    const { id, tool, inputDigest, previewFingerprint, allowSession, expiresAt } = pending;
-    return { id, tool, inputDigest, previewFingerprint, allowSession, expiresAt };
+    const { id, tool, inputDigest, previewFingerprint, allowSession, look, expiresAt } = pending;
+    return { id, tool, inputDigest, previewFingerprint, allowSession, look, expiresAt };
+}
+
+/** Ends what a question kept open. What fails to end changes nothing about the answer. */
+export function releaseApproval(pending: PendingApproval): void {
+    try {
+        pending.release?.();
+    } catch {
+        // A page that cannot be closed runs out on its own.
+    }
 }
 
 export function createApprovalStates(options: { ttlMs?: number; now?: () => number } = {}): ApprovalStates {
@@ -166,6 +198,7 @@ export function createApprovalStates(options: { ttlMs?: number; now?: () => numb
                 inputDigest: inputDigest(question.tool, question.input, question.cwd),
                 previewFingerprint: previewFingerprint(question.preview),
                 allowSession: question.request.allowSession,
+                look: question.look ?? true,
                 askedAt,
                 expiresAt: askedAt + ttlMs,
             };
@@ -189,16 +222,21 @@ export function createApprovalStates(options: { ttlMs?: number; now?: () => numb
             if (pending === undefined) {
                 return refused("expired", "this approval was used already or is no longer held; call the tool again");
             }
-            // From here on the question is spent, whatever comes of it.
+            // From here on the question is spent, whatever comes of it. A refused one is released here; the caller
+            // releases one it is given.
             held.delete(claims.id);
+            const spent = (errorKind: "denied" | "expired", reason: string): Taken => {
+                releaseApproval(pending);
+                return refused(errorKind, reason);
+            };
             if (digestOf(claims) !== digestOf(claimsOf(pending))) {
-                return refused("denied", "the approval state does not match the question; call the tool again");
+                return spent("denied", "the approval state does not match the question; call the tool again");
             }
             if (call.tool !== pending.tool || call.inputDigest !== pending.inputDigest) {
-                return refused("denied", "the approval was given for a different call; call the tool again");
+                return spent("denied", "the approval was given for a different call; call the tool again");
             }
             if (now() >= pending.expiresAt) {
-                return refused("expired", "the approval ran out of time; call the tool again");
+                return spent("expired", "the approval ran out of time; call the tool again");
             }
             return { ok: true, pending };
         },
