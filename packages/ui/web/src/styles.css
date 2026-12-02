@@ -188,6 +188,16 @@ code, kbd, .mono { font-family: var(--mono); letter-spacing: 0; }
 .tile[data-tone="deny"] { background: var(--deny-bg); border-color: var(--deny-line); color: var(--deny); }
 .tile[data-tone="later"] { background: transparent; border-style: dashed; border-color: var(--line-strong); }
 .tile-letters { color: var(--ink); font-size: 13px; font-weight: 650; letter-spacing: -0.02em; }
+/* A plugin's tile: filled when it is there and working, a dashed outline when it is not or is only a command. */
+.tile[data-fill="brand"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.tile[data-fill="solid"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.tile[data-fill="outline"] { background: transparent; border-color: var(--control-line); border-style: dashed; color: var(--muted); }
+.tile[data-fill="ask"] { background: var(--ask-bg); border-color: var(--ask-line); color: var(--ask); }
+.tile[data-fill="deny"] { background: var(--deny-bg); border-color: var(--deny-line); color: var(--deny); }
+.agent-name { align-items: center; display: inline-flex; gap: 6px; }
+.agent-name .icon { color: var(--muted); }
+.empty-action { margin-top: 12px; }
+.tick { background: var(--code); color: var(--ink); font-size: 0.92em; padding: 0 0.3em; }
 .note-deny {
   align-items: flex-start;
   background: var(--deny-bg);
@@ -463,6 +473,9 @@ code, kbd, .mono { font-family: var(--mono); letter-spacing: 0; }
 
 .prow { align-items: start; border-bottom: 1px solid var(--line); display: grid; gap: 14px; grid-template-columns: 36px minmax(0, 1fr) minmax(220px, 420px); padding: 12px 4px; }
 .prow-main { min-width: 0; }
+/* A row with only a title lines everything up on the tile's middle. */
+.prow-main:has(> .prow-head:only-child) { align-self: center; }
+.prow:has(.prow-head:only-child) .prow-slot { align-self: center; padding-top: 0; }
 .prow-head { align-items: center; display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 0; min-height: 22px; }
 .prow-name { font-size: 14.5px; font-weight: 600; }
 .prow-toggle { align-items: center; background: transparent; border: 0; color: var(--ink); display: inline-flex; font: inherit; font-size: 14.5px; font-weight: 600; gap: 4px; padding: 0; }
@@ -486,8 +499,6 @@ code, kbd, .mono { font-family: var(--mono); letter-spacing: 0; }
 .config div { border-bottom: 1px solid var(--line); display: grid; font-size: 13.5px; gap: 12px; grid-template-columns: 160px minmax(0, 1fr); padding: 6px 0; }
 .config dt { color: var(--muted); }
 .config dd { margin: 0; overflow-wrap: anywhere; }
-.commands { list-style: none; margin: 0; padding: 0; }
-.commands li { align-items: center; border-bottom: 1px solid var(--line); display: grid; font-size: 13.5px; gap: 12px; grid-template-columns: minmax(160px, 280px) minmax(0, 1fr); padding: 6px 0; }
 
 /* Before a session: the address was used, or has expired. */
 .gatehouse { display: flex; flex-direction: column; justify-content: center; min-height: 100%; padding: 48px clamp(24px, 8vw, 120px); }

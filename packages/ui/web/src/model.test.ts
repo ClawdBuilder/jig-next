@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { UiStatus, UiTicket, UiTickets } from "../../src/types.ts";
 import {
+  activityPresetOf,
   changedKeys,
   checksOf,
   commandIn,
@@ -90,6 +91,16 @@ describe("text with backticks", () => {
       { text: " now", code: false },
     ]);
     expect(tickParts("a ` b")).toEqual([{ text: "a ` b", code: false }]);
+  });
+});
+
+describe("a lens command", () => {
+  test("opens Activity with its filters instead of being copied", () => {
+    expect(activityPresetOf("jig lens --days 7 --only-blocked")).toEqual({ days: 7, blockedOnly: true });
+    expect(activityPresetOf("jig lens")).toEqual({ days: 1, blockedOnly: false });
+    expect(activityPresetOf("jig lens --days 900")).toEqual({ days: 1, blockedOnly: false });
+    expect(activityPresetOf("jig lensing")).toBeUndefined();
+    expect(activityPresetOf("jig doctor")).toBeUndefined();
   });
 });
 

@@ -100,9 +100,20 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
           />
         ) : null}
         {view.kind === "activity" ? (
-          <ActivityView key={view.blockedOnly ? "blocked" : "all"} revision={revisions.trace} blockedOnly={view.blockedOnly === true} />
+          <ActivityView
+            key={`${view.blockedOnly === true}:${view.days ?? 1}`}
+            revision={revisions.trace}
+            blockedOnly={view.blockedOnly === true}
+            days={view.days}
+          />
         ) : null}
-        {view.kind === "plugins" ? <PluginsView status={status} onRefresh={() => setLookAgain((n) => n + 1)} /> : null}
+        {view.kind === "plugins" ? (
+          <PluginsView
+            status={status}
+            onRefresh={() => setLookAgain((n) => n + 1)}
+            onShowActivity={(preset) => go({ kind: "activity", days: preset.days, ...(preset.blockedOnly ? { blockedOnly: true } : {}) })}
+          />
+        ) : null}
         {view.kind === "ticket" ? (
           ticket !== undefined ? (
             <TicketView key={ticket.key} ticket={ticket} doc={view.doc} revision={revisions.tickets} />

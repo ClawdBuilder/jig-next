@@ -5,7 +5,7 @@ import type { RecordLine } from "@clawdbuilder/jig-protocol";
 import type { UiTrace } from "../../../src/types.ts";
 import { formatDuration, formatStamp, formatTime } from "../format.ts";
 import { useDebounced, useJson } from "../hooks.ts";
-import { Icon } from "./Icon.tsx";
+import { agentMark, Icon, MarkIcon } from "./Icon.tsx";
 import { Chip, CopyButton, Empty, ErrorNote, Loading } from "./ui.tsx";
 import type { Tone } from "./ui.tsx";
 
@@ -52,6 +52,17 @@ function detailOf(record: RecordLine): string {
   return [record.durationMs === undefined ? "" : formatDuration(record.durationMs), record.error ?? ""].filter(Boolean).join("  ");
 }
 
+function AgentName({ agent }: { agent: string | undefined }) {
+  if (agent === undefined) return <>–</>;
+  const mark = agentMark(agent);
+  return (
+    <span className="agent-name">
+      {mark === undefined ? null : <MarkIcon mark={mark} size={16} />}
+      {agent}
+    </span>
+  );
+}
+
 const valueText = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value, null, 2));
 
 function RecordDetail({ record, onClose }: { record: RecordLine; onClose: () => void }) {
@@ -80,8 +91,8 @@ function RecordDetail({ record, onClose }: { record: RecordLine; onClose: () => 
   );
 }
 
-export function ActivityView({ revision, blockedOnly }: { revision: number; blockedOnly: boolean }) {
-  const [filters, setFilters] = useState<TraceFilters>({ ...DEFAULT_FILTERS, onlyBlocked: blockedOnly });
+export function ActivityView({ revision, blockedOnly, days }: { revision: number; blockedOnly: boolean; days?: number | undefined }) {
+  const [filters, setFilters] = useState<TraceFilters>({ ...DEFAULT_FILTERS, onlyBlocked: blockedOnly, ...(days === undefined ? {} : { days }) });
   const [selected, setSelected] = useState<string | undefined>();
   const typed = useDebounced(filters, 300);
   const trace = useJson<UiTrace>(`/api/trace?${traceQueryString(typed)}`, revision);
@@ -107,7 +118,7 @@ export function ActivityView({ revision, blockedOnly }: { revision: number; bloc
             maxLength={200}
           />
           <select className="field" aria-label="Days" value={filters.days} onChange={(event) => set("days", Number(event.target.value))}>
-            {[1, 2, 7, 14, 30, 90].map((n) => (
+            {[...new Set([1, 2, 7, 14, 30, 90, filters.days])].sort((a, b) => a - b).map((n) => (
               <option key={n} value={n}>
                 {n === 1 ? "Today (UTC)" : `Last ${n} days`}
               </option>
@@ -205,7 +216,18 @@ export function ActivityView({ revision, blockedOnly }: { revision: number; bloc
               <Loading what="records" />
             ) : null
           ) : data.records.length === 0 ? (
-            <Empty title="No records">Nothing matches these filters.</Empty>
+            <Empty title="No records">
+              {filters.days === 1 ? (
+                <>
+                  Nothing matches today, a UTC day.{" "}
+                  <button type="button" className="btn empty-action" onClick={() => set("days", 7)}>
+                    Show the last 7 days
+                  </button>
+                </>
+              ) : (
+                "Nothing matches these filters."
+              )}
+            </Empty>
           ) : (
             <table className="records">
               <thead>
@@ -239,7 +261,9 @@ export function ActivityView({ revision, blockedOnly }: { revision: number; bloc
                           {formatStamp(record.time, now)}
                         </button>
                       </td>
-                      <td className="cell-clip">{(record as { agent?: string }).agent ?? "–"}</td>
+                      <td className="cell-clip">
+                        <AgentName agent={(record as { agent?: string }).agent} />
+                      </td>
                       <td className="cell-clip mono" title={whatOf(record)}>
                         {whatOf(record)}
                       </td>

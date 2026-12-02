@@ -6,7 +6,9 @@ import type { ReactNode } from "react";
 import type { UiDoctorLine, UiStatus } from "../../../src/types.ts";
 import { formatAgo } from "../format.ts";
 import type { Loaded } from "../hooks.ts";
-import { Icon } from "./Icon.tsx";
+import { activityPresetOf } from "../model.ts";
+import { agentMark, connectorMark, Icon, MarkIcon } from "./Icon.tsx";
+import type { Mark } from "./Icon.tsx";
 import { Chip, CopyCommand, Empty, ErrorNote, Loading, Ticks } from "./ui.tsx";
 import type { Tone } from "./ui.tsx";
 
@@ -30,8 +32,15 @@ function State({ tone, children }: { tone: Tone; children: ReactNode }) {
   return tone === "quiet" ? <span className="state">{children}</span> : <Chip tone={tone}>{children}</Chip>;
 }
 
+/** How a plugin's tile is drawn: filled when it is there and working, an outline when it is not, a decision colour when it needs you. */
+type Fill = "brand" | "solid" | "outline" | "ask" | "deny";
+
+const fillOf = (tone: Tone): Fill => (tone === "deny" ? "deny" : tone === "ask" ? "ask" : "solid");
+
 function PluginRow(props: {
   name: string;
+  mark?: Mark | undefined;
+  fill?: Fill;
   mono?: boolean;
   tags?: readonly string[];
   line?: ReactNode;
@@ -43,8 +52,8 @@ function PluginRow(props: {
   const name = <span className={props.mono ? "mono" : undefined}>{props.name}</span>;
   return (
     <li className="prow">
-      <span className="tile tile-letters" aria-hidden="true">
-        {monogram(props.name)}
+      <span className="tile tile-letters" data-fill={props.fill ?? "solid"} aria-hidden="true">
+        {props.mark === undefined ? monogram(props.name) : <MarkIcon mark={props.mark} size={"brand" in props.mark ? 24 : 18} />}
       </span>
       <div className="prow-main">
         <p className="prow-head">
@@ -125,8 +134,12 @@ function Problems({ problems }: { problems: readonly string[] }) {
   );
 }
 
-function Body({ data }: { data: UiStatus }) {
+type ShowActivity = (preset: { days: number; blockedOnly: boolean }) => void;
+
+function Body({ data, onShowActivity }: { data: UiStatus; onShowActivity: ShowActivity }) {
   const general = data.doctor.filter((line) => line.agent === undefined);
+  // Setting up an agent is already in that agent's row.
+  const commands = data.commands.filter((command) => !command.command.startsWith("jig setup "));
   return (
     <>
       <Section id="agents" title="Agents" count={data.agents.length}>
@@ -134,10 +147,14 @@ function Body({ data }: { data: UiStatus }) {
           {data.agents.map((agent) => {
             const lines = data.doctor.filter((line) => line.agent === agent.agent);
             const worst = lines.some((line) => line.status === "error") ? "deny" : lines.some((line) => line.status === "warn") ? "ask" : undefined;
+            // An agent's tile is lime and black when it is there; its warnings are told on the right, not on its logo.
+            const fill: Fill = agent.detected ? "brand" : "outline";
             return (
               <PluginRow
                 key={agent.agent}
                 name={agent.agent}
+                mark={agentMark(agent.agent)}
+                fill={fill}
                 tags={agent.version === undefined ? [] : [agent.version]}
                 line={
                   agent.problem ?? (agent.configDir === undefined ? agent.detail : <span className="mono">{agent.configDir}</span>)
@@ -172,6 +189,8 @@ function Body({ data }: { data: UiStatus }) {
               <PluginRow
                 key={upstream.name}
                 name={upstream.name}
+                mark={{ icon: "server" }}
+                fill={fillOf(pin.tone)}
                 tags={[upstream.environment ?? "no environment", `${upstream.pinMode} pin`]}
                 line={facts.length === 0 ? "Not pinned yet." : facts.join(" · ")}
                 state={<State tone={pin.tone}>{pin.text}</State>}
@@ -204,6 +223,7 @@ function Body({ data }: { data: UiStatus }) {
             <PluginRow
               key={`${connector.origin}:${connector.name}`}
               name={connector.name}
+              mark={connector.origin === "built-in" ? connectorMark(connector.name) : undefined}
               tags={[connector.origin]}
               {...(connector.description === undefined ? {} : { line: connector.description })}
               {...(connector.module === undefined ? {} : { state: <span className="mono state-path">{connector.module}</span> })}
@@ -216,12 +236,13 @@ function Body({ data }: { data: UiStatus }) {
         {data.skills.sources.length + data.skills.overlays.length === 0 ? <p className="text-muted group-empty">No skills in jig.json.</p> : null}
         <ul className="rows">
           {data.skills.sources.map((source) => (
-            <PluginRow key={source.name} name={source.name} tags={["source"]} line={<span className="mono">{source.path}</span>} />
+            <PluginRow key={source.name} name={source.name} mark={{ icon: "book" }} tags={["source"]} line={<span className="mono">{source.path}</span>} />
           ))}
           {data.skills.overlays.map((overlay) => (
             <PluginRow
               key={`${overlay.skill}:${overlay.displayName}`}
               name={overlay.displayName}
+              mark={{ icon: "layers" }}
               tags={["overlay", overlay.skill]}
               line={<span className="mono">{overlay.path}</span>}
             />
@@ -261,21 +282,52 @@ function Body({ data }: { data: UiStatus }) {
           </div>
         </dl>
       </Section>
-      <Section id="commands" title="Commands" count={data.commands.length}>
-        <ul className="commands">
-          {data.commands.map((command) => (
-            <li key={command.command}>
-              <span>{command.label}</span>
-              <CopyCommand command={command.command} />
-            </li>
-          ))}
+      <Section id="commands" title="Commands" count={commands.length}>
+        <ul className="rows">
+          {commands.map((command) => {
+            const preset = activityPresetOf(command.command);
+            return preset === undefined ? (
+              <PluginRow
+                key={command.command}
+                name={command.label}
+                mark={{ icon: "terminal" }}
+                fill="outline"
+                command={command.command}
+              />
+            ) : (
+              <PluginRow
+                key={command.command}
+                name={command.label}
+                mark={{ icon: "activity" }}
+                fill="outline"
+                line={
+                  <>
+                    The records <code className="mono tick">{command.command}</code> reads, shown here.
+                  </>
+                }
+                state={
+                  <button type="button" className="btn" onClick={() => onShowActivity(preset)}>
+                    Show in Activity
+                  </button>
+                }
+              />
+            );
+          })}
         </ul>
       </Section>
     </>
   );
 }
 
-export function PluginsView({ status, onRefresh }: { status: Loaded<UiStatus>; onRefresh: () => void }) {
+export function PluginsView({
+  status,
+  onRefresh,
+  onShowActivity,
+}: {
+  status: Loaded<UiStatus>;
+  onRefresh: () => void;
+  onShowActivity: ShowActivity;
+}) {
   const data = status.data;
   const errors = data?.doctor.filter((line) => line.status === "error").length ?? 0;
   const warnings = data?.doctor.filter((line) => line.status === "warn").length ?? 0;
@@ -302,7 +354,7 @@ export function PluginsView({ status, onRefresh }: { status: Loaded<UiStatus>; o
       </header>
       <div className="view-body">
         {status.error === undefined ? null : <ErrorNote message={status.error} />}
-        {data === undefined ? status.error === undefined ? <Loading what="plugins" /> : <Empty title="Nothing to show" /> : <Body data={data} />}
+        {data === undefined ? status.error === undefined ? <Loading what="plugins" /> : <Empty title="Nothing to show" /> : <Body data={data} onShowActivity={onShowActivity} />}
       </div>
     </div>
   );

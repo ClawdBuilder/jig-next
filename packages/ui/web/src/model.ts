@@ -152,6 +152,13 @@ export function tickParts(text: string): { text: string; code: boolean }[] {
   return parts.map((part, index) => ({ text: part, code: index % 2 === 1 })).filter((part) => part.text !== "");
 }
 
+/** What Activity should show for a \`jig lens …\` command, which the page reads itself; undefined for any other. */
+export function activityPresetOf(command: string): { days: number; blockedOnly: boolean } | undefined {
+  if (!/^jig lens(?:\s|$)/.test(command)) return undefined;
+  const days = Number(/--days[ =](\d+)/.exec(command)?.[1] ?? "1");
+  return { days: days >= 1 && days <= 365 ? days : 1, blockedOnly: /--only-blocked\b/.test(command) };
+}
+
 const PIN_WORDS: Record<string, { tone: "ask" | "deny"; text: string }> = {
   drifted: { tone: "deny", text: "its tools changed since they were pinned" },
   unreadable: { tone: "deny", text: "its pin cannot be read" },

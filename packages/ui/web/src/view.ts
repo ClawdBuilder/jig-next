@@ -2,7 +2,7 @@
 export type View =
   | { kind: "ticket"; key?: string; doc?: string }
   | { kind: "inbox" }
-  | { kind: "activity"; blockedOnly?: boolean }
+  | { kind: "activity"; blockedOnly?: boolean; days?: number }
   | { kind: "plugins" };
 
 const VIEW_KEY = "jig-ui-view";
@@ -12,7 +12,10 @@ export function viewOf(value: unknown): View {
   if (typeof value !== "object" || value === null) return { kind: "ticket" };
   const view = value as Record<string, unknown>;
   if (view.kind === "inbox" || view.kind === "plugins") return { kind: view.kind };
-  if (view.kind === "activity") return view.blockedOnly === true ? { kind: "activity", blockedOnly: true } : { kind: "activity" };
+  if (view.kind === "activity") {
+    const days = typeof view.days === "number" && Number.isInteger(view.days) && view.days >= 1 && view.days <= 365 ? view.days : undefined;
+    return { kind: "activity", ...(view.blockedOnly === true ? { blockedOnly: true } : {}), ...(days === undefined ? {} : { days }) };
+  }
   const key = typeof view.key === "string" ? view.key : undefined;
   const doc = typeof view.doc === "string" ? view.doc : undefined;
   return { kind: "ticket", ...(key === undefined ? {} : { key }), ...(doc === undefined ? {} : { doc }) };
