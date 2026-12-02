@@ -1,6 +1,6 @@
 /* Generated from theme/theme-client.ts by scripts/theme-boot.ts. */
 (function(){try{
-var d="system";
+var d="dark";
 var c="system";try{c=localStorage.getItem("jig-theme")||d}catch(e){}
 if(c!=="light"&&c!=="dark"&&c!=="system")c="system";
 var m=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches;

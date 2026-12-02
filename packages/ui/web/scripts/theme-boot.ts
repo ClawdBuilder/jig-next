@@ -5,5 +5,5 @@ import { themeBootScript } from "../theme/theme-client.ts";
 
 writeFileSync(
     new URL("../public/theme-boot.js", import.meta.url),
-    `/* Generated from theme/theme-client.ts by scripts/theme-boot.ts. */\n${themeBootScript("system")}\n`,
+    `/* Generated from theme/theme-client.ts by scripts/theme-boot.ts. */\n${themeBootScript("dark")}\n`,
 );

@@ -34,6 +34,61 @@ export function formatTime(iso: string): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
+/** How long since a moment, without "ago": "under a minute", "12 min", "3 h", "2 d". */
+export function formatSince(iso: string | undefined, now: number = Date.now()): string {
+  if (iso === undefined) return "–";
+  const then = Date.parse(iso);
+  if (Number.isNaN(then)) return "–";
+  const minutes = Math.max(0, Math.round((now - then) / 60_000));
+  if (minutes < 1) return "under a minute";
+  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 24 * 60) return `${Math.round(minutes / 60)} h`;
+  return `${Math.round(minutes / (24 * 60))} d`;
+}
+
+/** A moment on a timeline, in the person's own time zone: "14:02" today, "yesterday 14:02", else "03-04 14:02". */
+export function formatClock(iso: string, now: number = Date.now()): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "–";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const day = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  const today = new Date(now);
+  if (day(date) === day(today)) return clock;
+  const yesterday = new Date(now - 86_400_000);
+  if (day(date) === day(yesterday)) return `yesterday ${clock}`;
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${clock}`;
+}
+
+/** The day of a moment, for a timeline's day rows: "today", "yesterday", else "03-04". */
+export function formatDay(iso: string, now: number = Date.now()): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "–";
+  if (date.toDateString() === new Date(now).toDateString()) return "today";
+  if (date.toDateString() === new Date(now - 86_400_000).toDateString()) return "yesterday";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** "14:02", in the person's own time zone. */
+export function formatHourMinute(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "–";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** A record's time in a table: "14:02:11" today, else "03-04 14:02". */
+export function formatStamp(iso: string, now: number = Date.now()): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const sameDay = new Date(now).toDateString() === date.toDateString();
+  return sameDay
+    ? `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+    : `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export const shortCommit = (commit: string | undefined): string => (commit === undefined ? "–" : commit.slice(0, 7));
 
 /** The last part of a path. */

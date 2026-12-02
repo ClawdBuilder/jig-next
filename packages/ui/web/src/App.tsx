@@ -1,39 +1,37 @@
-// The workbench: a session first (see api.ts), then the rail and one of three tabs. Each tab reloads its section when
-// the live stream says that section changed.
-import { useCallback, useEffect, useState } from "react";
-import type { UiOverview, UiSection } from "../../src/types.ts";
+// The workbench: a session first (see api.ts), then the sidebar, one view and the status bar. Each section reloads when
+// the live stream says it changed.
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { UiOverview, UiSection, UiStatus, UiTickets } from "../../src/types.ts";
 import { getJson, listen, startSession } from "./api.ts";
 import type { StreamState } from "./api.ts";
+import { ActivityView } from "./components/ActivityView.tsx";
+import { InboxView } from "./components/InboxView.tsx";
 import { PluginsView } from "./components/PluginsView.tsx";
-import { Rail } from "./components/Rail.tsx";
-import type { Tab } from "./components/Rail.tsx";
-import { TicketsView } from "./components/TicketsView.tsx";
-import { TraceView } from "./components/TraceView.tsx";
+import { Sidebar } from "./components/Sidebar.tsx";
+import { StatusBar } from "./components/StatusBar.tsx";
+import { TicketView } from "./components/TicketView.tsx";
+import { Empty, ErrorNote, Loading } from "./components/ui.tsx";
 import { useJson } from "./hooks.ts";
+import { inboxOf } from "./model.ts";
+import { useChanged } from "./seen.ts";
 import { applyTheme, storedTheme } from "./theme.ts";
 import type { ThemeChoice } from "./theme.ts";
-
-const TAB_KEY = "jig-ui-tab";
-const TABS: readonly Tab[] = ["tickets", "trace", "plugins"];
-
-function initialTab(): Tab {
-  try {
-    const saved = sessionStorage.getItem(TAB_KEY);
-    return TABS.find((tab) => tab === saved) ?? "tickets";
-  } catch {
-    return "tickets";
-  }
-}
+import { storeView, storedView } from "./view.ts";
+import type { View } from "./view.ts";
 
 type Revisions = Record<UiSection, number>;
 
 function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const [view, setView] = useState<View>(storedView);
   const [stream, setStream] = useState<StreamState>("connecting");
   const [revisions, setRevisions] = useState<Revisions>({ tickets: 0, trace: 0, status: 0 });
   const [theme, setTheme] = useState<ThemeChoice>(storedTheme);
   const [version, setVersion] = useState<string | undefined>();
+  const [lookAgain, setLookAgain] = useState(0);
   const overview = useJson<UiOverview>("/api/overview", revisions.tickets + revisions.trace + revisions.status);
+  const tickets = useJson<UiTickets>("/api/tickets", revisions.tickets);
+  // Looking again asks the source to look at what is slow to find, such as the agents.
+  const status = useJson<UiStatus>(lookAgain === 0 ? "/api/status" : `/api/status?refresh=1&n=${lookAgain}`, revisions.status);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -55,13 +53,10 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
     if (stream === "signed-out") onSignedOut();
   }, [stream, onSignedOut]);
 
-  const select = useCallback((next: Tab) => {
-    setTab(next);
-    try {
-      sessionStorage.setItem(TAB_KEY, next);
-    } catch {
-      // The tab is remembered for this page only.
-    }
+  const go = useCallback((next: View) => {
+    setView(next);
+    storeView(next);
+    document.querySelector<HTMLElement>("#main")?.scrollTo?.({ top: 0 });
   }, []);
 
   const chooseTheme = useCallback((choice: ThemeChoice) => {
@@ -69,14 +64,66 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
     applyTheme(choice);
   }, []);
 
+  const list = tickets.data?.tickets;
+  const ticket = view.kind === "ticket" ? (list?.find((one) => one.key === view.key) ?? list?.[0]) : undefined;
+  const changed = useChanged(list, ticket?.key);
+  const inbox = useMemo(() => inboxOf(tickets.data, status.data, overview.data), [tickets.data, status.data, overview.data]);
+  const errorCount = inbox.filter((item) => item.group === "problems" && item.tone === "deny").length;
+  const holdsProblem = tickets.data?.holdsProblem ?? overview.data?.holdsProblem;
+
   return (
-    <div className="flex h-full">
-      <Rail tab={tab} onSelect={select} stream={stream} overview={overview.data} version={version} theme={theme} onTheme={chooseTheme} />
-      <div className="min-w-0 flex-1">
-        {tab === "tickets" ? <TicketsView revision={revisions.tickets} /> : null}
-        {tab === "trace" ? <TraceView revision={revisions.trace} /> : null}
-        {tab === "plugins" ? <PluginsView revision={revisions.status} /> : null}
-      </div>
+    <div className="shell">
+      <a className="skip" href="#main">
+        Skip to the content
+      </a>
+      <Sidebar
+        view={view}
+        onView={go}
+        tickets={list}
+        openKey={ticket?.key}
+        changed={changed}
+        inboxCount={inbox.length}
+        errorCount={errorCount}
+      />
+      <main className="main" id="main" tabIndex={-1}>
+        {holdsProblem === undefined ? null : (
+          <div className="alarm" role="alert">
+            <b>The holds file cannot be read.</b> {holdsProblem} Until it can, every call but a read is held.
+          </div>
+        )}
+        {view.kind === "inbox" ? (
+          <InboxView
+            items={inbox}
+            loading={tickets.data === undefined || status.data === undefined}
+            onOpenTicket={(key) => go({ kind: "ticket", key })}
+            onShowBlocked={() => go({ kind: "activity", blockedOnly: true })}
+          />
+        ) : null}
+        {view.kind === "activity" ? (
+          <ActivityView key={view.blockedOnly ? "blocked" : "all"} revision={revisions.trace} blockedOnly={view.blockedOnly === true} />
+        ) : null}
+        {view.kind === "plugins" ? <PluginsView status={status} onRefresh={() => setLookAgain((n) => n + 1)} /> : null}
+        {view.kind === "ticket" ? (
+          ticket !== undefined ? (
+            <TicketView key={ticket.key} ticket={ticket} doc={view.doc} revision={revisions.tickets} />
+          ) : tickets.data === undefined ? (
+            tickets.error === undefined ? (
+              <Loading what="tickets" />
+            ) : (
+              <div className="view-note">
+                <ErrorNote message={tickets.error} />
+              </div>
+            )
+          ) : (
+            <Empty title="No active tickets">
+              {tickets.data.ticketsDir === null
+                ? "No tickets folder is set in jig.json."
+                : `Start one with the workflow tool, or add a folder under ${tickets.data.ticketsDir}.`}
+            </Empty>
+          )
+        ) : null}
+      </main>
+      <StatusBar stream={stream} overview={overview.data} version={version} theme={theme} onTheme={chooseTheme} />
     </div>
   );
 }
@@ -97,17 +144,16 @@ export function App() {
   );
   if (phase.kind === "ready") return <Workbench onSignedOut={signedOut} />;
   return (
-    <div className="flex h-full items-center justify-center p-6">
-      <div className="card max-w-md p-6 text-center">
-        <div className="mb-2 text-lg font-bold">Jig workbench</div>
-        {phase.kind === "starting" ? (
-          <p className="text-sm muted">Starting a session…</p>
-        ) : (
-          <>
-            <p className="text-sm">{phase.message}</p>
-            <p className="mt-3 text-xs muted">Each address works once. Run <code className="mono">jig ui</code> in a terminal for a new one.</p>
-          </>
-        )}
+    <div className="gatehouse">
+      <div className="gatehouse-tab">
+        <span className="folder-tab">Jig</span>
+      </div>
+      <div className="gatehouse-body">
+        <h1 className="gatehouse-title">{phase.kind === "starting" ? "Starting a session…" : "This page cannot open"}</h1>
+        {phase.kind === "refused" ? <p className="gatehouse-text">{phase.message}</p> : null}
+        <p className="gatehouse-hint">
+          Each address works once. Run <code className="mono">jig ui</code> in a terminal for a new one.
+        </p>
       </div>
     </div>
   );
