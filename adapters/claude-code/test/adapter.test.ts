@@ -341,6 +341,22 @@ describe("syncSkills", () => {
         assert.equal(existsSync(path.join(target, "tracker")), false, "nothing is written when one is refused");
     });
 
+    test("never writes into a folder of the person's that holds other files, and takes an empty one", async () => {
+        const target = temporary();
+        const { adapter } = machine({ skillsDir: target });
+        const { skills, overlays } = sources();
+        const notes = path.join(target, "single", "notes.md");
+        put(notes, "My notes.\n");
+        await assert.rejects(adapter.syncSkills(skills, overlays), /did not write/);
+        assert.equal(read(notes), "My notes.\n");
+        assert.equal(existsSync(path.join(target, "single", SKILL_MARKER)), false);
+        assert.equal(existsSync(path.join(target, "tracker")), false, "nothing is written when one is refused");
+        rmSync(notes);
+        await adapter.syncSkills(skills, overlays);
+        assert.ok(existsSync(path.join(target, "single", SKILL_MARKER)));
+        assert.equal(read(path.join(target, "single", "SKILL.md")), "---\nname: single\n---\nOne file.\n");
+    });
+
     test("refuses a name that would leave the skills folder", async () => {
         const { adapter } = machine({ skillsDir: temporary() });
         const [first] = sources().skills;

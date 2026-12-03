@@ -32,7 +32,10 @@ The rest: `args.ts` (the parser; each command's flags are declared there), `help
 command is given, all injectable through `CliOptions`), `adapters.ts`, `settings.ts` and `pin-files.ts` (light readers),
 `output.ts`. `workflow-read.ts` reads the workflow connector's `workflow.json` (the protocol's `WorkflowStateFile`) and the
 stage ids of a workflow definition, without loading the connector. `ui-source.ts` builds the `UiSource` from these readers,
-`collectDoctor` (`commands/doctor.ts`) and `configuredSkills` (`commands/skills.ts`).
+`collectDoctor` (`commands/doctor.ts`) and `skillsInEffect` (`commands/skills.ts`). `built-ins.ts` is the table of the
+built-in connectors (`BUILT_INS`: name, package, description, when its skill is on) and finds each one's skill folder
+through the package's `./skills/*` export (`builtInSkillDir`), resolving and never loading it. `CliOptions.resolvePackageFile`
+replaces Node's resolver there, for a test.
 
 **Agents.** `defaultAdapters(options)` gives [Claude Code](../../adapters/claude-code/EGM.md) (`claude-code`) and
 [Pi](../../adapters/pi/EGM.md) (`pi`), in that order, sharing `env`, `home`, `now` and `runProgram` (which is told which
@@ -47,10 +50,14 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
 
 - The folder of `jig.json`: `--config-dir`, else what the policy engine finds (`$JIG_CONFIG_DIR`, else `$JIG_HOME` when it is
   set, else the XDG folder). `~/.jig` is never a default.
-- `skills`: `{ "sources": [{ "name", "path" }], "overlays": [{ "skill", "displayName", "path" }] }`. The extended files'
-  lists and yours add up; a later source of a name, or overlay of a skill and display name, wins (extended, yours, flags).
-  Among extended files the policy engine's rule holds: a later file's list replaces an earlier one's. A path in settings is
-  relative to the folder of `jig.json`, a path in a flag to the working folder; `~/` is the home folder.
+- `skills`: `{ "sources": [{ "name", "path" } or { "name", "builtIn" }], "overlays": [{ "skill", "displayName", "path" }],
+  "builtIns": false or { "<built-in>": true or false } }`. The built-in connectors' skills come first: `git-forge`,
+  `workflow` and `review` always, `jira` and `logs` while their section is there (your `null` for it counts as not
+  there); `builtIns` overrides each, yours over the extended files'. The extended files' lists and yours add up; a later
+  source of a name, or overlay of a skill and display name, wins (extended, yours, flags). A source with a built-in's name,
+  or naming it with `builtIn`, takes the built-in's place. Among extended files the policy engine's rule holds: a later
+  file's list replaces an earlier one's. A path in settings is relative to the folder of `jig.json`, a path in a flag to
+  the working folder; `~/` is the home folder.
 - `upstreams` and `connectors` are the [gateway's](../gateway/EGM.md).
 
 ## Invariants
@@ -69,10 +76,18 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
   runtime, connector, Pi or `marked` (`ui.test.ts` audits both sides).
 - **`ui` is read-only.** Its source reads the settings, records, pins, workflow holds and states and ticket folders, and
   runs each adapter's `detect` and `doctor` (cached until a Refresh). A change is a command it shows. Built-in
-  connectors are listed from `BUILT_IN_CONNECTORS`, which `ui.test.ts` holds to `adapters/claude-code/src/gateway-main.ts`.
+  connectors are listed from `BUILT_IN_CONNECTORS` (made from `BUILT_INS`), which `ui.test.ts` holds to
+  `adapters/claude-code/src/gateway-main.ts`; `skills.test.ts` holds `BUILT_INS` to each connector's `skillsDir` and
+  package.json.
   Pin drift is found only by running the upstream, so the page offers `jig pin <name> --check` rather than starting it.
 - **`doctor`, `status` and the pin listing start no server and import no connector.**
 - **While the settings have a problem**, `pin --check` and `--accept` start nothing and `skills sync` copies nothing.
+- **A built-in skill nobody named never fails `skills sync`.** The named sources go to an agent all or nothing, as one
+  `syncSkills` call; then each built-in one goes alone, and one the agent's folder refuses (a skill of the person's) is
+  left out with a warning and `skipped` in `--json`. With only built-in skills and no agent detected, it exits 0.
+- **`skills sync` and `ui` load no connector.** They find the built-in skills with `require.resolve` on the CLI's own
+  dependencies (the five connectors are listed there, for a strict install); `ui.test.ts` audits both.
+  `module-audit.ts` counts what is loaded (a `load` hook), not what is resolved, and fails when it saw nothing load.
 - **Setup writes nothing without a yes**: a terminal's answer or `--yes`. `--dry-run` wins over `--yes`.
 - **Printed lines hold no control characters** (`say`, `warn`): records and vendors' tool names are not trusted.
 - **An OTLP export is built from a list of fields** (`otel.ts`). It leaves out `error`, `reason`, `facts` and `spill`.

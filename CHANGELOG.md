@@ -4,6 +4,20 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
+### Skills
+
+- `jig skills sync` copies the built-in connectors' skills with no `skills.sources` line: `git-forge`, `workflow` and
+  `review` always, `jira` and `logs` while `jig.json` (or a file it extends) has their section. They are found in
+  Jig's install, so a company config no longer needs paths into a clone of Jig. An overlay for one needs no source.
+- `skills.sources` takes `{ "name", "builtIn" }`, a built-in skill under another name, in place of the built-in one.
+  `skills.builtIns` turns each built-in skill on or off (`false` turns them all off).
+- A built-in skill nobody named never fails the sync: where an agent's folder holds a skill of the person's by that name,
+  it is left out with a warning (`skipped` in `--json`). `--json` gives each source's `origin`.
+- A path source that copies a built-in skill under another name is warned of, since both would be synced.
+- `jig ui` lists the built-in skills too (`origin` on `status.skills.sources`, optional for older readers).
+- Claude Code: a sync no longer writes into an unmarked folder that holds files but no `SKILL.md`; it is the person's,
+  as Pi and OpenCode already held.
+
 ### OS sandbox
 
 - `@clawdbuilder/jig-sandbox`: Jig's own OS sandbox for agents' shells, with no npm dependency. Bubblewrap on Linux

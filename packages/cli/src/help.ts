@@ -66,11 +66,18 @@ The counts above the table, and the summary in JSON, cover every matching record
     skills: `Usage: jig skills sync [--agent <name>] [--source <name=dir>]... [--overlay <skill:displayName=file>]...
                        [--config-dir <dir>] [--json]
 
-Copies skills into the named agent, else into every detected one. Sources and overlays come from the "skills" section
-of jig.json and the files it extends, then from the flags; a later source of the same name wins.
+Copies skills into the named agent, else into every detected one. First come the skills of Jig's built-in connectors:
+git-forge, workflow and review, and jira and logs while jig.json has their section. Then the sources and overlays of
+the "skills" section of jig.json and the files it extends, then the flags; a later source of the same name wins.
 
-  "skills": { "sources": [{ "name": "review", "path": "skills/review" }],
-              "overlays": [{ "skill": "review", "displayName": "Orders", "path": "overlays/orders.md" }] }
+  "skills": { "sources": [{ "name": "deploy", "path": "skills/deploy" },
+                          { "name": "acme-review", "builtIn": "review" }],
+              "overlays": [{ "skill": "git-forge", "displayName": "Orders", "path": "overlays/orders.md" }],
+              "builtIns": { "workflow": false } }
+
+A source with a built-in's name, or with "builtIn", takes that built-in's place. "builtIns" turns each built-in skill
+on or off; false turns them all off. A built-in skill nobody named is left out of an agent whose folder already holds
+a skill of yours by that name, with a warning.
 
 A path in jig.json is relative to the folder of jig.json; a path in a flag, to the folder you run the command in.
 "~/" is your home folder.`,

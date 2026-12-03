@@ -305,17 +305,37 @@ Loading a connector runs its code. One that fails to load becomes a line in `jig
 
 ## `skills`
 
-What `jig skills sync` copies into each agent:
+What `jig skills sync` copies into each agent. The skills of Jig's built-in connectors come without a line here:
+`git-forge`, `workflow` and `review` always, and `jira` and `logs` while `jig.json` or a file it extends has a
+`jira` or `logs` section. The `skills` section adds
+to them:
 
 ```json
 "skills": {
-  "sources": [{ "name": "review", "path": "skills/review" }],
-  "overlays": [{ "skill": "review", "displayName": "Acme", "path": "overlays/review-acme.md" }]
+  "sources": [
+    { "name": "deploy", "path": "skills/deploy" },
+    { "name": "acme-review", "builtIn": "review" }
+  ],
+  "overlays": [{ "skill": "git-forge", "displayName": "Acme", "path": "overlays/git-forge-acme.md" }],
+  "builtIns": { "workflow": false }
 }
 ```
 
+- **`sources`**: each has a `name` and either a `path` (a skill folder or a single file) or `builtIn`, the name of a
+  built-in skill to copy under that name. A source with a built-in's name, or one that names it with `builtIn`, takes
+  that built-in's place, so it is never copied twice.
+- **`overlays`**: a company's rules appended to a skill, a built-in one included, by the name it is synced under.
+- **`builtIns`**: turns each built-in skill on (`true`) or off (`false`); `"builtIns": false` turns them all off. Your
+  `jig.json` has the last say for each one. It never removes a source that names a built-in with `builtIn`.
+
 A path is relative to the folder of your `jig.json` (`~/` is your home folder), even in an extended file.
 [Company extensions](company-extensions.md#skills-and-overlays) explains overlays.
+
+A built-in skill that nobody named never fails a sync: when an agent's skills folder already holds a skill of yours
+with that name, the built-in one is left out of that agent with a warning. A source you name is still refused there,
+and nothing is copied into that agent. Sync never removes a folder: after renaming a source, delete the old folder
+yourself. The built-in skills come from the CLI's own install; an agent whose Jig plugin is another version may have
+tools that differ a little from what its skills say, until both are updated.
 
 ## Connector sections
 

@@ -1,7 +1,7 @@
 // `jig ui`: the workbench started from the command line over a workspace of its own, read through the real API as the
 // page reads it, stopped through its signal; and what it loads, and what the other commands do not.
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, utimesSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import path from "node:path";
 import { describe, test } from "node:test";
@@ -11,6 +11,7 @@ import { percentile } from "../src/ui-trace.ts";
 import { HEAVY_MODULES, loadedBy } from "./module-audit.ts";
 import { machine, NOW, run } from "./support.ts";
 import type { Machine } from "./support.ts";
+import type { UiStatus } from "@clawdbuilder/jig-ui";
 
 const REPOSITORY = path.resolve(import.meta.dirname, "../../..");
 const COMMIT = "a".repeat(40);
@@ -24,7 +25,12 @@ function workspace(): Machine & { tickets: string; repo: string } {
         upstreams: { orders: { command: "orders-mcp", environment: "staging", readTools: ["lookup"] } },
         connectors: { extra: "./not-there.mjs" },
         workflow: { ticketsDir: tickets },
-        skills: { sources: [{ name: "review", path: "./skills/review" }] },
+        skills: {
+            sources: [
+                { name: "review", path: "./skills/review" },
+                { name: "acme-git-forge", builtIn: "git-forge" },
+            ],
+        },
     });
     m.put(path.join(m.configDir, "workflows", "feature.json"), {
         name: "feature",
@@ -84,7 +90,10 @@ function workspace(): Machine & { tickets: string; repo: string } {
     });
     m.put(path.join(tickets, "ORDERS-12", "plan.md"), "# Plan\n\n<script>alert(1)</script>\n");
     m.put(path.join(tickets, "ORDERS-12", "notes.md"), "Notes.\n");
-    m.put(path.join(tickets, "SPIKE-3", "notes.txt"), "A folder with no workflow.\n");
+    const spikeNotes = path.join(tickets, "SPIKE-3", "notes.txt");
+    m.put(spikeNotes, "A folder with no workflow.\n");
+    const earlier = new Date(Date.now() - 10_000);
+    utimesSync(spikeNotes, earlier, earlier);
     const line = (fields: object) =>
         JSON.stringify({
             id: Math.random().toString(36).slice(2),
@@ -197,141 +206,161 @@ describe("jig ui", () => {
             now: () => NOW,
             signal: stop.signal,
         });
-        const end = Date.now() + 10_000;
-        while (!/http:\/\/localhost:\d+\/#t=/.test(stdout)) {
-            assert.ok(Date.now() < end, `no address printed: ${stdout}`);
-            await new Promise((resolve) => setTimeout(resolve, 10));
-        }
-        const [, port, token] = /http:\/\/localhost:(\d+)\/#t=([A-Za-z0-9_-]{43})/.exec(stdout) as RegExpExecArray;
-        assert.match(stdout, /The address works once, for five minutes\. Press Ctrl\+C to stop\./);
-        const origin = `http://localhost:${port}`;
-        const session = await ask(
-            Number(port),
-            "/api/session",
-            { origin, "content-type": "application/json" },
-            JSON.stringify({ token }),
-        );
-        assert.equal(session.status, 200, session.body);
-        const auth = { authorization: `Bearer ${session.json().token}` };
-        const get = async (where: string) => {
-            const reply = await ask(Number(port), where, auth);
-            assert.equal(reply.status, 200, `${where}: ${reply.body}`);
-            return reply.json();
-        };
+        let port = "";
+        try {
+            const end = Date.now() + 10_000;
+            while (!/http:\/\/localhost:\d+\/#t=/.test(stdout)) {
+                assert.ok(Date.now() < end, `no address printed: ${stdout}`);
+                await new Promise((resolve) => setTimeout(resolve, 10));
+            }
+            const [, foundPort, token] = /http:\/\/localhost:(\d+)\/#t=([A-Za-z0-9_-]{43})/.exec(
+                stdout,
+            ) as RegExpExecArray;
+            port = foundPort ?? "";
+            assert.match(stdout, /The address works once, for five minutes\. Press Ctrl\+C to stop\./);
+            const origin = `http://localhost:${port}`;
+            const session = await ask(
+                Number(port),
+                "/api/session",
+                { origin, "content-type": "application/json" },
+                JSON.stringify({ token }),
+            );
+            assert.equal(session.status, 200, session.body);
+            const auth = { authorization: `Bearer ${session.json().token}` };
+            const get = async (where: string) => {
+                const reply = await ask(Number(port), where, auth);
+                assert.equal(reply.status, 200, `${where}: ${reply.body}`);
+                return reply.json();
+            };
 
-        const overview = await get("/api/overview");
-        assert.equal(overview.holds, 1);
-        assert.deepEqual(overview.tickets, { active: 2, withWorkflow: 1 });
-        assert.deepEqual(overview.today, {
-            date: "2026-03-04",
-            calls: 3,
-            decisions: 1,
-            blocked: 2,
-            errors: 1,
-            turns: 0,
-        });
-        assert.equal(overview.ticketsDir, m.tickets);
+            const overview = await get("/api/overview");
+            assert.equal(overview.holds, 1);
+            assert.deepEqual(overview.tickets, { active: 2, withWorkflow: 1 });
+            assert.deepEqual(overview.today, {
+                date: "2026-03-04",
+                calls: 3,
+                decisions: 1,
+                blocked: 2,
+                errors: 1,
+                turns: 0,
+            });
+            assert.equal(overview.ticketsDir, m.tickets);
 
-        const tickets = await get("/api/tickets");
-        assert.deepEqual(
-            tickets.tickets.map((one: any) => one.key),
-            ["ORDERS-12", "SPIKE-3"],
-        );
-        const [orders, spike] = tickets.tickets;
-        assert.equal(orders.workflow.stage, "build");
-        assert.deepEqual(orders.workflow.stages, ["plan", "build", "ship"]);
-        assert.deepEqual(
-            orders.holds.map((hold: any) => [hold.until, hold.calls]),
-            [["tests-pass-at-head", ["git push"]]],
-        );
-        assert.deepEqual(orders.repos, [
-            {
-                root: m.repo,
-                name: "orders-api",
-                tests: { passed: true, head: COMMIT, ranAt: "2026-03-03T00:00:00.000Z", summary: "passed" },
-            },
-        ]);
-        assert.deepEqual(
-            orders.scenarios.map((one: any) => [one.id, one.status]),
-            [
-                ["1", "pass"],
-                ["2", "fail"],
-            ],
-        );
-        assert.deepEqual(
-            orders.files.map((one: any) => one.name),
-            ["notes.md", "plan.md"],
-        );
-        assert.equal(spike.workflow, undefined);
-        assert.deepEqual(
-            spike.files.map((one: any) => one.name),
-            ["notes.txt"],
-        );
-
-        const plan = await get("/api/ticket-file?key=ORDERS-12&name=plan.md");
-        assert.equal(plan.content, "# Plan\n\n<script>alert(1)</script>\n");
-        assert.equal(
-            (await ask(Number(port), "/api/ticket-file?key=ORDERS-12&name=../../home/x.md", auth)).status,
-            400,
-        );
-        assert.equal((await ask(Number(port), "/api/ticket-file?key=ORDERS-12&name=missing.md", auth)).status, 404);
-
-        const trace = await get("/api/trace");
-        assert.equal(trace.summary.total, 4);
-        assert.equal(trace.skippedLines, 1);
-        assert.deepEqual(trace.summary.durationMs, { p50: 100, p95: 900 });
-        assert.deepEqual(
-            trace.records.map((one: any) => one.tool),
-            ["bash", "logs", "jira", "git"],
-            "newest first",
-        );
-        const blocked = await get("/api/trace?blocked=1&agent=claude-code");
-        assert.deepEqual(
-            blocked.records.map((one: any) => one.tool),
-            ["bash", "git"],
-        );
-        assert.deepEqual(
-            (await get("/api/trace?q=timed")).records.map((one: any) => one.tool),
-            ["logs"],
-        );
-        assert.equal((await get("/api/trace?limit=1")).records.length, 1);
-
-        const status = await get("/api/status");
-        assert.equal(status.configFile.path, m.files.jig);
-        assert.deepEqual(
-            status.agents.map((one: any) => [one.agent, one.detected]),
-            [
-                ["claude-code", true],
-                ["pi", false],
-                ["opencode", false],
-            ],
-        );
-        assert.ok(status.doctor.some((line: any) => line.label === "Jig configuration"));
-        assert.deepEqual(status.upstreams, [
-            {
-                name: "orders",
-                environment: "staging",
-                pinMode: "strict",
-                pin: { state: "pinned", hash: "sha256:abc", tools: 1, pinnedAt: "2026-03-01T00:00:00.000Z" },
-                commands: [
-                    { label: "Check for drift", command: "jig pin orders --check" },
-                    { label: "Accept its tools", command: "jig pin orders --accept" },
+            const tickets = await get("/api/tickets");
+            assert.deepEqual(
+                tickets.tickets.map((one: any) => one.key),
+                ["ORDERS-12", "SPIKE-3"],
+            );
+            const [orders, spike] = tickets.tickets;
+            assert.equal(orders.workflow.stage, "build");
+            assert.deepEqual(orders.workflow.stages, ["plan", "build", "ship"]);
+            assert.deepEqual(
+                orders.holds.map((hold: any) => [hold.until, hold.calls]),
+                [["tests-pass-at-head", ["git push"]]],
+            );
+            assert.deepEqual(orders.repos, [
+                {
+                    root: m.repo,
+                    name: "orders-api",
+                    tests: { passed: true, head: COMMIT, ranAt: "2026-03-03T00:00:00.000Z", summary: "passed" },
+                },
+            ]);
+            assert.deepEqual(
+                orders.scenarios.map((one: any) => [one.id, one.status]),
+                [
+                    ["1", "pass"],
+                    ["2", "fail"],
                 ],
-            },
-        ]);
-        assert.deepEqual(
-            status.connectors.filter((one: any) => one.origin === "configured"),
-            [{ name: "extra", origin: "configured", module: "./not-there.mjs" }],
-        );
-        assert.equal(
-            status.connectors.filter((one: any) => one.origin === "built-in").length,
-            BUILT_IN_CONNECTORS.length,
-        );
-        assert.deepEqual(status.skills.sources, [{ name: "review", path: path.join(m.configDir, "skills/review") }]);
-        assert.ok(status.commands.some((one: any) => one.command === "jig setup claude-code"));
-        assert.equal((await get("/api/status?refresh=1")).configFile.path, m.files.jig);
+            );
+            assert.deepEqual(
+                orders.files.map((one: any) => one.name),
+                ["notes.md", "plan.md"],
+            );
+            assert.equal(spike.workflow, undefined);
+            assert.deepEqual(
+                spike.files.map((one: any) => one.name),
+                ["notes.txt"],
+            );
 
-        stop.abort();
+            const plan = await get("/api/ticket-file?key=ORDERS-12&name=plan.md");
+            assert.equal(plan.content, "# Plan\n\n<script>alert(1)</script>\n");
+            assert.equal(
+                (await ask(Number(port), "/api/ticket-file?key=ORDERS-12&name=../../home/x.md", auth)).status,
+                400,
+            );
+            assert.equal((await ask(Number(port), "/api/ticket-file?key=ORDERS-12&name=missing.md", auth)).status, 404);
+
+            const trace = await get("/api/trace");
+            assert.equal(trace.summary.total, 4);
+            assert.equal(trace.skippedLines, 1);
+            assert.deepEqual(trace.summary.durationMs, { p50: 100, p95: 900 });
+            assert.deepEqual(
+                trace.records.map((one: any) => one.tool),
+                ["bash", "logs", "jira", "git"],
+                "newest first",
+            );
+            const blocked = await get("/api/trace?blocked=1&agent=claude-code");
+            assert.deepEqual(
+                blocked.records.map((one: any) => one.tool),
+                ["bash", "git"],
+            );
+            assert.deepEqual(
+                (await get("/api/trace?q=timed")).records.map((one: any) => one.tool),
+                ["logs"],
+            );
+            assert.equal((await get("/api/trace?limit=1")).records.length, 1);
+
+            const status = await get("/api/status");
+            assert.equal(status.configFile.path, m.files.jig);
+            assert.deepEqual(
+                status.agents.map((one: any) => [one.agent, one.detected]),
+                [
+                    ["claude-code", true],
+                    ["pi", false],
+                    ["opencode", false],
+                ],
+            );
+            assert.ok(status.doctor.some((line: any) => line.label === "Jig configuration"));
+            assert.deepEqual(status.upstreams, [
+                {
+                    name: "orders",
+                    environment: "staging",
+                    pinMode: "strict",
+                    pin: { state: "pinned", hash: "sha256:abc", tools: 1, pinnedAt: "2026-03-01T00:00:00.000Z" },
+                    commands: [
+                        { label: "Check for drift", command: "jig pin orders --check" },
+                        { label: "Accept its tools", command: "jig pin orders --accept" },
+                    ],
+                },
+            ]);
+            assert.deepEqual(
+                status.connectors.filter((one: any) => one.origin === "configured"),
+                [{ name: "extra", origin: "configured", module: "./not-there.mjs" }],
+            );
+            assert.equal(
+                status.connectors.filter((one: any) => one.origin === "built-in").length,
+                BUILT_IN_CONNECTORS.length,
+            );
+            // The built-ins nobody named, then jig.json's: its review and its name for git-forge take those built-ins' places.
+            assert.deepEqual(status.skills.sources, [
+                {
+                    name: "workflow",
+                    path: path.join(REPOSITORY, "connectors/workflow/skills/workflow"),
+                    origin: "built-in",
+                },
+                { name: "review", path: path.join(m.configDir, "skills/review"), origin: "configured" },
+                {
+                    name: "acme-git-forge",
+                    path: path.join(REPOSITORY, "connectors/git-forge/skills/git-forge"),
+                    origin: "configured",
+                },
+            ]);
+            assert.deepEqual(status.skills.problems, []);
+            assert.ok(status.commands.some((one: any) => one.command === "jig setup claude-code"));
+            assert.equal((await get("/api/status?refresh=1")).configFile.path, m.files.jig);
+        } finally {
+            stop.abort();
+        }
         assert.equal(await exit, 0);
         await assert.rejects(ask(Number(port), "/"));
     });
@@ -428,13 +457,27 @@ describe("what jig ui loads", () => {
             m.cwd,
         );
         assert.deepEqual(
-            loaded.filter((url) => url.includes("/packages/ui/") || url.includes("jig-ui") || HEAVY_MODULES.test(url)),
+            loaded.filter(
+                (url) =>
+                    url.includes("/packages/ui/") ||
+                    url.includes("jig-ui") ||
+                    HEAVY_MODULES.test(url) ||
+                    // The built-in skills are found, never loaded.
+                    url.includes("/connectors/"),
+            ),
             [],
         );
     });
 });
 
 describe("pieces", () => {
+    test("a skill source without an origin, as an older CLI gives it, is still one the workbench takes", () => {
+        const older = { name: "review", path: "/skills/review" } satisfies UiStatus["skills"]["sources"][number];
+        const newer = { ...older, origin: "built-in" } satisfies UiStatus["skills"]["sources"][number];
+        assert.equal("origin" in older, false);
+        assert.equal(newer.origin, "built-in");
+    });
+
     test("the built-in connectors are the ones the gateway bundle builds in", () => {
         const main = readFileSync(path.join(REPOSITORY, "adapters/claude-code/src/gateway-main.ts"), "utf8");
         const built = [

@@ -10,15 +10,15 @@ export const HEAVY_MODULES =
     /@earendil-works|typebox|@modelcontextprotocol|^node:(http|https|http2|net|tls)$|\/marked\/|\/packages\/(gateway|runtime)\/|\/plugins\//;
 
 /** Runs the commands in one new process and gives every module it loaded. A command that keeps running, such as
- *  `ui`, is stopped through its `signal` as soon as it has printed its address. */
+ *  `ui`, is stopped through its `signal` as soon as it has printed its address. Only what is loaded counts: a file that is
+ *  merely resolved, such as a built-in connector's skill found through `require.resolve`, runs nothing and is not listed. */
 export function loadedBy(commands: string[][], env: NodeJS.ProcessEnv, cwd: string): string[] {
     const script = [
         'import { registerHooks } from "node:module";',
         "const loaded = [];",
-        "registerHooks({ resolve(specifier, context, next) {",
-        "    const found = next(specifier, context);",
-        "    loaded.push(found.url);",
-        "    return found;",
+        "registerHooks({ load(url, context, next) {",
+        "    loaded.push(url);",
+        "    return next(url, context);",
         "} });",
         'const { runCli } = await import("@clawdbuilder/jig-cli");',
         "let said = '';",
@@ -41,5 +41,11 @@ export function loadedBy(commands: string[][], env: NodeJS.ProcessEnv, cwd: stri
         timeout: 60_000,
     });
     assert.equal(child.status, 0, child.stderr);
-    return JSON.parse(child.stdout) as string[];
+    const loaded = JSON.parse(child.stdout) as string[];
+    // The hook is live: it saw the CLI itself load. A hook that saw nothing would pass every "does not load" check.
+    assert.ok(
+        loaded.some((url) => url.endsWith("/packages/cli/src/index.ts")),
+        "the module audit saw no module load",
+    );
+    return loaded;
 }

@@ -1,6 +1,6 @@
 // Copying skills into Claude Code's skills folder, with what overlays add for the connectors in use. A skill folder is
 // marked when Jig writes it, and one without the mark that holds something else is the person's: it is never replaced.
-import { cpSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { SkillOverlay, SkillSource } from "@clawdbuilder/jig-protocol";
 import { readTextIfAny, writeWhole } from "./files.ts";
@@ -46,6 +46,14 @@ interface Prepared {
     text: string;
 }
 
+/** A folder without the mark is the person's, unless it is not there or holds nothing. */
+function refuseTheirs(target: string, text: string): void {
+    if (!existsSync(target) || existsSync(join(target, SKILL_MARKER))) return;
+    const there = readTextIfAny(join(target, "SKILL.md"));
+    if (there === text || (there === undefined && readdirSync(target).length === 0)) return;
+    throw new Error(`${target} holds a skill Jig did not write; rename or remove it to take Jig's`);
+}
+
 function prepare(source: SkillSource, overlays: readonly SkillOverlay[], skillsDir: string): Prepared {
     if (!SKILL_NAME.test(source.name)) {
         throw new Error(`"${source.name}" is not a skill name: use letters, digits, "-" and "_"`);
@@ -61,10 +69,7 @@ function prepare(source: SkillSource, overlays: readonly SkillOverlay[], skillsD
     });
     const text = sections.length === 0 ? base : `${base.trimEnd()}${sections.join("")}\n`;
     const target = join(skillsDir, source.name);
-    const there = readTextIfAny(join(target, "SKILL.md"));
-    if (there !== undefined && there !== text && !existsSync(join(target, SKILL_MARKER))) {
-        throw new Error(`${target} holds a skill Jig did not write; rename or remove it to take Jig's`);
-    }
+    refuseTheirs(target, text);
     return { folder, target, text };
 }
 

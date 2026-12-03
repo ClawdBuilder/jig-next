@@ -188,7 +188,9 @@ export interface UiStatus {
     upstreams: UiUpstream[];
     upstreamProblems: string[];
     skills: {
-        sources: { name: string; path: string }[];
+        /** `origin`: `built-in` for a built-in connector's skill that `jig.json` does not name; `configured` for one it
+         *  names. Missing from an older CLI. */
+        sources: { name: string; path: string; origin?: "built-in" | "configured" }[];
         overlays: { skill: string; displayName: string; path: string }[];
         problems: string[];
     };

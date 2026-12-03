@@ -7,6 +7,8 @@ import { resolveConfigFile, stateDir } from "@clawdbuilder/jig-policy";
 import type { ResolvedConfigFile } from "@clawdbuilder/jig-policy";
 import { defaultAdapters } from "./adapters.ts";
 import type { RegisteredAdapter } from "./adapters.ts";
+import { resolvePackageFile } from "./built-ins.ts";
+import type { ResolvePackageFile } from "./built-ins.ts";
 
 export interface CliIo {
     stdout(text: string): void;
@@ -29,6 +31,8 @@ export interface CliOptions {
     connectUpstream?: ConnectUpstream;
     /** Ends a long-running command, such as `ui`, which then exits 0. Default: only SIGINT and SIGTERM end it. */
     signal?: AbortSignal;
+    /** How a built-in connector's skill is found. Default: Node's resolver, from the CLI's own folder. */
+    resolvePackageFile?: ResolvePackageFile;
 }
 
 export interface CliContext {
@@ -44,6 +48,7 @@ export interface CliContext {
     readonly stateDir: string;
     readonly connectUpstream: ConnectUpstream | undefined;
     readonly signal: AbortSignal | undefined;
+    readonly resolvePackageFile: ResolvePackageFile;
 }
 
 /** Questions go to standard error, so that standard output stays what the command reports. */
@@ -95,5 +100,6 @@ export function createContext(options: CliOptions, configDirFlag: string | undef
         stateDir: stateDir(env),
         connectUpstream: options.connectUpstream,
         signal: options.signal,
+        resolvePackageFile: options.resolvePackageFile ?? resolvePackageFile,
     };
 }

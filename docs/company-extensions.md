@@ -173,21 +173,32 @@ conditions are in [connectors/workflow](../connectors/workflow/README.md).
 
 ## Skills and overlays
 
-`jig skills sync` copies skills into each agent's skills folder. A company publishes **sources** (whole skills) and
-**overlays** (its own rules, appended to a skill):
+`jig skills sync` copies skills into each agent's skills folder. The built-in connectors' skills come on their
+own: `git-forge`, `workflow` and `review`, and `jira` and `logs` once their section is set up. A company adds
+**overlays** (its own rules, appended to a skill) and **sources** (whole skills of its own, or a built-in one under the
+company's name):
 
 ```json
 "skills": {
   "sources": [
-    { "name": "acme-review", "path": "~/src/acme-jig/skills/review" },
-    { "name": "acme-git-forge", "path": "~/src/jig-next/connectors/git-forge/skills/git-forge" }
+    { "name": "acme-deploy", "path": "~/src/acme-jig/skills/deploy" },
+    { "name": "acme-git-forge", "builtIn": "git-forge" }
   ],
   "overlays": [
-    { "skill": "acme-review", "displayName": "Acme", "path": "~/src/acme-jig/overlays/review.md" },
+    { "skill": "jira", "displayName": "Acme", "path": "~/src/acme-jig/overlays/jira.md" },
     { "skill": "acme-git-forge", "displayName": "Acme", "path": "~/src/acme-jig/overlays/git-forge.md" }
   ]
 }
 ```
+
+The overlay for `jira` needs no source: it is appended to the built-in `jira` skill. `acme-git-forge` takes the
+place of the built-in `git-forge`, so the agent gets one git skill, with the company's name. `"builtIns"` turns
+built-in skills off (`{ "review": false }`, or `false` for all), and on (`{ "jira": true }`).
+
+**Upgrading from paths into a Jig clone.** A source such as
+`{ "name": "git-forge", "path": "~/src/jig-next/connectors/git-forge/skills/git-forge" }` can go: the built-in is
+found in Jig's install. Under another name, write `{ "name": "acme-git-forge", "builtIn": "git-forge" }` instead of the
+path. A path copy of a built-in skill under another name is synced beside the built-in, and the sync warns of it.
 
 What a sync does with each source:
 
@@ -197,7 +208,8 @@ What a sync does with each source:
    carries the company's rules.
 3. Appends each overlay without its frontmatter, under `## Acme rules`.
 4. Marks the folder with `.jig-skill`. A folder without the mark that holds a different skill is the person's own,
-   and the sync stops before writing anything.
+   and the sync stops before writing anything into that agent. A built-in skill nobody named is the exception: it is
+   left out of that agent with a warning, and the rest is synced.
 
 Naming each source `{company}-<skill>` keeps the company's version beside the original. It also tells the person, at a
 glance, which skill carries the company's rules.

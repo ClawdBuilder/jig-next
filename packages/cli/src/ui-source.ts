@@ -31,7 +31,8 @@ import { detectAll } from "./adapters.ts";
 import type { Detection } from "./adapters.ts";
 import { collectDoctor } from "./commands/doctor.ts";
 import { readRecords, summarizeRecords } from "./commands/records-read.ts";
-import { configuredSkills } from "./commands/skills.ts";
+import { BUILT_INS } from "./built-ins.ts";
+import { skillsInEffect } from "./commands/skills.ts";
 import type { CliContext } from "./context.ts";
 import { messageOf } from "./errors.ts";
 import { connectorReport, sectionParts, upstreamReport } from "./settings.ts";
@@ -47,13 +48,11 @@ export interface UiReaders {
 }
 
 /** The connectors the gateway ships with (adapters/claude-code/src/gateway-main.ts; a test holds the two together). */
-export const BUILT_IN_CONNECTORS: readonly UiConnector[] = [
-    { name: "git-forge", origin: "built-in", description: "pr and release on GitHub and GitLab" },
-    { name: "logs", origin: "built-in", description: "read-only logs over Elasticsearch, OpenSearch and Loki" },
-    { name: "jira", origin: "built-in", description: "jira over Jira Data Center and Cloud" },
-    { name: "workflow", origin: "built-in", description: "staged work per ticket, and its holds" },
-    { name: "review", origin: "built-in", description: "the change in a browser page, approved by passkey" },
-];
+export const BUILT_IN_CONNECTORS: readonly UiConnector[] = BUILT_INS.map(({ name, description }) => ({
+    name,
+    origin: "built-in",
+    description,
+}));
 
 /** At most this many ticket folders are looked at, so a crowded tickets folder cannot slow the page down. */
 const MAX_TICKETS = 200;
@@ -242,7 +241,7 @@ export function createUiSource(ctx: CliContext, readers: UiReaders): UiSource {
         configFiles = [...new Set([ctx.configFile.file, ...jig.files])];
         const upstreams = upstreamReport(jig, ctx.stateDir);
         const connectors = connectorReport(jig);
-        const skills = configuredSkills(ctx, jig);
+        const skills = skillsInEffect(ctx, jig);
         return {
             generatedAt: ctx.now().toISOString(),
             configFile: { path: jig.configFile, exists: jig.exists, source: ctx.configFile.source },
@@ -282,7 +281,7 @@ export function createUiSource(ctx: CliContext, readers: UiReaders): UiSource {
             })),
             upstreamProblems: upstreams.problems,
             skills: {
-                sources: skills.sources.map(({ name, path: where }) => ({ name, path: where })),
+                sources: skills.sources.map(({ name, path: where, origin }) => ({ name, path: where, origin })),
                 overlays: skills.overlays.map(({ skill, displayName, path: where }) => ({
                     skill,
                     displayName,
