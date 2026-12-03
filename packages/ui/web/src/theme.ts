@@ -1,4 +1,4 @@
-// The theme toggle's side: the choice is stored in localStorage (as the review page does) and applied to <html> at once.
+// The theme switch's side: the choice is stored in localStorage (as the review page does) and applied to <html> at once.
 import { resolvedTheme, THEME_KEY, themeChoice } from "../theme/theme-client.ts";
 import type { ThemeChoice } from "../theme/theme-client.ts";
 
@@ -6,11 +6,15 @@ export type { ThemeChoice };
 
 const systemDark = (): boolean => window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
 
+/** The workbench is dark unless the person chose otherwise: its design language is a dark one. */
+export const DEFAULT_THEME: ThemeChoice = "dark";
+
 export function storedTheme(): ThemeChoice {
   try {
-    return themeChoice(localStorage.getItem(THEME_KEY));
+    const stored = localStorage.getItem(THEME_KEY);
+    return stored === null ? DEFAULT_THEME : themeChoice(stored);
   } catch {
-    return "system";
+    return DEFAULT_THEME;
   }
 }
 

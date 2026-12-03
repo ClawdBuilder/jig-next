@@ -1,45 +1,24 @@
-// Small pieces every tab uses. Text from the server is always rendered as text.
+// Small pieces every view uses. Text from the server is always rendered as text.
 import { useState } from "react";
 import type { ReactNode } from "react";
+import { tickParts } from "../model.ts";
+import { Icon } from "./Icon.tsx";
 
-export type Tone = "ok" | "warn" | "error" | "info" | "muted";
+export type Tone = "deny" | "ask" | "allow" | "quiet";
 
-export function Badge({ tone, children, title }: { tone: Tone; children: ReactNode; title?: string }) {
+/** A word in a decision colour: only what needs attention gets one. */
+export function Chip({ tone, children, title }: { tone: Tone; children: ReactNode; title?: string }) {
   return (
-    <span className={`badge badge-${tone}`} title={title}>
+    <span className={`chip chip-${tone}`} title={title}>
       {children}
     </span>
   );
 }
 
-export function Card({ title, actions, children }: { title?: ReactNode; actions?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="card p-4">
-      {title === undefined && actions === undefined ? null : (
-        <header className="mb-3 flex items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold">{title}</h3>
-          {actions}
-        </header>
-      )}
-      {children}
-    </section>
-  );
-}
-
-export function SectionTitle({ children, count }: { children: ReactNode; count?: number }) {
-  return (
-    <h2 className="mb-2 flex items-center gap-2 text-xs font-semibold tracking-wide uppercase muted">
-      {children}
-      {count === undefined ? null : <span className="badge badge-muted">{count}</span>}
-    </h2>
-  );
-}
-
-/** A command the person copies and runs in their own terminal. The page itself never changes anything. */
-export function CopyCommand({ command, label }: { command: string; label?: string }) {
+function useCopy(text: string): [boolean, () => void] {
   const [copied, setCopied] = useState(false);
   const copy = () => {
-    void navigator.clipboard?.writeText(command).then(
+    void navigator.clipboard?.writeText(text).then(
       () => {
         setCopied(true);
         setTimeout(() => setCopied(false), 1500);
@@ -47,36 +26,71 @@ export function CopyCommand({ command, label }: { command: string; label?: strin
       () => setCopied(false),
     );
   };
+  return [copied, copy];
+}
+
+/** A Copy button for any text. */
+export function CopyButton({ text, label = "Copy", what }: { text: string; label?: string; what: string }) {
+  const [copied, copy] = useCopy(text);
   return (
-    <div className="flex min-w-0 items-center gap-2">
-      {label === undefined ? null : <span className="shrink-0 text-xs muted">{label}</span>}
-      <code className="mono min-w-0 flex-1 truncate rounded-md surface px-2 py-1 text-xs" title={command}>
+    <button type="button" className="btn" onClick={copy} aria-label={copied ? `Copied ${what}` : `Copy ${what}`}>
+      <Icon name={copied ? "check" : "copy"} size={14} />
+      {copied ? "Copied" : label}
+    </button>
+  );
+}
+
+/** A command the person copies and runs in their own terminal. The page itself never changes anything. */
+export function CopyCommand({ command }: { command: string }) {
+  const [copied, copy] = useCopy(command);
+  return (
+    <span className="cmd">
+      <code className="cmd-text" title={command}>
         {command}
       </code>
-      <button type="button" className="btn shrink-0" onClick={copy} aria-label={`Copy ${command}`}>
-        {copied ? "Copied" : "Copy"}
+      <button type="button" className="cmd-copy" onClick={copy} aria-label={copied ? `Copied ${command}` : `Copy ${command}`} title="Copy">
+        <Icon name={copied ? "check" : "copy"} size={14} />
       </button>
-    </div>
+    </span>
+  );
+}
+
+/** Text from the server in which backticks quote code, as doctor lines write it. */
+export function Ticks({ text }: { text: string }) {
+  return (
+    <>
+      {tickParts(text).map((part, index) =>
+        part.code ? (
+          <code key={index} className="mono tick">
+            {part.text}
+          </code>
+        ) : (
+          <span key={index}>{part.text}</span>
+        ),
+      )}
+    </>
   );
 }
 
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 px-6 py-16 text-center">
-      <div className="text-sm font-semibold">{title}</div>
-      {children === undefined ? null : <div className="max-w-md text-sm muted">{children}</div>}
+    <div className="empty">
+      <p className="empty-title">{title}</p>
+      {children === undefined ? null : <p className="empty-text">{children}</p>}
     </div>
   );
 }
 
 export function ErrorNote({ message }: { message: string | undefined }) {
   if (message === undefined) return null;
-  return <div className="banner-error px-3 py-2 text-sm">{message}</div>;
+  return (
+    <div className="note-deny" role="alert">
+      <Icon name="alert" size={16} />
+      <span>{message}</span>
+    </div>
+  );
 }
 
-export function statusTone(status: string): Tone {
-  if (status === "ok") return "ok";
-  if (status === "warn") return "warn";
-  if (status === "error") return "error";
-  return "info";
+export function Loading({ what }: { what: string }) {
+  return <p className="loading">Loading {what}…</p>;
 }

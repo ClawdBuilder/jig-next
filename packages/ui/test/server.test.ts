@@ -1,6 +1,7 @@
 // The workbench server as a hostile local program sees it: wrong Host, wrong Origin, no token, a used or expired token,
 // other methods, a cross-origin preflight. And as the page sees it: the headers, the API and the live stream.
 import assert from "node:assert/strict";
+import { readdirSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import type { IncomingHttpHeaders, IncomingMessage } from "node:http";
 import { after, describe, test } from "node:test";
@@ -328,6 +329,23 @@ describe("every request", () => {
 });
 
 describe("the API", () => {
+    test("serves each file of the built page with its own type", async () => {
+        const { port } = await started();
+        const assets = readdirSync(new URL("../web/dist/assets", import.meta.url));
+        const types: Record<string, RegExp> = {
+            ".js": /^text\/javascript/,
+            ".css": /^text\/css/,
+            ".woff2": /^font\/woff2$/,
+        };
+        for (const [extension, type] of Object.entries(types)) {
+            const name = assets.find((file) => file.endsWith(extension));
+            assert.ok(name, `the build has a ${extension} file`);
+            const reply = await ask(port, { path: `/assets/${name}` });
+            assert.equal(reply.status, 200);
+            assert.match(String(reply.headers["content-type"]), type, name);
+        }
+    });
+
     test("serves the page without a token, and the API only with one", async () => {
         const { server, port } = await started();
         const page = await ask(port, { path: "/" });

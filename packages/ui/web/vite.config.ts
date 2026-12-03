@@ -17,6 +17,9 @@ export default defineConfig({
     emptyOutDir: true,
     // No source maps: the bundle is committed, and the sources are beside it.
     sourcemap: false,
+    // Nothing inlined as a data: address: the page's Content-Security-Policy allows files from the server only, so an
+    // inlined font (a small subset of one) would be refused.
+    assetsInlineLimit: 0,
   },
   test: {
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
