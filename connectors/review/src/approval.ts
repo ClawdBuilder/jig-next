@@ -7,20 +7,21 @@
 // agent session, where Jig asks the person (`workflow review`). A new or removed passkey waits for the person's yes there
 // too: the `passkey` action always asks, and shows the fingerprint. Nothing here reads a secret: the store holds public keys.
 import { randomBytes } from "node:crypto";
-import { CHALLENGE_TTL_MS, ChallengeBook } from "./passkey/challenges.ts";
-import { type PasskeyStore, PasskeyStoreError } from "./passkey/store.ts";
-import type { StoredPasskey } from "./passkey/store.ts";
 import {
+    CHALLENGE_TTL_MS,
+    ChallengeBook,
     challengeOf,
     fingerprintOf,
     fromBase64Url,
+    PasskeyStoreError,
     publicKeyFromSpki,
     RP_ID,
     toBase64Url,
     verifyAssertion,
     verifyRegistration,
     WebAuthnError,
-} from "./passkey/webauthn.ts";
+} from "@clawdbuilder/jig-runtime";
+import type { PasskeyStore, StoredPasskey } from "@clawdbuilder/jig-runtime";
 import type { PasskeySummary, ReviewRecord } from "./types.ts";
 
 /** What went wrong, with the HTTP status the server answers. The message is for the person at the page. */

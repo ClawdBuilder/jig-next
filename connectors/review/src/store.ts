@@ -1,7 +1,7 @@
 // Where the connector keeps its files, all under `<stateDir>/review/`: one JSON file per review in `reviews/`, the page
-// settings in `settings.json` and the passkeys in `passkeys.json`. Every file is written private (0600, folders 0700), and
-// the connector guards the folder from the agent's file tools: a record that says "approved" was written by this
-// connector, not by a command the agent ran.
+// settings in `settings.json` and the passkeys in `passkeys.json` (the runtime's `passkeysFile` names it). Every file is
+// written private (0600, folders 0700), and the connector guards the folder from the agent's file tools: a record that
+// says "approved" was written by this connector, not by a command the agent ran.
 import { privateDirIn, replacePrivateFile } from "@clawdbuilder/jig-policy";
 import { isObject } from "@clawdbuilder/jig-runtime";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -11,7 +11,6 @@ import type { ReviewRecord, ReviewSettings } from "./types.ts";
 export const REVIEW_DIR = "review";
 const REVIEWS_DIR = "reviews";
 const SETTINGS_FILE = "settings.json";
-export const PASSKEYS_FILE = "passkeys.json";
 /** A review holds its diffs; past this the file is not read. */
 const MAX_RECORD_BYTES = 64 * 1024 * 1024;
 /** Review ids are made here, and a page asks for one by id: anything else is refused before it names a file. */
@@ -21,10 +20,6 @@ export const DEFAULT_SETTINGS: ReviewSettings = { diffView: "split", theme: "sys
 
 export function reviewDir(stateDir: string): string {
     return path.join(stateDir, REVIEW_DIR);
-}
-
-export function passkeysFile(stateDir: string): string {
-    return path.join(reviewDir(stateDir), PASSKEYS_FILE);
 }
 
 /** Settings from a parsed file: a key that is missing, of the wrong type or unknown is ignored. */

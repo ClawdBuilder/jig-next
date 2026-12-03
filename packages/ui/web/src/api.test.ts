@@ -23,6 +23,7 @@ describe("the event stream", () => {
 
   test("reads only the sections it knows from an update", () => {
     expect(sectionsOf('{"sections":["trace","tickets","nope"]}')).toEqual(["tickets", "trace"]);
+    expect(sectionsOf('{"sections":["approvals","status"]}')).toEqual(["status", "approvals"]);
     expect(sectionsOf("not json")).toEqual([]);
     expect(sectionsOf('{"sections":"trace"}')).toEqual([]);
   });

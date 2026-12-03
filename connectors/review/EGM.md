@@ -29,8 +29,9 @@ agent. See [README](README.md) for how a review goes and its security model. Par
 - The review: `session.ts` (the open review, rounds, the wait, approval bookkeeping and the event), `scope.ts` (which
   repositories, scope and path), `git.ts` (diffs through `jig.exec.git`), `store.ts` (private files), `types.ts`.
 - The page: `server.ts` (routes, the request guard, SSE), `http.ts` (headers, JSON, cookie, static files),
-  `opener.ts` (the browser), `approval.ts` (passkey approval and passkey changes), `passkey/` (CBOR, challenges, store,
-  WebAuthn on `node:crypto`).
+  `opener.ts` (the browser), `approval.ts` (passkey approval and passkey changes). The passkey code (CBOR, challenges, the
+  passkey store and WebAuthn on `node:crypto`) lives in [`packages/runtime`](../../packages/runtime/EGM.md) `passkey/`, and
+  this connector imports it from `@clawdbuilder/jig-runtime`; the gateway's workbench questions use the same registry.
 - `web/`: the page's own private package (React, Vite), built to `web/dist/`, which is committed. See
   [web/EGM.md](web/EGM.md).
 
@@ -71,7 +72,8 @@ ticket (`setTicket`) when a call names one.
 
 ## Verification
 
-- Run: `node --test connectors/review/test/*.test.ts` (real git, a real local server, a software authenticator; no browser)
+- Run: `node --test connectors/review/test/*.test.ts` (real git, a real local server, the software authenticator in
+  `packages/runtime/test/authenticator.ts`; no browser). The passkey code's own tests are in `packages/runtime/test`.
 - Page: `npm --prefix connectors/review/web ci && npm --prefix connectors/review/web test`, and `run build` after a change
   under `web/src`
 - Run: `npm run check`, `npm run check:claude`

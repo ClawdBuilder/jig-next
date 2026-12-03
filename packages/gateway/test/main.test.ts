@@ -25,6 +25,7 @@ describe("the jig-gateway command", () => {
             assert.equal(result.status, 0, result.stderr);
             assert.equal(result.stderr.match(/usage: jig-gateway/g)?.length, 1, result.stderr);
             assert.match(result.stderr, /\[--no-look-approval\]/);
+            assert.match(result.stderr, /\[--no-workbench-approval\]/);
             assert.equal(result.stdout, "");
         }
     });

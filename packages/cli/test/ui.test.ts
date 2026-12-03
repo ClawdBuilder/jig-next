@@ -1,7 +1,8 @@
 // `jig ui`: the workbench started from the command line over a workspace of its own, read through the real API as the
 // page reads it, stopped through its signal; and what it loads, and what the other commands do not.
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, utimesSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, utimesSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import path from "node:path";
 import { describe, test } from "node:test";
@@ -233,6 +234,12 @@ describe("jig ui", () => {
                 return reply.json();
             };
 
+            // While it runs, the workbench tells the gateways of this state folder that it is open, and no question waits yet.
+            const presenceFile = path.join(m.stateDir, "approvals", "workbench.json");
+            const presence = JSON.parse(readFileSync(presenceFile, "utf8"));
+            assert.deepEqual([presence.version, presence.pid, presence.origin], [1, process.pid, origin]);
+            assert.deepEqual(await get("/api/approvals"), { questions: [], passkeys: 0 });
+
             const overview = await get("/api/overview");
             assert.equal(overview.holds, 1);
             assert.deepEqual(overview.tickets, { active: 2, withWorkflow: 1 });
@@ -363,6 +370,46 @@ describe("jig ui", () => {
         }
         assert.equal(await exit, 0);
         await assert.rejects(ask(Number(port), "/"));
+        assert.equal(
+            existsSync(path.join(m.stateDir, "approvals", "workbench.json")),
+            false,
+            "stopping takes the note away",
+        );
+    });
+
+    test("Ctrl+C stops a real process, which takes away its note that the workbench is open", async () => {
+        const m = workspace();
+        const env = { ...process.env, ...m.env };
+        delete env.NODE_TEST_CONTEXT;
+        delete env.NODE_OPTIONS;
+        const child = spawn(process.execPath, [path.join(REPOSITORY, "packages/cli/src/main.ts"), "ui", "--no-open"], {
+            cwd: m.cwd,
+            env,
+            stdio: ["ignore", "pipe", "pipe"],
+        });
+        let stdout = "";
+        let stderr = "";
+        child.stdout.on("data", (chunk) => {
+            stdout += chunk;
+        });
+        child.stderr.on("data", (chunk) => {
+            stderr += chunk;
+        });
+        const exited = new Promise<number | null>((resolve) => child.once("exit", (code) => resolve(code)));
+        try {
+            const end = Date.now() + 20_000;
+            while (!/Jig workbench: http:\/\/localhost:\d+\//.test(stdout)) {
+                assert.ok(Date.now() < end, `no address printed: ${stdout} ${stderr}`);
+                await new Promise((resolve) => setTimeout(resolve, 20));
+            }
+            const file = path.join(m.stateDir, "approvals", "workbench.json");
+            assert.equal(JSON.parse(readFileSync(file, "utf8")).pid, child.pid);
+            child.kill("SIGINT");
+            assert.equal(await exited, 0, stderr);
+            assert.equal(existsSync(file), false, "the note is gone");
+        } finally {
+            child.kill("SIGKILL");
+        }
     });
 
     test("--json gives the address once started, and a signal aborted before it starts still exits 0", async () => {

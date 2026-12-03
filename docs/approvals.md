@@ -48,6 +48,39 @@ comment rendered as Jira will show it.
 A client that cannot show forms gets a refusal (`no-screen`), never a silent yes. So does a closed form, an expired
 one, or an answer that is not one of the choices offered.
 
+### The workbench
+
+While the workbench (`jig ui`) is open and a passkey is registered, a gateway question goes there instead of to the
+form. The call waits, and the agent's client shows "Waiting for your answer in the Jig workbench." The question waits in
+the Inbox under "Approvals and reviews", with the whole preview:
+
+| Button | Answer | Needs |
+| --- | --- | --- |
+| Go ahead | `allow` | your passkey |
+| Allow for this session | `allow-session` | your passkey |
+| Don't | `decline` | nothing |
+
+- With no workbench open, or no passkey registered, the form asks as before. A client that cannot show forms can ask
+  through the workbench instead of being refused.
+- If the workbench closes while a question waits, the question moves to the form. A client without forms gets
+  `no-screen`.
+- A question waits up to 10 minutes, as the form does. Then it expires and the call does not run.
+- A passkey is registered from a review page. It is trusted once you confirm its fingerprint where Jig asks you
+  ([review](../connectors/review/README.md#approving)). The workbench and reviews use the same passkeys.
+- Your agent's own permission prompts (the hook) stay in the terminal, and so do Pi's questions.
+- `--no-workbench-approval` (`workbenchApproval: false`) keeps every question in the form.
+
+How a yes is checked:
+
+- The gateway and the workbench pass the question and the answer through private files in `<state>/approvals/`. The
+  agent's file tools cannot write there.
+- For each question, the gateway makes a fresh challenge for each yes. Your device signs it after it checks it is you
+  (Windows Hello, Touch ID, a PIN).
+- The gateway verifies the signature itself: over the challenge for that question and that answer, made on the
+  workbench's own page, by a key you registered, with you verified. The workbench only passes the answer on. Nothing it
+  writes approves by itself, so the workbench does not share the known limit of "Look in browser" below.
+- What runs is checked against the preview, as with the form ([fingerprints](#fingerprints)).
+
 ## Look in browser
 
 The page is served by a small web server on this machine:

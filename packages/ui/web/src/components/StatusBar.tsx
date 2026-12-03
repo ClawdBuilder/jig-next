@@ -1,4 +1,4 @@
-// The status bar: the live connection, today's counts, the read-only promise, the theme and the version.
+// The status bar: the live connection, today's counts, what the page can change, the theme and the version.
 import type { UiOverview } from "../../../src/types.ts";
 import type { StreamState } from "../api.ts";
 import type { ThemeChoice } from "../theme.ts";
@@ -50,7 +50,7 @@ export function StatusBar(props: {
           </span>
         </span>
       )}
-      <span className="sb-note">Read-only: changes run in your terminal</span>
+      <span className="sb-note">Changes run in your terminal; approvals here need your passkey</span>
       <span className="sb-theme" role="radiogroup" aria-label="Theme">
         {THEMES.map((one) => (
           <button

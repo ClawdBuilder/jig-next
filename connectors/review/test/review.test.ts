@@ -8,7 +8,7 @@ import { request as httpRequest } from "node:http";
 import path from "node:path";
 import { describe, test } from "node:test";
 import type { ExecuteResult } from "@clawdbuilder/jig-runtime";
-import { FakeAuthenticator } from "./support/authenticator.ts";
+import { FakeAuthenticator } from "../../../packages/runtime/test/authenticator.ts";
 import { commit, eventually, git, harness, Page, send, succeeded } from "./support/harness.ts";
 
 const mode = (file: string) => statSync(file).mode & 0o777;

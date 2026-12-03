@@ -29,6 +29,16 @@ export function useJson<T>(path: string | null, revision: number): Loaded<T> {
   return state;
 }
 
+/** The time, read again every `ms`: for words such as "closes in 8 min" that change while the page sits still. */
+export function useNow(ms: number): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(timer);
+  }, [ms]);
+  return now;
+}
+
 /** A value that follows `value` after it has stayed the same for `ms`. */
 export function useDebounced<T>(value: T, ms: number): T {
   const [settled, setSettled] = useState(value);

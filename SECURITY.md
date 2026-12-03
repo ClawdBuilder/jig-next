@@ -74,6 +74,10 @@ an error when the agent's sandbox is off.
 - The browser page listens on `127.0.0.1` only, on a random port. It checks `Host` against DNS rebinding and the
   `Origin`, and needs a single-use CSRF token compared in constant time. It sends a strict Content Security Policy and
   `frame-ancestors 'none'`, and expires after 5 minutes by default.
+- **The workbench.** While `jig ui` is open and a passkey is registered, a gateway question waits there. A yes is a
+  WebAuthn assertion that the gateway verifies itself. It must be over a fresh challenge for that question and that
+  answer, made at the workbench's own origin, with the person verified, by a key the person confirmed. The question
+  and the answer travel through private files in the guarded `approvals/` folder. `jig ui` only relays the answer.
 - **Known limit.** The page's address is a capability, not proof of a person. A program of the same user that can read
   the browser opener's arguments could answer it. Hosts keep the address out of tool results, records and logs, and the
   sandbox keeps the agent's shell from seeing it. See [docs/approvals.md](docs/approvals.md).

@@ -1,8 +1,13 @@
-// The inbox: what needs the person now. Problems first, then the holds agents are waiting at, then today's blocked
-// calls. Approvals and review sessions take the last place when a later version can answer them.
+// The inbox: what needs the person now. The questions agents wait on come first, since each one holds an agent and closes
+// after a while; then problems, the holds agents are waiting at, and today's blocked calls. With no question waiting,
+// "Approvals and reviews" keeps its dashed place at the end and says whether questions can come here.
 import type { ReactNode } from "react";
+import type { WorkbenchQuestion } from "@clawdbuilder/jig-protocol";
+import type { UiApprovals } from "../../../src/types.ts";
 import { baseName } from "../format.ts";
+import { approvalsPlace } from "../model.ts";
 import type { InboxItem } from "../model.ts";
+import { ApprovalList } from "./ApprovalRow.tsx";
 import { Icon } from "./Icon.tsx";
 import type { IconName } from "./Icon.tsx";
 import { CopyCommand, Empty, Loading, Ticks } from "./ui.tsx";
@@ -54,24 +59,50 @@ function Row({ item, icon, slot }: { item: InboxItem; icon: IconName; slot: Reac
 
 export function InboxView(props: {
   items: readonly InboxItem[];
+  /** The approval questions that wait for the person. */
+  questions: readonly WorkbenchQuestion[];
+  /** What the server last said about approvals, and whether this host has none. */
+  approvals: UiApprovals | undefined;
+  approvalsUnavailable: boolean;
   loading: boolean;
   onOpenTicket: (key: string) => void;
   onShowBlocked: () => void;
 }) {
-  const { items } = props;
+  const { items, questions } = props;
+  const total = items.length + questions.length;
+  const approvals = (
+    <section className="group" aria-labelledby="inbox-approvals">
+      <h2 className="label group-title" id="inbox-approvals">
+        Approvals and reviews {questions.length > 0 ? <span className="num">{questions.length}</span> : null}
+      </h2>
+      {questions.length > 0 ? (
+        <ApprovalList questions={questions} label="Questions waiting for you" />
+      ) : (
+        <div className="slot-later">
+          <span className="tile" data-tone="later">
+            <Icon name="approve" />
+          </span>
+          <p>{approvalsPlace(props.approvals, props.approvalsUnavailable)}</p>
+        </div>
+      )}
+    </section>
+  );
   return (
     <div className="view">
       <header className="view-head">
         <h1 className="view-title">Inbox</h1>
         <p className="view-meta">
-          {items.length === 0 ? "Nothing needs you" : items.length === 1 ? "1 thing needs you" : `${items.length} things need you`}
+          {total === 0 ? "Nothing needs you" : total === 1 ? "1 thing needs you" : `${total} things need you`}
         </p>
       </header>
       <div className="view-body">
-        {props.loading && items.length === 0 ? <Loading what="the inbox" /> : null}
-        {!props.loading && items.length === 0 ? (
-          <Empty title="Nothing needs you">No holds, no problems and no blocked calls today. Tickets that change are marked in the sidebar.</Empty>
+        {props.loading && total === 0 ? <Loading what="the inbox" /> : null}
+        {!props.loading && total === 0 ? (
+          <Empty title="Nothing needs you">
+            No question waits for you, and there are no holds, no problems and no blocked calls today. Tickets that change are marked in the sidebar.
+          </Empty>
         ) : null}
+        {questions.length > 0 ? approvals : null}
         {GROUPS.map(({ group, title, icon }) => {
           const rows = items.filter((item) => item.group === group);
           if (rows.length === 0) return null;
@@ -107,20 +138,7 @@ export function InboxView(props: {
             </section>
           );
         })}
-        <section className="group" aria-labelledby="inbox-approvals">
-          <h2 className="label group-title" id="inbox-approvals">
-            Approvals and reviews
-          </h2>
-          <div className="slot-later">
-            <span className="tile" data-tone="later">
-              <Icon name="approve" />
-            </span>
-            <p>
-              When an agent asks for your approval, or a change is ready for your review, it will wait here and you will answer
-              it with your passkey. This version only reads: nothing waits here yet.
-            </p>
-          </div>
-        </section>
+        {questions.length === 0 ? approvals : null}
       </div>
     </div>
   );

@@ -181,6 +181,22 @@ describe("each kind of operation", () => {
         assert.equal(judge(write("~/.nvm/a")).finalDecision, "ask");
     });
 
+    test("the registered passkeys and the workbench's questions and answers are not written, but can be read", () => {
+        const files = [
+            path.join(state, "review", "passkeys.json"),
+            path.join(state, "review", "reviews", "a.json"),
+            path.join(state, "approvals", "workbench.json"),
+            path.join(state, "approvals", "questions", "x.json"),
+            path.join(state, "approvals", "answers", "x.json"),
+        ];
+        for (const file of files) {
+            const refused = judge(write(file));
+            assert.equal(refused.finalDecision, "deny", file);
+            assert.match(refused.finalReason ?? "", /guarded/, file);
+            assert.equal(judge(read(file)).finalDecision, "allow", file);
+        }
+    });
+
     test("configured and caller's paths add to the defaults, and an entry that asks hides no refusal", () => {
         const config = configOf({
             protectedPaths: { secret: [path.join(work, "vault")], guarded: ["~/.nvm/versions", "~/.volta"] },

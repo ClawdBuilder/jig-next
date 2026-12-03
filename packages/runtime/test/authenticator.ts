@@ -2,7 +2,7 @@
 // keys made by node:crypto. Every field a check looks at can be set wrong, so each check can be shown to refuse.
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import type { KeyObject } from "node:crypto";
-import { RP_ID, toBase64Url } from "../../src/passkey/webauthn.ts";
+import { RP_ID, toBase64Url } from "../src/passkey/webauthn.ts";
 
 // ---- a CBOR encoder, enough for an attestation object ------------------------------------------------------------------
 

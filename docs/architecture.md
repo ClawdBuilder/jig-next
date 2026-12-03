@@ -73,8 +73,9 @@ The gateway is a long-lived MCP server started by the agent (`jig-gateway --conf
 - **upstream tools** from vendors' MCP servers, limited to `readTools` and `writeTools` and pinned by SHA-256.
 
 A call that asks is answered with an MCP form. The form's state is signed and bound to the question. The person
-chooses `allow`, `allow-session`, `look` or `decline` ([Approvals](approvals.md)). A broken connector or upstream
-becomes a line in `jig status`, and the rest starts.
+chooses `allow`, `allow-session`, `look` or `decline` ([Approvals](approvals.md)). While the workbench is open and a
+passkey is registered, the call waits for the answer there instead, and the gateway verifies the passkey itself. A
+broken connector or upstream becomes a line in `jig status`, and the rest starts.
 
 ## Stateless hook, stateful gateway
 
@@ -85,7 +86,7 @@ An agent's built-in tools (file reads and writes, the shell) never pass through 
 | Lifetime | One process per tool call | One process per agent session |
 | Loads | The policy engine only | Policy, runtime, MCP, connectors |
 | Judges | The agent's built-in tools | Connector and upstream tools |
-| Can ask | Through the agent's own prompt (`ask`) | Through an MCP form or the browser, with a preview |
+| Can ask | Through the agent's own prompt (`ask`) | Through an MCP form, the browser or the workbench, with a preview |
 | Keeps | Nothing | Session allows, pending questions, the preview server, what a connector learned about a site |
 | On error | Denies the call | Refuses the call; a broken part becomes a status line |
 
@@ -106,7 +107,8 @@ can change them.
 | --- | --- | --- |
 | `records/YYYY-MM-DD.jsonl` | hook, runtime | `jig lens`, `jig status`, `jig` status tool |
 | `workflow-holds.json` | the `workflow` connector, in the gateway | every judgement, in the hook and the gateway |
-| `review/` | the `review` connector, in the gateway: reviews, page settings, passkeys | the `review` connector |
+| `review/` | the `review` connector, in the gateway: reviews, page settings, passkeys | the `review` connector; the gateway (passkeys) |
+| `approvals/` | the gateway (questions), `jig ui` (where it is open, answers) | `jig ui`, the gateway ([Approvals](approvals.md#the-workbench)) |
 | `connector-pins/<name>.json` | `jig pin --accept`, the gateway (`tofu`) | the gateway |
 | `setup-list.json` | `jig setup` | `jig setup --remove` |
 | `mask/` | the runtime | the runtime (the per-machine mask key) |

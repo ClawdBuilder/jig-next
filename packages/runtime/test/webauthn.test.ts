@@ -16,8 +16,8 @@ import {
     WebAuthnError,
 } from "../src/passkey/webauthn.ts";
 import type { WebAuthnFailure } from "../src/passkey/webauthn.ts";
-import { FakeAuthenticator } from "./support/authenticator.ts";
-import type { Created, Faults } from "./support/authenticator.ts";
+import { FakeAuthenticator } from "./authenticator.ts";
+import type { Created, Faults } from "./authenticator.ts";
 
 const ORIGIN = "http://localhost:4321";
 const ALLOWED = [ORIGIN, "http://127.0.0.1:4321"];

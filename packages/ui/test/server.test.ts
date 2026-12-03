@@ -304,6 +304,35 @@ describe("every request", () => {
         }
     });
 
+    test("has one more route that is not a GET, POST /api/approvals/answer, which says so in Allow; every other path still says GET", async () => {
+        const { server, port } = await started();
+        const token = await session(port, server.url);
+        for (const method of ["GET", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"]) {
+            const reply = await ask(port, { method, path: "/api/approvals/answer", headers: bearer(token) });
+            assert.equal(reply.status, 405, method);
+            assert.equal(reply.headers.allow, "POST");
+        }
+        for (const path of ["/api/approvals", "/api/approvals/", "/api/approvals/answer/x", "/api/session/x"]) {
+            const reply = await ask(port, { method: "POST", path, headers: bearer(token) });
+            assert.equal(reply.status, 405, path);
+            assert.equal(reply.headers.allow, "GET", path);
+        }
+    });
+
+    test("answers the approval routes with 404 when the host gave no approvals, after the session check", async () => {
+        const { server, port } = await started();
+        const token = await session(port, server.url);
+        assert.equal((await ask(port, { path: "/api/approvals" })).status, 401);
+        assert.equal((await ask(port, { path: "/api/approvals", headers: bearer(token) })).status, 404);
+        const answer = await ask(port, {
+            method: "POST",
+            path: "/api/approvals/answer",
+            headers: { origin: `http://localhost:${port}`, "content-type": "application/json", ...bearer(token) },
+            body: JSON.stringify({ id: "6f1c1c8e-2a4d-4a39-9d62-5f4f7b1d9a10", choice: "decline" }),
+        });
+        assert.equal(answer.status, 404);
+    });
+
     test("carries the security headers, frame-ancestors 'none' among them", async () => {
         const { server, port } = await started();
         const token = await session(port, server.url);

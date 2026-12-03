@@ -2,7 +2,7 @@
 // the fragment is wiped at once, and the token is swapped for a session token (`POST /api/session`) that is kept in this
 // tab's `sessionStorage` and sent as `Authorization: Bearer` on every request. No cookie is used. The live stream is
 // read with `fetch` too, since `EventSource` cannot send that header.
-import type { UiSection } from "../../src/types.ts";
+import type { UiApprovalAnswer, UiApprovals, UiSection } from "../../src/types.ts";
 
 const SESSION_KEY = "jig-ui-session";
 const BOOT_FRAGMENT = /^#t=([A-Za-z0-9_-]{43})$/;
@@ -88,6 +88,31 @@ export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T>
   return body as T;
 }
 
+/** The questions that wait for the person here, and how many passkeys are registered. A 404 means this host has no approvals. */
+export function getApprovals(signal?: AbortSignal): Promise<UiApprovals> {
+  return getJson<UiApprovals>("/api/approvals", signal);
+}
+
+/**
+ * Sends the person's answer to one question: a no, or a yes with the passkey assertion. The server only passes it on;
+ * the gateway that asked verifies the signature. Rejects with an `ApiError`: 404 (no longer waiting), 409 (already
+ * answered), 400 (not an answer the server takes), 401 (signed out).
+ */
+export async function answerApproval(answer: UiApprovalAnswer, signal?: AbortSignal): Promise<void> {
+  const response = await fetch("/api/approvals/answer", {
+    method: "POST",
+    headers: { ...authorization(), "Content-Type": "application/json" },
+    body: JSON.stringify(answer),
+    credentials: "omit",
+    cache: "no-store",
+    signal,
+  });
+  if (response.ok) return;
+  const body = (await response.json().catch(() => ({}))) as { error?: unknown };
+  if (response.status === 401) forget();
+  throw new ApiError(response.status, typeof body.error === "string" ? body.error : `The server answered ${response.status}.`);
+}
+
 export type StreamState = "connecting" | "live" | "offline" | "signed-out";
 
 /** The events of a stream's text, and what is left over: `[name, data]` for each complete event. */
@@ -108,7 +133,7 @@ export function parseEvents(buffer: string): { events: [string, string][]; rest:
   return { events, rest };
 }
 
-const SECTIONS: readonly UiSection[] = ["tickets", "trace", "status"];
+const SECTIONS: readonly UiSection[] = ["tickets", "trace", "status", "approvals"];
 
 /** The sections an `update` event names. */
 export function sectionsOf(data: string): UiSection[] {

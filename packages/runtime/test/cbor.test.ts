@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CborError, decodeCbor, decodeCborExactly } from "../src/passkey/cbor.ts";
-import { encodeCbor } from "./support/authenticator.ts";
+import { encodeCbor } from "./authenticator.ts";
 
 const hex = (text: string): Uint8Array => Uint8Array.from(Buffer.from(text.replaceAll(" ", ""), "hex"));
 

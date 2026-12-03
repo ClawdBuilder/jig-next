@@ -12,7 +12,8 @@ import { parseArgs } from "node:util";
 import { createGateway } from "./gateway.ts";
 import { createMcpServerFactory } from "./server.ts";
 
-const USAGE = "usage: jig-gateway [--config-dir <dir>] [--cwd <dir>] [--agent <name>] [--no-look-approval]";
+const USAGE =
+    "usage: jig-gateway [--config-dir <dir>] [--cwd <dir>] [--agent <name>] [--no-look-approval] [--no-workbench-approval]";
 
 /** The folder an option names. Blank, or a `${...}` placeholder that a client's launcher left as it was, means not set:
  *  resolving either would read `jig.json` from the working folder, which an agent can write. `~` is the home folder. */
@@ -31,6 +32,8 @@ export interface GatewayMainExtra {
     connectors?: readonly ConnectorModule[];
     /** The default of `GatewayOptions.lookApproval`; `--no-look-approval` turns it off whatever it is. Default true. */
     lookApproval?: boolean;
+    /** The default of `GatewayOptions.workbenchApproval`; `--no-workbench-approval` turns it off whatever it is. Default true. */
+    workbenchApproval?: boolean;
     /** Optional async setup run after command-line flags are parsed, such as probing the OS sandbox. */
     prepare?: (context: { cwd: string; configDir?: string; agentName?: string }) => Promise<{
         connectors?: readonly ConnectorModule[];
@@ -53,6 +56,7 @@ export async function runGatewayMain(
             cwd: { type: "string" },
             agent: { type: "string" },
             "no-look-approval": { type: "boolean" },
+            "no-workbench-approval": { type: "boolean" },
             help: { type: "boolean" },
         },
     });
@@ -63,6 +67,7 @@ export async function runGatewayMain(
     const cwd = resolve(values.cwd ?? process.cwd());
     const configDir = folderOption(values["config-dir"]);
     const lookApproval = values["no-look-approval"] === true ? false : extra.lookApproval;
+    const workbenchApproval = values["no-workbench-approval"] === true ? false : extra.workbenchApproval;
     const prepared = await extra.prepare?.({
         cwd,
         ...(configDir === undefined ? {} : { configDir }),
@@ -75,6 +80,7 @@ export async function runGatewayMain(
         ...(values.agent === undefined ? {} : { agentName: values.agent }),
         ...(connectors.length === 0 ? {} : { connectors }),
         ...(lookApproval === undefined ? {} : { lookApproval }),
+        ...(workbenchApproval === undefined ? {} : { workbenchApproval }),
         ...(prepared?.sandbox === undefined ? {} : { sandbox: prepared.sandbox }),
         ...(prepared?.onStop === undefined ? {} : { onStop: prepared.onStop }),
         ...(prepared?.notes === undefined ? {} : { startupNotes: prepared.notes }),

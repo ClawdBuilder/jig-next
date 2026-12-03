@@ -48,11 +48,17 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ### Gateway
 
+- A question goes to the workbench while `jig ui` is open and a passkey is registered: the call waits there instead of
+  in the form, and a yes needs the passkey, which the gateway verifies itself. If the workbench closes, the question
+  moves to the form. A client that cannot show forms can ask through the workbench instead of being refused.
+  `--no-workbench-approval` (`workbenchApproval: false`) keeps every question in the form.
 - `--no-look-approval` (`lookApproval: false`): `Look in browser` opens a view-only page and asks again without it,
   for hosts whose agent shell runs beside the gateway.
 
 ### Policy
 
+- `review/` and `approvals/` in the state folder are guarded by default. Until now the review connector guarded
+  `review/` only inside its own process, so Claude Code's hook let a file tool write `review/passkeys.json`.
 - `SECRET_ENV_VARS` and `isSecretEnvVar`: the credential variables an agent's shell should not inherit.
 
 ### Pi
@@ -73,3 +79,64 @@ Every change that matters to someone using Jig is written here. Versions follow 
 - `npm run build:pi` and `npm run check:pi`.
 
 ### Workbench
+
+- Approvals in the workbench: an agent's question waits in the Inbox under "Approvals and reviews", with its whole
+  preview. "Go ahead" and "Allow for this session" need your passkey; "Don't" needs none. `jig ui` passes the answer to
+  the gateway through private files in `<state>/approvals/` and has one write route, `POST /api/approvals/answer`,
+  which relays the answer and approves nothing by itself.
+- `@clawdbuilder/jig-runtime` exports the WebAuthn checks and the passkey store (`verifyAssertion`, `PasskeyStore`,
+  `passkeysFile`, …), moved from the review connector so the gateway can verify a workbench answer.
+- `jig ui` (`@clawdbuilder/jig-ui`): a browser workbench for any agent. Tickets with their workflow stage, holds,
+  repositories, scenarios and notes; the records, live; and the connectors, upstream pins, skills, agents and doctor
+  lines, with each change shown as a command to run. It listens on `127.0.0.1` only, sets no cookie (a one-time
+  fragment token is swapped for a bearer session), allows only `GET` besides that swap and an approval's answer, and
+  reads ticket files with `O_NOFOLLOW` and a one-link check.
+- `WorkflowStateFile` in `@clawdbuilder/jig-protocol`: the read contract of a ticket's `workflow.json`.
+- `CliOptions.signal` stops a long-running command.
+
+## 0.1.0
+
+The first standalone release of Jig v2. It needs no Pi, no Jig home folder and no company code.
+
+### Policy
+
+- One stateless policy engine for every agent: environments (`local`, `external`, `production`, plus your own
+  `test` and `production` names), classification, first-match rules and a floor no setting lowers.
+- Declarative `extends`: a company's policy as files. Production stays production, masks stay on, protected paths and
+  mask fields add up.
+- Protected paths by default: credential stores are secret, Jig's configuration and state are guarded, and paths moved by
+  environment variables are followed.
+- Shipped shell rules point `gh` and `glab` writes at Jig's `pr` and `release` tools.
+- Workflow holds read across processes from `workflow-holds.json`, so a hold stops a shell `git push` as surely as a
+  tool call.
+- Records without arguments or output.
+
+### Runtime
+
+- One call from judgement through question, run, redaction, masking and capping to record.
+- Secret backends: `pass`, `env`, `keychain`, `op`, `cmd` and `file`.
+- Relays and transports configured in `jig.json` (relay protocol 1).
+- Masking of personal data in production results, with stable daily tokens.
+- A loopback preview server for "Look in browser", with a CSP, a single-use CSRF token and a time limit.
+
+### Gateway
+
+- An MCP server with native approval forms (`allow`, `allow-session`, `look`, `decline`).
+- Connectors built in or loaded from the `connectors` section.
+- Upstream MCP proxy: allowlisted tools, secrets in the environment only, SHA-256 tool pins (`strict` or `tofu`).
+
+### Connectors
+
+- `git-forge`: `pr` and `release` on GitHub (`gh`) and GitLab (`glab`), with `git.accounts`, `git.forges`,
+  previews, fingerprints and merges pinned to the head commit.
+- `logs`: read-only search over Elasticsearch, OpenSearch, a Dashboards or Kibana console proxy, and Loki.
+- `jira`: Jira Data Center and Cloud, with rendered wiki-markup previews and `updateFields`.
+- `workflow`: staged work per ticket, with holds the policy engine enforces.
+
+### Agents
+
+- Claude Code plugin: a pure policy hook (`PreToolUse` blocks on failure), the bundled gateway
+  (`mcp__plugin_jig_gateway__*`) and a `jig` skill. Setup writes the OS sandbox and deny rules.
+- Pi adapter: detect, doctor, setup of Pi's packages, skill sync.
+- `jig` CLI: `doctor`, `setup` (with `--dry-run` and `--remove`), `status`, `lens` (table, JSON, JSON lines,
+  OpenTelemetry), `skills sync` with overlays, and `pin`.

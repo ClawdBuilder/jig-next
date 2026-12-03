@@ -1,4 +1,4 @@
-// @clawdbuilder/jig-ui: Jig's local, read-only browser workbench. Every public name is listed here; there is no
+// @clawdbuilder/jig-ui: Jig's local browser workbench. Every public name is listed here; there is no
 // `export *`, so adding to the surface is a line in this file.
 export {
     isTicketFileName,
@@ -14,6 +14,8 @@ export type { OpenerOptions } from "./opener.ts";
 export { startUi } from "./server.ts";
 export type {
     UiAgent,
+    UiApprovalAnswer,
+    UiApprovals,
     UiCommand,
     UiConnector,
     UiDoctorLine,
@@ -29,6 +31,7 @@ export type {
     UiSection,
     UiServer,
     UiSource,
+    UiSourceSection,
     UiStatus,
     UiTicket,
     UiTicketFile,

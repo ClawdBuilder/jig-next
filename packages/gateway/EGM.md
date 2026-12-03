@@ -8,11 +8,11 @@ Parent: [root](../../EGM.md).
 
 ## Interface
 
-`src/index.ts` names every export. The command is `jig-gateway [--config-dir <dir>] [--cwd <dir>] [--agent <name>]`
+`src/index.ts` names every export. The command is `jig-gateway [--config-dir <dir>] [--cwd <dir>] [--agent <name>] [--no-look-approval] [--no-workbench-approval]`
 (`main.ts`): MCP over stdio, notes on standard error. A blank `--config-dir`, or an unfilled `${...}` placeholder, means
 not set, so `jig.json` is never read from the working folder by accident; `~` is the home folder.
 
-- **Entry**: `runGatewayMain(argv?, { connectors?, lookApproval?, prepare? })` is the whole command, with connectors built
+- **Entry**: `runGatewayMain(argv?, { connectors?, lookApproval?, workbenchApproval?, prepare? })` is the whole command, with connectors built
   in by the caller. `prepare({ cwd, configDir?, agentName? })` runs after the flags are read and before the gateway
   starts; it may add connectors, hand in a `sandbox`, an `onStop` and startup `notes` (the OpenCode gateway starts
   jig-sandbox there and adds `review` only beside an active one). It resolves once the gateway listens and rejects when
@@ -21,10 +21,15 @@ not set, so `jig.json` is never read from the working folder by accident; `~` is
   entry that calls it ([adapter](../../adapters/claude-code/EGM.md)). This package names no connector.
 
 - **Gateway**: `createGateway(options)` (`gateway.ts`) gives `runtime`, `entries`, `instructions`, `notes`,
-  `call(name, args, origin)` and `stop()`. `options.sandbox` goes to the runtime, `onStop` runs at `stop()` with the
+  `call(name, args, origin)` and `stop()`. `options.workbenchApproval` (default true; `--no-workbench-approval`) turns off asking in
+  the workbench. `options.sandbox` goes to the runtime, `onStop` runs at `stop()` with the
   other closers, and `startupNotes` are among the `notes` `jig status` shows. `openBrowser` and `connectClient` are injectable; tests give both.
 - **One call**: `calls.ts` returns a result or an `input_required` form; `approval-state.ts` is the signed state and the
   form, `look.ts` the browser page, `lane.ts` the order (a `sequential` tool runs alone).
+- **The workbench** (`jig ui`) as a place to ask: `workbench.ts` is the channel over the files in `<stateDir>/approvals/`
+  (`WORKBENCH_APPROVALS` in the protocol): `available()`, `publish()`, `wait()`, `settle()`, `settleAll()`.
+  `workbench-answer.ts` parses an answer strictly and verifies the passkey behind a yes; `workbench-files.ts` reads a file
+  only when it is a plain file of this user's.
 - **MCP server**: `createMcpServerFactory(gateway, version)` (`server.ts`), for `serveStdio`.
 - **Tool list**: `tool-list.ts` copies schemas, drops `notOffered` actions and adds `dir` for `usesFolder` tools.
 - **Status**: `jig-tool.ts`, the read-only `jig` tool; its one action is `status`.
@@ -49,12 +54,37 @@ choices are `allow` (the form's default), `allow-session` (left out where it can
 cancelling the form declines or dismisses the call. The retry runs through `executeCall` with `answered`. On 2025 protocol
 revisions the SDK's shim does the round trip.
 
+**In the workbench.** When `workbench.available()` is true on the first request (a `workbench.json` that parses, a live
+process, and a trusted passkey in `<stateDir>/review/passkeys.json`), the call is judged as if a screen existed
+(`hasUI` is true), and a question that asks is written to `questions/<id>.json` instead of being sent to the client's form,
+so a client that cannot show a form can ask there too. The first request is held until the question ends, with the progress
+line "Waiting for your answer in the Jig workbench." every 15 seconds. It ends in one of five ways: a verified answer runs
+or refuses the call through `executeCall` with `answered` (the record says `approval: "workbench"`); the call is aborted or
+the gateway stops (`dismissed`); the time runs out, 10 minutes by default (`expired`); the workbench closes, moves to another
+address or loses its last passkey (checked every 2 seconds), when a client with a form is asked there instead and one
+without is refused (`no-screen`); or the question could not be written, when the form is used as before. At most 20
+questions are out at once. The question's header, summary, body and format are the ones the form shows (already redacted and
+masked), a body too long for the file is cut with a line that says so, and `preview.html` is left out.
+
 ## Invariants
 
 - **Imports**: its own files, the protocol, the policy engine, the runtime, the two MCP packages and `node:` modules
   (checked by `npm run check`). **Zero Pi**, no plugin, no connector. Zero `globalThis`.
-- **No side route.** A question is answered only by the form or by the `look` page the waiting call opened. There is no
-  relay, no "not run yet" reply and no command that answers.
+- **No side route.** A question is answered only by the form, by the `look` page the waiting call opened, or by a passkey
+  assertion this gateway verified itself (the workbench). There is no "not run yet" reply and no command that answers.
+- **The workbench is a relay and approves nothing.** A yes from `answers/<id>.json` runs a call only after `verifyAssertion`
+  accepted an assertion over the challenge this gateway made for that question and that yes (32 random bytes each), made at
+  the origin the question was published for, with relying party id `localhost`, user present and verified, by a key in the
+  registry that the question named, with a signature counter that went up (`recordUse` stores it). Checks run one at a time,
+  on the question as it was published, not as the file now reads; a question file that was changed is put back and the
+  answer refused. "Don't" needs no passkey and runs nothing. Anything malformed, with an unknown key, or that does not
+  verify is refused: the file is deleted, a one-line reason goes into the question's `problem`, and the question waits on.
+  An answer file is read only as a plain file of this user's, at most 64 KiB, opened without following a link. A file with
+  two names (`jig ui` links its temporary file to the final name before it removes the first) is not read yet and is looked
+  at again, not refused. The `problem` is one short sentence ending "Nothing was approved."
+- **A workbench question file is never trusted back**, and neither is `workbench.json`: both are parsed strictly (an origin
+  other than `http://localhost:<port>` makes the workbench unavailable). A question is removed when it settles, when the
+  gateway stops, and (best effort) when the gateway that wrote it is gone.
 - **`requestState` is attacker-controlled.** It is HMAC-SHA256 signed with a per-process secret, compared in constant time,
   single-use, time-limited (10 minutes) and bound to the tool, the arguments, the folder and the preview.
 - **A yes holds for one question.** The runtime refuses it when the classification, folder or a gate's reason changed. A
@@ -89,8 +119,10 @@ saying whether the page opened. OpenCode's gateway runs this way.
 
 ## Side effects
 
-Writes under `stateDir`: the runtime's records, spill files and mask key, and `connector-pins/<name>.json` (0600, in a 0700
-folder). Starts upstream servers and the browser opener without a shell (`cmd /c start` on Windows). Listens on
+Writes under `stateDir`: the runtime's records, spill files and mask key, `connector-pins/<name>.json` and, while a
+question waits in the workbench, `approvals/questions/<id>.json` (all 0600, in 0700 folders; the answer file is deleted as
+it is read). A verified yes also updates the used key's counter in `review/passkeys.json`. Reads `approvals/workbench.json`,
+`approvals/answers/<id>.json` and the passkey registry. Starts upstream servers and the browser opener without a shell (`cmd /c start` on Windows). Listens on
 `127.0.0.1` once a `look` page opens, until `stop()`.
 
 ## Verification

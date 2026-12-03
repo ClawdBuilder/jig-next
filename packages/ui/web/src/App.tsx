@@ -1,10 +1,14 @@
 // The workbench: a session first (see api.ts), then the sidebar, one view and the status bar. Each section reloads when
-// the live stream says it changed.
-import { useCallback, useEffect, useMemo, useState } from "react";
+// the live stream says it changed. The approval questions that agents wait on are kept here, so the Inbox, a ticket and
+// the window title agree on them.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { WorkbenchQuestion } from "@clawdbuilder/jig-protocol";
 import type { UiOverview, UiSection, UiStatus, UiTickets } from "../../src/types.ts";
+import { useAnswers, useApprovals } from "./approvals.ts";
 import { getJson, listen, startSession } from "./api.ts";
 import type { StreamState } from "./api.ts";
 import { ActivityView } from "./components/ActivityView.tsx";
+import { AnswerContext } from "./components/ApprovalRow.tsx";
 import { BoardView } from "./components/BoardView.tsx";
 import { InboxView } from "./components/InboxView.tsx";
 import { PluginsView } from "./components/PluginsView.tsx";
@@ -13,7 +17,7 @@ import { StatusBar } from "./components/StatusBar.tsx";
 import { TicketView } from "./components/TicketView.tsx";
 import { Empty, ErrorNote, Loading } from "./components/ui.tsx";
 import { useJson } from "./hooks.ts";
-import { inboxOf } from "./model.ts";
+import { announcementOf, inboxOf, newQuestions, pageTitle, questionsInside, waitingQuestions } from "./model.ts";
 import { useChanged } from "./seen.ts";
 import { applyTheme, storedTheme } from "./theme.ts";
 import type { ThemeChoice } from "./theme.ts";
@@ -22,10 +26,23 @@ import type { View } from "./view.ts";
 
 type Revisions = Record<UiSection, number>;
 
+/** What a screen reader is told when a question arrives: said once for each question, the first time the page has it. */
+function useAnnouncement(waiting: readonly WorkbenchQuestion[]): string {
+  const seen = useRef(new Set<string>());
+  const [text, setText] = useState("");
+  useEffect(() => {
+    const fresh = newQuestions(seen.current, waiting);
+    for (const question of fresh) seen.current.add(question.id);
+    const said = announcementOf(fresh);
+    if (said !== undefined) setText(said);
+  }, [waiting]);
+  return text;
+}
+
 function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
   const [view, setView] = useState<View>(storedView);
   const [stream, setStream] = useState<StreamState>("connecting");
-  const [revisions, setRevisions] = useState<Revisions>({ tickets: 0, trace: 0, status: 0 });
+  const [revisions, setRevisions] = useState<Revisions>({ tickets: 0, trace: 0, status: 0, approvals: 0 });
   const [theme, setTheme] = useState<ThemeChoice>(storedTheme);
   const [version, setVersion] = useState<string | undefined>();
   const [lookAgain, setLookAgain] = useState(0);
@@ -65,79 +82,99 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
     applyTheme(choice);
   }, []);
 
+  const { approvals, unavailable: approvalsUnavailable, fetched } = useApprovals(revisions.approvals);
+  const waiting = useMemo(() => waitingQuestions(approvals, Date.now()), [approvals]);
+  const answers = useAnswers(waiting, fetched, revisions.approvals);
+  const announcement = useAnnouncement(waiting);
+  useEffect(() => {
+    document.title = pageTitle(waiting.length);
+  }, [waiting.length]);
+
   const list = tickets.data?.tickets;
   const ticket = view.kind === "ticket" ? (list?.find((one) => one.key === view.key) ?? list?.[0]) : undefined;
   const changed = useChanged(list, ticket?.key);
   const inbox = useMemo(() => inboxOf(tickets.data, status.data, overview.data), [tickets.data, status.data, overview.data]);
+  const waitingHere = useMemo(
+    () => (ticket === undefined ? [] : questionsInside(waiting, ticket.repos.map((repo) => repo.root))),
+    [waiting, ticket],
+  );
   const errorCount = inbox.filter((item) => item.group === "problems" && item.tone === "deny").length;
   const holdsProblem = tickets.data?.holdsProblem ?? overview.data?.holdsProblem;
 
   return (
-    <div className="shell">
-      <a className="skip" href="#main">
-        Skip to the content
-      </a>
-      <Sidebar
-        view={view}
-        onView={go}
-        tickets={list}
-        openKey={ticket?.key}
-        changed={changed}
-        inboxCount={inbox.length}
-        errorCount={errorCount}
-      />
-      <main className="main" id="main" tabIndex={-1}>
-        {holdsProblem === undefined ? null : (
-          <div className="alarm" role="alert">
-            <b>The holds file cannot be read.</b> {holdsProblem} Until it can, every call but a read is held.
-          </div>
-        )}
-        {view.kind === "inbox" ? (
-          <InboxView
-            items={inbox}
-            loading={tickets.data === undefined || status.data === undefined}
-            onOpenTicket={(key) => go({ kind: "ticket", key })}
-            onShowBlocked={() => go({ kind: "activity", blockedOnly: true })}
-          />
-        ) : null}
-        {view.kind === "board" ? <BoardView tickets={tickets} changed={changed} onOpen={(key) => go({ kind: "ticket", key })} /> : null}
-        {view.kind === "activity" ? (
-          <ActivityView
-            key={`${view.blockedOnly === true}:${view.days ?? 1}`}
-            revision={revisions.trace}
-            blockedOnly={view.blockedOnly === true}
-            days={view.days}
-          />
-        ) : null}
-        {view.kind === "plugins" ? (
-          <PluginsView
-            status={status}
-            onRefresh={() => setLookAgain((n) => n + 1)}
-            onShowActivity={(preset) => go({ kind: "activity", days: preset.days, ...(preset.blockedOnly ? { blockedOnly: true } : {}) })}
-          />
-        ) : null}
-        {view.kind === "ticket" ? (
-          ticket !== undefined ? (
-            <TicketView key={ticket.key} ticket={ticket} doc={view.doc} revision={revisions.tickets} />
-          ) : tickets.data === undefined ? (
-            tickets.error === undefined ? (
-              <Loading what="tickets" />
+    <AnswerContext.Provider value={answers}>
+      <div className="shell">
+        <a className="skip" href="#main">
+          Skip to the content
+        </a>
+        <p className="sr-only" role="status" aria-live="polite">
+          {announcement}
+        </p>
+        <Sidebar
+          view={view}
+          onView={go}
+          tickets={list}
+          openKey={ticket?.key}
+          changed={changed}
+          inboxCount={inbox.length + waiting.length}
+          errorCount={errorCount}
+        />
+        <main className="main" id="main" tabIndex={-1}>
+          {holdsProblem === undefined ? null : (
+            <div className="alarm" role="alert">
+              <b>The holds file cannot be read.</b> {holdsProblem} Until it can, every call but a read is held.
+            </div>
+          )}
+          {view.kind === "inbox" ? (
+            <InboxView
+              items={inbox}
+              questions={waiting}
+              approvals={approvals}
+              approvalsUnavailable={approvalsUnavailable}
+              loading={tickets.data === undefined || status.data === undefined}
+              onOpenTicket={(key) => go({ kind: "ticket", key })}
+              onShowBlocked={() => go({ kind: "activity", blockedOnly: true })}
+            />
+          ) : null}
+          {view.kind === "board" ? <BoardView tickets={tickets} changed={changed} onOpen={(key) => go({ kind: "ticket", key })} /> : null}
+          {view.kind === "activity" ? (
+            <ActivityView
+              key={`${view.blockedOnly === true}:${view.days ?? 1}`}
+              revision={revisions.trace}
+              blockedOnly={view.blockedOnly === true}
+              days={view.days}
+            />
+          ) : null}
+          {view.kind === "plugins" ? (
+            <PluginsView
+              status={status}
+              onRefresh={() => setLookAgain((n) => n + 1)}
+              onShowActivity={(preset) => go({ kind: "activity", days: preset.days, ...(preset.blockedOnly ? { blockedOnly: true } : {}) })}
+            />
+          ) : null}
+          {view.kind === "ticket" ? (
+            ticket !== undefined ? (
+              <TicketView key={ticket.key} ticket={ticket} doc={view.doc} revision={revisions.tickets} waiting={waitingHere} />
+            ) : tickets.data === undefined ? (
+              tickets.error === undefined ? (
+                <Loading what="tickets" />
+              ) : (
+                <div className="view-note">
+                  <ErrorNote message={tickets.error} />
+                </div>
+              )
             ) : (
-              <div className="view-note">
-                <ErrorNote message={tickets.error} />
-              </div>
+              <Empty title="No active tickets">
+                {tickets.data.ticketsDir === null
+                  ? "No tickets folder is set in jig.json."
+                  : `Start one with the workflow tool, or add a folder under ${tickets.data.ticketsDir}.`}
+              </Empty>
             )
-          ) : (
-            <Empty title="No active tickets">
-              {tickets.data.ticketsDir === null
-                ? "No tickets folder is set in jig.json."
-                : `Start one with the workflow tool, or add a folder under ${tickets.data.ticketsDir}.`}
-            </Empty>
-          )
-        ) : null}
-      </main>
-      <StatusBar stream={stream} overview={overview.data} version={version} theme={theme} onTheme={chooseTheme} />
-    </div>
+          ) : null}
+        </main>
+        <StatusBar stream={stream} overview={overview.data} version={version} theme={theme} onTheme={chooseTheme} />
+      </div>
+    </AnswerContext.Provider>
   );
 }
 

@@ -3,12 +3,16 @@
 //   first:  judge → build the preview → give the form and a signed state, running nothing
 //   second: check the state → read the answer (or look in the browser) → judge again → run or refuse
 //
+// With a workbench open and a passkey trusted, the first request asks there instead and holds the call until the answer
+// comes back (workbench.ts), so the question never reaches the client's form.
+//
 // Every way out of the second request, and every call that does not ask, goes through `executeCall`, so there is one
 // record for each, written by the runtime.
 import { isObject, oneLine, printable } from "@clawdbuilder/jig-runtime";
 import type {
     ApprovalDecision,
     ApprovalRequest,
+    Assessment,
     ExecuteRequest,
     ExecuteResult,
     Runtime,
@@ -23,9 +27,10 @@ import type { ApprovalStates, PendingApproval } from "./approval-state.ts";
 import { STATUS_OUTCOMES } from "./jig-tool.ts";
 import type { GatewayOutcome } from "./jig-tool.ts";
 import { createLane } from "./lane.ts";
-import { look, showPreview } from "./look.ts";
+import { HEARTBEAT_MS, look, showPreview } from "./look.ts";
 import type { LookDeps } from "./look.ts";
 import type { ToolListEntry } from "./tool-list.ts";
+import type { Workbench } from "./workbench.ts";
 
 /** Where a call comes from. */
 export interface CallOrigin {
@@ -57,6 +62,8 @@ export interface CallsDeps extends LookDeps {
     /** Whether "Look in browser" serves a page with buttons that answer. False: the page only shows, and the form
      *  asks again. */
     lookApproval: boolean;
+    /** The workbench a question can be asked in. Without it every question is asked with the form. */
+    workbench?: Workbench | undefined;
 }
 
 export interface Calls {
@@ -71,6 +78,10 @@ type Refusal = NonNullable<ExecuteRequest["refusal"]>;
 
 /** A request without its id: each run of it gets a new one. */
 type Draft = Omit<ExecuteRequest, "callId">;
+
+type Asking = Extract<Assessment, { decision: "ask" }>;
+
+const WAITING_IN_WORKBENCH = "Waiting for your answer in the Jig workbench.";
 
 /** The call as it will be judged: its arguments, its folder, and why the gateway itself refuses it, when it does. */
 interface Framed {
@@ -203,11 +214,79 @@ export function createCalls(deps: CallsDeps): Calls {
         };
     }
 
+    /**
+     * Asks in the workbench and holds the call until the answer is in. Undefined when the question could not be put there,
+     * or the workbench went away and the client can show a form: the caller asks with the form then.
+     */
+    async function askInWorkbench(
+        draft: Draft,
+        framed: Framed,
+        assessed: Asking,
+        question: ApprovalRequest,
+        origin: CallOrigin,
+    ): Promise<GatewayCallResult | undefined> {
+        const { workbench } = deps;
+        const published = workbench?.publish({
+            request: question,
+            cwd: framed.cwd,
+            ...(draft.agent === undefined ? {} : { agent: draft.agent }),
+        });
+        if (workbench === undefined || published === undefined) return undefined;
+        const signal = AbortSignal.any([deps.stopping, ...(origin.signal === undefined ? [] : [origin.signal])]);
+        const progress = (): void => origin.progress?.(WAITING_IN_WORKBENCH);
+        let heartbeat: NodeJS.Timeout | undefined;
+        let waited: Awaited<ReturnType<Workbench["wait"]>>;
+        try {
+            if (origin.progress !== undefined) {
+                progress();
+                heartbeat = setInterval(progress, HEARTBEAT_MS);
+            }
+            waited = await workbench.wait(published.id, signal);
+        } finally {
+            clearInterval(heartbeat);
+            // Whatever the way out, the question leaves the workbench before the call runs or is refused.
+            workbench.settle(published.id);
+        }
+        const refuse = (refusal: Refusal) => done({ ...draft, hasUI: true, refusal });
+        switch (waited.kind) {
+            case "answer": {
+                let decision: ApprovalDecision = waited.choice;
+                if (signal.aborted) decision = "dismissed";
+                const waitedMs = Math.max(0, deps.now().getTime() - published.askedAt);
+                const { question: digest, preview } = assessed;
+                return done({
+                    ...draft,
+                    hasUI: true,
+                    answered: { question: digest, preview, decision, kind: "workbench", waitedMs },
+                });
+            }
+            case "expired":
+                return refuse({ errorKind: "expired", reason: "nobody answered the question in time" });
+            case "gone":
+                // A client with a form is asked there instead; one without has nowhere left to ask.
+                if (origin.canElicit) return undefined;
+                return refuse({
+                    errorKind: "no-screen",
+                    reason: "the workbench closed before the question was answered",
+                });
+            case "aborted": {
+                const ended = deps.stopping.aborted ? "the gateway stopped" : "the call ended";
+                return refuse({ errorKind: "dismissed", reason: `${ended} before the question was answered` });
+            }
+        }
+    }
+
     /** The first request: runs what is allowed, refuses what is denied, and asks about the rest. */
     async function first(draft: Draft, framed: Framed, origin: CallOrigin): Promise<GatewayCallResult> {
         await unanswered(approvals.expired(), "expired", "nobody answered the question in time");
         if (framed.refusal !== undefined) return done({ ...draft, hasUI: origin.canElicit, refusal: framed.refusal });
-        const assessed = await runtime.assess({ ...draft, callId: randomUUID(), hasUI: origin.canElicit });
+        // Read once: the question goes to the workbench only if it was open before the call was judged.
+        const bench = deps.workbench?.available();
+        const assessed = await runtime.assess({
+            ...draft,
+            callId: randomUUID(),
+            hasUI: origin.canElicit || bench !== undefined,
+        });
         if (assessed.decision === "invalid") {
             const reason = `${draft.tool} cannot run with this input: ${assessed.message}`;
             const refusal: Refusal = { errorKind: "invalid", reason, line: "the tool found the input invalid" };
@@ -222,6 +301,12 @@ export function createCalls(deps: CallsDeps): Calls {
             const reason = "the question could not be cleaned to be shown, so the call does not run";
             return done({ ...draft, hasUI: true, refusal: { errorKind: "withheld", reason } });
         }
+        if (bench !== undefined) {
+            const held = await askInWorkbench(draft, framed, assessed, question, origin);
+            if (held !== undefined) return held;
+        }
+        // The judgement counted on the workbench: a client with no form has no other place to ask.
+        if (!origin.canElicit) return done({ ...draft, hasUI: false });
         const { requestState, pending, dropped } = approvals.mint({
             tool: draft.tool,
             input: framed.input,

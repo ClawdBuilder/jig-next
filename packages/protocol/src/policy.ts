@@ -31,8 +31,8 @@ export type Decision = "allow" | "ask" | "deny";
 /** Where a decision came from. */
 export type DecisionSource = "floor" | "rule" | "session" | "tool" | "table" | "unknown" | "gate";
 
-/** Which screen asks the user: a one-line dialog, a scrollable review screen, or a form. */
-export type ApprovalKind = "dialog" | "review" | "form";
+/** Which screen asks the user: a one-line dialog, a scrollable review screen, a form, or the workbench (`jig ui`). */
+export type ApprovalKind = "dialog" | "review" | "form" | "workbench";
 
 /** What one call does, as its tool declares it. */
 export interface CallClass {

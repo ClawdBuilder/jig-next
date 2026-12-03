@@ -77,8 +77,10 @@ describe("the package", () => {
 });
 
 describe("what exists at run time", () => {
-    test("is two constants and one guard", () => {
-        assert.deepEqual(Object.keys(protocol).sort(), ["DETECTS", "JIG_EVENTS", "isRefusal"]);
+    test("is three constants and one guard", () => {
+        assert.deepEqual(Object.keys(protocol).sort(), ["DETECTS", "JIG_EVENTS", "WORKBENCH_APPROVALS", "isRefusal"]);
+        assert.equal(Object.isFrozen(protocol.WORKBENCH_APPROVALS), true);
+        assert.equal(protocol.WORKBENCH_APPROVALS.dir, "approvals");
         assert.deepEqual(
             { ...protocol.JIG_EVENTS },
             {

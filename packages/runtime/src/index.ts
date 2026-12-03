@@ -24,6 +24,21 @@ export type {
     PreviewServer,
     PreviewSession,
 } from "./preview-server.ts";
+export { CHALLENGE_TTL_MS, ChallengeBook } from "./passkey/challenges.ts";
+export { passkeysFile, PasskeyStore, PasskeyStoreError } from "./passkey/store.ts";
+export type { PasskeyRead, StoredPasskey } from "./passkey/store.ts";
+export {
+    challengeOf,
+    fingerprintOf,
+    fromBase64Url,
+    publicKeyFromSpki,
+    RP_ID,
+    toBase64Url,
+    verifyAssertion,
+    verifyRegistration,
+    WebAuthnError,
+} from "./passkey/webauthn.ts";
+export type { WebAuthnFailure } from "./passkey/webauthn.ts";
 export { createRelay, RELAY_PROTOCOL, RelayAnswerError, relayHealth, relayRequest } from "./relay.ts";
 export type { RelayDeps, RelayHttp } from "./relay.ts";
 export { createRuntime } from "./runtime.ts";

@@ -78,6 +78,8 @@ const STATE_GUARDED = [
     "connector-pins",
     "workflows",
     "workflow-holds.json",
+    "review",
+    "approvals",
 ];
 /** In the state folder: the masking keys would let a reader confirm a masked value, and a preview page holds text that
  *  was never masked. `jig-core` writes today's keys to `mask`; `mask-keys` is protected with it. */

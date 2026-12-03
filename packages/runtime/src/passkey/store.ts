@@ -1,7 +1,8 @@
 // The registered passkeys: `<stateDir>/review/passkeys.json`, mode 0600 in a folder of mode 0700. They are public keys, so
-// reading them reveals nothing; what matters is that nothing the agent controls can add one. The connector guards the
+// reading them reveals nothing; what matters is that nothing the agent controls can add one. The policy guards the
 // folder from the agent's file tools, and a key is added only after the person confirmed its fingerprint in the agent
-// session, where Jig asked them (the `passkey` action, which always asks).
+// session, where Jig asked them (the `passkey` action, which always asks). The review page and the gateway's workbench
+// questions both trust this file and no other.
 //
 // When the file is read, a key is trusted only if it passes every check below. What fails is reported and ignored: this
 // guards against damage and against a half-made edit, not against someone who can write the file and forges it whole,
@@ -44,6 +45,11 @@ export interface PasskeyRead {
 }
 
 export class PasskeyStoreError extends Error {}
+
+/** Where the registry is: the one place that names it. */
+export function passkeysFile(stateDir: string): string {
+    return path.join(stateDir, "review", "passkeys.json");
+}
 
 const MAX_BYTES = 1024 * 1024;
 const MAX_PASSKEYS = 10;

@@ -105,3 +105,11 @@ export type {
     WatchResult,
     WatchUpdate,
 } from "./watch.ts";
+export { WORKBENCH_APPROVALS } from "./workbench.ts";
+export type {
+    WorkbenchAnswer,
+    WorkbenchAssertion,
+    WorkbenchChoice,
+    WorkbenchPresence,
+    WorkbenchQuestion,
+} from "./workbench.ts";

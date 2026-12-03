@@ -328,6 +328,23 @@ describe("the bundles", () => {
         }
     });
 
+    test("the built hook refuses a file tool's write to the registered passkeys and the workbench's answers, and lets reads go", () => {
+        const state = environment().JIG_STATE_DIR;
+        const decision = (result: ReturnType<typeof runHook>) =>
+            result.stdout === "" ? "allow" : JSON.parse(result.stdout).hookSpecificOutput.permissionDecision;
+        for (const file of [
+            path.join(state, "review", "passkeys.json"),
+            path.join(state, "approvals", "answers", "x.json"),
+        ]) {
+            for (const tool of ["Write", "Edit"]) {
+                const written = runHook(tool, { file_path: file, content: "{}" });
+                assert.equal(decision(written), "deny", `${tool} ${file}`);
+                assert.match(written.stdout, /guarded/);
+            }
+            assert.equal(decision(runHook("Read", { file_path: file })), "allow", file);
+        }
+    });
+
     test("an unset config option never makes the gateway read jig.json from the working folder", async () => {
         // A jig.json that the agent could have written in its project.
         writeFileSync(path.join(project(), "jig.json"), "{}");

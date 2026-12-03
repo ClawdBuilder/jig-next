@@ -2,10 +2,12 @@
 
 ## Overview
 
-`@clawdbuilder/jig-ui`: Jig's local, read-only browser workbench. A plain `node:http` server on `127.0.0.1` serves the
-built page (`web/dist`), a small GET-only JSON API and a live stream. Everything it shows comes from a `UiSource` it is
-given; it reads no file of Jig's itself except a ticket's `.md` and `.txt` files, through the confined reader. The CLI's
-`jig ui` is its one host today. Parent: [root](../../EGM.md).
+`@clawdbuilder/jig-ui`: Jig's local browser workbench. A plain `node:http` server on `127.0.0.1` serves the built page
+(`web/dist`), a small JSON API and a live stream. It shows what a `UiSource` gives it and reads no file of Jig's itself
+except a ticket's `.md` and `.txt` files, through the confined reader. It changes nothing but one thing: given
+`approvals`, it relays a person's answer to a question a gateway has asked (a passkey assertion for the gateway to
+verify) by writing one file into a folder the gateway reads. The CLI's `jig ui` is its one host today. Parent:
+[root](../../EGM.md).
 
 ## Interface
 
@@ -14,7 +16,8 @@ given; it reads no file of Jig's itself except a ticket's `.md` and `.txt` files
 - **`startUi(options): Promise<UiServer>`** (`server.ts`): listens on `127.0.0.1:0`, mints the first boot address, opens
   the browser when `open` is true (through `opener`, default `openBrowserUrl`). `UiServer`: `url`, `origin`, `port`,
   `opened`, `bootUrl()`, `listeners()`, `polling()`, `close()`. `UiOptions`: `source`, `open`, `opener`, `pollMs`
-  (default 1500), `webRoot`, `now`.
+  (default 1500), `webRoot`, `now`, and `approvals?: { stateDir }` (without it the two approval routes answer 404 and
+  nothing is written).
 - **`UiSource`** (`types.ts`): `overview()`, `tickets()`, `ticketFile(key, name)`, `trace(query)`,
   `status({ refresh })`, `revision()`; each may return a promise. `revision()` gives a fingerprint per section
   (`tickets`, `trace`, `status`). The payload types (`UiOverview`, `UiTickets`, `UiTicket`, `UiTicketFile`,
@@ -25,19 +28,47 @@ given; it reads no file of Jig's itself except a ticket's `.md` and `.txt` files
 
 Routes (`server.ts`): `GET /` and the page's files (unknown extension-less paths get `index.html`);
 `POST /api/session`; and, with a session, `GET /api/events`, `/api/meta`, `/api/overview`, `/api/tickets`,
-`/api/ticket-file?key=&name=`, `/api/trace?days=&limit=&kind=&agent=&session=&q=&blocked=1`, `/api/status?refresh=1`.
+`/api/ticket-file?key=&name=`, `/api/trace?days=&limit=&kind=&agent=&session=&q=&blocked=1`, `/api/status?refresh=1`,
+`/api/approvals` (`{ questions, passkeys }`), and `POST /api/approvals/answer` (202 `{ ok: true }`; 400, 401, 403, 404,
+409, 413, 415).
 
-The rest: `auth.ts` (boot and session tokens), `events.ts` (the poll-driven stream), `http.ts` (headers, JSON, static
-files). The page is in [web/](web/EGM.md).
+The rest: `auth.ts` (boot and session tokens), `events.ts` (the poll-driven stream, with an "approvals" section polled
+about once a second), `http.ts` (headers, JSON, static files), **`approvals.ts`** (`Approvals`: `claim(origin)`,
+`release()`, `list()`, `revision()`, `answer(body)`; `checkAnswer`). The page is in [web/](web/EGM.md).
+
+### The approvals channel
+
+A folder of files in `<stateDir>/approvals/`, mode 0700 (files 0600), shared with the gateways of that state folder:
+
+- `workbench.json`: `{ version, pid, origin }`, written on listen by `claim` and removed by `release` on close.
+  Gateways read it to know a workbench is open and which origin a passkey is for.
+- `questions/<uuid>.json`: written by a gateway. `list()` shows a question only if it is well formed, its `gatewayPid`
+  is alive, it has not expired, its passkey `origin` is this server's and `rpId` is `localhost`. At most 200 files
+  are read and 50 questions shown. A `problem` in it is the gateway's last refusal.
+- `answers/<uuid>.json`: written by `answer`, only for a question that is listed now and a choice it offers; a choice
+  other than decline needs a passkey assertion with its fields in base64url and under fixed sizes. Written exclusively
+  and atomically (temp file, then `linkSync`), so a second answer is a 409 and the first is kept.
+
+Every file is read as hostile: `O_NOFOLLOW`, a regular file, `nlink === 1`, owned by this user, no group or other write,
+size capped. The folders must be plain (not links) and private.
 
 ## Invariants
 
-- **Imports**: its own files, `node:` modules and `@clawdbuilder/jig-protocol` (types). `@clawdbuilder/jig-policy` is
-  allowed and not used today. Never the gateway, the runtime, the CLI, a connector, MCP or Pi. **No runtime npm
+- **Imports**: its own files, `node:` modules, `@clawdbuilder/jig-protocol` (the `WORKBENCH_APPROVALS` names and the
+  question types) and `@clawdbuilder/jig-policy` (`createPrivateFile`, `replacePrivateFile`, for the two files it
+  writes). Never the gateway, the runtime, the CLI, a connector, MCP or Pi. **No runtime npm
   dependency**: React, Tailwind and `marked` are `web/`'s devDependencies, bundled into the committed `web/dist`.
-- **Read-only.** No route writes, runs a program or loads a connector. `POST /api/session` is the only non-GET route;
-  every other method is `405` with `Allow: GET`, a CORS preflight included. No response sets a cookie or an
-  `Access-Control-*` header.
+- **Writes only an approval answer.** No route runs a program or loads a connector. The only non-GET routes are
+  `POST /api/session` and `POST /api/approvals/answer`; any other method on the answer path is `405` with
+  `Allow: POST`, and on every other path `405` with `Allow: GET`, a CORS preflight included. No response sets a cookie
+  or an `Access-Control-*` header.
+- **The answer route** needs, in this order: the exact page Origin (403), the bearer (401), approvals configured (404),
+  a JSON content type (415), a body of at most 64 KiB (413), then a body that is exactly an `{ id, choice, assertion? }`
+  (400) for a question listed now (404) that is not already answered (409). The workbench never judges an assertion:
+  the gateway verifies it, and refuses a bad one by writing `problem` back into the question.
+- **No header blocks the passkey.** No response sets a `Permissions-Policy` that withholds `publickey-credentials-get`.
+- **Presence.** `claim` runs after the socket listens (a failure closes the server and throws); `close()` calls
+  `release` first, and `jig ui` runs it on Ctrl+C, SIGTERM and SIGHUP.
 - **Exact Host** `localhost:<port>` on every request; **exact Origin** `http://localhost:<port>` and a JSON body on
   `POST /api/session`; **`Authorization: Bearer <session>`** on every `/api/*` GET, `/api/events` included.
 - **Tokens**: 32 random bytes, base64url. A boot token works once and for five minutes (at most 8 live); it travels
@@ -46,7 +77,8 @@ files). The page is in [web/](web/EGM.md).
   `connect-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'none'`), `nosniff`,
   `no-referrer`, `no-store`, `X-Frame-Options: DENY`.
 - **The poll runs only while a page listens.** The first stream starts a `setInterval` (unref'd) that reads
-  `revision()`; the last one to close stops it, and `close()` ends every stream. No `fs.watch`.
+  `revision()`, and, with approvals, a second one (about a second) that reads `Approvals.revision()`; the last stream to
+  close stops both, and `close()` ends every stream. No `fs.watch`.
 - **The confined reader** opens with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK`, `lstat`s each folder on the way, and needs
   `fstat`: a regular file, `nlink === 1`, at most 512 KiB, valid UTF-8; and `realpath` inside the real ticket folder
   with the same device and inode as the opened file. The server checks the key and name before the source sees them.
@@ -58,10 +90,14 @@ files). The page is in [web/](web/EGM.md).
 - While `startUi` runs: a listening socket on `127.0.0.1` and a random port. `close()` ends it.
 - With `open: true`: one detached process of the platform's opener (`open`, `xdg-open`, `cmd.exe /c start`), never a
   shell, with `PATH` cut to absolute folders outside the agent's working folders.
-- Reads: `web/dist` and, through `readConfinedTextFile`, files in a ticket's folder. Writes nothing.
+- Reads: `web/dist`; files in a ticket's folder through `readConfinedTextFile`; and, with approvals, `approvals/` and
+  `review/passkeys.json` (only to count the passkeys) in the state folder.
+- Writes: nothing, except with approvals `approvals/workbench.json` (while it runs) and `approvals/answers/<uuid>.json`
+  (one per answered question), created with the folders private (0700 and 0600).
 
 ## Verification
 
-- `node --test packages/ui/test/*.test.ts` (server security, the confined reader, the `web/dist` parity check)
+- `node --test packages/ui/test/*.test.ts` (server security, the approvals channel and its routes, the confined reader,
+  the `web/dist` parity check)
 - `npm --prefix packages/ui/web run check` and `npm --prefix packages/ui/web test`
 - `node --test packages/cli/test/ui.test.ts` (`jig ui` end to end, and its module audit)

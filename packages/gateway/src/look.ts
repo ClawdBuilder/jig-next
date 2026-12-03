@@ -7,7 +7,7 @@ import type { ApprovalDecision, Runtime } from "@clawdbuilder/jig-runtime";
 import type { PendingApproval } from "./approval-state.ts";
 
 /** How often a waiting call says it is still waiting, so a client that resets its timeout on progress keeps waiting. */
-const HEARTBEAT_MS = 15_000;
+export const HEARTBEAT_MS = 15_000;
 const WAITING = "Waiting for your answer on the page Jig opened in your browser.";
 /** How long a view-only page waits for the browser opener before the form is asked again without it. */
 const OPEN_WAIT_MS = 10_000;

@@ -15,10 +15,10 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { PasskeyStore, PasskeyStoreError } from "../src/passkey/store.ts";
+import { passkeysFile, PasskeyStore, PasskeyStoreError } from "../src/passkey/store.ts";
 import type { StoredPasskey } from "../src/passkey/store.ts";
 import { fingerprintOf, toBase64Url } from "../src/passkey/webauthn.ts";
-import { FakeAuthenticator } from "./support/authenticator.ts";
+import { FakeAuthenticator } from "./authenticator.ts";
 
 let dir = "";
 let file = "";
@@ -52,6 +52,10 @@ function plant(content: unknown, mode = 0o600): void {
     writeFileSync(file, typeof content === "string" ? content : JSON.stringify(content));
     chmodSync(file, mode);
 }
+
+test("the registry is <stateDir>/review/passkeys.json", () => {
+    assert.equal(passkeysFile(path.join("state", "jig")), path.join("state", "jig", "review", "passkeys.json"));
+});
 
 test("no file: no passkeys, no problem", () => {
     assert.deepEqual(store.read(), { passkeys: [], problems: [] });

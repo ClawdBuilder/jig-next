@@ -16,8 +16,10 @@ export class HttpError extends Error {
     }
 }
 
-/** The one body the server reads is `{ "token": "..." }`. */
+/** The body of `POST /api/session` is `{ "token": "..." }`. */
 export const MAX_BODY_BYTES = 4 * 1024;
+/** The body of `POST /api/approvals/answer`: an answer with a passkey assertion, which is a few KiB. */
+export const MAX_ANSWER_BODY_BYTES = 64 * 1024;
 
 /**
  * Sent with every response. The page loads only its own files and talks to nobody but this server, cannot be framed, and
@@ -53,13 +55,13 @@ export function sendJson(res: ServerResponse, status: number, value: unknown): v
     send(res, status, JSON.stringify(value), { "Content-Type": "application/json; charset=utf-8" });
 }
 
-/** The request's body as JSON. Too big is 413, not JSON is 400. */
-export async function readJson(req: IncomingMessage): Promise<unknown> {
+/** The request's body as JSON, at most `maxBytes`. Too big is 413, not JSON is 400. */
+export async function readJson(req: IncomingMessage, maxBytes: number = MAX_BODY_BYTES): Promise<unknown> {
     const chunks: Buffer[] = [];
     let size = 0;
     for await (const chunk of req) {
         size += (chunk as Buffer).length;
-        if (size > MAX_BODY_BYTES) throw new HttpError(413, "The request is too big.");
+        if (size > maxBytes) throw new HttpError(413, "The request is too big.");
         chunks.push(chunk as Buffer);
     }
     try {

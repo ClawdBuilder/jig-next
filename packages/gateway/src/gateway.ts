@@ -8,7 +8,7 @@ import { fromJsonSchema } from "@modelcontextprotocol/server";
 import type { JsonSchemaType } from "@modelcontextprotocol/server";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { createApprovalStates } from "./approval-state.ts";
+import { createApprovalStates, DEFAULT_APPROVAL_TTL_MS } from "./approval-state.ts";
 import { openBrowserUrl } from "./browser.ts";
 import { createCalls } from "./calls.ts";
 import type { CallOrigin, GatewayCallResult } from "./calls.ts";
@@ -20,6 +20,7 @@ import type { ToolListEntry } from "./tool-list.ts";
 import { parseUpstreamsSection, UPSTREAMS_SECTION, validateUpstreamsSection } from "./upstream-config.ts";
 import { openUpstream } from "./upstream.ts";
 import type { ConnectUpstream } from "./upstream.ts";
+import { createWorkbench } from "./workbench.ts";
 
 export const GATEWAY_VERSION: string = (
     JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }
@@ -27,8 +28,9 @@ export const GATEWAY_VERSION: string = (
 
 const INSTRUCTIONS = [
     "These tools go through Jig, which judges every call.",
-    "A call that needs approval asks the person through a form from your client while the call waits; production writes",
-    "are always denied. A refusal says why: do not retry a call the person declined, and do not work around a refusal.",
+    "A call that needs approval asks the person while the call waits, through a form from your client or, when the person",
+    "has the Jig workbench open, there; production writes are always denied. A refusal says why: do not retry a call the",
+    "person declined, and do not work around a refusal.",
     'The jig tool with action "status" shows recent refusals, configuration problems and what did not start.',
 ].join(" ");
 
@@ -64,6 +66,12 @@ export interface GatewayOptions {
      * form asks again without that choice.
      */
     lookApproval?: boolean;
+    /**
+     * Whether a question may be asked in the workbench (`jig ui`) while one is open and a passkey is trusted. Default
+     * true. The workbench answers only with a passkey this gateway verifies itself, so no OS sandbox is needed for it; a
+     * host that wants every question on the client's form turns it off.
+     */
+    workbenchApproval?: boolean;
     /** The OS sandbox around the agent's shell and sandboxed test runs, when there is one. */
     sandbox?: SandboxProvider;
     /** Stops resources the caller owns (such as a sandbox proxy) when the gateway stops. */
@@ -197,6 +205,15 @@ export async function createGateway(options: GatewayOptions): Promise<Gateway> {
         now: () => now().getTime(),
         ...(options.approvalTtlMs === undefined ? {} : { ttlMs: options.approvalTtlMs }),
     });
+    const workbench =
+        options.workbenchApproval === false
+            ? undefined
+            : createWorkbench({
+                  stateDir: runtime.stateDir,
+                  ttlMs: options.approvalTtlMs ?? DEFAULT_APPROVAL_TTL_MS,
+                  now: () => now().getTime(),
+                  redact: (text) => runtime.redactor.text(text),
+              });
     const calls = createCalls({
         runtime,
         entries: assembly.entries,
@@ -210,6 +227,7 @@ export async function createGateway(options: GatewayOptions): Promise<Gateway> {
             ((url) => openBrowserUrl(url, { env: options.env ?? process.env, agentFolders: [resolve(options.cwd)] })),
         ttlMs: options.lookTtlMs,
         lookApproval: options.lookApproval !== false,
+        workbench,
     });
     const status: StatusSource = {
         version: GATEWAY_VERSION,
@@ -225,6 +243,7 @@ export async function createGateway(options: GatewayOptions): Promise<Gateway> {
     const stop = (): Promise<void> => {
         stopped ??= (async () => {
             stopping.abort();
+            workbench?.settleAll();
             const reason = "the gateway stopped before the question was answered";
             await calls.unanswered(approvals.drain(), "dismissed", reason);
             await runtime.stop();

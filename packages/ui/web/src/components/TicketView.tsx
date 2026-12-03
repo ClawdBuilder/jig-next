@@ -1,13 +1,16 @@
-// One ticket: its key on a folder tab and the stage stepper, and below them the timeline
-// (the holds as gates, the current stage with each repository's state, what happened) beside the open document.
+// One ticket: its key on a folder tab and the stage stepper, then the approval questions that wait for the person from its
+// repositories, and below them the timeline (the holds as gates, the current stage with each repository's state, what
+// happened) beside the open document.
 import { useMemo } from "react";
 import type { ReactNode } from "react";
+import type { WorkbenchQuestion } from "@clawdbuilder/jig-protocol";
 import type { UiHold, UiTicket, UiTicketFile } from "../../../src/types.ts";
 import { baseName, formatAgo, formatBytes, formatClock, formatDay, formatHourMinute, formatSince, shortCommit } from "../format.ts";
 import { useJson } from "../hooks.ts";
 import { Markdown, PlainText, safeHref } from "../markdown.tsx";
 import { checksOf, orderFiles, pastEvents, scenarioCells, stagesOf, upcomingStages } from "../model.ts";
 import type { LineEvent } from "../model.ts";
+import { ApprovalList } from "./ApprovalRow.tsx";
 import { Icon } from "./Icon.tsx";
 import { Empty, ErrorNote } from "./ui.tsx";
 
@@ -255,7 +258,18 @@ function Reader({ ticketKey, name, revision }: { ticketKey: string; name: string
   );
 }
 
-export function TicketView({ ticket, doc, revision }: { ticket: UiTicket; doc: string | undefined; revision: number }) {
+export function TicketView({
+  ticket,
+  doc,
+  revision,
+  waiting,
+}: {
+  ticket: UiTicket;
+  doc: string | undefined;
+  revision: number;
+  /** The questions asked from a folder inside this ticket's repositories. */
+  waiting: readonly WorkbenchQuestion[];
+}) {
   const files = useMemo(() => orderFiles(ticket.files), [ticket.files]);
   const shown = files.find((file) => file.name === doc)?.name ?? files[0]?.name;
   const workflow = ticket.workflow;
@@ -284,6 +298,14 @@ export function TicketView({ ticket, doc, revision }: { ticket: UiTicket; doc: s
         <div className="tv-note">
           <ErrorNote message={`The workflow state cannot be read: ${ticket.problem}`} />
         </div>
+      )}
+      {waiting.length === 0 ? null : (
+        <section className="tv-ask" aria-labelledby="tv-ask-title">
+          <h2 className="label group-title" id="tv-ask-title">
+            Waiting for you <span className="num">{waiting.length}</span>
+          </h2>
+          <ApprovalList questions={waiting} label={`Questions waiting for you on ${ticket.key}`} />
+        </section>
       )}
       <div className="tv-body">
         <section className="line-col" aria-label="Timeline">

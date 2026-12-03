@@ -134,6 +134,22 @@ describe("handleHook before a call", () => {
         assert.equal(call("WebFetch", { url: "https://example.com" }).decision, "deny", "the company's rule holds");
     });
 
+    test("guards the registered passkeys and the workbench's answers from a file tool, and lets them be read", () => {
+        const { home, call } = world();
+        const state = path.join(home, "state");
+        for (const file of [
+            path.join(state, "review", "passkeys.json"),
+            path.join(state, "approvals", "answers", "x.json"),
+        ]) {
+            for (const tool of ["Write", "Edit"]) {
+                const answer = call(tool, { file_path: file });
+                assert.equal(answer.decision, "deny", `${tool} ${file}`);
+                assert.match(answer.reason, /guarded/, file);
+            }
+            assert.equal(call("Read", { file_path: file }).decision, "allow", file);
+        }
+    });
+
     test("blocks a forge write in the shell, wherever it is chained, and lets a read pass", () => {
         const { call } = world();
         const merge = call("Bash", { command: "cd repo && gh pr merge 5" });

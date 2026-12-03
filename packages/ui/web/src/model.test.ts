@@ -1,20 +1,31 @@
+import type { WorkbenchQuestion } from "@clawdbuilder/jig-protocol";
 import { describe, expect, test } from "vitest";
-import type { UiStatus, UiTicket, UiTickets } from "../../src/types.ts";
+import type { UiApprovals, UiStatus, UiTicket, UiTickets } from "../../src/types.ts";
 import {
   activityPresetOf,
+  announcementOf,
+  approvalsPlace,
   boardOf,
   changedKeys,
   checksOf,
+  closesIn,
   commandIn,
   fingerprint,
   inboxOf,
+  newQuestions,
   orderFiles,
+  pageTitle,
   pastEvents,
+  pathInside,
+  questionLine,
+  questionsInside,
   repoStateOf,
+  rowStatus,
   scenarioCells,
   stagesOf,
   tickParts,
   upcomingStages,
+  waitingQuestions,
 } from "./model.ts";
 
 const ticket = (patch: Partial<UiTicket> = {}): UiTicket => ({
@@ -257,5 +268,156 @@ describe("the inbox", () => {
 
   test("is empty when nothing needs the person", () => {
     expect(inboxOf({ ticketsDir: "/t", tickets: [ticket()], holds: [] }, status(), undefined)).toEqual([]);
+  });
+});
+// ---- approval questions ------------------------------------------------------------------------------------------
+
+const NOW = Date.parse("2026-03-04T05:10:00.000Z");
+
+const asked = (patch: Partial<WorkbenchQuestion> = {}): WorkbenchQuestion => ({
+  version: 1,
+  id: "6f1c1c8e-2a4d-4a39-9d62-5f4f7b1d9a10",
+  gatewayPid: 4242,
+  agent: "claude-code",
+  cwd: "/work/orders-api/packages/client",
+  tool: "git-forge",
+  action: "pr create",
+  environment: "staging",
+  header: "Open a pull request in orders-api",
+  summary: "Opens acme/orders-api#12 from feat/retry into main.",
+  askedAt: "2026-03-04T05:08:00.000Z",
+  expiresAt: "2026-03-04T05:18:00.000Z",
+  choices: ["allow", "allow-session", "decline"],
+  passkey: { rpId: "localhost", origin: "http://localhost:4321", credentialIds: ["BwgJ"], challenges: { allow: "BAUG", "allow-session": "AQID" } },
+  ...patch,
+});
+
+describe("the questions that wait", () => {
+  test("leave out one whose time has run out, whether or not the server has said so", () => {
+    const approvals: UiApprovals = {
+      passkeys: 1,
+      questions: [asked({ id: "a" }), asked({ id: "b", expiresAt: "2026-03-04T05:09:59.000Z" }), asked({ id: "c", expiresAt: new Date(NOW).toISOString() })],
+    };
+    expect(waitingQuestions(approvals, NOW).map((one) => one.id)).toEqual(["a"]);
+    expect(waitingQuestions(undefined, NOW)).toEqual([]);
+  });
+
+  test("belong to a ticket when their folder is inside one of its repositories", () => {
+    const here = asked({ id: "here", cwd: "/work/orders-api/packages/client" });
+    const root = asked({ id: "root", cwd: "/work/orders-api" });
+    const sibling = asked({ id: "sibling", cwd: "/work/orders-api-old" });
+    const elsewhere = asked({ id: "elsewhere", cwd: "/work/billing" });
+    expect(questionsInside([here, root, sibling, elsewhere], ["/work/orders-api"]).map((one) => one.id)).toEqual(["here", "root"]);
+    expect(questionsInside([here, elsewhere], ["/work/billing", "/work/orders-api/"]).map((one) => one.id)).toEqual(["here", "elsewhere"]);
+    expect(questionsInside([here], [])).toEqual([]);
+  });
+
+  test("compare folders as written: no prefix of a name, a trailing slash or a Windows separator changes the answer", () => {
+    expect(pathInside("/a/b", "/a")).toBe(true);
+    expect(pathInside("/a", "/a")).toBe(true);
+    expect(pathInside("/a/", "/a")).toBe(true);
+    expect(pathInside("/ab", "/a")).toBe(false);
+    expect(pathInside("/a", "/a/b")).toBe(false);
+    expect(pathInside("/anything", "/")).toBe(true);
+    expect(pathInside("C:\\work\\orders-api\\src", "C:/work/orders-api")).toBe(true);
+    expect(pathInside("/a/b", "")).toBe(false);
+  });
+});
+
+describe("a question's words", () => {
+  test("say when it closes, in the units a person reads", () => {
+    const at = (ms: number) => new Date(NOW + ms).toISOString();
+    expect(closesIn(at(8 * 60_000), NOW)).toBe("closes in 8 min");
+    expect(closesIn(at(8 * 60_000 + 1), NOW)).toBe("closes in 9 min");
+    expect(closesIn(at(30_000), NOW)).toBe("closes in under a minute");
+    expect(closesIn(at(0), NOW)).toBe("closed");
+    expect(closesIn(at(-5000), NOW)).toBe("closed");
+    expect(closesIn(at(3 * 3_600_000), NOW)).toBe("closes in 3 h");
+    expect(closesIn("soon", NOW)).toBe("");
+  });
+
+  test("put who, what, where and when on one line", () => {
+    expect(questionLine(asked(), NOW)).toEqual({
+      who: "claude-code",
+      what: ["git-forge", "pr create"],
+      rest: ["staging", "asked 2 min ago", "closes in 8 min"],
+    });
+    expect(questionLine(asked({ agent: undefined, action: undefined, environment: undefined, askedAt: new Date(NOW - 5000).toISOString() }), NOW)).toEqual({
+      who: undefined,
+      what: ["git-forge"],
+      rest: ["asked just now", "closes in 8 min"],
+    });
+  });
+
+  test("count in the window title only while something waits", () => {
+    expect(pageTitle(0)).toBe("Jig workbench");
+    expect(pageTitle(3)).toBe("(3) Jig workbench");
+  });
+
+  test("are announced once, the first time the page has them", () => {
+    const first = asked({ id: "a", header: "Open a pull request" });
+    const second = asked({ id: "b" });
+    const seen = new Set<string>();
+    const fresh = newQuestions(seen, [first]);
+    expect(announcementOf(fresh)).toBe("A question is waiting for you: Open a pull request");
+    for (const one of fresh) seen.add(one.id);
+    expect(newQuestions(seen, [first])).toEqual([]);
+    expect(announcementOf(newQuestions(seen, [first, second]))).toMatch(/^A question is waiting for you:/);
+    expect(announcementOf([first, second])).toBe("2 questions are waiting for you.");
+    expect(announcementOf([])).toBeUndefined();
+  });
+});
+
+describe("a row's answer, in words", () => {
+  const q = asked();
+
+  test("says nothing when nothing has happened, and shows a problem the gateway wrote", () => {
+    expect(rowStatus(undefined, q, 3)).toEqual({ text: undefined, tone: "quiet", busy: false });
+    expect(rowStatus(undefined, asked({ problem: "The passkey could not be verified." }), 3)).toEqual({
+      text: "The passkey could not be verified.",
+      tone: "deny",
+      busy: false,
+    });
+  });
+
+  test("tells where a yes or a no stands", () => {
+    expect(rowStatus({ kind: "signing" }, q, 3)).toEqual({ text: "Waiting for your passkey…", tone: "ask", busy: true });
+    expect(rowStatus({ kind: "sending" }, q, 3).busy).toBe(true);
+    expect(rowStatus({ kind: "sent", revision: 3 }, q, 3)).toEqual({ text: "Sent. Waiting for the agent's gateway…", tone: "quiet", busy: true });
+    expect(rowStatus({ kind: "cancelled" }, q, 3)).toEqual({ text: "Passkey cancelled. Nothing was sent.", tone: "ask", busy: false });
+    expect(rowStatus({ kind: "failed", message: "That question is not waiting any more." }, q, 3)).toEqual({
+      text: "That question is not waiting any more.",
+      tone: "deny",
+      busy: false,
+    });
+  });
+
+  test("shows the gateway's problem after a sent answer only once the page has read the question again", () => {
+    const refused = asked({ problem: "The passkey could not be verified." });
+    // The same words as before the answer: the fetch since is what tells that this is a new refusal.
+    expect(rowStatus({ kind: "sent", revision: 3 }, refused, 3).busy).toBe(true);
+    expect(rowStatus({ kind: "sent", revision: 3 }, refused, 2).busy).toBe(true);
+    expect(rowStatus({ kind: "sent", revision: 3 }, refused, 4)).toEqual({ text: "The passkey could not be verified.", tone: "deny", busy: false });
+    expect(rowStatus({ kind: "sent", revision: 3 }, q, 4).busy).toBe(true);
+  });
+});
+
+describe("the place for approvals in the Inbox", () => {
+  const approvals = (passkeys: number): UiApprovals => ({ questions: [], passkeys });
+
+  test("says questions come once a passkey is registered, and where one is, when there is none", () => {
+    const text = approvalsPlace(approvals(0), false);
+    expect(text).toMatch(/once a passkey is registered/);
+    expect(text).toMatch(/review page/);
+    expect(text).toMatch(/agents ask in their terminal/);
+  });
+
+  test("says questions wait here, and that Go ahead needs the passkey, when one is", () => {
+    expect(approvalsPlace(approvals(2), false)).toBe("While this page is open, an agent's approval questions wait here, and Go ahead needs your passkey.");
+  });
+
+  test("says so when the host has no approvals, and while it is not known yet", () => {
+    expect(approvalsPlace(undefined, true)).toMatch(/without approvals/);
+    expect(approvalsPlace(undefined, false)).toMatch(/Looking/);
   });
 });

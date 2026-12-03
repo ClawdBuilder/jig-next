@@ -1,6 +1,8 @@
-// `jig ui`: the read-only browser workbench. The workbench (`@clawdbuilder/jig-ui`, which brings `node:http`) is loaded
-// here and only here, when the command runs, so no other command pays for it. It runs until SIGINT, SIGTERM or the
-// `signal` it was given, then stops the server and exits 0.
+// `jig ui`: the browser workbench. The workbench (`@clawdbuilder/jig-ui`, which brings `node:http`) is loaded here and
+// only here, when the command runs, so no other command pays for it. While it runs it tells the gateways, in the state
+// folder, that it is open, so that an approval question can wait here for the person's passkey. It runs until SIGINT,
+// SIGTERM, SIGHUP (the terminal closed) or the `signal` it was given, then stops the server, which takes that note away,
+// and exits 0.
 import { booleanFlag } from "../args.ts";
 import type { ParsedArgs } from "../args.ts";
 import type { CliContext } from "../context.ts";
@@ -13,6 +15,7 @@ function untilStopped(signal: AbortSignal | undefined): Promise<void> {
         const stop = (): void => {
             process.off("SIGINT", stop);
             process.off("SIGTERM", stop);
+            process.off("SIGHUP", stop);
             signal?.removeEventListener("abort", stop);
             resolve();
         };
@@ -22,6 +25,7 @@ function untilStopped(signal: AbortSignal | undefined): Promise<void> {
         }
         process.once("SIGINT", stop);
         process.once("SIGTERM", stop);
+        process.once("SIGHUP", stop);
         signal?.addEventListener("abort", stop, { once: true });
     });
 }
@@ -31,6 +35,8 @@ export async function uiCommand(ctx: CliContext, args: ParsedArgs): Promise<numb
     const open = !booleanFlag(args, "no-open");
     const server = await ui.startUi({
         source: createUiSource(ctx, ui),
+        // Approval questions from the gateways of this state folder wait in this workbench while it is open.
+        approvals: { stateDir: ctx.stateDir },
         open,
         // No opener is looked for in the folder the command was run in, which an agent may write to.
         opener: (url) => ui.openBrowserUrl(url, { env: ctx.env, agentFolders: [ctx.cwd] }),

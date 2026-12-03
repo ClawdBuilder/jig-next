@@ -3,17 +3,17 @@
 // the wait, which then tells the agent. The record is written after every change, so `status` and the page agree.
 import { JIG_EVENTS } from "@clawdbuilder/jig-protocol";
 import type { JigApi, ReviewApprovedEvent } from "@clawdbuilder/jig-protocol";
+import { passkeysFile, PasskeyStore } from "@clawdbuilder/jig-runtime";
 import { createHash, randomBytes } from "node:crypto";
 import { ApprovalError, ApprovalService } from "./approval.ts";
 import type { PendingPasskey } from "./approval.ts";
 import { filesOfDiff, trackedClean } from "./git.ts";
 import { HttpError } from "./http.ts";
-import { PasskeyStore } from "./passkey/store.ts";
 import { collect, sameCoverage } from "./scope.ts";
 import type { Collected, ScopeRequest } from "./scope.ts";
 import { ReviewServer } from "./server.ts";
 import type { SubmittedComment, SubmitMode } from "./server.ts";
-import { passkeysFile, ReviewStore } from "./store.ts";
+import { ReviewStore } from "./store.ts";
 import type { ReviewComment, ReviewRecord, ReviewResolution } from "./types.ts";
 
 /** Opens an address in the person's browser; true when the opener took it. `cwd` is the call's folder, where no opener is

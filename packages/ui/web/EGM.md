@@ -13,16 +13,29 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
 - **`src/api.ts`**: `startSession` (reads `#t=<token>`, wipes the fragment with `history.replaceState`, swaps the token
   with `POST /api/session`, keeps the session in `sessionStorage["jig-ui-session"]`), `getJson` (adds
   `Authorization: Bearer`; a 401 forgets the session), `listen` (reads `/api/events` with `fetch` and reconnects with
-  backoff), `parseEvents`, `sectionsOf`, `bootTokenOf`.
+  backoff), `parseEvents`, `sectionsOf`, `bootTokenOf`, and `getApprovals` and `answerApproval` (`POST` of the choice
+  and the assertion; the only request the page sends that is not a GET apart from the session).
+- **`src/passkey.ts`**: the WebAuthn ceremony. `base64UrlToBytes`, `bytesToBase64Url`, `requestOptions` (the question's
+  `rpId`, its credential ids, `userVerification: "required"`, the challenge for the choice), `signWithPasskey`,
+  `assertionOf`, `isCancelled`, `describePasskeyError`, `supportsPasskeys`. It only gets an assertion; the gateway checks it.
+- **`src/approvals.ts`**: `useApprovals(revision)` (fetches `/api/approvals` when the stream names "approvals"),
+  `useAnswers` (one prompt at a time, the state of each row) and `answerQuestion` (sign, then send; a 409 counts as
+  sent, an aborted prompt as cancelled).
 - **`src/markdown.tsx`**: `Markdown`, `PlainText`, `renderMarkdown`, `safeHref`.
 - **`src/model.ts`**: pure functions over the server's answers: `orderFiles`, `stagesOf`, `pastEvents`,
   `upcomingStages`, `checksOf`, `repoStateOf`, `boardOf` (the board's rows and columns, from each workflow's stages),
-  `scenarioCells`, `fingerprint`, `changedKeys`, `activityPresetOf`, `inboxOf` (tested in `model.test.ts`).
+  `scenarioCells`, `fingerprint`, `changedKeys`, `activityPresetOf`, `inboxOf`, and for approvals `waitingQuestions`,
+  `questionsInside` (a plain path-prefix match of a question's folder against a ticket's repositories), `closesIn`,
+  `questionLine`, `rowStatus`, `approvalsPlace`, `pageTitle` ("(n) Jig workbench"), `newQuestions`, `announcementOf`
+  (tested in `model.test.ts`).
 - **`src/seen.ts`**: `useChanged`, the tickets that changed since they were last open, kept in
   `sessionStorage["jig-ui-seen"]`. **`src/view.ts`**: the open view, kept in `sessionStorage["jig-ui-view"]`.
 - **`src/components/`**: `Sidebar` (Inbox, Board, Activity, Plugins, the ticket tree with the open ticket's documents),
-  `TicketView` (folder tab, stage stepper, repository facts, scenarios, the timeline with holds as gates, the reading
-  pane), `InboxView` (problems, holds, blocked calls, and the place approvals take later), `BoardView` (a column per
+  `TicketView` (folder tab, stage stepper, repository facts, scenarios, the timeline with holds as gates, "Waiting for
+  you" for the questions in its repositories, the reading pane), `InboxView` ("Approvals and reviews" first when a
+  question waits, otherwise last with its dashed empty place; problems, holds, blocked calls), `ApprovalRow` (a row per
+  question: the details toggle with the preview, "Go ahead", "Allow for this session" when offered, "Don't", and a status
+  line), `BoardView` (a column per
   stage of each workflow, a card per ticket, empty stages narrow and dashed), `ActivityView` (one-line
   filters, counts, the records table with keyboard-openable rows, record detail), `PluginsView` (one row per plugin with
   a right-hand slot for state and command), `StatusBar` (live state, today's counts, theme), `Icon` (Lucide outlines, and `MarkIcon` with company logos from Simple Icons),
@@ -44,7 +57,14 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   `Authorization` header of same-origin, relative requests (`credentials: "omit"`). The theme choice alone is in
   `localStorage["jig-theme"]`, shared with the review page. The open view and what was seen are in `sessionStorage`.
 - **CSP-compatible**: no inline script (the theme boot is a file), no external host, no image but `data:`.
-- **Read-only**: the page only GETs. A change is a command shown with a Copy button.
+- **Changes are commands, apart from one.** The page GETs, and a change is a command shown with a Copy button. The one
+  exception is answering a waiting approval: `POST /api/approvals/answer` with the choice and, for any choice but
+  Don't, a passkey assertion from `navigator.credentials.get`. The page never decides: it sends what the authenticator
+  signed and shows what the gateway did. A click prompts one passkey at a time; a question is "sent" until it leaves
+  the folder.
+- **Everything works by keyboard**: real buttons with names that include the question (for example "Go ahead: <header>"),
+  `aria-expanded` on the toggle, a live region (`sr-only`) that announces a new waiting question, and
+  `document.title` is "(n) Jig workbench" while n questions wait.
 - **`dist/` and `build.json` are committed and match the sources** (`index.html`, `vite.config.ts`,
   `package-lock.json`, `public/theme-boot.js`, `theme/`, `src/`). Rebuild after any change; never hand-edit `dist/`.
   Nothing but source goes in `src/` or `public/`.
@@ -53,8 +73,8 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
 ## Side effects
 
 - Build only: `npm run build` writes `public/theme-boot.js`, `dist/` and `build.json`.
-- In the browser: same-origin `fetch` to `/api/*`; `sessionStorage` (session, open view, what was seen); `localStorage`
-  (theme);
+- In the browser: same-origin `fetch` to `/api/*`; `navigator.credentials.get` when an answer needs a passkey;
+  `sessionStorage` (session, open view, what was seen); `localStorage` (theme);
   `navigator.clipboard.writeText` when a Copy button is pressed.
 
 ## Verification

@@ -4,21 +4,26 @@
 // Who may use it. Any local program, the agent's shell included, can send it requests, so a request is served only with:
 //   - the exact Host `localhost:<port>`, so a page on another name cannot reach it by DNS rebinding;
 //   - for `/api/*`, a session token in `Authorization: Bearer` (see auth.ts for how the page gets one);
-//   - for the one route that is not a GET, `POST /api/session`, the exact Origin `http://localhost:<port>` and a JSON body.
+//   - for the two routes that are not a GET, `POST /api/session` and `POST /api/approvals/answer`, the exact Origin
+//     `http://localhost:<port>` and a JSON body (the second one with a session token as well).
 // Every other method is 405, a cross-origin preflight included, and no response carries an `Access-Control-*` header.
-// Nothing here writes: the page shows what the source reads, and offers commands for the person to run.
+// The one thing the page can write is the person's answer to an approval question (approvals.ts). A yes carries a passkey
+// assertion that the asking gateway verifies, so this server only passes it on. It changes nothing else: for the rest
+// the page shows what the source reads, and offers commands for the person to run.
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { Tokens } from "./auth.ts";
+import { Approvals } from "./approvals.ts";
 import { DEFAULT_POLL_MS, EventHub } from "./events.ts";
 import { isTicketFileName, isTicketKey, UiFileError } from "./files.ts";
-import { defaultWebRoot, HttpError, readJson, send, sendJson, serveStatic } from "./http.ts";
+import { defaultWebRoot, HttpError, MAX_ANSWER_BODY_BYTES, readJson, send, sendJson, serveStatic } from "./http.ts";
 import { openBrowserUrl } from "./opener.ts";
 import type { UiOptions, UiRecordKind, UiServer, UiSource, UiTraceQuery } from "./types.ts";
 import { UI_VERSION } from "./version.ts";
 
 const HOST = "localhost";
+const ANSWER_PATH = "/api/approvals/answer";
 const KINDS: readonly UiRecordKind[] = ["call", "decision", "turn"];
 export const MAX_TRACE_LIMIT = 2000;
 const DEFAULT_TRACE_LIMIT = 200;
@@ -67,13 +72,26 @@ class Workbench {
     private readonly source: UiSource;
     private readonly tokens: Tokens;
     private readonly hub: EventHub;
+    private readonly approvals: Approvals | undefined;
     private readonly webRoot: string | undefined;
     public port = 0;
 
     public constructor(options: UiOptions) {
         this.source = options.source;
         this.tokens = new Tokens(options.now);
-        this.hub = new EventHub(options.source, options.pollMs ?? DEFAULT_POLL_MS);
+        const approvals = options.approvals;
+        this.approvals =
+            approvals === undefined
+                ? undefined
+                : new Approvals({
+                      stateDir: approvals.stateDir,
+                      ...(options.now === undefined ? {} : { now: options.now }),
+                  });
+        this.hub = new EventHub(
+            options.source,
+            options.pollMs ?? DEFAULT_POLL_MS,
+            this.approvals === undefined ? undefined : () => (this.approvals as Approvals).revision(),
+        );
         this.webRoot = options.webRoot ?? defaultWebRoot();
         this.server = createServer((req, res) => {
             this.handle(req, res).catch((error: unknown) => this.fail(res, error));
@@ -90,6 +108,13 @@ class Workbench {
             this.server.listen(0, "127.0.0.1", () => resolve());
         });
         this.port = (this.server.address() as AddressInfo).port;
+        try {
+            // Only now is the port known, which the gateways need to publish a question for this page's origin.
+            this.approvals?.claim(this.origin);
+        } catch (error) {
+            await this.close();
+            throw error;
+        }
     }
 
     public bootUrl(): string {
@@ -105,6 +130,7 @@ class Workbench {
     }
 
     public async close(): Promise<void> {
+        this.approvals?.release();
         this.tokens.clear();
         this.hub.close();
         if (!this.server.listening) return;
@@ -126,7 +152,10 @@ class Workbench {
         const url = new URL(req.url ?? "/", this.origin);
         const method = req.method ?? "GET";
         if (method === "POST" && url.pathname === "/api/session") return this.session(req, res);
-        if (method !== "GET") return send(res, 405, "Method Not Allowed", { Allow: "GET" });
+        if (method === "POST" && url.pathname === ANSWER_PATH) return this.answer(req, res);
+        if (method !== "GET" || url.pathname === ANSWER_PATH) {
+            return send(res, 405, "Method Not Allowed", { Allow: url.pathname === ANSWER_PATH ? "POST" : "GET" });
+        }
         if (!url.pathname.startsWith("/api/")) return serveStatic(res, url.pathname, this.webRoot);
         if (!this.tokens.isSession(req.headers.authorization)) {
             return sendJson(res, 401, { error: "Open the workbench from the address `jig ui` printed." });
@@ -148,6 +177,22 @@ class Workbench {
             });
         }
         return sendJson(res, 200, { token });
+    }
+
+    /**
+     * Takes the person's answer to an approval question. Only the page itself may send it (its exact Origin), and only
+     * with a session; the body is small JSON. The gateway, not this server, decides whether a yes is genuine.
+     */
+    private async answer(req: IncomingMessage, res: ServerResponse): Promise<void> {
+        if (req.headers.origin !== this.origin) return send(res, 403, "Forbidden");
+        if (!this.tokens.isSession(req.headers.authorization)) {
+            return sendJson(res, 401, { error: "Open the workbench from the address `jig ui` printed." });
+        }
+        if (this.approvals === undefined) return sendJson(res, 404, { error: "Not found" });
+        const type = req.headers["content-type"] ?? "";
+        if (!/^application\/json(?:;|$)/i.test(type)) throw new HttpError(415, "The request must be JSON.");
+        this.approvals.answer(await readJson(req, MAX_ANSWER_BODY_BYTES));
+        return sendJson(res, 202, { ok: true });
     }
 
     private async api(res: ServerResponse, url: URL): Promise<void> {
@@ -175,6 +220,9 @@ class Workbench {
                 return sendJson(res, 200, await s.trace(traceQuery(params)));
             case "/api/status":
                 return sendJson(res, 200, await s.status({ refresh: params.get("refresh") === "1" }));
+            case "/api/approvals":
+                if (this.approvals === undefined) return sendJson(res, 404, { error: "Not found" });
+                return sendJson(res, 200, this.approvals.list());
             default:
                 return sendJson(res, 404, { error: "Not found" });
         }

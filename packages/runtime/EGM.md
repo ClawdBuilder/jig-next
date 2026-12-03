@@ -32,6 +32,10 @@ One entry point, `src/index.ts`, which names every export.
   provider after the runtime is made.
 - **Secrets**: `createSecrets` (`secrets.ts`, `secret-refs.ts`, `secret-backends.ts`).
 - **Masking and capping**: `createMasker` (`mask/`), `capResult`, `cleanupSpills` (`cap.ts`).
+- **Passkeys** (`passkey/`): WebAuthn on `node:crypto` and nothing else. `verifyAssertion` and `verifyRegistration`
+  (`webauthn.ts`), a strict CBOR reader (`cbor.ts`), `PasskeyStore` over `<stateDir>/review/passkeys.json` and
+  `passkeysFile(stateDir)`, the one place that path is named (`store.ts`), and `ChallengeBook` (`challenges.ts`). The review
+  connector and the gateway's workbench questions both trust that registry and no other; the runtime itself never calls it.
 - **Programs**: `execRun`, `execGit` (`exec.ts`), `resolveProgram` (`exec-resolve.ts`), `git-config-guard.ts`.
 - **Network**: `createHttp` (`http.ts`, `http-auth.ts`, `http-wire.ts`, `oauth.ts`), `createSignIn`, `createTransports`,
   `createTunnels`, the relay (`relay.ts`, `transports-section.ts`).
@@ -65,7 +69,8 @@ One entry point, `src/index.ts`, which names every export.
 
 ## Side effects
 
-Writes under `stateDir` (`records/`, `spill/`, `mask/`), private to the user. Starts the programs the secret backends,
+Writes under `stateDir` (`records/`, `spill/`, `mask/`), private to the user. `PasskeyStore` writes `review/passkeys.json` (0600, in
+a folder of 0700, through a rename) only when a caller adds a key, removes one or records a use. Starts the programs the secret backends,
 connectors and git need, without a shell. Sends HTTP only when asked. Listens on `127.0.0.1` once a preview page is opened,
 until `stop()`.
 

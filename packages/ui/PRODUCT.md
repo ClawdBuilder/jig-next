@@ -13,7 +13,7 @@ One developer who runs several coding agents (Claude Code, Pi, Codex CLI, OpenCo
 Daily jobs, in priority order (confirmed 2026-12-02):
 
 1. **Ticket progress:** for each active ticket, see the workflow stage, the holds in force, tests, review, pull request and checks, scenarios, and read the ticket's `plan.md`, `notes.md` and other notes.
-2. **Approve and review:** decide on what agents ask for and review their changes. Live approvals and review sessions arrive with Phase 2 (`jig serve`); the workbench must already have their place.
+2. **Approve and review:** decide on what agents ask for and review their changes. Live approvals are answered here with a passkey while the workbench is open (built 2026-12-03); review sessions open their own page.
 
 Agent activity (the records) and the health of agents, connectors, upstreams and skills are opened when something looks wrong, not as a daily routine.
 
@@ -27,7 +27,7 @@ Success: at a glance the person knows where each ticket stands, what is holding 
 
 - Agent-agnostic and terminal-agnostic: no dependency on Herdr, Pi or Claude Code.
 - It shows governance state (stages, holds, pins, decisions, blocks), not chat transcripts.
-- Read-only by construction in Phase 1: every change is a command the person runs in their own terminal. Phase 2 adds passkey-gated writes in the same places.
+- One write only: the answer to an agent's approval question, where a yes is signed by the person's passkey and the gateway verifies it. Every other change is a command the person runs in their own terminal; later, passkey-gated writes go in the same places.
 
 ## Operating Context
 
@@ -38,9 +38,10 @@ Success: at a glance the person knows where each ticket stands, what is holding 
 
 ## Capabilities and Constraints
 
-- Phase 1 (built): GET-only API, live section updates, Markdown reader confined to the ticket folder, records with filters, status of agents, doctor lines, connectors, upstream MCP servers with tool pins (pinned, unpinned, drifted, unreadable), skills and overlays. Changes are shown as copyable commands (`jig setup <agent>`, `jig pin <name> --check`, `jig pin <name> --accept`, `jig skills sync`).
+- Phase 1 (built): GET API (the one write is an approval's answer, below), live section updates, Markdown reader confined to the ticket folder, records with filters, status of agents, doctor lines, connectors, upstream MCP servers with tool pins (pinned, unpinned, drifted, unreadable), skills and overlays. Changes are shown as copyable commands (`jig setup <agent>`, `jig pin <name> --check`, `jig pin <name> --accept`, `jig skills sync`).
 - Plugin control (confirmed 2026-12-02): plugin rows reserve a right-hand control slot. In Phase 1 it holds state and a copy-command action; in Phase 2 a passkey-gated switch or action takes the same slot. This work adds no write route.
-- Phase 2 (planned): `jig serve` daemon, live Approvals inbox, Review sessions, passkey-gated plugin and pin management.
+- Approvals (built 2026-12-03, user choice: "workbench when open"): while `jig ui` runs and a passkey is registered, a gateway's question waits in the Inbox and on its ticket instead of in the agent's form. Go ahead and Allow for this session need the passkey; Don't needs none. No daemon: `jig ui` and the gateways meet through private files in the state folder.
+- Phase 2 (planned): `jig serve` daemon, review sessions in the workbench, passkey-gated plugin and pin management, passkey registration from the workbench.
 - Technical: React 19 + Vite + Tailwind 4, built into a committed `web/dist`; strict CSP (same-origin scripts, styles, fonts and images only); no runtime npm dependency in `packages/ui`; no cookies.
 - Public repository: no company, team, person or internal host names anywhere in code, docs or fixtures.
 - Open: how Phase 1 shows past reviews (the source has no review data yet).

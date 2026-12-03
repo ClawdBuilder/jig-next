@@ -5,11 +5,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
+import { PasskeyStore } from "@clawdbuilder/jig-runtime";
 import { ApprovalError, ApprovalService } from "../src/approval.ts";
 import type { PendingPasskey } from "../src/approval.ts";
-import { PasskeyStore } from "../src/passkey/store.ts";
 import type { ReviewRecord } from "../src/types.ts";
-import { FakeAuthenticator } from "./support/authenticator.ts";
+import { FakeAuthenticator } from "../../../packages/runtime/test/authenticator.ts";
 
 const ORIGIN = "http://localhost:4321";
 const dirs: string[] = [];

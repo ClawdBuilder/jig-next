@@ -1,6 +1,7 @@
 // What the page works out from the server's answers. Pure functions, so model.test.ts can check them in Node.
-import type { UiHold, UiOverview, UiRepoStatus, UiStatus, UiTicket, UiTickets } from "../../src/types.ts";
-import { shortCommit } from "./format.ts";
+import type { WorkbenchQuestion } from "@clawdbuilder/jig-protocol";
+import type { UiApprovals, UiHold, UiOverview, UiRepoStatus, UiStatus, UiTicket, UiTickets } from "../../src/types.ts";
+import { formatAgo, shortCommit } from "./format.ts";
 
 /** plan.md, then notes.md, then the rest in name order. */
 export function orderFiles<T extends { name: string }>(files: readonly T[]): T[] {
@@ -305,4 +306,114 @@ export function inboxOf(tickets: UiTickets | undefined, status: UiStatus | undef
     });
   }
   return items;
+}
+// ---- approval questions, which agents' gateways leave here for the person --------------------------------------------
+
+/** The questions that still wait: one whose time has run out is gone, whether or not the server has said so yet. */
+export function waitingQuestions(approvals: UiApprovals | undefined, now: number): WorkbenchQuestion[] {
+  return (approvals?.questions ?? []).filter((question) => Date.parse(question.expiresAt) > now);
+}
+
+/** Whether a folder is the other or inside it. Paths are compared as written, with "/" between parts. */
+export function pathInside(child: string, parent: string): boolean {
+  const plain = (path: string) => (path.length > 1 ? path.replaceAll("\\", "/").replace(/\/+$/, "") : path);
+  const [inner, outer] = [plain(child), plain(parent)];
+  return outer !== "" && (inner === outer || inner.startsWith(outer === "/" ? "/" : `${outer}/`));
+}
+
+/** The questions asked from a folder inside any of the given repositories: what a ticket shows as waiting for the person. */
+export function questionsInside(questions: readonly WorkbenchQuestion[], roots: readonly string[]): WorkbenchQuestion[] {
+  return questions.filter((question) => roots.some((root) => pathInside(question.cwd, root)));
+}
+
+/** "closes in 8 min", "closes in under a minute", or "closed". */
+export function closesIn(expiresAt: string, now: number): string {
+  const left = Date.parse(expiresAt) - now;
+  if (Number.isNaN(left)) return "";
+  if (left <= 0) return "closed";
+  if (left < 60_000) return "closes in under a minute";
+  if (left < 3_600_000) return `closes in ${Math.ceil(left / 60_000)} min`;
+  return `closes in ${Math.round(left / 3_600_000)} h`;
+}
+
+/** The muted line under a question's title, in the order it is read: who, what, where, when. */
+export function questionLine(question: WorkbenchQuestion, now: number): { who: string | undefined; what: string[]; rest: string[] } {
+  return {
+    who: question.agent,
+    what: [question.tool, ...(question.action === undefined ? [] : [question.action])],
+    rest: [...(question.environment === undefined ? [] : [question.environment]), `asked ${formatAgo(question.askedAt, now)}`, closesIn(question.expiresAt, now)].filter((part) => part !== ""),
+  };
+}
+
+/** The window title: the count of waiting questions first, so a tab in the background shows that something waits. */
+export function pageTitle(waiting: number): string {
+  return waiting > 0 ? `(${waiting}) Jig workbench` : "Jig workbench";
+}
+
+/** The questions whose id is not among those already seen. */
+export function newQuestions(seen: ReadonlySet<string>, questions: readonly WorkbenchQuestion[]): WorkbenchQuestion[] {
+  return questions.filter((question) => !seen.has(question.id));
+}
+
+/** What a screen reader is told when questions arrive. */
+export function announcementOf(fresh: readonly WorkbenchQuestion[]): string | undefined {
+  const [first] = fresh;
+  if (first === undefined) return undefined;
+  return fresh.length === 1 ? `A question is waiting for you: ${first.header}` : `${fresh.length} questions are waiting for you.`;
+}
+
+/**
+ * Where a question's answer stands on this page.
+ *  - signing: the passkey prompt is open; sending: the answer is on its way to the workbench's server;
+ *  - sent: the server took it. `revision` is the approvals revision the page had when the answer began;
+ *  - cancelled: the person closed the prompt, and nothing was sent; failed: something stopped it, and nothing was sent.
+ */
+export type AnswerState =
+  | { kind: "signing" }
+  | { kind: "sending" }
+  | { kind: "sent"; revision: number }
+  | { kind: "cancelled" }
+  | { kind: "failed"; message: string };
+
+export interface RowStatus {
+  /** What the row says about its answer, or nothing. */
+  text: string | undefined;
+  tone: "quiet" | "ask" | "deny";
+  /** True while an answer is in flight: its buttons wait. */
+  busy: boolean;
+}
+
+/**
+ * A row's state in words. `fetched` is the approvals revision the question was read at. A question that is still there
+ * after a sent answer, and that now carries a problem from a fetch made since the answer began, was refused by the
+ * gateway: the problem is shown and the person may answer again. (The gateway writes the problem into the question, and
+ * the same text twice is told apart by the fetch, not by the words.)
+ */
+export function rowStatus(state: AnswerState | undefined, question: WorkbenchQuestion, fetched: number): RowStatus {
+  const problem = question.problem;
+  switch (state?.kind) {
+    case "signing":
+      return { text: "Waiting for your passkey…", tone: "ask", busy: true };
+    case "sending":
+      return { text: "Sending your answer…", tone: "quiet", busy: true };
+    case "sent":
+      if (problem !== undefined && fetched > state.revision) return { text: problem, tone: "deny", busy: false };
+      return { text: "Sent. Waiting for the agent's gateway…", tone: "quiet", busy: true };
+    case "cancelled":
+      return { text: "Passkey cancelled. Nothing was sent.", tone: "ask", busy: false };
+    case "failed":
+      return { text: state.message, tone: "deny", busy: false };
+    default:
+      return problem === undefined ? { text: undefined, tone: "quiet", busy: false } : { text: problem, tone: "deny", busy: false };
+  }
+}
+
+/** What the dashed place in the Inbox says when no question waits: whether questions can come here, and what happens when they do. */
+export function approvalsPlace(approvals: UiApprovals | undefined, unavailable: boolean): string {
+  if (unavailable) return "This workbench was started without approvals, so agents ask in their terminal.";
+  if (approvals === undefined) return "Looking for approval questions…";
+  if (approvals.passkeys === 0) {
+    return "Approval questions come here once a passkey is registered. One is registered from a review page. Until then agents ask in their terminal.";
+  }
+  return "While this page is open, an agent's approval questions wait here, and Go ahead needs your passkey.";
 }
