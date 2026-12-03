@@ -12,10 +12,14 @@ export type ReviewThread = {
     resolutions: ThreadResolution[];
   };
   defaultCollapsed: boolean;
+  /** The last line of a range, after `line`; the thread sits under it. Absent for a thread on one line. */
+  endLine?: number;
   filePath: string;
   isAgentAnswering: boolean;
+  /** The first line the thread covers. */
   line: number;
   side: "old" | "new";
 };
 
+/** Threads of one file, keyed by `getThreadKey`: the side and the line the thread sits under. */
 export type ReviewThreadMap = Map<string, ReviewThread>;

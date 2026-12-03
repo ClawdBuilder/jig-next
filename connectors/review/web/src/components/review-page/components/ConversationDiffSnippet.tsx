@@ -1,55 +1,101 @@
+import { ReviewFileDiff } from "@web/diff/ReviewFileDiff.js";
+import { parseReviewDiff, type ReviewFile } from "@web/review-file.js";
 import type { FC } from "react";
+import { useMemo } from "react";
 
 type ConversationDiffSnippetProps = {
   diff: string;
+  /** The file the snippet is about, for its name and language, when the diff text names none. */
+  fileName?: string;
 };
 
 /**
- * Renders a compact unified-diff snippet inside an agent conversation message.
+ * Renders a compact unified-diff snippet inside an agent conversation message or a suggested change: with the diff library
+ * when the text is a diff it can parse, else line by line as plain text. Read-only.
  */
-export const ConversationDiffSnippet: FC<ConversationDiffSnippetProps> = ({ diff }) => (
-  <div className="overflow-x-auto rounded border border-slate-200 bg-white font-mono text-xs">
+export const ConversationDiffSnippet: FC<ConversationDiffSnippetProps> = ({ diff, fileName }) => {
+  const files = useMemo(() => parseSnippet(diff, fileName), [diff, fileName]);
+
+  if (files === undefined) {
+    return <PlainDiffSnippet diff={diff} />;
+  }
+
+  return (
+    <div className="snippet">
+      {files.map((file, index) => (
+        <ReviewFileDiff file={file} key={`${index.toString()}-${file.name}`} viewType="unified" />
+      ))}
+    </div>
+  );
+};
+
+/** The files of the snippet, or `undefined` when the text is not a diff the library parses cleanly. */
+function parseSnippet(diff: string, fileName: string | undefined): ReviewFile[] | undefined {
+  const text = withFileHeader(diff, fileName);
+
+  if (text === undefined) {
+    return undefined;
+  }
+
+  try {
+    const files = parseReviewDiff(text, { throwOnError: true });
+
+    return files.length > 0 && files.every((file) => file.hunks.length > 0) ? files : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * An agent may send a diff with git's file header, with only `---` and `+++` lines, or just hunks. The parser wants the
+ * git header, so the other two get one.
+ */
+function withFileHeader(diff: string, fileName: string | undefined): string | undefined {
+  if (/^diff --git /m.test(diff)) {
+    return diff;
+  }
+
+  const lines = diff.split("\n");
+  const firstHunk = lines.findIndex((line) => line.startsWith("@@"));
+
+  if (firstHunk < 0) {
+    return undefined;
+  }
+
+  const named = lines
+    .slice(0, firstHunk)
+    .map((line) => /^\+\+\+ (?:b\/)?(.+)$/.exec(line)?.[1])
+    .find((name) => name !== undefined && name !== "/dev/null");
+  const name = named ?? fileName ?? "snippet";
+
+  return [`diff --git a/${name} b/${name}`, `--- a/${name}`, `+++ b/${name}`, ...lines.slice(firstHunk)].join(
+    "\n",
+  );
+}
+
+const PlainDiffSnippet: FC<{ diff: string }> = ({ diff }) => (
+  <pre className="snippet-plain snippet">
     {diff.split("\n").map((line, index) => (
       <div className={getDiffLineClassName(line)} key={`${index.toString()}-${line}`}>
-        <span className="inline-block w-5 select-none text-right text-slate-400">
-          {getDiffLineMarker(line)}
-        </span>
-        <span className="whitespace-pre-wrap pl-2">{getDiffLineText(line)}</span>
+        <span className="p-mark">{getDiffLineMarker(line)}</span>
+        {getDiffLineText(line)}
       </div>
     ))}
-  </div>
+  </pre>
 );
 
-function getDiffLineClassName(line: string): string {
-  const baseClassName = "flex min-w-max border-l-4 px-2 py-0.5";
-
+function getDiffLineClassName(line: string): string | undefined {
   if (line.startsWith("+")) {
-    return `${baseClassName} border-emerald-400 bg-emerald-50 text-emerald-950`;
+    return "p-add";
   }
 
-  if (line.startsWith("-")) {
-    return `${baseClassName} border-red-400 bg-red-50 text-red-950`;
-  }
-
-  if (line.startsWith("@@")) {
-    return `${baseClassName} border-blue-300 bg-blue-50 text-blue-900`;
-  }
-
-  return `${baseClassName} border-transparent text-slate-700`;
+  return line.startsWith("-") ? "p-del" : undefined;
 }
 
 function getDiffLineMarker(line: string): string {
-  if (line.startsWith("+") || line.startsWith("-")) {
-    return line.charAt(0);
-  }
-
-  return "";
+  return line.startsWith("+") || line.startsWith("-") ? line.charAt(0) : "";
 }
 
 function getDiffLineText(line: string): string {
-  if (line.startsWith("+") || line.startsWith("-")) {
-    return line.slice(1);
-  }
-
-  return line;
+  return line.startsWith("+") || line.startsWith("-") ? line.slice(1) : line;
 }

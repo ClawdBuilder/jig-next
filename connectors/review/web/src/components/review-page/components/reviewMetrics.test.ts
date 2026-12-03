@@ -1,5 +1,5 @@
+import { parseReviewDiff } from "@web/review-file.js";
 import type { ReviewRecord } from "@web/types.js";
-import { parseDiff } from "react-diff-view";
 import { describe, expect, it } from "vitest";
 
 import { getFileReviewMetrics, getGlobalDiffStats } from "./reviewMetrics.js";
@@ -23,14 +23,14 @@ index 1111111..2222222 100644
 
 describe("reviewMetrics", () => {
   it("counts added and deleted lines globally", () => {
-    expect(getGlobalDiffStats(parseDiff(diff))).toEqual({ added: 3, deleted: 2 });
+    expect(getGlobalDiffStats(parseReviewDiff(diff))).toEqual({ added: 3, deleted: 2 });
   });
 
   it("sorts files in explorer order and counts user plus agent messages", () => {
     const review = createReviewWithMessages();
 
     const metrics = getFileReviewMetrics(
-      parseDiff(diff),
+      parseReviewDiff(diff),
       [{ id: "draft-1", body: "Draft", filePath: "src/a.ts", line: 1, side: "new" }],
       review,
     );
@@ -42,7 +42,7 @@ describe("reviewMetrics", () => {
   it("marks files whose cumulative diff changed since the previous review iteration", () => {
     const review = createReviewWithTwoIterations();
 
-    const metrics = getFileReviewMetrics(parseDiff(diff), [], review);
+    const metrics = getFileReviewMetrics(parseReviewDiff(diff), [], review);
 
     expect(metrics.find((file) => file.filePath === "src/a.ts")).toMatchObject({
       changedSinceLastReview: false,

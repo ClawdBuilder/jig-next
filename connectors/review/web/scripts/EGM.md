@@ -15,7 +15,7 @@ Two Node build helpers run by `npm run build` in `web/`: one generates the theme
 
 ## Invariants
 
-- **The source list is fixed in `SOURCE_FILES`**: `index.html`, `vite.config.ts`, `package-lock.json`, `public/theme-boot.js`, `theme/theme.css` and `theme/theme-client.ts`, plus every file under `src/`, whatever its type. Add a new build input there, or a change to it will not fail the check. A stray file in `src/` changes the hash, so keep `src/` source-only.
+- **The source list is fixed in `SOURCE_FILES`**: `index.html`, `vite.config.ts`, `package-lock.json`, `public/theme-boot.js`, `public/THIRD-PARTY-NOTICES.txt` and `theme/theme-client.ts`, plus every file under `src/`, whatever its type. Add a new build input there, or a change to it will not fail the check. A stray file in `src/` changes the hash, so keep `src/` source-only.
 - **How the hashes are built.** `sources` is the SHA-256 of one line per source (`path`, a NUL byte, the hex SHA-256 of its content, a newline), sorted by path. `files` maps each `dist/` file's path to the plain SHA-256 of its bytes. Both are reproducible and need no Vite toolchain to recompute.
 - **Build order matters**: `theme-boot.ts`, then `vite build`, then `manifest.ts`. The manifest must be written last, after `dist/` is final.
 - **Checked without Vite.** `connectors/review/test/web.test.ts` imports `manifest.ts` and compares `build.json` with the sources and `dist/` as they are.

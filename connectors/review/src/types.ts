@@ -18,6 +18,8 @@ export type ReviewComment = {
     body: string;
     filePath?: string;
     line?: number;
+    /** The last line of a range of lines the comment covers, on the same side, after `line`; absent for one line. */
+    endLine?: number;
     side?: "old" | "new";
     status: "submitted" | "resolved" | "answered";
     createdAt: string;

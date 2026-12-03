@@ -1,10 +1,14 @@
-import type { FC, ReactNode, WheelEvent } from "react";
+import { Chevron } from "@web/components/ui/index.js";
+import type { FC, ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 
 import type { FileReviewMetrics } from "./reviewMetrics.js";
 
 type FileExplorerProps = {
   files: FileReviewMetrics[];
+  isViewed: (filePath: string) => boolean;
+  onViewedChange: (filePath: string, isViewed: boolean) => void;
+  viewedCount: number;
 };
 
 type TreeNode = {
@@ -15,14 +19,13 @@ type TreeNode = {
 };
 
 /**
- * Renders sticky file navigation that scrolls to each changed file.
+ * The left rail: how many files are viewed, and the file tree. Each file shows its added and deleted lines and its comments,
+ * has a Viewed checkbox, and is marked with a lime square while it is the one open on the page.
  */
-export const FileExplorer: FC<FileExplorerProps> = ({ files }) => {
+export const FileExplorer: FC<FileExplorerProps> = ({ files, isViewed, onViewedChange, viewedCount }) => {
   const tree = useMemo(() => buildFileTree(files), [files]);
-  const [activeAnchorId, setActiveAnchorId] = useState<string>();
   const [collapsedPaths, setCollapsedPaths] = useState<Set<string>>(() => new Set());
-
-  useActiveFileObserver(files, setActiveAnchorId);
+  const [currentAnchorId, setCurrentAnchorId] = useCurrentFile(files);
 
   const toggle = (path: string): void => {
     setCollapsedPaths((current) => {
@@ -39,147 +42,175 @@ export const FileExplorer: FC<FileExplorerProps> = ({ files }) => {
   };
 
   return (
-    <aside
-      className="sticky top-24 max-h-[calc(100vh-7rem)] space-y-3 overflow-y-auto overscroll-contain rounded-lg bg-white p-4 shadow"
-      onWheel={(event: WheelEvent<HTMLElement>) => {
-        event.stopPropagation();
-      }}
-    >
-      <h2 className="font-semibold">Files</h2>
-      <nav className="space-y-1 text-sm">
-        {[...tree.children.values()].map((node) =>
-          renderTreeNode(node, collapsedPaths, toggle, activeAnchorId, 0),
-        )}
+    <aside aria-label="Files" className="rail rail-left">
+      <div className="tree-head">
+        <p className="tree-progress">
+          <span className="label">Files</span>
+          <span className="muted num">
+            <b>{viewedCount.toString()}</b> of {files.length.toString()} viewed
+          </span>
+        </p>
+        <div
+          aria-label="Files viewed"
+          aria-valuemax={files.length}
+          aria-valuemin={0}
+          aria-valuenow={viewedCount}
+          className="meter"
+          role="meter"
+        >
+          <i style={{ width: `${(files.length === 0 ? 0 : (viewedCount / files.length) * 100).toString()}%` }} />
+        </div>
+      </div>
+      <nav aria-label="Changed files">
+        <ul className="tree">
+          {[...tree.children.values()].map((node) =>
+            renderTreeNode({
+              collapsedPaths,
+              currentAnchorId,
+              isViewed,
+              node,
+              onOpen: setCurrentAnchorId,
+              onViewedChange,
+              toggle,
+            }),
+          )}
+        </ul>
       </nav>
     </aside>
   );
 };
 
-function renderTreeNode(
-  node: TreeNode,
-  collapsedPaths: Set<string>,
-  toggle: (path: string) => void,
-  activeAnchorId: string | undefined,
-  depth: number,
-): ReactNode {
+type RenderOptions = {
+  collapsedPaths: Set<string>;
+  currentAnchorId: string | undefined;
+  isViewed: (filePath: string) => boolean;
+  node: TreeNode;
+  onOpen: (anchorId: string) => void;
+  onViewedChange: (filePath: string, isViewed: boolean) => void;
+  toggle: (path: string) => void;
+};
+
+function renderTreeNode(options: RenderOptions): ReactNode {
+  const { node } = options;
+
   if (node.file !== undefined) {
-    return renderFileNode(node.file, activeAnchorId, depth);
+    return renderFileNode(node.file, options);
   }
 
-  const isCollapsed = collapsedPaths.has(node.path);
+  const isCollapsed = options.collapsedPaths.has(node.path);
 
   return (
-    <div
-      className={depth === 0 ? "border-t border-slate-200 pt-1 first:border-t-0 first:pt-0" : ""}
-      key={node.path}
-    >
+    <li key={node.path}>
       <button
-        className="flex w-full items-center gap-1 rounded bg-slate-50 px-2 py-1 text-left hover:bg-slate-100"
+        aria-expanded={!isCollapsed}
+        className="tree-folder-btn"
         onClick={() => {
-          toggle(node.path);
+          options.toggle(node.path);
         }}
-        style={{ paddingLeft: `${(depth * 0.75 + 0.5).toString()}rem` }}
+        title={node.path}
         type="button"
       >
-        <span className="text-xs text-slate-500">{isCollapsed ? "▸" : "▾"}</span>
-        <span className="truncate font-medium text-slate-700" title={node.path}>
-          {node.name}
-        </span>
+        <Chevron size={12} />
+        <span>{node.name}</span>
       </button>
       {isCollapsed ? undefined : (
-        <div>
-          {[...node.children.values()].map((child) =>
-            renderTreeNode(child, collapsedPaths, toggle, activeAnchorId, depth + 1),
-          )}
-        </div>
+        <ul>{[...node.children.values()].map((child) => renderTreeNode({ ...options, node: child }))}</ul>
       )}
-    </div>
+    </li>
   );
 }
 
-function renderFileNode(
-  file: FileReviewMetrics,
-  activeAnchorId: string | undefined,
-  depth: number,
-): ReactNode {
+function renderFileNode(file: FileReviewMetrics, options: RenderOptions): ReactNode {
+  const viewed = options.isViewed(file.filePath);
+  const isCurrent = options.currentAnchorId === file.anchorId;
+  const name = file.filePath.split("/").at(-1) ?? file.filePath;
+
   return (
-    <a
-      className={getFileNodeClassName(file, activeAnchorId === file.anchorId)}
-      href={`#${file.anchorId}`}
+    <li
+      className="tree-file"
+      data-current={isCurrent ? "" : undefined}
+      data-viewed={viewed ? "" : undefined}
       key={file.filePath}
-      style={{ paddingLeft: `${(depth * 0.75 + 0.5).toString()}rem` }}
     >
-      <div className="truncate font-mono text-xs text-slate-700" title={file.filePath}>
-        {file.filePath.split("/").at(-1) ?? file.filePath}
-      </div>
-      <div className="mt-0.5 flex items-center gap-2 text-xs">
-        <span className="text-emerald-700">+{file.stats.added}</span>
-        <span className="text-red-700">-{file.stats.deleted}</span>
-        <span className="text-slate-500">· {file.messages}</span>
-        {file.changedSinceLastReview ? (
-          <span className="rounded-full bg-amber-100 px-1.5 py-0.5 font-medium text-amber-800">
-            changed
+      <input
+        aria-label={`Viewed: ${file.filePath}`}
+        checked={viewed}
+        className="tick"
+        onChange={(event) => {
+          options.onViewedChange(file.filePath, event.target.checked);
+        }}
+        type="checkbox"
+      />
+      <a
+        aria-current={isCurrent ? "location" : undefined}
+        className="tree-link"
+        href={`#${file.anchorId}`}
+        onClick={() => {
+          options.onOpen(file.anchorId);
+        }}
+        title={file.filePath}
+      >
+        <span className="tree-name">
+          {isCurrent ? <span aria-hidden="true" className="here" /> : undefined}
+          <span>{name}</span>
+        </span>
+        <span className="tree-meta">
+          <span className="add">+{file.stats.added}</span>
+          <span className="del">−{file.stats.deleted}</span>
+          <span>
+            {file.messages.toString()} {file.messages === 1 ? "comment" : "comments"}
           </span>
-        ) : undefined}
-      </div>
-    </a>
+          {file.changedSinceLastReview ? <span className="changed">changed</span> : undefined}
+        </span>
+      </a>
+    </li>
   );
 }
 
-function getFileNodeClassName(file: FileReviewMetrics, isActive: boolean): string {
-  const baseClassName = "block rounded border px-2 py-1 hover:border-blue-300 hover:bg-blue-50";
+/**
+ * The file the page is showing: the last one whose top has passed just under the top bar. A click on the tree sets it at
+ * once; the next scroll takes over.
+ */
+function useCurrentFile(files: FileReviewMetrics[]): [string | undefined, (anchorId: string) => void] {
+  const [current, setCurrent] = useState<string>();
 
-  if (isActive) {
-    return `${baseClassName} border-blue-400 bg-blue-50 ring-1 ring-blue-200`;
-  }
-
-  if (file.changedSinceLastReview) {
-    return `${baseClassName} border-amber-300 bg-amber-50`;
-  }
-
-  return `${baseClassName} border-transparent`;
-}
-
-function useActiveFileObserver(
-  files: FileReviewMetrics[],
-  setActiveAnchorId: (anchorId: string | undefined) => void,
-): void {
   useEffect(() => {
-    const visibleFiles = new Set<string>();
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            visibleFiles.add(entry.target.id);
-          } else {
-            visibleFiles.delete(entry.target.id);
-          }
+    let frame = 0;
+    const update = (): void => {
+      frame = 0;
+
+      const topbar = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--topbar-h"));
+      const line = (Number.isFinite(topbar) ? topbar : 48) + 24;
+      let found = files.at(0)?.anchorId;
+
+      for (const file of files) {
+        const element = document.getElementById(file.anchorId);
+
+        if (element !== null && element.getBoundingClientRect().top <= line) {
+          found = file.anchorId;
         }
-
-        setActiveAnchorId(getFirstVisibleFileId(files, visibleFiles));
-      },
-      { rootMargin: "-96px 0px -65% 0px", threshold: 0 },
-    );
-
-    for (const file of files) {
-      const element = document.getElementById(file.anchorId);
-
-      if (element !== null) {
-        observer.observe(element);
       }
-    }
+
+      setCurrent(found);
+    };
+    const schedule = (): void => {
+      if (frame === 0) {
+        frame = window.requestAnimationFrame(update);
+      }
+    };
+
+    update();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
 
     return (): void => {
-      observer.disconnect();
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
     };
-  }, [files, setActiveAnchorId]);
-}
+  }, [files]);
 
-function getFirstVisibleFileId(
-  files: FileReviewMetrics[],
-  visibleFiles: Set<string>,
-): string | undefined {
-  return files.find((file) => visibleFiles.has(file.anchorId))?.anchorId;
+  return [current, setCurrent];
 }
 
 function buildFileTree(files: FileReviewMetrics[]): TreeNode {

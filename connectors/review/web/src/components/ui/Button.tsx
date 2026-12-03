@@ -1,17 +1,22 @@
 import type { ButtonHTMLAttributes, FC } from "react";
 
-type ButtonVariant = "primary" | "secondary" | "success" | "link";
+/**
+ * `approve` is the one lime fill (Approve, and the passkey step that approves); `primary` is the ink fill of the other main
+ * action; `secondary` is the outlined default; `quiet` is an underlined text button.
+ */
+type ButtonVariant = "approve" | "primary" | "quiet" | "secondary";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  /** The compact size, for buttons inside a thread. */
+  small?: boolean;
   variant?: ButtonVariant;
 };
 
-const baseClassName = "rounded-md font-medium disabled:bg-slate-400";
 const variantClassNames: Record<ButtonVariant, string> = {
-  primary: "bg-blue-600 text-white",
-  secondary: "border border-slate-300 bg-white text-slate-950",
-  success: "bg-emerald-600 text-white",
-  link: "border border-blue-300 bg-white text-blue-700",
+  approve: "btn btn-approve",
+  primary: "btn btn-primary",
+  quiet: "btn btn-quiet",
+  secondary: "btn",
 };
 
 /**
@@ -19,17 +24,16 @@ const variantClassNames: Record<ButtonVariant, string> = {
  */
 export const Button: FC<ButtonProps> = ({
   className,
+  small = false,
   type = "button",
   variant = "secondary",
   ...props
 }) => (
   <button
-    className={joinClassNames(baseClassName, variantClassNames[variant], className)}
+    className={[variantClassNames[variant], small ? "btn-sm" : undefined, className]
+      .filter((name) => name !== undefined)
+      .join(" ")}
     type={type}
     {...props}
   />
 );
-
-function joinClassNames(...classNames: (string | undefined)[]): string {
-  return classNames.filter((className) => className !== undefined).join(" ");
-}

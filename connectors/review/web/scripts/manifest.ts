@@ -15,7 +15,7 @@ const SOURCE_FILES = [
   "vite.config.ts",
   "package-lock.json",
   "public/theme-boot.js",
-  "theme/theme.css",
+  "public/THIRD-PARTY-NOTICES.txt",
   "theme/theme-client.ts",
 ];
 const SOURCE_DIRECTORY = "src";

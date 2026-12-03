@@ -22,7 +22,7 @@ export const ApprovalPanel: FC<ApprovalPanelProps> = ({ onApprove, onApproveWith
 
   if (state.step === "working") {
     return (
-      <p className="mt-4 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900" role="status">
+      <p className="note note-plain" role="status">
         {state.message}
       </p>
     );
@@ -30,7 +30,7 @@ export const ApprovalPanel: FC<ApprovalPanelProps> = ({ onApprove, onApproveWith
 
   if (state.step === "done") {
     return (
-      <p className="mt-4 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900" role="status">
+      <p className="note note-allow" role="status">
         Approved {state.method === "passkey" ? "with your passkey" : "and confirmed in your agent session"}.
       </p>
     );
@@ -38,15 +38,11 @@ export const ApprovalPanel: FC<ApprovalPanelProps> = ({ onApprove, onApproveWith
 
   if (state.step === "failed") {
     return (
-      <div className="mt-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-900" role="alert">
+      <div className="note note-deny" role="alert">
         <p>{state.message}</p>
-        <div className="mt-2 flex gap-2">
-          {state.canTryAgain ? (
-            <Button className="px-3 py-1" onClick={onApprove}>
-              Try again
-            </Button>
-          ) : undefined}
-          <Button className="px-3 py-1" onClick={onReset} variant="link">
+        <div className="modal-actions">
+          {state.canTryAgain ? <Button onClick={onApprove}>Try again</Button> : undefined}
+          <Button onClick={onReset} variant="quiet">
             Dismiss
           </Button>
         </div>
@@ -55,28 +51,28 @@ export const ApprovalPanel: FC<ApprovalPanelProps> = ({ onApprove, onApproveWith
   }
 
   return (
-    <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-      <p className="font-medium">No passkey is registered on this machine.</p>
-      <p className="mt-1">
+    <div className="note note-ask">
+      <p>
+        <b>No passkey is registered on this machine.</b>
+      </p>
+      <p>
         A passkey (Windows Hello or Touch ID) lets you approve here, and the agent cannot make your signature. Jig shows the key&apos;s
         fingerprint in your agent session and asks you to confirm it before it is stored.
       </p>
-      {state.problem === undefined ? undefined : <p className="mt-1 text-red-800">Cannot register: {state.problem}.</p>}
-      {state.hasBrowserSupport ? undefined : <p className="mt-1 text-red-800">This browser has no passkey support.</p>}
-      <div className="mt-3 flex flex-wrap gap-2">
+      {state.problem === undefined ? undefined : <p>Cannot register: {state.problem}.</p>}
+      {state.hasBrowserSupport ? undefined : <p>This browser has no passkey support.</p>}
+      <div className="modal-actions">
         {state.canRegister && state.hasBrowserSupport ? (
-          <Button className="px-3 py-1.5" onClick={onRegister} variant="success">
+          <Button onClick={onRegister} variant="approve">
             Register a passkey and approve
           </Button>
         ) : undefined}
-        <Button className="px-3 py-1.5" onClick={onApproveWithoutPasskey}>
-          Approve without a passkey
-        </Button>
-        <Button className="px-3 py-1.5" onClick={onReset} variant="link">
+        <Button onClick={onApproveWithoutPasskey}>Approve without a passkey</Button>
+        <Button onClick={onReset} variant="quiet">
           Cancel
         </Button>
       </div>
-      <p className="mt-2 text-xs text-amber-900">
+      <p>
         &quot;Approve without a passkey&quot; approves nothing by itself: the agent is told, and Jig asks you to approve the change in
         your agent session.
       </p>

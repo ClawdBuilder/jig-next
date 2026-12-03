@@ -11,7 +11,7 @@ type DraftCommentListProps = {
  * Lists draft comments that will be included in the next batched review submission.
  */
 export const DraftCommentList: FC<DraftCommentListProps> = ({ drafts }) => (
-  <ul className="mt-3 space-y-2 text-sm">
+  <ul className="draft-list">
     {drafts.map((draft) => (
       <DraftCommentItem draft={draft} key={draft.id} />
     ))}

@@ -23,7 +23,12 @@ function repoLine(record: ReviewRecord): string {
 
 function where(comment: ReviewComment): string {
     if (comment.filePath === undefined) return "general";
-    const line = comment.line === undefined ? "" : `:${comment.line}`;
+    const line =
+        comment.line === undefined
+            ? ""
+            : comment.endLine === undefined
+              ? `:${comment.line}`
+              : `:${comment.line}-${comment.endLine}`;
     return `${comment.filePath}${line}${comment.side === undefined ? "" : ` (${comment.side})`}`;
 }
 
@@ -74,6 +79,7 @@ export function told(outcome: Outcome, record: ReviewRecord | undefined): Told {
                         id: c.id,
                         ...(c.filePath === undefined ? {} : { file: c.filePath }),
                         ...(c.line === undefined ? {} : { line: c.line }),
+                        ...(c.endLine === undefined ? {} : { endLine: c.endLine }),
                         ...(c.side === undefined ? {} : { side: c.side }),
                         body: c.body,
                     })),

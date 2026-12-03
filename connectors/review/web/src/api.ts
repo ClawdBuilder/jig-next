@@ -100,6 +100,7 @@ async function postComments(path: string, comments: DraftComment[]): Promise<voi
         body: comment.body,
         filePath: comment.filePath,
         line: comment.line,
+        endLine: comment.endLine,
         side: comment.side,
       })),
     }),

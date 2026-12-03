@@ -1,0 +1,1 @@
+function e(){throw Error(`The review page does not use WebAssembly.`)}var t=void 0;export{e as createOnigurumaEngine,t as default};
