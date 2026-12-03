@@ -354,6 +354,8 @@ code, kbd, .mono { font-family: var(--mono); letter-spacing: 0; }
 .scenarios { margin-top: 12px; }
 .scenario-count { font-size: 13px; margin: 0 0 6px; }
 .meter { display: flex; flex-wrap: wrap; gap: 3px; max-width: 330px; }
+.meter-sm { gap: 2px; }
+.meter-sm i { height: 7px; width: 7px; }
 .meter i { border: 1px solid var(--line-strong); height: 10px; width: 10px; }
 .meter i[data-cell="pass"] { background: var(--ink); border-color: var(--ink); }
 .meter i[data-cell="fail"] { background: var(--deny); border-color: var(--deny); }
@@ -580,3 +582,28 @@ code, kbd, .mono { font-family: var(--mono); letter-spacing: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+/* The board: one row of columns per workflow; the columns share the width and scroll sideways when the stages do not fit. */
+.lanes { display: flex; flex-direction: column; gap: 28px; padding-top: 20px; }
+.lane-head { align-items: center; display: flex; gap: 8px; margin: 0 0 10px; }
+.columns-frame { position: relative; }
+.columns-frame[data-more]::after { background: linear-gradient(to right, transparent, var(--bg)); bottom: 8px; content: ""; pointer-events: none; position: absolute; right: 0; top: 0; width: 48px; }
+.columns { display: grid; gap: 8px; overflow-x: auto; padding-bottom: 8px; scrollbar-color: var(--line-strong) transparent; scrollbar-width: thin; }
+.col { background: var(--surface); border: 1px solid var(--line); display: flex; flex-direction: column; min-height: 200px; min-width: 0; }
+.col[data-gone] { border-style: dashed; }
+.col-head { align-items: center; border-bottom: 1px solid var(--line); display: flex; gap: 8px; justify-content: space-between; padding: 9px 12px; }
+.col-name { font-size: 13.5px; font-weight: 600; margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.col-note { color: var(--muted); font-size: 12px; margin: 8px 12px 0; }
+/* An empty stage: no fill and a dashed edge, so it reads as a place nothing has reached yet. */
+.col[data-empty] { background: transparent; border-style: dashed; }
+.col[data-empty] .col-name { color: var(--muted); font-weight: 500; }
+.cards { display: flex; flex-direction: column; gap: 8px; list-style: none; margin: 0; padding: 10px; }
+.card { background: var(--bg); border: 1px solid var(--line-strong); color: var(--ink); display: flex; flex-direction: column; font: inherit; gap: 6px; padding: 10px 12px; text-align: left; transition: background-color 0.16s var(--ease), border-color 0.16s var(--ease); width: 100%; }
+.card:hover { background: var(--raised); border-color: var(--control-line); }
+.card[data-changed] { outline: 1px solid var(--accent-line); outline-offset: -1px; }
+.card-row { align-items: baseline; display: flex; gap: 8px; justify-content: space-between; }
+.card-key { font-size: 14px; font-weight: 600; }
+.card-sub { color: var(--muted); font-size: 12.5px; }
+.card-repos { border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 3px; padding-top: 6px; }
+.card-repo { display: flex; flex-wrap: wrap; font-size: 12.5px; gap: 0 8px; justify-content: space-between; min-width: 0; }
+.card-repo-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-meter { align-items: center; display: flex; gap: 8px; justify-content: space-between; }
