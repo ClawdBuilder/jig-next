@@ -1,5 +1,6 @@
 // Registers the grammars and themes the diff library may load. Shiki's JavaScript regex engine runs them in the page: no
 // WebAssembly, worker, blob: or data: URL. Each grammar is its own lazy chunk of the build, loaded when a file needs it.
+// JavaScript, JSX and TypeScript are rebuilt from the TSX grammar, which they would otherwise copy (grammars/derive.ts).
 import { registerCustomLanguage, registerCustomTheme } from "@pierre/diffs";
 
 import { recolorTheme } from "./syntaxColors.js";
@@ -13,9 +14,9 @@ const LANGUAGES: Readonly<Record<string, LanguageLoader>> = {
   go: () => import("@shikijs/langs/go"),
   html: () => import("@shikijs/langs/html"),
   java: () => import("@shikijs/langs/java"),
-  javascript: () => import("@shikijs/langs/javascript"),
+  javascript: () => import("./grammars/javascript.js"),
   json: () => import("@shikijs/langs/json"),
-  jsx: () => import("@shikijs/langs/jsx"),
+  jsx: () => import("./grammars/jsx.js"),
   kotlin: () => import("@shikijs/langs/kotlin"),
   markdown: () => import("@shikijs/langs/markdown"),
   python: () => import("@shikijs/langs/python"),
@@ -25,7 +26,7 @@ const LANGUAGES: Readonly<Record<string, LanguageLoader>> = {
   sql: () => import("@shikijs/langs/sql"),
   toml: () => import("@shikijs/langs/toml"),
   tsx: () => import("@shikijs/langs/tsx"),
-  typescript: () => import("@shikijs/langs/typescript"),
+  typescript: () => import("./grammars/typescript.js"),
   yaml: () => import("@shikijs/langs/yaml"),
 };
 

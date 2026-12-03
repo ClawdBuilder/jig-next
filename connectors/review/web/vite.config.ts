@@ -6,9 +6,63 @@ import { fileURLToPath } from "node:url";
 
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
+import { isEqual, makeRecipe, rebuildGrammar } from "./src/diff/grammars/derive.ts";
+
 const source = (path: string): string => fileURLToPath(new URL(`./src/${path}`, import.meta.url));
+
+// The page rebuilds Shiki's JavaScript, JSX and TypeScript grammars from its TSX grammar (src/diff/grammars/), so dist/
+// holds one copy of it where it held four. Each grammar's recipe is worked out here from the installed grammars, and the
+// build stops if the rebuilt grammar is not equal to Shiki's. The HTML grammar imports the JavaScript grammar's file to
+// embed it, and is given the rebuilt one instead.
+const RECIPE = "virtual:review-grammar-recipe/";
+const REBUILT_FROM_TSX = {
+  javascript: { suffix: ".js", load: () => import("@shikijs/langs/javascript") },
+  jsx: { suffix: ".js.jsx", load: () => import("@shikijs/langs/jsx") },
+  typescript: { suffix: ".ts", load: () => import("@shikijs/langs/typescript") },
+} as const;
+
+function grammarsFromTsx(): Plugin {
+  return {
+    name: "review-grammars-from-tsx",
+    enforce: "pre",
+    resolveId(id, importer) {
+      if (id.startsWith(RECIPE)) {
+        return `\0${id}`;
+      }
+
+      if (id === "./javascript.mjs" && importer !== undefined && /@shikijs[\\/]langs[\\/]/.test(importer)) {
+        return source("diff/grammars/javascript.ts");
+      }
+
+      return undefined;
+    },
+    async load(id) {
+      if (!id.startsWith(`\0${RECIPE}`)) {
+        return undefined;
+      }
+
+      const name = id.slice(RECIPE.length + 1);
+      const target = Object.hasOwn(REBUILT_FROM_TSX, name) ? REBUILT_FROM_TSX[name as keyof typeof REBUILT_FROM_TSX] : undefined;
+      const tsx = (await import("@shikijs/langs/tsx")).default.find((grammar) => grammar.name === "tsx");
+      const grammar = (await target?.load())?.default.find((entry) => entry.name === name);
+
+      if (target === undefined || tsx === undefined || grammar === undefined) {
+        throw new Error(`No ${name} grammar to rebuild from Shiki's TSX grammar`);
+      }
+
+      const recipe = makeRecipe(tsx, grammar, ".tsx", target.suffix);
+
+      if (!isEqual(rebuildGrammar(tsx, recipe), grammar)) {
+        throw new Error(`The ${name} grammar rebuilt from TSX is not Shiki's: see src/diff/grammars/derive.ts`);
+      }
+
+      return `export default ${JSON.stringify(recipe)};`;
+    },
+  };
+}
 
 // The page's policy allows no WebAssembly, worker, blob: or data: URL, and the diff library would otherwise bundle every
 // Shiki language and theme, a WebAssembly highlighter and a WebAssembly diff. These imports are swapped for empty stand-ins
@@ -24,7 +78,7 @@ const withoutUnusedBackends = [
 ];
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [grammarsFromTsx(), react(), tailwindcss()],
   resolve: {
     alias: [{ find: "@web", replacement: source("") }, ...withoutUnusedBackends],
   },
