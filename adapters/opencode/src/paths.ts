@@ -55,7 +55,16 @@ export interface OpenCodeProtectedInput {
 const DATA_SECRETS = ["opencode.db", "opencode.db-wal", "opencode.db-shm", "auth.json"];
 const SERVICE = "service.json";
 /** What decides which code OpenCode runs, where it sends its requests, and what it shows. */
-const CONFIG_GUARDED = ["opencode.json", "opencode.jsonc", "cli.json", "tui.jsonc", "plugin", "plugins", "themes"];
+const CONFIG_GUARDED = [
+    "opencode.json",
+    "opencode.jsonc",
+    "cli.json",
+    "tui.jsonc",
+    "plugin",
+    "plugins",
+    "themes",
+    "jig-sh",
+];
 /** A workspace's own settings and plugins, which OpenCode loads when it starts there. */
 const PROJECT_GUARDED = ["opencode.json", "opencode.jsonc", ".opencode"];
 /** What OpenCode loads as instructions, and a person may well ask it to write: a write asks. */

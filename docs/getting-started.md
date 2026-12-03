@@ -116,13 +116,20 @@ Setup adds `npm:@clawdbuilder/jig-pi`, the Jig for Pi extension, to the end of t
 
 Inside Pi, the extension reads the same `jig.json` as every other Jig command, with its `extends`. It judges every
 call of Pi's file tools, shell and other extensions' tools before it runs, asks in Pi's terminal when a call needs a
-person, cleans secrets out of what tools return, and adds Jig's `jig`, `pr`, `release`, `logs`, `jira` and `workflow`
-tools. Its records are in the same `records/` folder, with `enforcedBy: "pi"`. Pi has no OS sandbox yet: file tools
-and shell rules are enforced, but a command that runs can reach what you can. A changed `jig.json` is taken at
-`/reload`.
+person, cleans secrets out of what tools return, and adds Jig's `jig`, `pr`, `release`, `logs`, `jira`, `workflow` and
+`review` tools. Its records are in the same `records/` folder, with `enforcedBy: "pi"`. A changed `jig.json` is taken
+at `/reload`.
+
+The extension's `bash` replaces Pi's and runs every command in Jig's OS sandbox: bubblewrap on Linux, Seatbelt on
+macOS. A command writes only in the session's folder, reads no credential store, and has no network unless
+`sandbox.network` in `jig.json` gives it some ([Configuration](configuration.md#sandbox)). On Linux, install bubblewrap
+first (`sudo apt install bubblewrap`); when the sandbox cannot start, `bash` refuses every command and `jig doctor`
+says why and how to fix it. Commands you type yourself with `!` run outside the sandbox. `review` is offered only while
+the sandbox is active and its network is not `open`.
 
 `jig doctor` says what to fix:
 
+- the OS sandbox does not start: the reason, and the fix (on WSL, also whether Windows programs are blocked).
 - the older Jig v1 package, `npm:@clawdbuilder/jig`, still listed: take it out. Listed beside `jig-pi`, it is an error.
 - `jig-pi` not last among the packages: move it to the end, so that no extension after it can change a call it judged.
 - a `jig.json` in Pi's agent folder: a Jig v1 file that `jig-pi` does not read. Move what you still want into the
@@ -139,15 +146,19 @@ jig doctor
 ```
 
 Setup writes `plugins/jig.js` in OpenCode's config folder (`$OPENCODE_CONFIG_DIR`, else `~/.config/opencode`), a
-loader for Jig's plugin, and adds the `jig` MCP server to `opencode.json` there. `--allow-gateway-tools` also allows
-Jig's six tools by exact id. It never writes `opencode.jsonc`.
+loader for Jig's plugin, and `jig-sh`, the shell that runs commands in Jig's OS sandbox, and adds the `jig` MCP server
+to `opencode.json` there. `--allow-gateway-tools` also allows Jig's seven tools by exact id. It never writes
+`opencode.jsonc`.
 
 Inside OpenCode, the plugin judges every call of OpenCode's tools before it runs, codemode's `execute` and other MCP
 servers' tools included, and blocks what would need a person: a plugin cannot ask, so allow such tools with a rule in
-`jig.json`. It strips credentials from shells, cleans secrets out of results, and pins the `jig` server to Jig's
-gateway. Its records have `enforcedBy: "hook"` and `agent: "opencode"`. Jig's tools ask through OpenCode's form;
-`Look in browser` only shows the preview. OpenCode has no OS sandbox, which `jig doctor` says along with a warning about
-OpenCode's auto-approve settings and repository plugins.
+`jig.json`. It strips credentials from shells and hands each shell to `jig-sh`, which runs the command in Jig's OS sandbox
+(bubblewrap on Linux, Seatbelt on macOS) and leaves the command as OpenCode's permission rules saw it. It cleans
+secrets out of results, and pins the `jig` server to Jig's gateway, which runs `workflow test` in the same sandbox and
+offers `review` while it is active. Its records have `enforcedBy: "hook"` and `agent: "opencode"`. Jig's tools ask
+through OpenCode's form; `Look in browser` only shows the preview. When the sandbox cannot start, every shell is
+refused with the fix, and `jig doctor` says why. `jig doctor` also warns about OpenCode's auto-approve settings,
+repository plugins, and what runs outside the sandbox (`!` templates, PTY terminals, worktree hooks, codemode).
 
 ## Read the records
 

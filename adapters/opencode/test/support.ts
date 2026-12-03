@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after } from "node:test";
 import type { AgentSetupContext, DoctorLine, SetupChange } from "@clawdbuilder/jig-protocol";
+import type { SandboxProbe } from "@clawdbuilder/jig-sandbox/pure";
 import { createOpenCodeAdapter, readOpenCodeSetupManifest } from "../src/index.ts";
 import type { OpenCodeAdapterOptions } from "../src/index.ts";
 import type {
@@ -40,7 +41,10 @@ export const parsed = (file: string): any => JSON.parse(read(file));
 export const problems = (lines: readonly DoctorLine[]): DoctorLine[] =>
     lines.filter((line) => line.status === "error" || line.status === "warn");
 
-/** `version: null` is a machine with no `opencode` program. */
+/** What the probe says on a machine where bubblewrap works. */
+export const WORKING_SANDBOX: SandboxProbe = { ok: true, backend: "bwrap", version: "0.9.0" };
+
+/** `version: null` is a machine with no `opencode` program. The OS sandbox works unless `probeSandbox` says not. */
 export function machine(options: OpenCodeAdapterOptions & { version?: string | null } = {}) {
     const home = temporary();
     const { version = "2.0.27", ...rest } = options;
@@ -56,6 +60,7 @@ export function machine(options: OpenCodeAdapterOptions & { version?: string | n
         nodePath: "/usr/bin/node",
         bundleDir,
         now: () => new Date("2026-03-04T05:06:07.000Z"),
+        probeSandbox: async () => WORKING_SANDBOX,
         ...rest,
     });
     const ctx: AgentSetupContext = {
@@ -70,6 +75,7 @@ export function machine(options: OpenCodeAdapterOptions & { version?: string | n
         settings: path.join(opencodeDir, "opencode.json"),
         jsonc: path.join(opencodeDir, "opencode.jsonc"),
         plugin: path.join(opencodeDir, "plugins", "jig.js"),
+        shim: path.join(opencodeDir, "jig-sh"),
         list: path.join(ctx.stateDir, "setup-list.json"),
     };
     const setUp = async (): Promise<SetupChange[]> => {
@@ -82,10 +88,12 @@ export function machine(options: OpenCodeAdapterOptions & { version?: string | n
         assert.ok(manifest, "setup recorded what it did");
         await adapter.removeSetup(manifest);
     };
-    /** Puts stand-ins for the two bundles where the loader points. */
+    /** Puts stand-ins for the bundles where the loader and `jig-sh` point. */
     const build = (): void => {
         put(path.join(bundleDir, "jig-plugin.js"), "export default {};\n");
-        put(path.join(bundleDir, "jig-gateway.mjs"), "\n");
+        for (const name of ["jig-gateway.mjs", "jig-sandbox-shim.mjs", "jig-sandbox-proxy.mjs"]) {
+            put(path.join(bundleDir, name), "\n");
+        }
     };
     return { home, opencodeDir, bundleDir, adapter, ctx, files, calls, setUp, remove, build };
 }

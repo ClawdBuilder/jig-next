@@ -7,13 +7,16 @@ import { createGitForgeConnector } from "@clawdbuilder/jig-git-forge";
 import { createJiraConnector } from "@clawdbuilder/jig-jira";
 import { createLogsConnector } from "@clawdbuilder/jig-logs";
 import type { ConnectorModule } from "@clawdbuilder/jig-protocol";
+import { createReviewConnector } from "@clawdbuilder/jig-review";
+import type { ManagedSandbox } from "@clawdbuilder/jig-sandbox";
 import { createWorkflowConnector } from "@clawdbuilder/jig-workflow";
+import { registerJigBash } from "./bash.ts";
 import { createToolCallHandler } from "./judge.ts";
 import type { HookDeps } from "./judge.ts";
 import type { PiContext, PiExtensionApi } from "./pi-types.ts";
 import { createToolResultHandler, createTurnEndHandler } from "./results.ts";
-import { startSession } from "./session.ts";
-import type { ExtensionSettings, Session } from "./session.ts";
+import { defaultPiSandbox, startSession } from "./session.ts";
+import type { ExtensionSettings, PiSandboxInput, Session } from "./session.ts";
 import { registerJigTools, toolCatalog } from "./tools.ts";
 
 export interface JigPiOptions {
@@ -24,20 +27,24 @@ export interface JigPiOptions {
     now?: () => Date;
     /** The file Pi loaded the extension from. Default: this module's own file. Tests name the file they pretend to be. */
     selfSource?: string;
-    /** Makes the connectors of one session. Default: `git-forge`, `logs`, `jira` and `workflow`. */
+    /** Makes the connectors of one session. Default: `git-forge`, `logs`, `jira`, `workflow` and `review`. */
     connectors?: () => ConnectorModule[];
+    /** Makes the OS sandbox of one session. Default: jig-sandbox. Tests give one that needs no bwrap. */
+    sandbox?: (input: PiSandboxInput) => ManagedSandbox;
     /** Opens a view-only preview page. Default: the platform's opener. */
     openBrowser?: (url: string) => Promise<boolean>;
     /** How long a question waits. Default: 10 minutes. */
     approvalTimeoutMs?: number;
 }
 
-/** Jig's built-in connectors for Pi. `review` needs a sandbox Pi does not have yet, so it is not among them. */
+/** Jig's built-in connectors for Pi. `review` is registered in a session only while the OS sandbox is active with a
+ *  network that is not "open"; otherwise its calls are refused with the reason. */
 export const builtInConnectors = (): ConnectorModule[] => [
     createGitForgeConnector(),
     createLogsConnector(),
     createJiraConnector(),
     createWorkflowConnector(),
+    createReviewConnector(),
 ];
 
 function realOf(file: string): string {
@@ -66,6 +73,7 @@ export function createJigPiExtension(options: JigPiOptions = {}): (pi: PiExtensi
             now: options.now ?? (() => new Date()),
             selfSource: realOf(options.selfSource ?? fileURLToPath(import.meta.url)),
             connectors: options.connectors ?? builtInConnectors,
+            sandbox: options.sandbox ?? defaultPiSandbox,
             openBrowser: options.openBrowser,
             approvalTimeoutMs: options.approvalTimeoutMs,
         };
@@ -73,13 +81,15 @@ export function createJigPiExtension(options: JigPiOptions = {}): (pi: PiExtensi
         const deps: HookDeps = { pi, settings, current: () => session };
 
         registerJigTools(pi, toolCatalog(settings.connectors()), deps.current, settings.now);
+        // Pi's own `bash` replaced by Jig's, which runs in the OS sandbox. It is not a runtime tool: `tool_call` judges it.
+        registerJigBash(pi, deps.current);
 
         pi.on("session_start", async (_event, ctx) => {
             const previous = session;
             session = undefined;
             await previous?.stop();
             try {
-                session = startSession(settings, ctx);
+                session = await startSession(settings, ctx);
             } catch (error) {
                 // Without a session every call is blocked, so the person has to hear why.
                 const why = error instanceof Error ? error.message : String(error);

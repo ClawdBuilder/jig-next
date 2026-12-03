@@ -2,14 +2,15 @@
 // gateway that names no OpenCode. `npm run check:opencode` packs the package and drives both.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { buildOpenCode } from "../../../scripts/build-opencode.mjs";
 import { temporary } from "./support.ts";
 
 const PACKAGE = path.resolve(import.meta.dirname, "..");
-/** What the plugin must not hold: the runtime, the gateway, MCP, HTTP, Markdown, the connectors, or OpenCode. */
+/** What the plugin must not hold: the runtime, the gateway, MCP, HTTP, sockets, DNS, the sandbox's proxy, Markdown, the
+ *  connectors, or OpenCode. */
 const NOT_IN_PLUGIN = [
     "packages/runtime/",
     "packages/gateway/",
@@ -18,6 +19,11 @@ const NOT_IN_PLUGIN = [
     'from "node:http"',
     'from "node:https"',
     'from "node:net"',
+    'from "node:dns"',
+    'from "node:dgram"',
+    'from "node:http2"',
+    'from "node:tls"',
+    "startSandboxProxy",
     "marked",
     "@opencode",
     "@earendil-works",
@@ -25,13 +31,23 @@ const NOT_IN_PLUGIN = [
 ];
 
 describe("the bundles", () => {
-    test("are a .js plugin with only the policy engine in it, and a gateway with no OpenCode in it", async () => {
+    test("are a .js plugin with only the policy engine in it, a gateway with no OpenCode in it, the shim, the proxy and the review page", async () => {
         const built = await buildOpenCode({ outDir: temporary() });
         assert.deepEqual(
             built.map((one) => one.name),
-            ["jig-plugin.js", "jig-gateway.mjs"],
+            ["jig-plugin.js", "jig-gateway.mjs", "jig-sandbox-shim.mjs", "jig-sandbox-proxy.mjs", "review-web/"],
         );
-        const [plugin, gateway] = built.map((one) => readFileSync(one.file, "utf8"));
+        assert.ok(existsSync(path.join(built[4]?.file ?? "", "index.html")));
+        const [plugin, gateway] = built.slice(0, 2).map((one) => readFileSync(one.file, "utf8"));
+        const imported = new Set([...(plugin ?? "").matchAll(/\bfrom\s*"([^"]+)"/g)].map((match) => match[1]));
+        assert.deepEqual([...imported].sort(), [
+            "node:child_process",
+            "node:crypto",
+            "node:fs",
+            "node:os",
+            "node:path",
+            "node:url",
+        ]);
         for (const token of NOT_IN_PLUGIN) assert.ok(!plugin?.includes(token), `the plugin holds ${token}`);
         for (const token of ["@opencode", "@earendil-works", "typebox"]) {
             assert.ok(!gateway?.includes(token), `the gateway holds ${token}`);
@@ -50,11 +66,12 @@ describe("the bundles", () => {
         assert.equal(loaded.stdout.trim(), '["jig","function","function"]', loaded.stderr);
     });
 
-    test("are what the package ships, with no tests and no review connector", () => {
+    test("are what the package ships, with no tests, and the review connector and sandbox pinned", () => {
         const manifest = JSON.parse(readFileSync(path.join(PACKAGE, "package.json"), "utf8"));
         assert.equal(manifest.name, "@clawdbuilder/jig-opencode");
         assert.deepEqual(manifest.files, ["dist/**", "src/**", "README.md"]);
-        assert.equal(manifest.dependencies["@clawdbuilder/jig-review"], undefined);
+        assert.equal(manifest.dependencies["@clawdbuilder/jig-review"], "0.1.1");
+        assert.equal(manifest.dependencies["@clawdbuilder/jig-sandbox"], "0.1.1");
         assert.equal(manifest.dependencies["@clawdbuilder/jig-runtime"], undefined);
         for (const version of Object.values(manifest.dependencies)) assert.match(String(version), /^\d+\.\d+\.\d+$/);
     });

@@ -79,7 +79,7 @@ describe("mergeOpenCodeConfig", () => {
         assert.deepEqual(rules, [mine, ...gatewayToolRules()]);
         assert.deepEqual(
             gatewayToolRules().map((rule) => rule.action),
-            ["jig_jig", "jig_pr", "jig_release", "jig_logs", "jig_jira", "jig_workflow"],
+            ["jig_jig", "jig_pr", "jig_release", "jig_logs", "jig_jira", "jig_workflow", "jig_review"],
         );
         assert.ok(!merged.text.includes("jig_*"));
         assert.equal(mergeOpenCodeConfig(merged.text, { entry, allowGatewayTools: true }).changed, false);

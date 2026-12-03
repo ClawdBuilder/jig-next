@@ -116,6 +116,16 @@ function sandboxOf(state: RuntimeState): JigApi["sandbox"] {
             ) {
                 throw new TypeError("sandbox.run: timeoutMs must be from 1 ms to 2 hours");
             }
+            if (options.writableRoots !== undefined) {
+                if (
+                    !Array.isArray(options.writableRoots) ||
+                    options.writableRoots.some(
+                        (root) => typeof root !== "string" || root.includes("\0") || !isAbsolute(root),
+                    )
+                ) {
+                    throw new TypeError("sandbox.run: writableRoots must be absolute paths");
+                }
+            }
             return run.call(state.sandbox, command, options);
         },
     };

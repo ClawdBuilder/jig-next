@@ -18,8 +18,9 @@ Nothing in this repository needs Pi installed. The older `@clawdbuilder/jig` Pi 
 
 ## Inside Pi
 
-When Pi loads the extension it registers `jig`, `pr`, `release`, `logs`, `jira` and `workflow` with plain JSON Schema. At
-`session_start` it makes Jig's runtime for the session's folder and id; a call that comes before that is refused.
+When Pi loads the extension it registers `jig`, `pr`, `release`, `logs`, `jira`, `workflow` and `review`, and its own
+`bash` in place of Pi's, with plain JSON Schema. At `session_start` it makes Jig's runtime and OS sandbox for the
+session's folder and id; a call that comes before that is refused.
 
 - **`tool_call`**: every call of a tool that is not Jig's own is judged before it runs. Pi's `read`, `write`, `edit`,
   `grep`, `find` and `ls` are judged by the path Pi will really open (`@`, `~` and `file://` resolved as Pi does), `bash`
@@ -35,12 +36,22 @@ When Pi loads the extension it registers `jig`, `pr`, `release`, `logs`, `jira` 
 - **Jig's tools** run through the runtime: judged, asked about (`Go ahead`, `Allow for this session`, `Look in browser`,
   `Don't`), run, cleaned and recorded. `Look in browser` opens a page that only shows the preview; the answer is given in
   Pi.
-- **The footer** says `jig: config changed — run /reload` when `jig.json` changed, and `jig: config problem (read-only)
+- **`bash`** runs every command in Jig's OS sandbox (bubblewrap on Linux, Seatbelt on macOS;
+  [jig-sandbox](../../packages/sandbox/README.md)): it writes only in the session's folder and a `/tmp` of its own,
+  reads no credential store, sees no credential variable, and has the network `sandbox.network.mode` gives it (none by
+  default). Output streams as it comes; past 2000 lines or 50 KiB the end is kept and the whole of it is saved, redacted,
+  to `<state folder>/spills/<session>/<call>.log`. When the sandbox cannot start, `bash` refuses every command and
+  says how to fix it, and the footer says so; it never runs one outside. With `"sandbox": { "enabled": false }` it runs
+  commands without the sandbox, credential variables still stripped, and says `[jig: bash not sandboxed]`.
+- **`review`** is registered only while the sandbox is active and its network is not `open`: the review page approves
+  on `127.0.0.1`, and the sandbox is what keeps a command away from it. Otherwise it is left out, with the reason.
+- **The footer** says the sandbox's state, `jig: config changed — run /reload` when `jig.json` changed, and `jig: config problem (read-only)
   — run jig doctor` when it has a problem, in which case only reads go on.
 - `session_shutdown` dismisses open questions and stops the runtime.
 
-Pi has no OS sandbox yet: file tools and shell rules are enforced, but a command that runs can reach the files you can.
-`connectors` and `upstreams` in `jig.json` are not loaded inside Pi yet, and the `review` connector is not offered.
+What the sandbox does not cover: commands you type yourself with `!` (Pi's `user_bash`) run outside it, and a `bash`
+that another extension registers after Jig's is judged as running outside it (`action: "outside"`), which a read-only
+role refuses. `connectors` and `upstreams` in `jig.json` are not loaded inside Pi yet.
 
 ## Commands
 
@@ -73,7 +84,8 @@ is now empty, and `jig.json` only while it still holds exactly `{}`.
 
 - Pi is installed, at 1.7.0 or newer. It runs `pi --version` without a shell, with relative `PATH` entries left out
   and a 5-second limit.
-- Pi has no OS sandbox yet (a warning wherever Pi is found).
+- Pi OS sandbox: `ok` with the backend, its version and the network mode; an error with the reason and the fix when it
+  cannot start (Jig's `bash` then refuses every command); a warning when `jig.json` switches it off.
 - `@clawdbuilder/jig-pi` is listed among Pi's packages, and is the last of them.
 - The older `@clawdbuilder/jig`: a warning when it is listed alone, an error when it is listed beside `jig-pi`.
 - `$JIG_HOME` set: a warning, since it moves where `jig.json` is read.
@@ -89,7 +101,7 @@ holds another skill is never written to. Every skill is checked before the first
 ## As a library
 
 `src/index.ts` exports `createPiAdapter(options)` (`runProgram`, `home`, `env`, `skillsDir`, `packageSpec`,
-`now`), `readPiSetupManifest`, `piAgentDir`, `piProtectedPaths` (Pi's logins as secret; its settings,
+`now`, `probeSandbox`), `readPiSetupManifest`, `piAgentDir`, `piProtectedPaths` (Pi's logins as secret; its settings,
 `models.json`, `jig.json` and installed code as guarded; skills, prompts, agents and instruction files as asking),
 `detectPi`, `MINIMUM_PI`, `mergePiSettings`, `unmergePiSettings`, `listedJigSource`, `listedLegacyJigSource` and
 `isJigLastInPackages`. It reaches none of the extension.
@@ -97,8 +109,8 @@ holds another skill is never written to. Every skill is checked before the first
 ## Building
 
 ```bash
-npm run build:pi    # adapters/pi/dist/jig-pi.mjs; npm pack runs it too
-npm run check:pi    # packs the package, and runs one session of the packed bundle against a fake Pi
+npm run build:pi    # adapters/pi/dist/jig-pi.mjs and the review page in dist/review-web/; npm pack runs it too
+npm run check:pi    # packs the package, and runs one session of the packed bundle against a fake Pi, bash in the sandbox
 ```
 
 ## Not covered by tests

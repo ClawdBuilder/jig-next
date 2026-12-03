@@ -2,6 +2,7 @@
 import { join } from "node:path";
 import type { AgentAdapter } from "@clawdbuilder/jig-protocol";
 import { doctor } from "./doctor.ts";
+import type { SandboxProber } from "./doctor.ts";
 import { detectOpenCode, homeOf, OPENCODE_AGENT_NAME, runProgram } from "./install.ts";
 import type { OpenCodeProgramRunner } from "./install.ts";
 import { opencodeConfigDir } from "./paths.ts";
@@ -24,9 +25,12 @@ export interface OpenCodeAdapterOptions {
     allowGatewayTools?: boolean;
     /** The Node program that runs the gateway. Default: the one running this. */
     nodePath?: string;
-    /** The folder of `jig-plugin.js` and `jig-gateway.mjs`. Default: `dist/` of this package. */
+    /** The folder of the bundles (`jig-plugin.js`, `jig-gateway.mjs`, `jig-sandbox-shim.mjs`, `jig-sandbox-proxy.mjs`).
+     *  Default: `dist/` of this package. */
     bundleDir?: string;
     now?: () => Date;
+    /** Checks whether the OS sandbox works here, for doctor. Default: jig-sandbox's probe. A test gives its own. */
+    probeSandbox?: SandboxProber;
 }
 
 export function createOpenCodeAdapter(options: OpenCodeAdapterOptions = {}): AgentAdapter {
@@ -36,7 +40,12 @@ export function createOpenCodeAdapter(options: OpenCodeAdapterOptions = {}): Age
     return {
         name: OPENCODE_AGENT_NAME,
         detect: (env) => detectOpenCode(env, run, home(env)),
-        doctor: (ctx) => doctor(ctx, { run, home: home(ctx.env) }),
+        doctor: (ctx) =>
+            doctor(ctx, {
+                run,
+                home: home(ctx.env),
+                ...(options.probeSandbox === undefined ? {} : { probeSandbox: options.probeSandbox }),
+            }),
         planSetup: (ctx) =>
             planSetup(ctx, {
                 home: home(ctx.env),

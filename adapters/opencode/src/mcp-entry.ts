@@ -5,8 +5,9 @@
 /** The name of Jig's server among OpenCode's MCP servers, and the namespace of its tools. */
 export const JIG_SERVER_NAME = "jig";
 
-/** The tools the gateway bundle lists. */
-export const GATEWAY_TOOLS: readonly string[] = ["jig", "pr", "release", "logs", "jira", "workflow"];
+/** The tools the gateway bundle can list. `review` is listed only while the gateway's OS sandbox is active with a network
+ *  that is not "open"; allowing a tool that is not listed changes nothing. */
+export const GATEWAY_TOOLS: readonly string[] = ["jig", "pr", "release", "logs", "jira", "workflow", "review"];
 
 /** The ids OpenCode gives the gateway's tools: the server's name, `_`, the tool's. Exact: never a wildcard. */
 export const gatewayToolIds = (): string[] => GATEWAY_TOOLS.map((tool) => `${JIG_SERVER_NAME}_${tool}`);

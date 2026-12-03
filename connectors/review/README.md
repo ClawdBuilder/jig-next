@@ -72,4 +72,6 @@ forwarding. If no browser can be opened, `start` says so and nothing waits.
 ## The page
 
 `web/` is the page's own package (React, Vite), built to `web/dist/`, which is committed so an install needs no build.
-The Claude Code plugin ships it as `dist/review-web/` beside its gateway.
+The Claude Code plugin, Jig for Pi and Jig for OpenCode each ship it as `dist/review-web/` beside the code that serves
+it. Pi and OpenCode offer `review` only while Jig's OS sandbox is active with a network that is not `open`, since a
+shell command could otherwise reach its page on `127.0.0.1`.

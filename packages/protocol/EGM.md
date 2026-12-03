@@ -16,7 +16,9 @@ One entry point, `src/index.ts`, which names every export:
   `WorkflowPullRequestReading`, `WorkflowMove`): the read contract of the workflow connector's
   `<stateDir>/workflows/<KEY>/workflow.json`, version 1, for readers such as `jig ui`. The connector's own `WorkflowState`
   is held to it by a type check in `connectors/workflow/test/parts.test.ts`.
-- **`network.ts`**: sign-in, transport, tunnel, HTTP and `exec.run` shapes. **`sandbox.ts`**, **`watch.ts`** (with `WatchDoneEvent`).
+- **`network.ts`**: sign-in, transport, tunnel, HTTP and `exec.run` shapes. **`sandbox.ts`**: `SandboxProvider` and
+  `SandboxRunOptions` (`cwd`, `timeoutMs`, `signal`, `maxOutputBytes`, and `writableRoots`: more absolute folders a command
+  may write, held by the provider to the same floor as its own roots). **`watch.ts`** (with `WatchDoneEvent`).
 - **`onboarding.ts`**: setup and sign-in method types, `DETECTS`, `DetectName`.
 - **`api.ts`**: `JigApi`, `ProfileRegistration`, `ProfileSelection`.
 - **`tool.ts`**: `EngineTool`, `CallContext`, `ToolResult`, `JsonSchema`, `isRefusal`, `ConnectorModule`, `ConnectorSectionSpec`.

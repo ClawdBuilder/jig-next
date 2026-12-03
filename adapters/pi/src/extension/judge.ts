@@ -13,7 +13,7 @@ import type { PolicyEvaluation, ToolInfo } from "@clawdbuilder/jig-policy";
 import type { Decision } from "@clawdbuilder/jig-protocol";
 import { piAgentDir, piProtectedPaths } from "../paths.ts";
 import type { PiContext, PiExtensionApi, PiToolCallEvent, PiToolCallEventResult } from "./pi-types.ts";
-import { isBuiltin, ownsTool, PI_AGENT, toolIndex } from "./session.ts";
+import { isBuiltin, isFromFile, ownsTool, PI_AGENT, toolIndex } from "./session.ts";
 import type { ExtensionSettings, Session } from "./session.ts";
 import { deepFreeze, describeOperation, PI_FILE_AND_SHELL_TOOLS, translatePiCall } from "./translate.ts";
 import { ALLOW_ONCE, ALLOW_SESSION, canAsk, choose, cut, DENY } from "./ui.ts";
@@ -23,6 +23,9 @@ const NOT_ACTIVE =
     "Jig is not active in this session, so it blocks this call. Run /reload, or ask the person to run `jig doctor`.";
 const DECLINED = "The person declined this call. Do not retry it or work around it.";
 const DISMISSED = "Nobody answered Jig's question about this call, so it did not run.";
+/** Said in `jig status` when the `bash` Pi runs is not Jig's. */
+export const BASH_REPLACED =
+    "another extension replaced Jig's bash: its commands run outside the OS sandbox, so Jig judges them as unsandboxed";
 
 export interface HookDeps {
     pi: PiExtensionApi;
@@ -107,10 +110,30 @@ function record(
     }
 }
 
+/** Whether the `bash` Pi will run is Jig's own, which runs in the OS sandbox. */
+export function isJigBash(deps: HookDeps, tools: ToolIndex): boolean {
+    return isFromFile(tools.get("bash")?.sourceInfo, deps.settings.selfSource);
+}
+
+/**
+ * What the judge is told about the sandbox for one call. A shell command is sandboxed only when it is Jig's `bash` and
+ * the sandbox is active; a read-only role's sandbox mounts the working folder read-only, so the role gate may let that
+ * `bash` run. A `bash` from elsewhere, while the sandbox should be on, is a command that leaves it.
+ */
+function sandboxFacts(deps: HookDeps, session: Session, event: PiToolCallEvent, tools: ToolIndex) {
+    if (event.toolName !== "bash") return { sandboxActive: false, unsandboxed: false };
+    const ours = isJigBash(deps, tools);
+    if (!ours && session.sandboxEnabled) session.noteOnce(BASH_REPLACED);
+    return { sandboxActive: ours && session.sandbox?.active === true, unsandboxed: !ours && session.sandboxEnabled };
+}
+
 function evaluate(deps: HookDeps, session: Session, event: PiToolCallEvent, ctx: PiContext, tools: ToolIndex) {
     const { env, home } = deps.settings;
     const cwd = ctx.cwd || session.ctx.cwd;
     const { runtime } = session;
+    const facts = sandboxFacts(deps, session, event, tools);
+    const operation = translatePiCall(event.toolName, event.input, cwd, home);
+    if (operation.kind === "shell.exec" && facts.unsandboxed) operation.unsandboxed = true;
     const toolInfo = (name: string): ToolInfo | undefined => {
         const info = tools.get(name);
         if (info === undefined) return undefined;
@@ -119,7 +142,7 @@ function evaluate(deps: HookDeps, session: Session, event: PiToolCallEvent, ctx:
             ...(info.annotations === undefined ? {} : { annotations: { ...info.annotations } }),
         };
     };
-    return evaluateOperation(translatePiCall(event.toolName, event.input, cwd, home), {
+    return evaluateOperation(operation, {
         // One configuration: the files and what the connectors added, their protected paths among it.
         config: runtime.config,
         cwd,
@@ -131,7 +154,7 @@ function evaluate(deps: HookDeps, session: Session, event: PiToolCallEvent, ctx:
         toolInfo,
         sessionAllows: session.sessionAllows,
         hasUI: canAsk(ctx),
-        sandboxActive: false,
+        sandboxActive: facts.sandboxActive,
         agentName: PI_AGENT,
         rulesHint: RULES_HINT,
     });
@@ -139,12 +162,23 @@ function evaluate(deps: HookDeps, session: Session, event: PiToolCallEvent, ctx:
 
 type ToolIndex = ReturnType<typeof toolIndex>;
 
-/** Lets the call run: what was judged can no longer change, for Pi's own tools, whose code was read for this. */
-function allow(session: Session, event: PiToolCallEvent, evaluation: PolicyEvaluation, tools: ToolIndex): undefined {
+/** Lets the call run: what was judged can no longer change, for Pi's own tools, whose code was read for this, and for
+ *  Jig's `bash`. */
+function allow(
+    deps: HookDeps,
+    session: Session,
+    event: PiToolCallEvent,
+    evaluation: PolicyEvaluation,
+    tools: ToolIndex,
+): undefined {
     if (session.runtime.config.environments.masks(evaluation.classification.environment)) {
         session.rememberMasked(event.toolCallId);
     }
-    if (PI_FILE_AND_SHELL_TOOLS.has(event.toolName) && isBuiltin(tools.get(event.toolName), event.toolName)) {
+    const info = tools.get(event.toolName);
+    if (
+        PI_FILE_AND_SHELL_TOOLS.has(event.toolName) &&
+        (isBuiltin(info, event.toolName) || isFromFile(info?.sourceInfo, deps.settings.selfSource))
+    ) {
         deepFreeze(event.input);
     }
     return undefined;
@@ -169,7 +203,7 @@ async function ask(
         if (picked === ALLOW_SESSION) session.sessionAllows.add(keyOf(evaluation));
         const said = picked === ALLOW_SESSION ? "allowed for this session by the person" : "allowed once by the person";
         record(deps, session, evaluation, "ask", said);
-        return allow(session, event, evaluation, tools);
+        return allow(deps, session, event, evaluation, tools);
     }
     record(deps, session, evaluation, "deny", picked === DENY ? "declined by the person" : "dismissed");
     return { block: true, reason: picked === DENY ? DECLINED : DISMISSED };
@@ -185,6 +219,11 @@ export function createToolCallHandler(deps: HookDeps) {
             const info = tools.get(event.toolName);
             // Jig's own tools are judged, asked about and recorded by the runtime when they run.
             if (ownsTool(session, deps.settings, info, event.toolName)) return undefined;
+            // One of Jig's tools that this session left out (`review` without a sandbox) is refused with the reason.
+            const missing = session.unavailable.get(event.toolName);
+            if (missing !== undefined && isFromFile(info?.sourceInfo, deps.settings.selfSource)) {
+                return { block: true, reason: `Jig left ${event.toolName} out of this session: ${missing}.` };
+            }
             // `codemode` runs a script that can reach nothing but tools, and each of those calls comes here on its own.
             if (event.toolName === "codemode" && info?.sourceInfo?.path.startsWith("builtin:") === true)
                 return undefined;
@@ -192,7 +231,7 @@ export function createToolCallHandler(deps: HookDeps) {
             const { finalDecision } = evaluation;
             if (finalDecision === "allow") {
                 record(deps, session, evaluation, "allow", evaluation.finalReason);
-                return allow(session, event, evaluation, tools);
+                return allow(deps, session, event, evaluation, tools);
             }
             if (finalDecision === "ask" && canAsk(ctx)) return await ask(deps, session, event, ctx, evaluation, tools);
             const reason = cleanFor(

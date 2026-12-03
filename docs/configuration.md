@@ -182,6 +182,41 @@ Settings never hold a secret, only a **reference** to where it is:
 
 Errors never repeat a reference or a value, because a mistaken reference may be a pasted secret.
 
+## `sandbox`
+
+What Jig's OS sandbox locks around an agent's shell: Pi's `bash`, OpenCode's shells and `workflow test`. Claude Code
+uses its own sandbox, which `jig setup claude-code` writes from the same protected paths.
+
+```json
+{
+    "sandbox": {
+        "enabled": true,
+        "allowWrite": ["~/.cache/my-build"],
+        "denyRead": ["~/notes/private"],
+        "denyWrite": ["deploy/"],
+        "network": { "mode": "filtered", "allowedDomains": ["github.com", "*.npmjs.org"], "deniedDomains": [] },
+        "env": { "keep": ["BUILD_TOKEN"] },
+        "programs": { "bwrap": "/opt/bubblewrap/bin/bwrap" }
+    }
+}
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | Shell commands run only inside the sandbox; when it cannot start, they are refused with the fix. `false` (your own file only) runs them outside, with credential variables still stripped |
+| `required` | `false` | In an extended file: `enabled` cannot be turned off |
+| `allowWrite` | `[]` | More folders a command may write, absolute or `~/...`. Never `/` or the home folder |
+| `denyRead`, `denyWrite` | `[]` | More paths a command may not read, or write even inside a writable folder |
+| `network.mode` | `off` | `off`, `ask` (works as `off` for now), `filtered` (only `allowedDomains`, through Jig's proxy, never a private or loopback address) or `open` |
+| `network.allowedDomains`, `deniedDomains` | `[]` | Host names, `*.` for subdomains. A denied domain always wins |
+| `env.keep` | `[]` | Variables kept although their name looks like a credential. Your own file only |
+| `programs` | | Where `bwrap` or `sandbox-exec` is when not in a system folder. Your own file only |
+
+Extended files set a floor: `denyRead`, `denyWrite` and `deniedDomains` add up, `network.mode` is the strictest any
+file says, and an extended file's `allowedDomains` is a ceiling yours can only narrow. `review` is offered only while
+the sandbox is active and `network.mode` is not `open`, since a command could otherwise reach its page on
+`127.0.0.1`.
+
 ## `transports`: relays
 
 A **relay** is a program that holds your session for a system and makes HTTP requests for Jig, so Jig never holds that

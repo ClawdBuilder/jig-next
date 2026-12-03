@@ -1,14 +1,23 @@
 // Setting Jig up for OpenCode and taking it out again. A plan only reads. Applying it writes `jig.json` when there is
-// none, puts the plugin loader in OpenCode's plugins folder, adds Jig's MCP server to `opencode.json` (never
-// `opencode.jsonc`), and keeps a list of exactly what it did, which is all that removal works from. The list is the one
-// every Jig adapter writes, with one entry for each agent.
-import { rmSync } from "node:fs";
+// none, puts the plugin loader in OpenCode's plugins folder and the sandbox shell `jig-sh` beside OpenCode's settings,
+// adds Jig's MCP server to `opencode.json` (never `opencode.jsonc`), and keeps a list of exactly what it did, which is
+// all that removal works from. The list is the one every Jig adapter writes, with one entry for each agent.
+import { chmodSync, rmSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { configFile, loadPolicyConfig } from "@clawdbuilder/jig-policy";
 import type { AgentSetupContext, SetupChange, SetupManifest } from "@clawdbuilder/jig-protocol";
 import { readTextIfAny, writeWhole } from "./files.ts";
 import { OPENCODE_AGENT_NAME } from "./install.ts";
-import { isJigLoader, loaderText, PLUGIN_FILE_NAME } from "./loader.ts";
+import {
+    isJigLoader,
+    isJigShim,
+    loaderText,
+    PLUGIN_FILE_NAME,
+    PROXY_BUNDLE,
+    SHIM_BUNDLE,
+    SHIM_FILE_NAME,
+    shimText,
+} from "./loader.ts";
 import { jigServerEntry } from "./mcp-entry.ts";
 import type { JigServerEntry } from "./mcp-entry.ts";
 import { opencodeConfigDir } from "./paths.ts";
@@ -26,6 +35,8 @@ type ChangeData =
     | { type: "jig-config"; content: string }
     | { type: "opencode-plugin"; content: string }
     | { type: "applied-opencode-plugin" }
+    | { type: "opencode-shim"; content: string }
+    | { type: "applied-opencode-shim" }
     | { type: "opencode-config"; entry: JigServerEntry; allowGatewayTools: boolean }
     | ({ type: "applied-opencode-config" } & OpenCodeApplied)
     | { type: "manifest" };
@@ -64,6 +75,15 @@ function refuseTheirs(file: string): string | undefined {
     return text;
 }
 
+/** A `jig-sh` that is not Jig's is the person's. */
+function refuseTheirShim(file: string): string | undefined {
+    const text = readTextIfAny(file);
+    if (text !== undefined && !isJigShim(text)) {
+        throw new OpenCodeSettingsError(`${file} is a file Jig did not write; rename or remove it to set Jig up`);
+    }
+    return text;
+}
+
 /** The folder of `jig.json` when it was named, for the gateway and the plugin; undefined when it is the default one,
  *  which both find on their own. */
 function namedConfigDir(ctx: AgentSetupContext, home: string): string | undefined {
@@ -77,6 +97,7 @@ export async function planSetup(ctx: AgentSetupContext, options: SetupOptions): 
     const jig = loadPolicyConfig({ file: configFile(ctx.configDir) });
     const opencodeDir = opencodeConfigDir(ctx.env, options.home);
     const pluginFile = join(opencodeDir, "plugins", PLUGIN_FILE_NAME);
+    const shimFile = join(opencodeDir, SHIM_FILE_NAME);
     const settingsFile = join(opencodeDir, CONFIG_FILE);
     const configDir = namedConfigDir(ctx, options.home);
     const server = {
@@ -85,7 +106,13 @@ export async function planSetup(ctx: AgentSetupContext, options: SetupOptions): 
         ...(configDir === undefined ? {} : { configDir }),
     };
     const entry = jigServerEntry(server);
-    const loader = loaderText({ ...server, bundlePath: join(options.bundleDir, PLUGIN_BUNDLE) });
+    const loader = loaderText({
+        ...server,
+        bundlePath: join(options.bundleDir, PLUGIN_BUNDLE),
+        shimPath: shimFile,
+        proxyPath: join(options.bundleDir, PROXY_BUNDLE),
+    });
+    const shim = shimText({ nodePath: options.nodePath, shimBundlePath: join(options.bundleDir, SHIM_BUNDLE) });
     const changes: SetupChange[] = [];
     if (!jig.exists) {
         const data: ChangeData = { type: "jig-config", content: NEW_CONFIG };
@@ -97,6 +124,14 @@ export async function planSetup(ctx: AgentSetupContext, options: SetupOptions): 
             target: pluginFile,
             summary: `Install Jig's OpenCode plugin: a loader of ${join(options.bundleDir, PLUGIN_BUNDLE)}`,
             data: { type: "opencode-plugin", content: loader } satisfies ChangeData,
+        });
+    }
+    if (refuseTheirShim(shimFile) !== shim) {
+        changes.push({
+            kind: "install",
+            target: shimFile,
+            summary: `Install jig-sh, the shell that runs OpenCode's commands in Jig's OS sandbox (${join(options.bundleDir, SHIM_BUNDLE)})`,
+            data: { type: "opencode-shim", content: shim } satisfies ChangeData,
         });
     }
     const { allowGatewayTools } = options;
@@ -163,6 +198,13 @@ function applyOne(change: SetupChange): SetupChange | undefined {
         if (refuseTheirs(target) === data.content) return undefined;
         writeWhole(target, data.content);
         return { kind, target, summary, data: { type: "applied-opencode-plugin" } satisfies ChangeData };
+    }
+    if (data.type === "opencode-shim") {
+        if (refuseTheirShim(target) === data.content) return undefined;
+        writeWhole(target, data.content);
+        // OpenCode runs it as its shell.
+        chmodSync(target, 0o755);
+        return { kind, target, summary, data: { type: "applied-opencode-shim" } satisfies ChangeData };
     }
     if (data.type !== "opencode-config") throw new Error(`${target}: this is not a change Jig planned`);
     // Merged again with the file as it is now, which may have changed since the plan.
@@ -242,6 +284,10 @@ function removeOne({ target }: SetupChange, data: ChangeData): void {
     if (data.type === "applied-opencode-plugin") {
         // A file that lost the mark is the person's now.
         if (isJigLoader(text)) rmSync(target);
+        return;
+    }
+    if (data.type === "applied-opencode-shim") {
+        if (isJigShim(text)) rmSync(target);
         return;
     }
     if (data.type !== "applied-opencode-config") throw new Error(`${target}: this is not a change Jig applied`);

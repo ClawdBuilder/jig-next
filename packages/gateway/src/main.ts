@@ -2,7 +2,7 @@
 // The `jig-gateway` command: the gateway as an MCP server over stdio. Standard output carries the protocol, so everything
 // said to a person goes to standard error. `runGatewayMain` is also how another package ships the gateway with
 // connectors built in; this package names none.
-import type { ConnectorModule } from "@clawdbuilder/jig-protocol";
+import type { ConnectorModule, SandboxProvider } from "@clawdbuilder/jig-protocol";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
@@ -31,6 +31,13 @@ export interface GatewayMainExtra {
     connectors?: readonly ConnectorModule[];
     /** The default of `GatewayOptions.lookApproval`; `--no-look-approval` turns it off whatever it is. Default true. */
     lookApproval?: boolean;
+    /** Optional async setup run after command-line flags are parsed, such as probing the OS sandbox. */
+    prepare?: (context: { cwd: string; configDir?: string; agentName?: string }) => Promise<{
+        connectors?: readonly ConnectorModule[];
+        sandbox?: SandboxProvider;
+        onStop?: () => Promise<void>;
+        notes?: readonly string[];
+    }>;
 }
 
 /** Serves the gateway over stdio, as the command line `argv` says, with the connectors `extra` builds in. It returns
@@ -53,14 +60,24 @@ export async function runGatewayMain(
         say(USAGE);
         return;
     }
+    const cwd = resolve(values.cwd ?? process.cwd());
     const configDir = folderOption(values["config-dir"]);
     const lookApproval = values["no-look-approval"] === true ? false : extra.lookApproval;
-    const gateway = await createGateway({
-        cwd: resolve(values.cwd ?? process.cwd()),
+    const prepared = await extra.prepare?.({
+        cwd,
         ...(configDir === undefined ? {} : { configDir }),
         ...(values.agent === undefined ? {} : { agentName: values.agent }),
-        ...(extra.connectors === undefined ? {} : { connectors: extra.connectors }),
+    });
+    const connectors = [...(extra.connectors ?? []), ...(prepared?.connectors ?? [])];
+    const gateway = await createGateway({
+        cwd,
+        ...(configDir === undefined ? {} : { configDir }),
+        ...(values.agent === undefined ? {} : { agentName: values.agent }),
+        ...(connectors.length === 0 ? {} : { connectors }),
         ...(lookApproval === undefined ? {} : { lookApproval }),
+        ...(prepared?.sandbox === undefined ? {} : { sandbox: prepared.sandbox }),
+        ...(prepared?.onStop === undefined ? {} : { onStop: prepared.onStop }),
+        ...(prepared?.notes === undefined ? {} : { startupNotes: prepared.notes }),
     });
     for (const note of gateway.notes) say(note);
     const connection = serveStdio(createMcpServerFactory(gateway, gateway.version), {

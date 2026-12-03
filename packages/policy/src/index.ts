@@ -109,6 +109,23 @@ export {
 export type { ActionMap, PolicyReading, RolePolicy } from "./role-policy.ts";
 export { isRepositoryRunsLater, projectFoldersBelowHome, RUNS_LATER, runsLaterPaths } from "./runs-later.ts";
 export type { RunsLaterPath } from "./runs-later.ts";
+export {
+    collectSecretReferences,
+    defaultSandboxConfig,
+    domainMatches,
+    mergeSandbox,
+    normalizeDomain,
+    parseSandbox,
+    programProblem,
+    SANDBOX_NETWORK_ORDER,
+} from "./sandbox-config.ts";
+export type {
+    NamedSandboxLayer,
+    SandboxLayer,
+    SandboxNetworkSetting,
+    SandboxPolicyConfig,
+    SecretReferences,
+} from "./sandbox-config.ts";
 export { matchShipped } from "./shipped-match.ts";
 export { isSecretEnvVar, SECRET_ENV_VARS } from "./secret-env.ts";
 export { SHIPPED_RULES } from "./shipped-rules.ts";

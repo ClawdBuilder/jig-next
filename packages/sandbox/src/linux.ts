@@ -1,0 +1,221 @@
+// Linux bubblewrap (`bwrap`) argument builder implementing the layered mount recipe, mandatory PID/IPC/UTS/mount
+// namespaces, `/run` tmpfs socket isolation, WSL interop isolation, ancestor binds (blocking `.git` rename bypass),
+// `--json-status-fd` setup-failure detection, and a zero-`socat` pure-Node in-sandbox TCP->Unix bridge for `filtered`.
+import { existsSync } from "node:fs";
+import type { SandboxNetworkSetting } from "@clawdbuilder/jig-policy";
+import { effectiveNetworkMode } from "./mode.ts";
+import { canonicalPath, isInsideOrEqual } from "./paths.ts";
+import type { SandboxRules, ScrubbedEnv } from "./types.ts";
+
+export interface LinuxWrapOptions {
+    rules: SandboxRules;
+    scrubbed: ScrubbedEnv;
+    /** Effective network mode (`ask` is treated as `off` in Phase 1). */
+    mode: SandboxNetworkSetting;
+    /** Command string passed directly via argv (never shell-re-quoted). */
+    command: string;
+    /** Inner shell inside the sandbox (e.g. `/bin/bash` or `/bin/sh`). */
+    innerShell: string;
+    /** Working directory for the command (`--chdir`). */
+    cwd: string;
+    /** Whether `bwrap >= 0.8` supports `--disable-userns`. */
+    supportsDisableUserns: boolean;
+    /** File descriptor for `--json-status-fd` (e.g. `3`). Omit when spawning without an extra pipe. */
+    jsonStatusFd?: number;
+    /** Host Unix socket path of the filtered network proxy (required when `mode === "filtered"`). */
+    proxySocket?: string;
+    /** Host Node binary path used inside the sandbox to run the TCP->Unix bridge in `filtered` mode. */
+    nodePath?: string;
+}
+
+const IN_SANDBOX_PROXY_SOCK = "/tmp/.jig-proxy.sock";
+
+/**
+ * Pure-Node in-sandbox TCP->Unix relay (zero `socat` dependency). Listens on `127.0.0.1:0` inside the isolated
+ * network namespace (zero port collisions), forwards every connection to the read-only bound host Unix socket,
+ * spawns the inner shell with `HTTP_PROXY`/`HTTPS_PROXY`/`NODE_USE_ENV_PROXY=1`, and exits with the child's status.
+ * Uses `process.getBuiltinModule` (Node 22.3+) so this file contains zero static `node:net` import statements.
+ */
+const IN_SANDBOX_BRIDGE_SCRIPT = `const net = process.getBuiltinModule("node:net");
+const { spawn } = process.getBuiltinModule("node:child_process");
+const [sockPath, shell, cmd] = process.argv.slice(1);
+const server = net.createServer((client) => {
+  const upstream = net.connect(sockPath);
+  client.pipe(upstream);
+  upstream.pipe(client);
+  client.on('error', () => upstream.destroy());
+  upstream.on('error', () => client.destroy());
+});
+server.listen(0, '127.0.0.1', () => {
+  const port = server.address().port;
+  const proxy = 'http://127.0.0.1:' + port;
+  const env = { ...process.env, HTTP_PROXY: proxy, HTTPS_PROXY: proxy, http_proxy: proxy, https_proxy: proxy, NO_PROXY: '', no_proxy: '', NODE_USE_ENV_PROXY: '1' };
+  delete env.ALL_PROXY; delete env.all_proxy;
+  const child = spawn(shell, ['-c', cmd], { stdio: 'inherit', env });
+  const forward = (sig) => { try { child.kill(sig); } catch {} };
+  process.on('SIGTERM', () => forward('SIGTERM'));
+  process.on('SIGINT', () => forward('SIGINT'));
+  child.on('exit', (code, signal) => {
+    server.close();
+    if (signal) process.kill(process.pid, signal);
+    process.exit(code ?? 1);
+  });
+  child.on('error', (err) => {
+    process.stderr.write('jig-sandbox bridge: ' + err.message + '\\n');
+    server.close();
+    process.exit(127);
+  });
+});
+server.on('error', (err) => { process.stderr.write('jig-sandbox bridge: ' + err.message + '\\n'); process.exit(127); });`;
+
+export { effectiveNetworkMode };
+
+function appendOpenModeResolv(args: string[]): void {
+    for (const file of ["/run/systemd/resolve/stub-resolv.conf", "/run/systemd/resolve/resolv.conf"]) {
+        if (existsSync(file)) args.push("--ro-bind", file, file);
+    }
+}
+
+function appendWslMounts(args: string[]): void {
+    if (existsSync("/mnt/wsl")) args.push("--tmpfs", "/mnt/wsl");
+    if (existsSync("/mnt/wslg")) args.push("--tmpfs", "/mnt/wslg");
+}
+
+function appendSecretMounts(args: string[], rules: SandboxRules): void {
+    // Directories: empty read-only tmpfs.
+    for (const dir of rules.secretDirs) {
+        args.push("--tmpfs", dir, "--remount-ro", dir);
+    }
+    // Files: bind `/dev/null` with MS_NODEV (causes EACCES on both read and write — NEVER `--dev-bind`).
+    for (const file of rules.secretFiles) {
+        if (rules.secretDirs.some((dir) => isInsideOrEqual(file, dir))) continue;
+        args.push("--ro-bind", "/dev/null", file);
+    }
+}
+
+/** Builds the complete `bwrap` argv array (excluding the `bwrap` program name itself). */
+export function buildLinuxBwrapArgs(options: LinuxWrapOptions): string[] {
+    const { rules, scrubbed, supportsDisableUserns } = options;
+    const mode = effectiveNetworkMode(options.mode);
+    const args: string[] = [
+        "--unshare-user",
+        ...(supportsDisableUserns ? ["--disable-userns"] : []),
+        "--cap-drop",
+        "ALL",
+        "--unshare-pid",
+        "--unshare-ipc",
+        "--unshare-uts",
+        ...(mode === "open" ? [] : ["--unshare-net"]),
+        "--die-with-parent",
+        "--new-session",
+    ];
+    if (options.jsonStatusFd !== undefined) {
+        args.push("--json-status-fd", String(options.jsonStatusFd));
+    }
+
+    // 1. Read-only root + virtual filesystems + isolated `/run` (closes D-Bus, systemd-resolved, WSL interop, docker).
+    args.push("--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/run");
+    if (mode === "open") appendOpenModeResolv(args);
+    if (rules.wsl) appendWslMounts(args);
+
+    // 2. Per-session persistent private `/tmp`, then re-bind needed read-only paths that live under host `/tmp`.
+    args.push("--bind", rules.sessionTmp, "/tmp");
+    for (const needed of rules.rebindReadOnlyUnderTmp) {
+        args.push("--ro-bind", needed, needed);
+    }
+
+    // 3. Validated writable roots (shallowest first).
+    for (const root of rules.writableRoots) {
+        args.push("--bind", root, root);
+    }
+
+    // 4. Ancestor directory binds between writable roots and existing guarded paths (defeats `mv .git` bypass).
+    for (const ancestor of rules.ancestorBinds) {
+        args.push("--bind", ancestor, ancestor);
+    }
+
+    // 5. Existing guarded paths inside writable roots (read-only). Never non-existent paths (avoids host stubs).
+    for (const guarded of rules.existingGuarded) {
+        args.push("--ro-bind", guarded, guarded);
+    }
+
+    // 6. Secrets ALWAYS LAST so hidden paths override everything.
+    appendSecretMounts(args, rules);
+
+    // 7. Filtered proxy Unix socket (`--ro-bind` permits UNIX-CONNECT while blocking rm/replace).
+    const useBridge = mode === "filtered" && options.proxySocket !== undefined && options.proxySocket !== "";
+    if (useBridge && options.proxySocket !== undefined) {
+        args.push("--ro-bind", options.proxySocket, IN_SANDBOX_PROXY_SOCK);
+    }
+
+    // 8. Environment: explicitly unset scrubbed vars and set clean values.
+    for (const name of scrubbed.unsetNames) {
+        args.push("--unsetenv", name);
+    }
+    for (const [key, value] of Object.entries(scrubbed.env)) {
+        if (key === "PATH" || key === "HOME") continue;
+        if (
+            key === "TMPDIR" ||
+            key === "TMP" ||
+            key === "TEMP" ||
+            key === "XDG_CACHE_HOME" ||
+            key.startsWith("npm_config_") ||
+            key === "GOCACHE" ||
+            key === "PIP_CACHE_DIR" ||
+            key === "YARN_CACHE_FOLDER" ||
+            key.startsWith("GIT_")
+        ) {
+            args.push("--setenv", key, value);
+        }
+    }
+
+    const realCwd = canonicalPath(options.cwd);
+    args.push("--chdir", existsSync(realCwd) ? realCwd : "/");
+
+    // 9. Command execution via argv (zero shell re-quoting!).
+    if (useBridge) {
+        const node = options.nodePath ?? process.execPath;
+        args.push(
+            "--",
+            node,
+            "-e",
+            IN_SANDBOX_BRIDGE_SCRIPT,
+            IN_SANDBOX_PROXY_SOCK,
+            options.innerShell,
+            options.command,
+        );
+    } else {
+        args.push("--", options.innerShell, "-c", options.command);
+    }
+    return args;
+}
+
+/**
+ * Whether bwrap failed while it set the sandbox up, so the command never ran. bwrap writes `child-pid` right after it
+ * clones, before any mount, and `exit-code` only once the command it ran has exited: a status with no `exit-code` from
+ * a bwrap that exited on its own (no signal) is a setup failure, such as a bind source that is not there.
+ */
+export function bwrapSetupFailed(raw: string, signal: NodeJS.Signals | null): boolean {
+    return signal === null && parseBwrapJsonStatus(raw).exitCode === undefined;
+}
+
+/** Parses `--json-status-fd` output: the pid bwrap cloned, and the exit code of the command once it has exited. */
+export function parseBwrapJsonStatus(raw: string): { childPid?: number; exitCode?: number } {
+    let childPid: number | undefined;
+    let exitCode: number | undefined;
+    for (const line of raw.split("\n")) {
+        const trimmed = line.trim();
+        if (trimmed === "") continue;
+        try {
+            const parsed = JSON.parse(trimmed) as { "child-pid"?: unknown; "exit-code"?: unknown };
+            if (typeof parsed["child-pid"] === "number") childPid = parsed["child-pid"];
+            if (typeof parsed["exit-code"] === "number") exitCode = parsed["exit-code"];
+        } catch {
+            // Ignore partial line.
+        }
+    }
+    return {
+        ...(childPid === undefined ? {} : { childPid }),
+        ...(exitCode === undefined ? {} : { exitCode }),
+    };
+}

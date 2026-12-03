@@ -26,7 +26,10 @@ One entry point, `src/index.ts`, which names every export.
 - **`askApproval(request, signal)`** answers `allow`, `allow-session`, `decline`, `dismissed` or `expired`, as the word or as
   `{ decision }`. Only the two `allow` words run the call.
 - **Configuration**: `policy-store.ts` (files plus what connectors add, and the relays), `sections.ts` and
-  `section-defaults.ts` (a connector's section of `jig.json`). `jig-api.ts` builds the runtime's own `JigApi`.
+  `section-defaults.ts` (a connector's section of `jig.json`; `sandbox` is a policy key, never a section). `jig-api.ts`
+  builds the runtime's own `JigApi`: `api.sandbox.run` checks its options (a timeout of 1 ms to 2 hours, `writableRoots`
+  only absolute paths without NUL) before the provider sees them, and `api.sandbox.register` lets a host hand in its
+  provider after the runtime is made.
 - **Secrets**: `createSecrets` (`secrets.ts`, `secret-refs.ts`, `secret-backends.ts`).
 - **Masking and capping**: `createMasker` (`mask/`), `capResult`, `cleanupSpills` (`cap.ts`).
 - **Programs**: `execRun`, `execGit` (`exec.ts`), `resolveProgram` (`exec-resolve.ts`), `git-config-guard.ts`.

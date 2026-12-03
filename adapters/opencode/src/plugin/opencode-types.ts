@@ -53,10 +53,14 @@ export interface PermissionEvaluate {
     readonly sessionID?: unknown;
 }
 
-/** A shell about to start, as `shell.hook("create.before")` gets it. */
+/** A shell about to start, as `shell.hook("create.before")` gets it (OpenCode 2.0.27: `{command, cwd, timeout, shell,
+ *  env}`). OpenCode spawns `shell` with `["-c", command]` for a POSIX shell, so changing `shell` changes the program
+ *  that runs the command while `command`, which its permission rules judge, stays as it was. */
 export interface ShellCreateBefore {
     command?: unknown;
     cwd?: unknown;
+    timeout?: unknown;
+    shell?: unknown;
     env?: Record<string, string | undefined> | null;
 }
 
@@ -80,8 +84,11 @@ export interface OpenCodePluginContext {
     readonly mcp: { transform(change: (editor: McpEditor) => unknown): unknown };
 }
 
-/** What a plugin file's default export is. */
+/** What `setup` may give back: OpenCode calls it when the plugin is unloaded. */
+export type Cleanup = () => void | Promise<void>;
+
+/** What a plugin file's default export is. `setup` may give back a `Cleanup`, or nothing. */
 export interface OpenCodePlugin {
     readonly id: string;
-    setup(ctx: OpenCodePluginContext): void | Promise<void>;
+    setup(ctx: OpenCodePluginContext): Cleanup | undefined | Promise<Cleanup | undefined>;
 }

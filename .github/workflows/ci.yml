@@ -60,3 +60,86 @@ jobs:
             git diff --stat
             exit 1
           fi
+
+  # The real OS sandbox on Linux: bubblewrap installed, and every test and packed check that can run in it must, so a
+  # missing or broken sandbox fails here instead of skipping (JIG_REQUIRE_SANDBOX=1).
+  sandbox-linux:
+    name: OS sandbox (Linux bubblewrap)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install bubblewrap
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap
+
+      # Ubuntu 24.04 lets only programs with an AppArmor profile that says `userns` create user namespaces. This gives
+      # bwrap alone such a profile, rather than lifting the restriction for every program.
+      - name: Let bubblewrap create user namespaces under AppArmor
+        run: |
+          if [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" = "1" ]; then
+            printf '%s\n' 'abi <abi/4.0>,' 'include <tunables/global>' \
+              'profile bwrap /usr/bin/bwrap flags=(unconfined) {' '  userns,' '}' \
+              | sudo tee /etc/apparmor.d/bwrap > /dev/null
+            sudo apparmor_parser -r /etc/apparmor.d/bwrap
+          fi
+          bwrap --ro-bind / / --unshare-user --unshare-pid --unshare-net --dev /dev --proc /proc true
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Sandbox escape tests
+        run: node --test --test-timeout=600000 "packages/sandbox/test/*.test.ts"
+        env:
+          JIG_REQUIRE_SANDBOX: "1"
+
+      - name: All tests
+        run: npm test
+        env:
+          JIG_REQUIRE_SANDBOX: "1"
+
+      - name: Packed Pi extension check, bash in the sandbox
+        run: npm run check:pi
+        env:
+          JIG_REQUIRE_SANDBOX: "1"
+
+      - name: Packed OpenCode plugin check, shells in the sandbox
+        run: npm run check:opencode
+        env:
+          JIG_REQUIRE_SANDBOX: "1"
+
+  # The real OS sandbox on macOS: Seatbelt (sandbox-exec) ships with the system.
+  sandbox-macos:
+    name: OS sandbox (macOS Seatbelt)
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Sandbox escape tests
+        run: node --test --test-timeout=600000 "packages/sandbox/test/*.test.ts"
+        env:
+          JIG_REQUIRE_SANDBOX: "1"

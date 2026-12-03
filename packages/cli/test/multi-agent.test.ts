@@ -35,7 +35,8 @@ function all() {
 const errorsOf = (lines: any[]) =>
     lines.filter(
         (line) =>
-            line.status === "error" && !(line.agent === "opencode" && /OpenCode plugin|Jig gateway/.test(line.label)),
+            line.status === "error" &&
+            !(line.agent === "opencode" && /OpenCode plugin|Jig gateway|OpenCode sandbox shell/.test(line.label)),
     );
 
 describe("Claude Code, Pi and OpenCode side by side", () => {
@@ -53,7 +54,7 @@ describe("Claude Code, Pi and OpenCode side by side", () => {
             report.lines.filter((line: any) => line.agent === "pi").map((line: any) => [line.status, line.label]),
             [
                 ["ok", "Pi"],
-                ["warn", "Pi OS sandbox"],
+                ["ok", "Pi OS sandbox"],
                 ["warn", "Pi settings"],
             ],
         );
@@ -61,7 +62,7 @@ describe("Claude Code, Pi and OpenCode side by side", () => {
             report.lines.filter((line: any) => line.agent === "opencode").map((line: any) => [line.status, line.label]),
             [
                 ["ok", "OpenCode"],
-                ["warn", "OpenCode OS sandbox"],
+                ["ok", "OpenCode OS sandbox"],
                 ["warn", "OpenCode auto-approve & repo plugins"],
                 ["warn", "OpenCode plugin"],
                 ["warn", "OpenCode MCP server"],
@@ -113,9 +114,10 @@ describe("Claude Code, Pi and OpenCode side by side", () => {
         assert.equal(settings.mcp.servers.jig.command.includes("--no-look-approval"), true);
         assert.deepEqual(
             settings.permissions.map((rule: any) => rule.action),
-            ["jig_jig", "jig_pr", "jig_release", "jig_logs", "jig_jira", "jig_workflow"],
+            ["jig_jig", "jig_pr", "jig_release", "jig_logs", "jig_jira", "jig_workflow", "jig_review"],
         );
         assert.ok(existsSync(path.join(m.opencodeDir, "plugins", "jig.js")));
+        assert.ok(existsSync(path.join(m.opencodeDir, "jig-sh")));
         assert.deepEqual(m.listed(), ["claude-code", "opencode", "pi"]);
         assert.equal(read(m.files.jig), "{}\n");
         for (const name of ["pi", "claude-code", "opencode"]) {

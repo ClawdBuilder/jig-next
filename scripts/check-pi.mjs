@@ -1,12 +1,16 @@
 // `npm run check:pi`: Jig for Pi packed the way npm ships it, unpacked into an empty folder with no node_modules and no
 // Pi, then loaded the way Pi loads an extension and taken through one session:
 //   1. `npm pack --workspace=@clawdbuilder/jig-pi` runs `prepack` (esbuild) and writes the tarball;
-//   2. the tarball is unpacked and checked: `dist/jig-pi.mjs` is there and is what `pi.extensions` names, no `test/` or
-//      `EGM.md` slipped in, and the bundle names no Pi (`@earendil-works`), no `typebox` and no MCP SDK;
+//   2. the tarball is unpacked and checked: `dist/jig-pi.mjs` is there and is what `pi.extensions` names, the review page
+//      (`dist/review-web/index.html`) is beside it, no `test/` or `EGM.md` slipped in, and the bundle names no Pi
+//      (`@earendil-works`), no `typebox` and no MCP SDK;
 //   3. a fresh Node with an isolated home imports the bundle, hands it a fake Pi `ExtensionAPI`, and runs
 //      `session_start`, the `jig` status tool, a `tool_call` to a protected path (blocked), a workspace `read` (allowed),
-//      a `tool_result` with a secret in it (redacted), a `turn_end` and `session_shutdown`;
+//      a `tool_call` of Jig's `bash` (judged and frozen, never left to the runtime), one `bash` command (run in the OS
+//      sandbox with `structuredContent`, or refused with the fix where this machine has no sandbox), a `tool_result` with a
+//      secret in it (redacted), a `turn_end` and `session_shutdown`;
 //   4. today's `records/YYYY-MM-DD.jsonl` holds the decisions and the turn, with `enforcedBy: "pi"` and `agent: "pi"`.
+// With JIG_REQUIRE_SANDBOX=1 a machine with no working OS sandbox fails the check instead of taking the refusal path.
 //   node scripts/check-pi.mjs [--keep]
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
@@ -15,9 +19,17 @@ import path from "node:path";
 
 const REPO = path.resolve(import.meta.dirname, "..");
 const BUNDLE = "dist/jig-pi.mjs";
-const REQUIRED_FILES = ["package.json", "README.md", BUNDLE, "src/index.ts", "src/extension-main.ts"];
+const REQUIRED_FILES = [
+    "package.json",
+    "README.md",
+    BUNDLE,
+    "dist/review-web/index.html",
+    "src/index.ts",
+    "src/extension-main.ts",
+];
 const FORBIDDEN_TOKENS = ["@earendil-works", "typebox", "@modelcontextprotocol/"];
-const TOOLS = ["jig", "jira", "logs", "pr", "release", "workflow"];
+// Jig's seven tools, and its `bash` in place of Pi's.
+const TOOLS = ["bash", "jig", "jira", "logs", "pr", "release", "review", "workflow"];
 const keep = process.argv.includes("--keep");
 
 function run(file, args, options = {}) {
@@ -114,6 +126,9 @@ const secretRead = await emit("tool_call", {
 });
 const readInput = { path: "README.md" };
 const workspaceRead = await emit("tool_call", { toolName: "read", toolCallId: "t3", input: readInput });
+const bashInput = { command: "echo jig-check" };
+const bashJudged = await emit("tool_call", { toolName: "bash", toolCallId: "t6", input: bashInput });
+const bashRun = await tools.get("bash").execute("t7", bashInput, undefined, undefined, ctx);
 const token = "ghp_" + "Z".repeat(36);
 const cleaned = await emit("tool_result", {
     toolName: "bash",
@@ -137,6 +152,10 @@ console.log(JSON.stringify({
     secretRead,
     workspaceRead: workspaceRead ?? null,
     frozen: Object.isFrozen(readInput),
+    bashJudged: bashJudged ?? null,
+    bashFrozen: Object.isFrozen(bashInput),
+    bashRun,
+    bashSchema: tools.get("bash").outputSchema !== undefined,
     cleaned,
     late,
     statuses,
@@ -157,6 +176,14 @@ function checkLifecycle(bundle, { env, cwd, home, stateDir }) {
     if (seen.secretRead?.block !== true) fail("a read of ~/.aws/credentials was not blocked");
     if (seen.workspaceRead !== null) fail("a workspace read was blocked");
     if (!seen.frozen) fail("the judged arguments of an allowed read were not frozen");
+    if (seen.bashJudged !== null) fail("Jig's bash was blocked in the workspace");
+    if (!seen.bashFrozen) fail("the judged arguments of Jig's bash were not frozen");
+    if (!seen.bashSchema) fail("Jig's bash declares no outputSchema");
+    const bashText = seen.bashRun?.content?.[0]?.text ?? "";
+    const ranInside = seen.bashRun?.structuredContent?.exit_code === 0 && bashText.startsWith("jig-check");
+    const refusedWithFix = seen.bashRun?.isError === true && /OS sandbox is not active[\s\S]*bubblewrap/.test(bashText);
+    if (!ranInside && !refusedWithFix) fail("Jig's bash neither ran in the OS sandbox nor refused with the fix");
+    if (!ranInside && process.env.JIG_REQUIRE_SANDBOX === "1") fail("JIG_REQUIRE_SANDBOX=1, but Jig's bash refused");
     if (seen.leaked || seen.cleaned?.structuredContent === undefined) fail("tool_result did not redact the secret");
     if (seen.late?.isError !== true) fail("a tool call after session_shutdown was not refused");
     const day = new Date().toISOString().slice(0, 10);

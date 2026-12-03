@@ -20,6 +20,10 @@ One entry point, `src/index.ts`, which names every export.
 - **Configuration**: `loadPolicyConfig({ file, maxDepth?, additions? })` (`extends.ts`; checks in `config-parse.ts`) follows
   `extends`. `additions` is what code adds, such as a connector: checked like an extended file, weaker than every file, the
   earlier addition's rules first; it can turn a secret backend on, on top of the files' or the default, and never off.
+- **The `sandbox` key** (`sandbox-config.ts`): `parseSandbox`, `mergeSandbox` and `defaultSandboxConfig` give
+  `LoadedPolicyConfig.sandbox` (`enabled`, `required`, `allowWrite`, `denyRead`, `denyWrite`, `network`, `env.keep`,
+  `programs`); `normalizeDomain`, `domainMatches`, `SANDBOX_NETWORK_ORDER`, `programProblem` and
+  `collectSecretReferences` (the `env:` names a sandboxed shell must not see) are what jig-sandbox builds on.
 - **Judging**: `classify`, `classifyOperation` (`classify.ts`); `decide` (`decide.ts`); `matchShipped`, `SHIPPED_RULES`
   (`shipped-match.ts`, `shipped-rules.ts`); `buildEnvironments` (`environments.ts`).
 - **Paths**: `defaultProtectedPaths`, `stateFolderPaths` (`protected-defaults.ts`); `checkOperationPath`, `mergeProtected`
@@ -47,7 +51,9 @@ One entry point, `src/index.ts`, which names every export.
   decision. A holds file that is there and cannot be read denies every call that is not a read. A rule that names
   `bash` covers every `shell.exec`. A classification rule cannot turn a file write or a shell command into a read.
 - **What `extends` cannot loosen**: production stays production, a mask stays on, protected paths and mask fields add up,
-  and no rule lowers the floor.
+  and no rule lowers the floor. In `sandbox`: `denyRead`, `denyWrite` and `deniedDomains` add up, the network mode is the
+  strictest any file says, an extended file's `allowedDomains` is a ceiling, `required` locks `enabled`, and only your own
+  file may say `enabled: false`, `env.keep` or `programs`. Breaking one is a problem, so callers fail closed.
 - **What your file can override**: `rules` and `classify` are first match wins with yours first, so yours can loosen an
   extended one above the floor (a classification rule of yours can move a call out of an environment a company one put it
   in). Secret settings, other than turning a backend off in an extended file, and sections are defaults.

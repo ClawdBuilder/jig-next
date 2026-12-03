@@ -1,12 +1,13 @@
 // The adapter on a home of its own: finding OpenCode, the doctor's lines, setup and removal (with the person's settings
 // and `opencode.jsonc` left as they are), one setup list shared with another agent, and skills.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { createPiAdapter, readPiSetupManifest } from "@clawdbuilder/jig-pi";
 import {
     AUTO_APPROVE,
+    isJigShim,
     loaderBundle,
     NO_SANDBOX,
     OpenCodeSettingsError,
@@ -15,6 +16,7 @@ import {
     opencodeProtectedPaths,
     opencodeStateDir,
     readOpenCodeSetupManifest,
+    shimText,
     SKILL_MARKER,
 } from "../src/index.ts";
 import { machine, parsed, problems, put, read } from "./support.ts";
@@ -121,6 +123,7 @@ describe("setup and removal", () => {
             [
                 ["write", files.jig],
                 ["install", files.plugin],
+                ["install", files.shim],
                 ["merge", files.settings],
                 ["write", files.list],
             ],
@@ -137,6 +140,14 @@ describe("setup and removal", () => {
         assert.match(loader, /^\/\/ Managed by Jig:/);
         assert.equal(loaderBundle(loader), path.join(bundleDir, "jig-plugin.js"));
         assert.match(loader, /export default createOpenCodePlugin\(\{"nodePath":"\/usr\/bin\/node","gatewayPath":/);
+        assert.ok(loader.includes(`"shimPath":${JSON.stringify(files.shim)}`), "the plugin is told where jig-sh is");
+        assert.ok(loader.includes(`"proxyPath":${JSON.stringify(path.join(bundleDir, "jig-sandbox-proxy.mjs"))}`));
+        assert.equal(
+            read(files.shim),
+            shimText({ nodePath: "/usr/bin/node", shimBundlePath: path.join(bundleDir, "jig-sandbox-shim.mjs") }),
+        );
+        assert.ok(isJigShim(read(files.shim)));
+        assert.equal(statSync(files.shim).mode & 0o777, 0o755, "OpenCode can run jig-sh");
         const manifest = readOpenCodeSetupManifest(ctx.stateDir);
         assert.deepEqual([manifest?.agent, manifest?.appliedAt], ["opencode", "2026-03-04T05:06:07.000Z"]);
         assert.deepEqual(await adapter.planSetup(ctx), []);
@@ -144,10 +155,22 @@ describe("setup and removal", () => {
         await adapter.applySetup(changes);
         assert.equal(read(files.list), listed);
         await remove();
-        for (const file of [files.jig, files.settings, files.plugin, files.list]) {
+        for (const file of [files.jig, files.settings, files.plugin, files.shim, files.list]) {
             assert.equal(existsSync(file), false, file);
         }
         await adapter.removeSetup(manifest!);
+    });
+
+    test("refuses a jig-sh of the person's, and leaves one they took the mark out of", async () => {
+        const theirs = machine();
+        put(theirs.files.shim, '#!/bin/sh\nexec sh "$@"\n');
+        await assert.rejects(theirs.adapter.planSetup(theirs.ctx), OpenCodeSettingsError);
+        assert.equal(existsSync(theirs.files.list), false);
+        const m = machine();
+        await m.setUp();
+        put(m.files.shim, "#!/bin/sh\n# mine now\n");
+        await m.remove();
+        assert.equal(read(m.files.shim), "#!/bin/sh\n# mine now\n");
     });
 
     test("names the folder of jig.json for the gateway and the plugin only when it is not the default", async () => {
@@ -190,7 +213,7 @@ describe("setup and removal", () => {
         const allowing = machine({ allowGatewayTools: true });
         await allowing.setUp();
         const rules = parsed(allowing.files.settings).permissions;
-        assert.equal(rules.length, 6);
+        assert.equal(rules.length, 7);
         assert.ok(rules.every((rule: any) => rule.effect === "allow" && rule.action.startsWith("jig_")));
         await allowing.remove();
         assert.equal(existsSync(allowing.files.settings), false);
@@ -232,25 +255,61 @@ describe("doctor", () => {
             [
                 ["warn", "Jig configuration"],
                 ["ok", "OpenCode"],
-                ["warn", "OpenCode OS sandbox"],
+                ["ok", "OpenCode OS sandbox"],
                 ["warn", "OpenCode auto-approve & repo plugins"],
                 ["warn", "OpenCode plugin"],
                 ["warn", "OpenCode MCP server"],
             ],
         );
-        assert.equal(lines[2]?.detail, NO_SANDBOX);
+        assert.equal(lines[2]?.detail, "bwrap 0.9.0, network off; review is offered");
         assert.equal(lines[3]?.detail, AUTO_APPROVE);
     });
 
-    test("after setup with the bundles built, only the honest warnings are left", async () => {
-        const { adapter, ctx, setUp, build } = machine();
+    test("after setup with the bundles built, only the honest warning is left", async () => {
+        const { adapter, ctx, setUp, build, files } = machine();
         await setUp();
         assert.equal((await adapter.doctor(ctx)).find((line) => line.label === "OpenCode plugin")?.status, "error");
         build();
+        const lines = await adapter.doctor(ctx);
         assert.deepEqual(
-            problems(await adapter.doctor(ctx)).map((line) => line.label),
-            ["OpenCode OS sandbox", "OpenCode auto-approve & repo plugins"],
+            problems(lines).map((line) => line.label),
+            ["OpenCode auto-approve & repo plugins"],
         );
+        assert.equal(lines.find((line) => line.label === "OpenCode sandbox shell")?.status, "ok");
+        put(files.shim, "#!/bin/sh\n");
+        assert.equal(
+            (await adapter.doctor(ctx)).find((line) => line.label === "OpenCode sandbox shell")?.status,
+            "error",
+        );
+    });
+
+    test("says a sandbox that does not start is an error with its fix, and one switched off a warning", async () => {
+        let probed = 0;
+        const broken = machine({
+            probeSandbox: async () => {
+                probed += 1;
+                return {
+                    ok: false,
+                    backend: "bwrap",
+                    reason: "bwrap is not installed",
+                    fix: "sudo apt install bubblewrap",
+                };
+            },
+        });
+        const line = (await broken.adapter.doctor(broken.ctx)).find((one) => one.label === "OpenCode OS sandbox");
+        assert.equal(line?.status, "error");
+        assert.match(line?.detail ?? "", /bwrap is not installed: Jig refuses every OpenCode shell/);
+        assert.equal(line?.fix, "sudo apt install bubblewrap");
+        probed = 0;
+        put(broken.files.jig, JSON.stringify({ sandbox: { enabled: false } }));
+        await broken.setUp();
+        broken.build();
+        const off = await broken.adapter.doctor(broken.ctx);
+        assert.deepEqual(
+            off.filter((one) => /sandbox/i.test(one.label)).map((one) => [one.status, one.label, one.detail]),
+            [["warn", "OpenCode OS sandbox", NO_SANDBOX]],
+        );
+        assert.equal(probed, 0, "a sandbox switched off is not probed");
     });
 
     test("finds the server in opencode.jsonc, and warns about rules that deny Jig's tools", async () => {

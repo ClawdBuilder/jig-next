@@ -8,15 +8,16 @@ import { WITHHELD } from "../src/extension/results.ts";
 import { builtin, fakePi, records } from "./fake-pi.ts";
 
 const TOKEN = `ghp_${"Q".repeat(36)}`;
-const TOOLS = ["jig", "jira", "logs", "pr", "release", "workflow"];
+const TOOLS = ["bash", "jig", "jira", "logs", "pr", "release", "review", "workflow"];
 
 describe("when Pi loads it", () => {
-    test("registers Jig's six tools at once, each with a plain JSON Schema and an optional dir", () => {
+    test("registers Jig's seven tools and its bash at once, each with a plain JSON Schema and an optional dir", () => {
         const pi = fakePi();
         assert.deepEqual([...pi.tools.keys()].sort(), TOOLS);
         for (const tool of pi.tools.values()) {
             assert.equal((tool.parameters as { type?: string }).type, "object", tool.name);
-            assert.equal("outputSchema" in tool, false, tool.name);
+            // Only bash declares what a codemode script gets back, as Pi's built-in bash does.
+            assert.equal("outputSchema" in tool, tool.name === "bash", tool.name);
             assert.ok(!JSON.stringify(tool.parameters).includes("TypeBox"), tool.name);
             assert.ok([undefined, "sequential"].includes(tool.executionMode), tool.name);
             assert.ok(tool.label !== "" && tool.description !== "", tool.name);

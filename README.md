@@ -52,8 +52,10 @@ flowchart LR
 
 - **The hook** judges every built-in tool call (`Read`, `Write`, `Edit`, `Bash`, …). It loads only the policy
   engine. It keeps nothing between calls, and it blocks the call if anything goes wrong.
-- **The OS sandbox** confines what a shell command can reach. `jig setup` writes the agent's sandbox and deny rules from
-  the same protected paths the hook uses.
+- **The OS sandbox** confines what a shell command can reach, from the same protected paths the hook uses. For Claude
+  Code, `jig setup` writes Claude Code's own sandbox and deny rules. For Pi and OpenCode, Jig runs the shell itself in
+  [jig-sandbox](packages/sandbox/README.md): bubblewrap on Linux, Seatbelt on macOS. A sandbox that cannot start refuses
+  the command and says how to fix it.
 - **The gateway** is an MCP server. It runs Jig's connectors and proxies vendors' MCP servers, whose tools it pins by
   SHA-256. It asks the person through the agent's native MCP form or a local browser page.
 - **Adapters** set up an agent (`jig setup`), check it (`jig doctor`) and copy skills into it (`jig skills sync`).
@@ -89,16 +91,16 @@ jig ui                                               # the read-only workbench i
 jig setup pi --dry-run
 jig setup pi --yes        # lists npm:@clawdbuilder/jig-pi, the Jig for Pi extension, last among Pi's packages
 pi install npm:@clawdbuilder/jig-pi                  # installs it now
-jig doctor
+jig doctor                # says whether Jig's OS sandbox works here (Linux: sudo apt install bubblewrap)
 ```
 
 ### OpenCode
 
 ```bash
-npm run build:opencode                               # the plugin and gateway bundles, from a checkout
+npm run build:opencode                               # the plugin, gateway, sandbox shim and proxy bundles, from a checkout
 jig setup opencode --dry-run
-jig setup opencode --yes  # writes plugins/jig.js and the jig MCP server in OpenCode's opencode.json
-jig doctor
+jig setup opencode --yes  # writes plugins/jig.js, jig-sh and the jig MCP server in OpenCode's opencode.json
+jig doctor                # says whether Jig's OS sandbox works here
 ```
 
 [Getting started](docs/getting-started.md) covers installation, removal and trying Jig in an isolated profile.

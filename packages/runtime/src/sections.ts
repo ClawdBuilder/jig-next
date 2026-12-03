@@ -37,6 +37,7 @@ const POLICY_KEYS: ReadonlySet<string> = new Set([
     "maskFields",
     "secrets",
     "sections",
+    "sandbox",
     "extends",
     "$schema",
 ]);

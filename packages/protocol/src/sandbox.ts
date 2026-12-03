@@ -12,6 +12,9 @@ export interface SandboxRunOptions {
     signal?: AbortSignal;
     /** The most output kept: the end of it, when there is more. Default 256 KiB. */
     maxOutputBytes?: number;
+    /** More folders the command may write, such as a bound repository: absolute. The sandbox checks each against the same
+     *  floor as its own roots (never the root, the home folder, or a folder holding Jig's configuration or state). */
+    writableRoots?: readonly string[];
 }
 
 /** How a command run in the sandbox ended. */

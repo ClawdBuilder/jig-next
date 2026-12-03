@@ -1,9 +1,12 @@
 // A fake Pi for the extension: the parts of `ExtensionAPI` and `ExtensionContext` it uses, with a home of its own. Pi
 // itself is never run.
+import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import type { ManagedSandbox, StreamRunOptions, StreamRunResult } from "@clawdbuilder/jig-sandbox";
 import { createJigPiExtension } from "../src/extension/extension.ts";
 import type { JigPiOptions } from "../src/extension/extension.ts";
+import type { PiSandboxInput } from "../src/extension/session.ts";
 import type {
     PiContext,
     PiExtensionApi,
@@ -20,7 +23,86 @@ export interface Asked {
     options: { signal?: AbortSignal; timeout?: number; blockedKind?: string } | undefined;
 }
 
+/** What a fake sandbox was made with and asked to run. */
+export interface SandboxLog {
+    made: PiSandboxInput[];
+    ran: Array<{ command: string; options: StreamRunOptions }>;
+    stopped: number;
+}
+
+/**
+ * A sandbox that needs no bubblewrap: `active` and `mode` as given, and commands run by `/bin/sh` on the host (tests
+ * run harmless ones), or answered by `answer`. What it is made with and asked to run is logged.
+ */
+export function fakeSandbox(
+    options: {
+        active?: boolean;
+        mode?: "off" | "filtered" | "open";
+        note?: string;
+        answer?: (command: string) => Partial<StreamRunResult>;
+    } = {},
+): { make: (input: PiSandboxInput) => ManagedSandbox; log: SandboxLog } {
+    const log: SandboxLog = { made: [], ran: [], stopped: 0 };
+    const active = options.active ?? true;
+    const mode = options.mode ?? "off";
+    const make = (input: PiSandboxInput): ManagedSandbox => {
+        log.made.push(input);
+        const exec = async (command: string, runOptions: StreamRunOptions): Promise<StreamRunResult> => {
+            log.ran.push({ command, options: runOptions });
+            let output = "";
+            let code: number | null = 0;
+            if (options.answer === undefined) {
+                try {
+                    output = execFileSync("/bin/sh", ["-c", command], {
+                        cwd: runOptions.cwd,
+                        encoding: "utf8",
+                        stdio: ["ignore", "pipe", "pipe"],
+                    });
+                } catch (error) {
+                    const failed = error as { status?: number; stdout?: string; stderr?: string };
+                    code = failed.status ?? 1;
+                    output = `${failed.stdout ?? ""}${failed.stderr ?? ""}`;
+                }
+            }
+            runOptions.onData?.(output);
+            return {
+                code,
+                output,
+                fullOutput: output,
+                timedOut: false,
+                truncated: false,
+                wallTimeSeconds: 0.01,
+                audit: { removed: [] },
+                ...(options.answer?.(command) ?? {}),
+            };
+        };
+        return {
+            active,
+            backend: active ? "bwrap" : "none",
+            effectiveMode: mode,
+            ...(active ? { mode } : {}),
+            ...(options.note === undefined ? {} : { note: options.note }),
+            sessionTmp: path.join(input.stateDir, "fake-tmp"),
+            canWrite: () => true,
+            whenReady: async () => undefined,
+            probe: async () => ({ ok: active, backend: active ? "bwrap" : "none" }),
+            exec,
+            run: async (command, runOptions) => {
+                const res = await exec(command, runOptions);
+                return { code: res.code, output: res.output, timedOut: res.timedOut, truncated: res.truncated };
+            },
+            sweep: () => ({ removed: [] }),
+            stop: async () => {
+                log.stopped++;
+            },
+        };
+    };
+    return { make, log };
+}
+
 export interface FakePiOptions extends Omit<JigPiOptions, "env" | "home" | "selfSource"> {
+    /** More environment for the session, such as a role policy. */
+    moreEnv?: NodeJS.ProcessEnv;
     mode?: PiMode;
     /** What the person picks: a choice, or a function of the question. Default: nothing (Esc). */
     answer?: string | ((asked: Asked) => string | undefined | Promise<string | undefined>);
@@ -55,6 +137,7 @@ export function fakePi(options: FakePiOptions = {}) {
         XDG_STATE_HOME: path.join(root, "xdg-state"),
         JIG_STATE_DIR: stateDir,
         PI_CODING_AGENT_DIR: path.join(home, ".pi", "agent"),
+        ...options.moreEnv,
     };
 
     const tools = new Map<string, PiToolDefinition>();
@@ -100,12 +183,15 @@ export function fakePi(options: FakePiOptions = {}) {
         },
     } as PiContext;
 
-    const { mode: _mode, answer: _answer, otherTools: _other, jig: _jig, ...rest } = options;
+    const { mode: _mode, answer: _answer, otherTools: _other, jig: _jig, moreEnv: _more, ...rest } = options;
+    // A sandbox that needs no bubblewrap, unless the test gives one.
+    const sandbox = fakeSandbox();
     createJigPiExtension({
         env,
         home,
         selfSource: realpathSync(self),
         now: () => new Date("2026-05-06T07:08:09.000Z"),
+        sandbox: sandbox.make,
         ...rest,
     })(api);
 
@@ -139,6 +225,7 @@ export function fakePi(options: FakePiOptions = {}) {
         emit,
         call,
         execute,
+        sandboxLog: sandbox.log,
     };
 }
 

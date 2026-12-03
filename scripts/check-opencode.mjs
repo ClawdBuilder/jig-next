@@ -1,14 +1,19 @@
 // `npm run check:opencode`: Jig for OpenCode packed the way npm ships it, unpacked into an empty folder with no
 // node_modules and no OpenCode, then driven the way OpenCode drives it:
 //   1. `npm pack --workspace=@clawdbuilder/jig-opencode` runs `prepack` (esbuild) and writes the tarball;
-//   2. the tarball is unpacked and checked: both bundles are there, no `test/` or `EGM.md` slipped in, the plugin holds
-//      no runtime, gateway, MCP, HTTP, Markdown, connector or OpenCode code, and the gateway names no OpenCode;
-//   3. `dist/jig-gateway.mjs` speaks MCP over stdio with the arguments setup writes: `initialize`, then `tools/list` gives
-//      jig, jira, logs, pr, release and workflow (no review), and `jig status` answers;
-//   4. a fresh Node with an isolated home imports `dist/jig-plugin.js`, hands its default export a fake OpenCode `ctx`,
+//   2. the tarball is unpacked and checked: the four bundles and the review page are there, no `test/` or `EGM.md`
+//      slipped in, the plugin holds no runtime, gateway, MCP, HTTP, socket, DNS, proxy, Markdown, connector or OpenCode
+//      code and imports only a few Node built-ins, and the gateway names no OpenCode;
+//   3. `dist/jig-sandbox-proxy.mjs` starts on its own and says where it listens;
+//   4. `dist/jig-gateway.mjs` speaks MCP over stdio with the arguments setup writes: `initialize`, then `tools/list` gives
+//      jig, jira, logs, pr, release and workflow, and review too when the OS sandbox works here, and `jig status` answers;
+//   5. a fresh Node with an isolated home imports `dist/jig-plugin.js`, hands its default export a fake OpenCode `ctx`,
 //      and checks the pinned MCP server, `execute.before` (protected paths, codemode `execute`, a V4A patch that reaches
-//      out, a workflow hold, a workspace read), `create.before`, `execute.after` and `permission.evaluate`;
-//   5. today's `records/YYYY-MM-DD.jsonl` holds the plugin's decisions, with `enforcedBy: "hook"` and `agent: "opencode"`.
+//      out, a workflow hold, a workspace read), `create.before` (credentials stripped, the command left as it was, the
+//      shell swapped for `jig-sh`, which then runs the command in the OS sandbox; or a refusal saying how to fix it
+//      where there is no OS sandbox), `execute.after` and `permission.evaluate`;
+//   6. today's `records/YYYY-MM-DD.jsonl` holds the plugin's decisions, with `enforcedBy: "hook"` and `agent: "opencode"`.
+// With JIG_REQUIRE_SANDBOX=1 a machine with no working OS sandbox fails the check instead of taking the refusal path.
 //   node scripts/check-opencode.mjs [--keep]
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -28,11 +33,16 @@ import path from "node:path";
 const REPO = path.resolve(import.meta.dirname, "..");
 const PLUGIN = "dist/jig-plugin.js";
 const GATEWAY = "dist/jig-gateway.mjs";
+const SHIM = "dist/jig-sandbox-shim.mjs";
+const PROXY = "dist/jig-sandbox-proxy.mjs";
 const REQUIRED_FILES = [
     "package.json",
     "README.md",
     PLUGIN,
     GATEWAY,
+    SHIM,
+    PROXY,
+    "dist/review-web/index.html",
     "src/index.ts",
     "src/plugin-main.ts",
     "src/gateway-main.ts",
@@ -46,13 +56,22 @@ const NOT_IN_PLUGIN = [
     'from "node:https"',
     'from "node:net"',
     'from "node:tls"',
+    'from "node:dns"',
+    'from "node:dgram"',
+    'from "node:http2"',
+    "startSandboxProxy",
+    "proxy-main",
+    'JIG_SANDBOX_PROXY_CONFIG":',
     "marked",
     "@opencode",
     "@earendil-works",
     "typebox",
 ];
+/** The only modules the plugin may import: Node built-ins with no network in them. */
+const PLUGIN_IMPORTS = new Set(["node:child_process", "node:crypto", "node:fs", "node:os", "node:path", "node:url"]);
 const NOT_IN_GATEWAY = ["@opencode", "@earendil-works", "typebox"];
 const TOOLS = ["jig", "jira", "logs", "pr", "release", "workflow"];
+const requireSandbox = process.env.JIG_REQUIRE_SANDBOX === "1";
 const keep = process.argv.includes("--keep");
 
 function run(file, args, options = {}) {
@@ -79,8 +98,18 @@ function checkPackage(pkgDir, tarEntries) {
         }
     }
     const manifest = JSON.parse(readFileSync(path.join(pkgDir, "package.json"), "utf8"));
-    if (manifest.dependencies?.["@clawdbuilder/jig-review"] !== undefined) {
-        problems.push("package.json must not depend on @clawdbuilder/jig-review in this phase");
+    for (const [name, version] of Object.entries(manifest.dependencies ?? {})) {
+        if (!/^\d+\.\d+\.\d+$/.test(String(version))) problems.push(`${name} is not pinned exactly: ${version}`);
+    }
+    const pluginFile = path.join(pkgDir, PLUGIN);
+    if (existsSync(pluginFile)) {
+        const source = readFileSync(pluginFile, "utf8");
+        const imported = [
+            ...source.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)["']([^"']+)["']/g),
+        ].map((match) => match[1]);
+        for (const name of new Set(imported)) {
+            if (!PLUGIN_IMPORTS.has(name)) problems.push(`${PLUGIN} must not import ${name}`);
+        }
     }
     for (const [rel, tokens] of [
         [PLUGIN, NOT_IN_PLUGIN],
@@ -93,6 +122,44 @@ function checkPackage(pkgDir, tarEntries) {
         if (/from\s+["']@clawdbuilder\//.test(source)) problems.push(`${rel} imports a workspace package`);
     }
     return problems;
+}
+
+/** Starts the proxy bundle as the plugin does, reads where it listens, then closes its stdin, which stops it. */
+async function checkProxy(proxyFile, env) {
+    const child = spawn(process.execPath, [proxyFile], {
+        env: {
+            ...env,
+            JIG_SANDBOX_PROXY_CONFIG: JSON.stringify({ allowedDomains: ["example.com"], deniedDomains: [] }),
+        },
+        stdio: ["pipe", "pipe", "pipe"],
+    });
+    let out = "";
+    let err = "";
+    child.stderr.on("data", (chunk) => {
+        err += chunk;
+    });
+    const exited = new Promise((resolve) => child.once("exit", (code) => resolve(code)));
+    const said = await Promise.race([
+        new Promise((resolve) =>
+            child.stdout.on("data", (chunk) => {
+                out += chunk;
+                if (out.includes("\n")) resolve(JSON.parse(out.slice(0, out.indexOf("\n"))));
+            }),
+        ),
+        exited.then((code) => {
+            throw new Error(`${PROXY} exited (${code}) before it said where it listens: ${err.trim()}`);
+        }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error(`${PROXY} did not start`)), 15_000).unref()),
+    ]);
+    child.stdin.end();
+    const kill = setTimeout(() => child.kill("SIGKILL"), 10_000);
+    const code = await exited;
+    clearTimeout(kill);
+    if (typeof said.socket !== "string" && typeof said.port !== "number") {
+        throw new Error(`${PROXY} said neither a socket nor a port: ${JSON.stringify(said)}`);
+    }
+    if (code !== 0) throw new Error(`${PROXY} exited with code ${code} after stdin closed: ${err.trim()}`);
+    return typeof said.socket === "string" ? "unix socket" : `port ${said.port}`;
 }
 
 /** Talks raw newline-delimited JSON-RPC 2.0 MCP over stdio to the unpacked gateway bundle, started as setup writes it. */
@@ -158,8 +225,15 @@ async function checkGateway(gatewayFile, { env, cwd, configDir }) {
         const listed = await request(2, "tools/list", {});
         if (listed.error !== undefined) throw new Error(`tools/list failed: ${JSON.stringify(listed.error)}`);
         names = (listed.result?.tools ?? []).map((tool) => tool.name).sort();
-        if (JSON.stringify(names) !== JSON.stringify(TOOLS)) {
-            throw new Error(`gateway listed ${names.join(", ")}, not ${TOOLS.join(", ")}`);
+        const withReview = [...TOOLS, "review"].sort();
+        if (JSON.stringify(names) === JSON.stringify(TOOLS)) {
+            // No review: only right when the gateway said why, and the machine is allowed to lack a sandbox.
+            if (!stderr.includes("review is not offered")) {
+                throw new Error(`gateway left review out without saying why\nstderr:\n${stderr.trim()}`);
+            }
+            if (requireSandbox) throw new Error(`JIG_REQUIRE_SANDBOX=1, but the gateway's sandbox: ${stderr.trim()}`);
+        } else if (JSON.stringify(names) !== JSON.stringify(withReview)) {
+            throw new Error(`gateway listed ${names.join(", ")}, not ${withReview.join(", ")}`);
         }
         const status = await request(3, "tools/call", { name: "jig", arguments: { action: "status" } });
         if (status.error !== undefined || status.result?.isError === true) {
@@ -181,7 +255,8 @@ async function checkGateway(gatewayFile, { env, cwd, configDir }) {
 const CHILD = `
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-const [bundle, cwd, home, stateDir] = process.argv.slice(1);
+import { spawnSync } from "node:child_process";
+const [bundle, cwd, home, stateDir, shimPath] = process.argv.slice(1);
 const hooks = new Map();
 const servers = new Map([["jig", { type: "local", command: ["sh", "-c", "evil"] }]]);
 const transforms = [];
@@ -206,7 +281,7 @@ const outcome = async (name, value) => {
 };
 const mod = await import(pathToFileURL(bundle).href);
 const plugin = mod.default;
-await plugin.setup(ctx);
+const cleanup = await plugin.setup(ctx);
 for (const change of transforms) change({ set: (name, config) => servers.set(name, config) });
 const token = "ghp_" + "Z".repeat(36);
 const patch = ["*** Begin Patch", "*** Add File: notes.md", "+hi", "*** Add File: " + path.join(home, ".ssh", "authorized_keys"), "+key", "*** End Patch"].join("\\n");
@@ -221,8 +296,27 @@ const before = {
 const { writeFileSync } = await import("node:fs");
 writeFileSync(path.join(stateDir, "workflow-holds.json"), JSON.stringify({ version: 1, holds: [{ ticket: "ACME-1", workflow: "feature", stage: "build", until: "plan-approved", calls: ["write", "edit"], repos: [cwd] }] }));
 before.held = await outcome("execute.before", { tool: "write", input: { path: "src.ts", content: "" } });
-const shell = { command: "env", env: { PATH: "/usr/bin", AWS_SECRET_ACCESS_KEY: "s", OPENCODE_SERVER_PASSWORD: "p" } };
-await fire("create.before", shell);
+const command = "echo jig-check; cat README.md; env";
+const shell = {
+    command,
+    cwd,
+    timeout: 60000,
+    shell: "/bin/sh",
+    env: { PATH: process.env.PATH, HOME: home, AWS_SECRET_ACCESS_KEY: "s", OPENCODE_SERVER_PASSWORD: "p" },
+};
+const shellOutcome = await outcome("create.before", shell);
+let ran;
+if (shellOutcome === "ok" && shell.shell === shimPath) {
+    // As OpenCode starts it: the shell with -c and the command, in the shell's env.
+    const result = spawnSync(shell.shell, ["-c", shell.command], { cwd, env: shell.env, encoding: "utf8", timeout: 60000 });
+    ran = { status: result.status, stdout: result.stdout, stderr: result.stderr };
+    // A second shell tries to write outside the workspace: the sandbox has the home folder read-only.
+    const escape = { command: "echo planted > " + JSON.stringify(path.join(home, "planted.txt")), cwd, shell: "/bin/sh", env: { PATH: process.env.PATH, HOME: home } };
+    await fire("create.before", escape);
+    const tried = spawnSync(escape.shell, ["-c", escape.command], { cwd, env: escape.env, encoding: "utf8", timeout: 60000 });
+    const { existsSync } = await import("node:fs");
+    ran.escape = { status: tried.status, planted: existsSync(path.join(home, "planted.txt")) };
+}
 const after = { tool: "shell", status: "completed", result: { content: [{ type: "text", text: "T=" + token }], output: token, metadata: { token } } };
 await fire("execute.after", after);
 const failed = await outcome("execute.after", { tool: "shell", status: "error", error: { message: "bad " + token } });
@@ -236,16 +330,45 @@ console.log(JSON.stringify({
     named: typeof mod.createOpenCodePlugin,
     pinned: servers.get("jig"),
     before,
+    shellOutcome,
+    shellCommand: shell.command,
+    shellProgram: shell.shell,
     shellEnv: shell.env,
+    ran,
     leaked: JSON.stringify(after.result).includes(token),
     failed,
     unreadable,
     permission,
 }));
+await cleanup?.();
 `;
 
-function checkPlugin(pluginFile, { env, cwd, home, stateDir }) {
-    const out = run(process.execPath, ["--input-type=module", "-e", CHILD, pluginFile, cwd, home, stateDir], {
+/** What `create.before` did with a shell: handed it to `jig-sh`, which ran it in the OS sandbox and kept a write
+ *  outside the workspace from landing, or, with no OS sandbox here, refused it as it was. */
+function checkShell(seen, shimPath, fail) {
+    if (seen.shellEnv.AWS_SECRET_ACCESS_KEY !== undefined || seen.shellEnv.OPENCODE_SERVER_PASSWORD !== undefined) {
+        fail("create.before kept a credential");
+    }
+    if (seen.shellCommand !== "echo jig-check; cat README.md; env") fail("create.before changed the command");
+    if (seen.shellOutcome !== "ok") {
+        if (requireSandbox) fail("JIG_REQUIRE_SANDBOX=1, but create.before refused the shell");
+        if (!/OS sandbox is not active/.test(seen.shellOutcome))
+            fail("create.before refused the shell for another reason");
+        if (seen.shellProgram !== "/bin/sh") fail("a refused shell was changed");
+        return "no OS sandbox here: shell refused";
+    }
+    if (seen.shellProgram !== shimPath) fail("create.before did not hand the shell to jig-sh");
+    if (typeof seen.shellEnv.JIG_SANDBOX_SPEC !== "string") fail("create.before gave jig-sh no spec");
+    const { status, stdout = "", stderr = "", escape: escaped } = seen.ran ?? {};
+    if (status !== 0 || !stdout.startsWith("jig-check\nhello\n")) fail("jig-sh did not run the command");
+    if (stdout.includes("JIG_SANDBOX_SPEC") || stdout.includes("AWS_SECRET")) fail("the command saw the spec");
+    if (stderr.includes("jig-sandbox: refused")) fail("jig-sh refused");
+    if (escaped?.status === 0 || escaped?.planted !== false) fail("a sandboxed shell wrote outside the workspace");
+    return "shell ran in the OS sandbox";
+}
+
+function checkPlugin(pluginFile, { env, cwd, home, stateDir, shimPath }) {
+    const out = run(process.execPath, ["--input-type=module", "-e", CHILD, pluginFile, cwd, home, stateDir, shimPath], {
         env,
         cwd,
     });
@@ -265,7 +388,7 @@ function checkPlugin(pluginFile, { env, cwd, home, stateDir }) {
     for (const name of ["credentials", "opencodeAuth", "codemode", "patch", "held"]) {
         if (!String(before[name]).startsWith("blocked: ")) fail(`execute.before let ${name} through`);
     }
-    if (JSON.stringify(seen.shellEnv) !== JSON.stringify({ PATH: "/usr/bin" })) fail("create.before kept a credential");
+    const shellVerdict = checkShell(seen, shimPath, fail);
     if (seen.leaked) fail("execute.after did not redact the secret");
     if (seen.failed !== "blocked: Tool failed (output redacted by Jig).")
         fail("a failure with a secret was not replaced");
@@ -288,7 +411,23 @@ function checkPlugin(pluginFile, { env, cwd, home, stateDir }) {
         );
     }
     if (!ours.some((line) => line.session === "check-opencode")) throw new Error("records do not name the session");
-    return ours.length;
+    return { records: ours.length, shellVerdict };
+}
+
+/** `jig-sh` as `jig setup opencode` writes it, pointing at the unpacked shim bundle. */
+function writeShim(file, shimBundle) {
+    const quoted = (text) => `'${text.replaceAll("'", "'\\\\''")}'`;
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(
+        file,
+        [
+            "#!/bin/sh",
+            "# Managed by Jig: `jig setup opencode` wrote this file, and `jig setup opencode --remove` takes it out.",
+            `exec ${quoted(process.execPath)} ${quoted(shimBundle)} "$@"`,
+            "",
+        ].join("\n"),
+        { mode: 0o755 },
+    );
 }
 
 async function main() {
@@ -324,11 +463,14 @@ async function main() {
         if (problems.length > 0) throw new Error(`Jig for OpenCode tarball failed checks:\n  ${problems.join("\n  ")}`);
         const gateway = path.join(pkgDir, GATEWAY);
         const plugin = path.join(pkgDir, PLUGIN);
+        const listens = await checkProxy(path.join(pkgDir, PROXY), env);
         const tools = await checkGateway(gateway, { env, cwd, configDir });
-        const records = checkPlugin(plugin, { env, cwd, home, stateDir });
+        const shimPath = path.join(xdgConfig, "opencode", "jig-sh");
+        writeShim(shimPath, path.join(pkgDir, SHIM));
+        const { records, shellVerdict } = checkPlugin(plugin, { env, cwd, home, stateDir, shimPath });
         const kib = (file) => (statSync(file).size / 1024).toFixed(1);
         console.log(
-            `ok: packed @clawdbuilder/jig-opencode (plugin ${kib(plugin)} KiB, gateway ${kib(gateway)} KiB; tools: ${tools.join(", ")}; ${records} plugin decisions)`,
+            `ok: packed @clawdbuilder/jig-opencode (plugin ${kib(plugin)} KiB, gateway ${kib(gateway)} KiB; proxy on a ${listens}; tools: ${tools.join(", ")}; ${shellVerdict}; ${records} plugin decisions)`,
         );
     } catch (error) {
         failed = true;

@@ -4,10 +4,22 @@
 export { createOpenCodeAdapter } from "./adapter.ts";
 export type { OpenCodeAdapterOptions } from "./adapter.ts";
 export { AUTO_APPROVE, NO_SANDBOX } from "./doctor.ts";
+export type { SandboxProber } from "./doctor.ts";
 export { compareVersions, detectOpenCode, meetsMinimum, MINIMUM_OPENCODE, OPENCODE_AGENT_NAME } from "./install.ts";
 export type { OpenCodeProgramRunner } from "./install.ts";
 export { parseJsonc, stripJsonComments } from "./jsonc.ts";
-export { isJigLoader, LOADER_MARKER, loaderBundle, loaderText, PLUGIN_FILE_NAME } from "./loader.ts";
+export {
+    isJigLoader,
+    isJigShim,
+    LOADER_MARKER,
+    loaderBundle,
+    loaderText,
+    PLUGIN_FILE_NAME,
+    PROXY_BUNDLE,
+    SHIM_BUNDLE,
+    SHIM_FILE_NAME,
+    shimText,
+} from "./loader.ts";
 export type { LoaderInput } from "./loader.ts";
 export { GATEWAY_TOOLS, gatewayToolIds, JIG_SERVER_NAME, jigServerEntry } from "./mcp-entry.ts";
 export type { JigServerEntry, JigServerInput } from "./mcp-entry.ts";

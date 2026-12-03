@@ -21,6 +21,8 @@
         "@clawdbuilder/jig-logs": "0.1.1",
         "@clawdbuilder/jig-policy": "0.1.1",
         "@clawdbuilder/jig-protocol": "0.1.1",
+        "@clawdbuilder/jig-review": "0.1.1",
+        "@clawdbuilder/jig-sandbox": "0.1.1",
         "@clawdbuilder/jig-workflow": "0.1.1"
     },
     "files": [

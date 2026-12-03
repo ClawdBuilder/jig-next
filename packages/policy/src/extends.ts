@@ -25,6 +25,8 @@ import {
 import type { Fail, Listed, PassSettings, PathLists, SecretSettings } from "./config-parse.ts";
 import { buildEnvironments } from "./environments.ts";
 import type { Environments, PolicyProblem } from "./environments.ts";
+import { mergeSandbox, parseSandbox } from "./sandbox-config.ts";
+import type { SandboxLayer, SandboxPolicyConfig } from "./sandbox-config.ts";
 import { errorMessage, isObject } from "./values.ts";
 
 /** What one file may hold for the policy engine. Any other top-level key is a section, such as a connector's. */
@@ -36,6 +38,8 @@ export interface PolicyFileConfig {
     maskFields?: string[];
     secrets?: SecretSettings;
     sections?: Record<string, unknown>;
+    /** What jig-sandbox locks around the shell: merged only tighter (sandbox-config.ts). */
+    sandbox?: unknown;
     /** Paths of files to build on: absolute, `~/...`, or relative to the file that says so. */
     extends?: string | string[];
 }
@@ -67,6 +71,8 @@ export interface LoadedPolicyConfig {
         commands: Record<string, string[]>;
         pass: PassSettings;
     };
+    /** The `sandbox` key of every file, merged only tighter. */
+    sandbox: SandboxPolicyConfig;
     /** Sections of the extended files, merged. */
     sectionDefaults: Record<string, unknown>;
     /** Sections of your own file, as written. */
@@ -85,6 +91,7 @@ const POLICY_KEYS: ReadonlySet<string> = new Set([
     "maskFields",
     "secrets",
     "sections",
+    "sandbox",
     "extends",
     "$schema",
 ]);
@@ -185,6 +192,7 @@ interface Layer {
     maskFields: string[];
     secrets: SecretSettings;
     sections: Record<string, unknown>;
+    sandbox?: SandboxLayer;
 }
 
 /** Objects merge key by key; anything else of the later one replaces the earlier. */
@@ -222,6 +230,7 @@ function parseLayer(source: Source, extended: boolean, problems: PolicyProblem[]
         maskFields: part("maskFields", parseMaskFields, []),
         secrets: part("secrets", parseSecrets, {}),
         sections: sectionsOf(value, fail),
+        ...(value.sandbox === undefined ? {} : { sandbox: parseSandbox(value.sandbox, fail) }),
     };
     if (extended && layer.secrets.disabledBackends !== undefined) {
         fail("secrets.disabledBackends", "only your own jig.json turns a backend off");
@@ -299,6 +308,13 @@ function merge(
             {},
         ),
         sections: personal?.sections ?? {},
+        sandbox: mergeSandbox(
+            extended.flatMap((layer) =>
+                layer.sandbox === undefined ? [] : [{ file: layer.file, layer: layer.sandbox }],
+            ),
+            personal?.sandbox === undefined ? undefined : { file: personal.file, layer: personal.sandbox },
+            (source, key, message) => problems.push({ source, key, message }),
+        ),
     };
 }
 

@@ -1,6 +1,7 @@
 // Jig's OpenCode plugin: `{ id: "jig", setup(ctx) }`. In `setup` it pins Jig's MCP server, then hooks every tool call
-// before it runs and after, every permission question, and every shell that starts. It loads only the policy engine: no
-// runtime, no gateway, no MCP and no network. Anything that stops a call from being judged blocks it.
+// before it runs and after, every permission question, and every shell that starts, which it hands to `jig-sh` to run
+// in the OS sandbox. It loads only the policy engine and the pure part of jig-sandbox: no runtime, no gateway, no MCP
+// and no network. Anything that stops a call from being judged blocks it.
 import { homedir } from "node:os";
 import { isAbsolute } from "node:path";
 import { createRedactor } from "@clawdbuilder/jig-policy";
@@ -9,6 +10,8 @@ import { guardCall, Refusal, tightenPermission } from "./guard.ts";
 import type { GuardSettings } from "./guard.ts";
 import type { OpenCodePlugin, OpenCodePluginContext, ToolCallBefore } from "./opencode-types.ts";
 import { cleanResult, redactorFor, stripShellEnv, WITHHELD } from "./results.ts";
+import { createShellSandbox } from "./sandbox.ts";
+import type { ShellSandboxOptions } from "./sandbox.ts";
 import { createJigTools } from "./tools.ts";
 
 export const PLUGIN_ID = "jig";
@@ -26,11 +29,20 @@ export interface OpenCodePluginOptions {
     /** Default: `HOME` of the environment. */
     home?: string;
     now?: () => Date;
-    /** Files of Jig's own that no tool may write: the plugin's and the gateway's. */
+    /** Files of Jig's own that no tool may write: the plugin's, the gateway's, the shim's and the proxy's. */
     ownFiles?: readonly string[];
+    /** `jig-sh`, the sandbox shell setup writes beside OpenCode's settings. Without it, a shell is refused while the
+     *  sandbox is on. */
+    shimPath?: string;
+    /** The filtered-network proxy bundle, `jig-sandbox-proxy.mjs`. */
+    proxyPath?: string;
+    /** Checks whether the OS sandbox works. Default: jig-sandbox's probe. A test gives its own. */
+    probeSandbox?: ShellSandboxOptions["probe"];
 }
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+/** OpenCode's tools that run a shell command. */
+const SHELL_TOOLS = new Set(["shell", "bash"]);
 
 /** The tool a call names. Throws for a call that names none. */
 function toolOf(call: ToolCallBefore): string {
@@ -52,6 +64,16 @@ export function createPlugin(options: OpenCodePluginOptions): OpenCodePlugin {
         now: options.now ?? (() => new Date()),
         ...(options.configDir === undefined ? {} : { configDir: options.configDir }),
         ownFiles: options.ownFiles ?? [],
+    };
+    const sandboxOptions: ShellSandboxOptions = {
+        env,
+        home: settings.home,
+        nodePath: options.nodePath,
+        ownFiles: settings.ownFiles,
+        ...(options.configDir === undefined ? {} : { configDir: options.configDir }),
+        ...(options.shimPath === undefined ? {} : { shimPath: options.shimPath }),
+        ...(options.proxyPath === undefined ? {} : { proxyPath: options.proxyPath }),
+        ...(options.probeSandbox === undefined ? {} : { probe: options.probeSandbox }),
     };
     const entry = jigServerEntry({
         nodePath: options.nodePath,
@@ -78,13 +100,15 @@ export function createPlugin(options: OpenCodePluginOptions): OpenCodePlugin {
                 () => pinned,
             );
             const redactor = redactorFor(env);
+            const sandbox = createShellSandbox(sandboxOptions);
 
             ctx.tool.hook("execute.before", async (call) => {
                 try {
                     const tool = toolOf(call);
                     // The gateway judges its own tools, and asks its own questions in a form.
                     if (await tools.isJig(tool)) return;
-                    guardCall(settings, tool, call.input, call.sessionID, folderOf(ctx));
+                    const sandboxed = SHELL_TOOLS.has(tool) ? await sandbox.activeForShell() : false;
+                    guardCall(settings, tool, call.input, call.sessionID, folderOf(ctx), sandboxed);
                 } catch (error) {
                     if (error instanceof Refusal) throw error;
                     const why = createRedactor().text(messageOf(error));
@@ -101,8 +125,16 @@ export function createPlugin(options: OpenCodePluginOptions): OpenCodePlugin {
                 }
             });
 
-            ctx.shell.hook("create.before", (shell) => {
-                stripShellEnv(shell);
+            ctx.shell.hook("create.before", async (shell) => {
+                try {
+                    stripShellEnv(shell);
+                    // The command stays as it is: OpenCode's permission rules judge it after this hook.
+                    await sandbox.wrap(shell, folderOf(ctx));
+                } catch (error) {
+                    if (error instanceof Refusal) throw error;
+                    const why = createRedactor().text(messageOf(error));
+                    throw new Refusal(`Jig could not set this shell up in the OS sandbox, so it is blocked: ${why}`);
+                }
             });
 
             ctx.tool.hook("execute.after", async (call) => {
@@ -116,6 +148,8 @@ export function createPlugin(options: OpenCodePluginOptions): OpenCodePlugin {
                 if (await tools.isJig(tool)) return;
                 cleanResult(call, redactor);
             });
+
+            return () => sandbox.cleanup();
         },
     };
 }

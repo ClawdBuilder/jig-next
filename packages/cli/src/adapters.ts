@@ -4,6 +4,7 @@
 import { createClaudeCodeAdapter, readSetupManifest } from "@clawdbuilder/jig-claude-code";
 import type { ClaudeCodeAdapterOptions } from "@clawdbuilder/jig-claude-code";
 import { createOpenCodeAdapter, readOpenCodeSetupManifest } from "@clawdbuilder/jig-opencode";
+import type { SandboxProber } from "@clawdbuilder/jig-opencode";
 import { createPiAdapter, readPiSetupManifest } from "@clawdbuilder/jig-pi";
 import type { AgentAdapter, AgentInstallation, SetupManifest } from "@clawdbuilder/jig-protocol";
 import { messageOf, UsageError } from "./errors.ts";
@@ -34,6 +35,9 @@ export interface DefaultAdapterOptions {
     skillsDir?: ClaudeCodeAdapterOptions["skillsDir"];
     allowGatewayTools?: ClaudeCodeAdapterOptions["allowGatewayTools"];
     allowedDomains?: ClaudeCodeAdapterOptions["allowedDomains"];
+    /** How Pi's and OpenCode's doctor check that Jig's OS sandbox works. Default: jig-sandbox's probe. A test gives its
+     *  own. */
+    probeSandbox?: SandboxProber;
 }
 
 /** The adapters that ship with the CLI. `options.env` is where an adapter looks when a call is given no environment. */
@@ -45,11 +49,13 @@ export function defaultAdapters(options: DefaultAdapterOptions = {}): Registered
         allowedDomains: _allowedDomains,
         ...shared
     } = options;
+    // Claude Code's sandbox is its own, so the probe goes to Pi and OpenCode alone.
+    const { probeSandbox: _probeSandbox, ...claude } = options;
     return [
         {
-            adapter: createClaudeCodeAdapter(options),
+            adapter: createClaudeCodeAdapter(claude),
             readManifest: readSetupManifest,
-            createWithOptions: (setup) => createClaudeCodeAdapter({ ...options, ...setup }),
+            createWithOptions: (setup) => createClaudeCodeAdapter({ ...claude, ...setup }),
         },
         { adapter: createPiAdapter(shared), readManifest: readPiSetupManifest },
         {
@@ -58,7 +64,7 @@ export function defaultAdapters(options: DefaultAdapterOptions = {}): Registered
             createWithOptions: (setup) => {
                 if (setup.allowedDomains !== undefined && setup.allowedDomains.length > 0) {
                     throw new UsageError(
-                        "opencode has no --allow-domain option: OpenCode has no sandbox to allow it in",
+                        "opencode has no --allow-domain option: list the hosts in sandbox.network.allowedDomains of jig.json",
                     );
                 }
                 return createOpenCodeAdapter({ ...shared, allowGatewayTools: setup.allowGatewayTools === true });

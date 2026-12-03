@@ -32,6 +32,9 @@ export const problems = (lines: readonly DoctorLine[]): DoctorLine[] =>
     lines.filter((line) => line.status === "error" || line.status === "warn");
 
 /** `version: null` is a machine with no `pi` program. */
+/** A sandbox that works, so that doctor's answer does not hang on this machine's bubblewrap. */
+export const WORKING_SANDBOX = { ok: true, backend: "bwrap", version: "0.9.0", program: "/usr/bin/bwrap" } as const;
+
 export function machine(options: PiAdapterOptions & { version?: string | null } = {}) {
     const home = temporary();
     const { version = "1.7.2", ...rest } = options;
@@ -44,6 +47,7 @@ export function machine(options: PiAdapterOptions & { version?: string | null } 
         },
         env: { HOME: home },
         now: () => new Date("2026-03-04T05:06:07.000Z"),
+        probeSandbox: async () => WORKING_SANDBOX,
         ...rest,
     });
     const ctx: AgentSetupContext = {

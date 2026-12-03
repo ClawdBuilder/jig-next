@@ -2,6 +2,7 @@
 import { join } from "node:path";
 import type { AgentAdapter } from "@clawdbuilder/jig-protocol";
 import { doctor } from "./doctor.ts";
+import type { SandboxProber } from "./doctor.ts";
 import { detectPi, homeOf, PI_AGENT_NAME, runProgram } from "./install.ts";
 import type { PiProgramRunner } from "./install.ts";
 import { piAgentDir } from "./paths.ts";
@@ -21,6 +22,8 @@ export interface PiAdapterOptions {
     /** What setup adds to Pi's packages when Jig is not among them. Default: `PI_PACKAGE_SPEC`. */
     packageSpec?: string;
     now?: () => Date;
+    /** Checks whether the OS sandbox works here, for doctor. Default: jig-sandbox's probe. A test gives its own. */
+    probeSandbox?: SandboxProber;
 }
 
 export function createPiAdapter(options: PiAdapterOptions = {}): AgentAdapter {
@@ -31,7 +34,13 @@ export function createPiAdapter(options: PiAdapterOptions = {}): AgentAdapter {
     return {
         name: PI_AGENT_NAME,
         detect: (env) => detectPi(env, run, home(env)),
-        doctor: (ctx) => doctor(ctx, { run, home: home(ctx.env), packageSpec }),
+        doctor: (ctx) =>
+            doctor(ctx, {
+                run,
+                home: home(ctx.env),
+                packageSpec,
+                ...(options.probeSandbox === undefined ? {} : { probeSandbox: options.probeSandbox }),
+            }),
         planSetup: (ctx) => planSetup(ctx, { home: home(ctx.env), packageSpec }),
         applySetup: (changes) => applySetup(changes, now),
         removeSetup,

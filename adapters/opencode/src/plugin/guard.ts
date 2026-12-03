@@ -53,8 +53,9 @@ export function reasonFor(evaluation: PolicyEvaluation): string {
     return `Jig refused this ${operation.rawTool} call: it is a ${effect} in ${environment}, which needs approval, and there is no one to ask here`;
 }
 
-/** Everything one judgement needs, read fresh. */
-export function contextFor(settings: GuardSettings, cwd: string): PolicyEvalContext {
+/** Everything one judgement needs, read fresh. `sandboxActive` is whether a shell started now runs in the OS sandbox:
+ *  the role gate lets a read-only role's shell run only then, since that sandbox mounts the working folder read-only. */
+export function contextFor(settings: GuardSettings, cwd: string, sandboxActive = false): PolicyEvalContext {
     const { env, home } = settings;
     const resolved = resolveConfigFile({
         ...(settings.configDir === undefined ? {} : { explicitDir: settings.configDir }),
@@ -79,7 +80,7 @@ export function contextFor(settings: GuardSettings, cwd: string): PolicyEvalCont
         }),
         declarations: opencodeDeclarations(),
         hasUI: false,
-        sandboxActive: false,
+        sandboxActive,
         agentName: AGENT,
         rulesHint: RULES_HINT,
     };
@@ -126,8 +127,16 @@ function record(settings: GuardSettings, session: unknown, facts: Facts, decisio
     }
 }
 
-/** Judges one call. Returns when every operation of it is allowed; throws `Refusal` with the reason when one is not. */
-export function guardCall(settings: GuardSettings, tool: string, input: unknown, session: unknown, cwd: string): void {
+/** Judges one call. Returns when every operation of it is allowed; throws `Refusal` with the reason when one is not.
+ *  `sandboxActive` is true only for a shell that will run in the OS sandbox. */
+export function guardCall(
+    settings: GuardSettings,
+    tool: string,
+    input: unknown,
+    session: unknown,
+    cwd: string,
+    sandboxActive = false,
+): void {
     const translated = translateCall(tool, input, cwd, settings.home);
     if (!translated.ok) {
         const facts: Facts = {
@@ -140,7 +149,7 @@ export function guardCall(settings: GuardSettings, tool: string, input: unknown,
         record(settings, session, facts, "deny", translated.reason);
         throw new Refusal(redact(translated.reason));
     }
-    const context = contextFor(settings, cwd);
+    const context = contextFor(settings, cwd, sandboxActive);
     const allowed: PolicyEvaluation[] = [];
     for (const operation of translated.operations) {
         const evaluation = evaluateOperation(operation, context);

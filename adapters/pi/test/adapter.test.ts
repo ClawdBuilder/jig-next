@@ -95,7 +95,7 @@ describe("doctor", () => {
         assert.deepEqual(statuses(lines), [
             ["warn", "Jig configuration"],
             ["ok", "Pi"],
-            ["warn", "Pi OS sandbox"],
+            ["ok", "Pi OS sandbox"],
             ["warn", "Pi settings"],
         ]);
         assert.equal(lines.at(-1)?.fix, "Run `jig setup pi` or `pi install npm:@clawdbuilder/jig-pi`");
@@ -106,17 +106,45 @@ describe("doctor", () => {
         const { adapter, ctx, setUp } = machine();
         await setUp();
         const lines = await adapter.doctor(ctx);
-        assert.deepEqual(statuses(problems(lines)), [["warn", "Pi OS sandbox"]]);
-        assert.match(
-            problems(lines)[0]?.detail ?? "",
-            /^no OS sandbox is active in Pi yet; .*bash can reach user-owned files$/,
+        assert.deepEqual(statuses(problems(lines)), []);
+        assert.equal(
+            lines.find((line) => line.label === "Pi OS sandbox")?.detail,
+            "bwrap 0.9.0, network off; commands typed with ! (user_bash) run outside it",
         );
         assert.deepEqual(statuses(lines), [
             ["ok", "Jig configuration"],
             ["ok", "Pi"],
-            ["warn", "Pi OS sandbox"],
+            ["ok", "Pi OS sandbox"],
             ["ok", "Pi settings"],
         ]);
+    });
+
+    test("an OS sandbox that does not start is an error with the fix; one switched off is a warning", async () => {
+        const broken = machine({
+            probeSandbox: async () => ({
+                ok: false,
+                backend: "none",
+                reason: "bubblewrap (bwrap) is not installed in a trusted system folder",
+                fix: "Install bubblewrap (e.g. `sudo apt install bubblewrap`), or set sandbox.enabled: false in jig.json",
+            }),
+        });
+        const failing = (await broken.adapter.doctor(broken.ctx)).find((line) => line.label === "Pi OS sandbox");
+        assert.equal(failing?.status, "error");
+        assert.match(failing?.detail ?? "", /not installed.*Jig's bash refuses every command$/);
+        assert.match(failing?.fix ?? "", /sudo apt install bubblewrap/);
+
+        let probed = false;
+        const off = machine({
+            probeSandbox: async () => {
+                probed = true;
+                return { ok: false, backend: "none" };
+            },
+        });
+        put(off.files.jig, JSON.stringify({ sandbox: { enabled: false } }));
+        const warned = (await off.adapter.doctor(off.ctx)).find((line) => line.label === "Pi OS sandbox");
+        assert.equal(warned?.status, "warn");
+        assert.match(warned?.detail ?? "", /sandbox\.enabled is false/);
+        assert.equal(probed, false, "a sandbox switched off is not probed");
     });
 
     test("says no OS sandbox only where Pi is", async () => {

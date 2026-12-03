@@ -129,6 +129,8 @@ export function machine(): Machine {
         defaultAdapters({
             env,
             now: () => NOW,
+            // Pi's and OpenCode's doctor say the same on every machine: the OS sandbox works.
+            probeSandbox: async () => ({ ok: true, backend: "bwrap", version: "0.9.0" }),
             runProgram: async (file) => {
                 const version = file === "pi" ? piVersion : file === "opencode" ? opencodeVersion : claudeVersion;
                 if (version === null) throw new Error("no such program");

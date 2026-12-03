@@ -162,6 +162,7 @@ export async function runTest(
     if (options.sandboxed) {
         const ran = await jig.sandbox.run(withEnvironment(plan.command, plan.env), {
             cwd: plan.root,
+            writableRoots: [plan.root],
             timeoutMs,
             ...signal,
         });

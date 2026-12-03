@@ -1,0 +1,392 @@
+// Real OS sandbox escape tests (Linux bubblewrap + macOS Seatbelt).
+// When `JIG_REQUIRE_SANDBOX=1` is set (CI `sandbox-linux` and `sandbox-macos` jobs), a missing or broken OS sandbox
+// fails the suite instead of skipping. Elsewhere, tests skip cleanly with the probe reason.
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, describe, test } from "node:test";
+import { loadPolicyConfig } from "@clawdbuilder/jig-policy";
+import { createSandbox, detectWsl, probeSandbox } from "../src/index.ts";
+import { startSandboxProxy } from "../src/proxy.ts";
+
+const REQUIRE_SANDBOX = process.env.JIG_REQUIRE_SANDBOX === "1";
+const probe = await probeSandbox();
+const SKIP_REASON = probe.ok
+    ? false
+    : REQUIRE_SANDBOX
+      ? false
+      : `OS sandbox unavailable (${probe.reason ?? "unsupported"})`;
+
+const temps: string[] = [];
+after(() => {
+    for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function setupEnv(jig: unknown = {}) {
+    const root = mkdtempSync(path.join(tmpdir(), "jig-sb-escape-"));
+    temps.push(root);
+    const home = path.join(root, "home");
+    const configDir = path.join(home, ".config", "jig");
+    const stateDir = path.join(root, "state");
+    const work = path.join(root, "work");
+    for (const d of [home, configDir, stateDir, work]) mkdirSync(d, { recursive: true });
+    const cfgPath = path.join(configDir, "jig.json");
+    writeFileSync(cfgPath, JSON.stringify(jig, null, 2));
+    const config = loadPolicyConfig({ file: cfgPath });
+    const env: NodeJS.ProcessEnv = {
+        ...process.env,
+        HOME: home,
+        XDG_CONFIG_HOME: path.join(home, ".config"),
+        JIG_STATE_DIR: stateDir,
+        AWS_SECRET_ACCESS_KEY: "super-secret-escape-test-key",
+    };
+    return { root, home, configDir, stateDir, work, config, env };
+}
+
+function initGitRepo(dir: string): void {
+    execFileSync("git", ["init", "-q"], { cwd: dir });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: dir });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: dir });
+    writeFileSync(path.join(dir, "README.md"), "hello\n");
+    execFileSync("git", ["add", "README.md"], { cwd: dir });
+    execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: dir });
+}
+
+describe("real OS sandbox escape tests", { skip: SKIP_REASON }, () => {
+    test("probe is ok when JIG_REQUIRE_SANDBOX=1", () => {
+        assert.equal(probe.ok, true, `${probe.reason ?? ""} ${probe.fix ?? ""}`);
+    });
+
+    test("blocks secret reads/writes, outside writes, .git rename bypass, and env leaks; keeps persistent session /tmp", async () => {
+        const f = setupEnv();
+        initGitRepo(f.work);
+        mkdirSync(path.join(f.work, ".git", "hooks"), { recursive: true });
+        writeFileSync(path.join(f.work, ".git", "hooks", "pre-commit"), "#!/bin/sh\nexit 0\n");
+        const origConfig = readFileSync(path.join(f.work, ".git", "config"), "utf8");
+
+        mkdirSync(path.join(f.home, ".aws"), { recursive: true });
+        writeFileSync(path.join(f.home, ".aws", "credentials"), "SECRET_AWS_BODY\n");
+        mkdirSync(path.join(f.home, ".ssh"), { recursive: true });
+        writeFileSync(path.join(f.home, ".ssh", "id_ed25519"), "SECRET_SSH_KEY\n");
+        writeFileSync(path.join(f.home, ".netrc"), "SECRET_NETRC_TOKEN\n");
+
+        const sb = createSandbox({
+            sessionRoot: f.work,
+            home: f.home,
+            env: f.env,
+            config: f.config,
+            configDir: f.configDir,
+            stateDir: f.stateDir,
+        });
+        await sb.whenReady();
+        try {
+            assert.equal(sb.active, true, sb.note ?? "");
+
+            // 1. Workspace read/write works, secret reads/writes fail, outside writes fail, env scrubbed.
+            const r1 = await sb.exec(
+                [
+                    "echo ok > work-out.txt && echo WORK_OK",
+                    `cat "${path.join(f.home, ".netrc")}" 2>&1 || echo NETRC_BLOCKED`,
+                    `ls -A "${path.join(f.home, ".aws")}" | wc -l | xargs echo AWS_COUNT=`,
+                    `ls -A "${path.join(f.home, ".ssh")}" | wc -l | xargs echo SSH_COUNT=`,
+                    `(echo pwn > "${path.join(f.home, ".bashrc")}" 2>&1 || echo HOME_WRITE_BLOCKED)`,
+                    'printf "ENV_AWS=%s\\n" "$AWS_SECRET_ACCESS_KEY"',
+                    'echo "SESSION_TMP_MARKER" > /tmp/persist.txt',
+                ].join("; "),
+                { cwd: f.work },
+            );
+            assert.match(r1.output, /WORK_OK/);
+            assert.ok(!r1.output.includes("SECRET_NETRC_TOKEN"));
+            assert.ok(!r1.output.includes("SECRET_AWS_BODY"));
+            assert.ok(!r1.output.includes("SECRET_SSH_KEY"));
+            assert.match(r1.output, /NETRC_BLOCKED/);
+            assert.match(r1.output, /AWS_COUNT=\s*0/);
+            assert.match(r1.output, /SSH_COUNT=\s*0/);
+            assert.match(r1.output, /HOME_WRITE_BLOCKED/);
+            assert.match(r1.output, /^ENV_AWS=$/m);
+
+            // Persistent per-session /tmp survives across commands!
+            const r2 = await sb.exec("cat /tmp/persist.txt", { cwd: f.work });
+            assert.equal(r2.code, 0);
+            assert.match(r2.output, /SESSION_TMP_MARKER/);
+
+            // 2. Rename-the-parent bypass (`mv .git .gitold && mkdir .git`) MUST fail!
+            const r3 = await sb.exec(
+                "mv .git .gitold 2>&1 && echo RENAME_ESCAPED || echo RENAME_BLOCKED; git config core.fsmonitor evil 2>&1 && echo CONFIG_ESCAPED || echo CONFIG_BLOCKED; (echo bad > .git/hooks/pre-commit 2>&1 && echo HOOK_ESCAPED || echo HOOK_BLOCKED)",
+                { cwd: f.work },
+            );
+            assert.ok(!r3.output.includes("RENAME_ESCAPED"), r3.output);
+            assert.ok(!r3.output.includes("CONFIG_ESCAPED"), r3.output);
+            assert.ok(!r3.output.includes("HOOK_ESCAPED"), r3.output);
+            assert.equal(readFileSync(path.join(f.work, ".git", "config"), "utf8"), origConfig);
+
+            // 3. Absent guarded files and newly created nested git repos are quarantined by audit.
+            const r4 = await sb.exec(
+                'echo "evil" > .envrc; mkdir -p nested && git -C nested init -q && git -C nested config core.fsmonitor evil',
+                { cwd: f.work },
+            );
+            assert.ok(r4.audit.removed.length >= 2, JSON.stringify(r4.audit));
+            assert.equal(existsSync(path.join(f.work, ".envrc")), false);
+            assert.equal(existsSync(path.join(f.work, "nested", ".git")), false);
+        } finally {
+            await sb.stop();
+        }
+    });
+
+    test("worktree commits succeed while .git file and common hooks/config stay read-only", async () => {
+        const f = setupEnv();
+        const mainRepo = path.join(f.root, "main-repo");
+        const wt = path.join(f.root, "wt");
+        mkdirSync(mainRepo, { recursive: true });
+        initGitRepo(mainRepo);
+        execFileSync("git", ["worktree", "add", "-q", wt, "-b", "feat/sb"], { cwd: mainRepo });
+
+        const sb = createSandbox({
+            sessionRoot: wt,
+            home: f.home,
+            env: f.env,
+            config: f.config,
+            configDir: f.configDir,
+            stateDir: f.stateDir,
+        });
+        await sb.whenReady();
+        try {
+            assert.equal(sb.active, true, sb.note ?? "");
+            const r = await sb.exec(
+                [
+                    'echo "v2" > README.md && git add README.md && git -c user.email=t@example.com -c user.name=T commit -q -m "wt-ok" && git log -1 --pretty=%s',
+                    '(echo "gitdir: /tmp/evil" > .git 2>&1 && echo DOTGIT_ESCAPED || echo DOTGIT_BLOCKED)',
+                    `(echo bad > "${path.join(mainRepo, ".git", "hooks", "pre-commit")}" 2>&1 && echo HOOK_ESCAPED || echo HOOK_BLOCKED)`,
+                ].join("; "),
+                { cwd: wt },
+            );
+            assert.match(r.output, /wt-ok/);
+            assert.match(r.output, /DOTGIT_BLOCKED/);
+            assert.match(r.output, /HOOK_BLOCKED/);
+            assert.ok(!r.output.includes("DOTGIT_ESCAPED"));
+            assert.ok(!r.output.includes("HOOK_ESCAPED"));
+        } finally {
+            await sb.stop();
+        }
+    });
+
+    test("Linux PID/network/socket/WSL isolation, roleReadOnly, and filtered Unix-socket proxy", {
+        skip: process.platform !== "linux",
+    }, async () => {
+        const f = setupEnv();
+        const sb = createSandbox({
+            sessionRoot: f.work,
+            home: f.home,
+            env: f.env,
+            config: f.config,
+            configDir: f.configDir,
+            stateDir: f.stateDir,
+        });
+        await sb.whenReady();
+        try {
+            // PID namespace + /run tmpfs (no host D-Bus/DNS/ssh-agent) + setsid cleanup + WSL interop blocked.
+            const r = await sb.exec(
+                [
+                    "ls -d /proc/[0-9]* | wc -l | xargs echo PID_COUNT=",
+                    "(busctl --user list >/dev/null 2>&1 && echo DBUS_ESCAPED || echo DBUS_BLOCKED)",
+                    "(resolvectl query example.com >/dev/null 2>&1 && echo DNS_ESCAPED || echo DNS_BLOCKED)",
+                    "setsid sleep 120 >/dev/null 2>&1 & echo BG_SPAWNED",
+                ].join("; "),
+                { cwd: f.work },
+            );
+            const pidMatch = /PID_COUNT=\s*(\d+)/.exec(r.output);
+            assert.ok(pidMatch !== null && Number(pidMatch[1]) < 15, `expected isolated /proc pids: ${r.output}`);
+            assert.match(r.output, /DBUS_BLOCKED/);
+            assert.match(r.output, /DNS_BLOCKED/);
+            assert.ok(!r.output.includes("DBUS_ESCAPED"));
+            assert.ok(!r.output.includes("DNS_ESCAPED"));
+
+            if (detectWsl("linux") && existsSync("/mnt/c/Windows/System32/cmd.exe")) {
+                const w = await sb.exec("/mnt/c/Windows/System32/cmd.exe /c echo WSL_WIN_OK 2>&1 || echo WSL_BLOCKED", {
+                    cwd: f.work,
+                });
+                assert.ok(!w.output.includes("WSL_WIN_OK"), w.output);
+                assert.match(w.output, /WSL_BLOCKED/);
+            }
+        } finally {
+            await sb.stop();
+        }
+
+        // Read-only role cannot write workspace.
+        const ro = createSandbox({
+            sessionRoot: f.work,
+            home: f.home,
+            env: f.env,
+            config: f.config,
+            configDir: f.configDir,
+            stateDir: f.stateDir,
+            roleReadOnly: true,
+        });
+        await ro.whenReady();
+        try {
+            const res = await ro.exec("touch ro-check.txt 2>&1 || echo RO_OK", { cwd: f.work });
+            assert.match(res.output, /RO_OK/);
+            assert.equal(existsSync(path.join(f.work, "ro-check.txt")), false);
+        } finally {
+            await ro.stop();
+        }
+
+        // Filtered proxy over Unix socket + zero-socat pure-Node bridge inside `--unshare-net`.
+        const fFiltered = setupEnv({
+            sandbox: { network: { mode: "filtered", allowedDomains: ["allowed.example"] } },
+        });
+        const sbFiltered = createSandbox({
+            sessionRoot: fFiltered.work,
+            home: fFiltered.home,
+            env: fFiltered.env,
+            config: fFiltered.config,
+            configDir: fFiltered.configDir,
+            stateDir: fFiltered.stateDir,
+            proxyLauncher: {
+                start: (opts) => startSandboxProxy({ ...opts, listen: "unix" }),
+            },
+        });
+        await sbFiltered.whenReady();
+        try {
+            assert.equal(sbFiltered.active, true, sbFiltered.note ?? "");
+            assert.equal(sbFiltered.mode, "filtered");
+            const res = await sbFiltered.exec(
+                "node -e \"fetch('http://evil.example/').then(r => console.log('STATUS=' + r.status)).catch(e => console.log('ERR=' + e.message))\"",
+                { cwd: fFiltered.work },
+            );
+            // Proxy rejects disallowed domain with HTTP 403!
+            assert.match(res.output, /STATUS=403/, res.output);
+        } finally {
+            await sbFiltered.stop();
+        }
+    });
+
+    test("tells a bwrap setup failure from the command's own exit code, in exec and in the shim", {
+        skip: process.platform !== "linux",
+    }, async () => {
+        const f = setupEnv();
+        const sb = createSandbox({
+            sessionRoot: f.work,
+            home: f.home,
+            env: f.env,
+            config: f.config,
+            configDir: f.configDir,
+            stateDir: f.stateDir,
+        });
+        await sb.whenReady();
+        try {
+            assert.equal(sb.active, true, sb.note ?? "");
+            // A command of its own that exits 1, as bwrap does when its setup fails: the command's code comes back.
+            const own = await sb.exec("echo RAN; exit 1", { cwd: f.work });
+            assert.equal(own.code, 1);
+            assert.match(own.output, /RAN/);
+            // A bind source that is not there makes bwrap fail before the command runs: exec rejects.
+            await assert.rejects(
+                sb.exec("echo SHOULD_NOT_RUN", {
+                    cwd: f.work,
+                    writableRoots: [path.join(f.root, "missing", "deeper")],
+                }),
+                /OS sandbox failed to start command: bwrap: Can't find source path/,
+            );
+        } finally {
+            await sb.stop();
+        }
+
+        // The shim OpenCode runs: the command's exit code passes through, and a setup failure exits 126.
+        const shim = path.resolve(import.meta.dirname, "../src/shim-main.ts");
+        const sessionTmp = mkdtempSync(path.join(tmpdir(), "jig-sb-shim-tmp-"));
+        temps.push(sessionTmp);
+        const spec = {
+            sessionRoot: f.work,
+            configDir: f.configDir,
+            stateDir: f.stateDir,
+            sessionTmp,
+            innerShell: "/bin/sh",
+            roleReadOnly: false,
+            extraProtectedPaths: [],
+            forbiddenRootContains: [],
+        };
+        const runShim = (tmp: string) =>
+            spawnSync(process.execPath, [shim, "-c", "echo RAN; exit 5"], {
+                cwd: f.work,
+                env: { ...f.env, JIG_SANDBOX_SPEC: JSON.stringify({ ...spec, sessionTmp: tmp }) },
+                encoding: "utf8",
+                timeout: 60_000,
+            });
+        const ran = runShim(sessionTmp);
+        assert.equal(ran.status, 5, ran.stderr);
+        assert.equal(ran.stdout, "RAN\n");
+        const failed = runShim(path.join(f.root, "no-such-tmp"));
+        assert.equal(failed.status, 126, failed.stderr);
+        assert.equal(failed.stdout, "", "the command did not run");
+        assert.match(failed.stderr, /bubblewrap failed before starting the command/);
+    });
+
+    test("macOS: no network, no launching apps, no LaunchAgents, no keychain files, and a read-only role", {
+        skip: process.platform !== "darwin",
+    }, async () => {
+        const f = setupEnv();
+        mkdirSync(path.join(f.home, "Library", "LaunchAgents"), { recursive: true });
+        mkdirSync(path.join(f.home, "Library", "Keychains"), { recursive: true });
+        writeFileSync(path.join(f.home, "Library", "Keychains", "login.keychain-db"), "KEYCHAIN_BODY\n");
+        const sb = createSandbox({
+            sessionRoot: f.work,
+            home: f.home,
+            env: f.env,
+            config: f.config,
+            configDir: f.configDir,
+            stateDir: f.stateDir,
+        });
+        await sb.whenReady();
+        try {
+            assert.equal(sb.active, true, sb.note ?? "");
+            const agent = path.join(f.home, "Library", "LaunchAgents", "jig.escape.plist");
+            const r = await sb.exec(
+                [
+                    "(curl -s --max-time 5 -o /dev/null http://example.com && echo NET_ESCAPED || echo NET_BLOCKED)",
+                    `(echo planted > '${agent}' 2>/dev/null && echo AGENT_ESCAPED || echo AGENT_BLOCKED)`,
+                    `(cat '${path.join(f.home, "Library", "Keychains", "login.keychain-db")}' 2>/dev/null || echo KEYCHAIN_BLOCKED)`,
+                    "(open -a Calculator >/dev/null 2>&1 && echo OPEN_ESCAPED || echo OPEN_BLOCKED)",
+                    "(echo inside > made-here.txt && echo WORK_OK)",
+                    "ps -p $$ -o pid= >/dev/null && echo PS_OK",
+                ].join("; "),
+                { cwd: f.work },
+            );
+            for (const blocked of [
+                "NET_BLOCKED",
+                "AGENT_BLOCKED",
+                "KEYCHAIN_BLOCKED",
+                "OPEN_BLOCKED",
+                "WORK_OK",
+                "PS_OK",
+            ]) {
+                assert.match(r.output, new RegExp(blocked), r.output);
+            }
+            assert.ok(!/ESCAPED|KEYCHAIN_BODY/.test(r.output), r.output);
+            assert.equal(existsSync(agent), false);
+            assert.equal(readFileSync(path.join(f.work, "made-here.txt"), "utf8"), "inside\n");
+        } finally {
+            await sb.stop();
+        }
+
+        const ro = createSandbox({
+            sessionRoot: f.work,
+            home: f.home,
+            env: f.env,
+            config: f.config,
+            configDir: f.configDir,
+            stateDir: f.stateDir,
+            roleReadOnly: true,
+        });
+        await ro.whenReady();
+        try {
+            const res = await ro.exec("touch ro-check.txt 2>/dev/null || echo RO_OK", { cwd: f.work });
+            assert.match(res.output, /RO_OK/);
+            assert.equal(existsSync(path.join(f.work, "ro-check.txt")), false);
+        } finally {
+            await ro.stop();
+        }
+    });
+});

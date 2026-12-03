@@ -2,13 +2,16 @@
 // patches, shells, workflow holds), Jig's own tools left to the gateway, results cleaned after, shells started without
 // credentials, and permission questions only ever tightened.
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import path from "node:path";
-import { describe, test } from "node:test";
+import { after, describe, test } from "node:test";
 import { WORKFLOW_HOLDS_FILE } from "@clawdbuilder/jig-policy";
+import type { SandboxProbe } from "@clawdbuilder/jig-sandbox/pure";
+import { shimText } from "../src/loader.ts";
 import { createOpenCodePlugin } from "../src/plugin-main.ts";
 import type { PermissionEvaluate, ToolCallAfter } from "../src/plugin/opencode-types.ts";
 import { FAILED_REDACTED, WITHHELD } from "../src/plugin/results.ts";
-import { decisions, fakeOpenCode, put, temporary } from "./support.ts";
+import { decisions, fakeOpenCode, put, temporary, WORKING_SANDBOX } from "./support.ts";
 
 const TOKEN = `ghp_${"Z".repeat(36)}`;
 const JIG_TOOLS = [
@@ -18,8 +21,19 @@ const JIG_TOOLS = [
     { id: "jig_lookalike", options: { namespace: "lookalike" } },
 ];
 
+interface Start {
+    jig?: unknown;
+    tools?: unknown[];
+    loadMcp?: boolean;
+    /** What the sandbox probe says. Default: that it does not start, which no test outside `create.before` reaches. */
+    probe?: () => Promise<SandboxProbe>;
+    /** Whether setup wrote `jig-sh`. */
+    shim?: boolean;
+    moreEnv?: NodeJS.ProcessEnv;
+}
+
 /** A home with the plugin set up in it, OpenCode started in `work`, and its MCP servers read. */
-async function started(options: { jig?: unknown; tools?: unknown[]; loadMcp?: boolean } = {}) {
+async function started(options: Start = {}) {
     const home = temporary();
     const cwd = path.join(home, "work");
     const stateDir = path.join(home, "state");
@@ -33,16 +47,30 @@ async function started(options: { jig?: unknown; tools?: unknown[]; loadMcp?: bo
         XDG_STATE_HOME: path.join(home, ".local", "state"),
         JIG_STATE_DIR: stateDir,
         GITHUB_TOKEN: TOKEN,
+        ...options.moreEnv,
     };
+    const shimPath = path.join(home, ".config", "opencode", "jig-sh");
+    if (options.shim === true) {
+        put(shimPath, shimText({ nodePath: "/usr/bin/node", shimBundlePath: "/opt/jig/dist/jig-sandbox-shim.mjs" }));
+    }
+    let probes = 0;
+    const probe = options.probe ?? (async () => ({ ok: false, backend: "bwrap", reason: "not in this test" }) as const);
     const plugin = createOpenCodePlugin({
         env,
         home,
         nodePath: "/usr/bin/node",
         gatewayPath: "/opt/jig/dist/jig-gateway.mjs",
         now: () => new Date(),
+        probeSandbox: () => {
+            probes += 1;
+            return probe();
+        },
     });
     const host = fakeOpenCode(cwd, options.tools ?? JIG_TOOLS);
-    await plugin.setup(host.ctx);
+    const cleanup = await plugin.setup(host.ctx);
+    after(async () => {
+        if (typeof cleanup === "function") await cleanup();
+    });
     if (options.loadMcp !== false) host.loadMcp();
     const blocked = async (tool: string, input: unknown): Promise<string> => {
         const error = await host.before({ tool, input, sessionID: "s-1" }).then(
@@ -51,7 +79,7 @@ async function started(options: { jig?: unknown; tools?: unknown[]; loadMcp?: bo
         );
         return error.message;
     };
-    return { home, cwd, stateDir, env, plugin, host, blocked };
+    return { home, cwd, stateDir, env, plugin, host, blocked, shimPath, probes: () => probes, cleanup };
 }
 
 describe("the plugin's setup", () => {
@@ -247,22 +275,101 @@ describe("execute.after", () => {
 });
 
 describe("create.before", () => {
-    test("starts a shell without ambient credentials or OpenCode's passwords", async () => {
-        const { host } = await started();
-        const shell = {
-            command: "env",
-            env: {
-                PATH: "/usr/bin",
-                AWS_SECRET_ACCESS_KEY: "s",
-                aws_session_token: "s",
-                OPENCODE_SERVER_PASSWORD: "p",
-                OPENCODE_PASSWORD: "p",
-                GITHUB_TOKEN: "t",
-                BUILD_TOKEN: "kept",
-            },
-        };
+    const shellOf = (cwd: string, more: Record<string, unknown> = {}) => ({
+        command: "ls -la && cat README.md",
+        cwd,
+        timeout: 120_000,
+        shell: "/bin/bash",
+        env: {
+            PATH: "/usr/bin",
+            HOME: "/home/someone",
+            AWS_SECRET_ACCESS_KEY: "s",
+            aws_session_token: "s",
+            OPENCODE_SERVER_PASSWORD: "p",
+            OPENCODE_PASSWORD: "p",
+            GITHUB_TOKEN: "t",
+            BUILD_TOKEN: "kept",
+        } as Record<string, string | undefined>,
+        ...more,
+    });
+
+    test("with the sandbox switched off, starts the shell as it was, without ambient credentials or OpenCode's passwords", async () => {
+        const { host, cwd, probes } = await started({ jig: { sandbox: { enabled: false } }, shim: true });
+        const shell = shellOf(cwd);
         await host.shell(shell);
-        assert.deepEqual(shell.env, { PATH: "/usr/bin", BUILD_TOKEN: "kept" });
+        assert.deepEqual(shell.env, { PATH: "/usr/bin", HOME: "/home/someone", BUILD_TOKEN: "kept" });
+        assert.equal(shell.shell, "/bin/bash");
+        assert.equal(probes(), 0);
+    });
+
+    test("hands the shell to jig-sh with its spec, leaving the command OpenCode judges as it was", async () => {
+        const { host, cwd, shimPath, probes, cleanup, stateDir } = await started({
+            probe: async () => WORKING_SANDBOX,
+            shim: true,
+        });
+        const shell = shellOf(cwd);
+        await host.shell(shell);
+        assert.equal(shell.command, "ls -la && cat README.md");
+        assert.equal(shell.shell, shimPath);
+        assert.equal(shell.env.AWS_SECRET_ACCESS_KEY, undefined);
+        assert.equal(shell.env.BUILD_TOKEN, "kept");
+        const spec = JSON.parse(shell.env.JIG_SANDBOX_SPEC ?? "{}");
+        assert.equal(spec.sessionRoot, cwd);
+        assert.equal(spec.innerShell, "/bin/bash");
+        assert.equal(spec.stateDir, stateDir);
+        assert.equal(spec.roleReadOnly, false);
+        assert.equal(spec.proxySocket, undefined, "network off needs no proxy");
+        assert.ok(existsSync(spec.sessionTmp), "a private /tmp for the session");
+        assert.ok(
+            spec.extraProtectedPaths.some((entry: { path: string }) => entry.path === path.join(cwd, ".opencode")),
+        );
+        const again = shellOf(cwd, { shell: undefined });
+        await host.shell(again);
+        assert.equal(JSON.parse(again.env.JIG_SANDBOX_SPEC ?? "{}").innerShell, "/bin/sh");
+        assert.equal(JSON.parse(again.env.JIG_SANDBOX_SPEC ?? "{}").sessionTmp, spec.sessionTmp);
+        assert.equal(probes(), 1, "a sandbox that works is probed once");
+        await (cleanup as () => Promise<void>)();
+        assert.equal(existsSync(spec.sessionTmp), false, "unloading the plugin removes the session's /tmp");
+    });
+
+    test("refuses a shell when the sandbox does not start, saying how to fix it, and probes again next time", async () => {
+        const { host, cwd, probes } = await started({
+            probe: async () => ({ ok: false, backend: "bwrap", reason: "bwrap is not installed", fix: "Install it." }),
+            shim: true,
+        });
+        const shell = shellOf(cwd);
+        await assert.rejects(host.shell(shell), /OS sandbox is not active \(bwrap is not installed\)\. Install it\./);
+        assert.equal(shell.shell, "/bin/bash");
+        assert.equal(shell.env.JIG_SANDBOX_SPEC, undefined);
+        await assert.rejects(host.shell(shellOf(cwd)));
+        assert.equal(probes(), 2);
+    });
+
+    test("refuses a shell with no jig-sh, a Windows shell, jig-sh itself, a remote workspace, and broken settings", async () => {
+        const none = await started({ probe: async () => WORKING_SANDBOX });
+        await assert.rejects(none.host.shell(shellOf(none.cwd)), /jig-sh, the sandbox shell, is not set up/);
+        const { host, cwd, shimPath } = await started({ probe: async () => WORKING_SANDBOX, shim: true });
+        await assert.rejects(host.shell(shellOf(cwd, { shell: "C:\\Windows\\pwsh.exe" })), /pwsh is not a POSIX shell/);
+        await assert.rejects(host.shell(shellOf(cwd, { shell: "/usr/bin/nu" })), /does not know the shell nu/);
+        await assert.rejects(host.shell(shellOf(cwd, { shell: shimPath })), /already Jig's sandbox shell/);
+        await assert.rejects(host.shell(shellOf(cwd, { env: { TERM: "xterm" } })), /remote workspace/);
+        const broken = await started({ jig: { sandbox: { enabled: "yes" } }, shim: true });
+        await assert.rejects(broken.host.shell(shellOf(broken.cwd)), /configuration problems/);
+    });
+
+    test("tells the role gate a shell is read-only only when it will run in the sandbox", async () => {
+        const policy = JSON.stringify({ v: 1, role: "reviewer", writes: false, actions: {}, ask: {} });
+        const bare = await started({ moreEnv: { JIG_ROLE_POLICY: policy }, probe: async () => WORKING_SANDBOX });
+        assert.match(await bare.blocked("shell", { command: "touch x" }), /read-only only inside jig-sandbox/);
+        const boxed = await started({
+            moreEnv: { JIG_ROLE_POLICY: policy },
+            probe: async () => WORKING_SANDBOX,
+            shim: true,
+        });
+        await boxed.host.before({ tool: "shell", input: { command: "touch x" }, sessionID: "s-1" });
+        const shell = shellOf(boxed.cwd);
+        await boxed.host.shell(shell);
+        assert.equal(JSON.parse(shell.env.JIG_SANDBOX_SPEC ?? "{}").roleReadOnly, true);
     });
 });
 

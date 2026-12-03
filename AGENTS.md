@@ -17,14 +17,15 @@ its interface and invariants.
 | `packages/policy` | protocol; `node:crypto`, `node:fs`, `node:os`, `node:path`, `node:url`. No network, no child process |
 | `packages/runtime` | protocol, policy, `marked`, `node:` modules. No MCP |
 | `packages/gateway` | protocol, policy, runtime, `@modelcontextprotocol/{server,client}`, `node:` modules. No connector |
+| `packages/sandbox` | protocol, policy, `node:` modules. No npm package. `src/pure.ts` and what it imports: no `node:http`, `https`, `net`, `tls`, `dns`, `dgram` or `http2`, and none of `linux.ts`, `macos.ts`, `provider.ts` or the proxy |
 | `connectors/*` | protocol, policy, runtime, `node:` modules. No MCP, no other connector |
 | `adapters/claude-code` hook files | policy and protocol, `node:fs`, `node:os`, `node:path` |
 | `adapters/claude-code/src/gateway-main.ts` | also the gateway and the built-in connectors. Nothing imports this file |
-| `adapters/pi` adapter files (`src/*.ts` but `extension-main.ts`) | protocol, policy, `node:` modules other than HTTP |
-| `adapters/opencode` adapter files (`src/*.ts` but `plugin-main.ts` and `gateway-main.ts`) | protocol, policy, `node:` modules other than HTTP |
-| `adapters/opencode/src/plugin-main.ts`, `src/plugin/` | policy and `node:` modules other than HTTP. Never OpenCode, `effect`, Pi or TypeBox: OpenCode's types are written out structurally. `src/index.ts` never reaches them |
-| `adapters/opencode/src/gateway-main.ts` | also the gateway and the built-in connectors but `review`. Nothing imports this file |
-| `adapters/pi/src/extension-main.ts`, `src/extension/` | also the gateway, the runtime and the built-in connectors but `review`. Never Pi or TypeBox: Pi's types are written out structurally. Nothing but the bundle imports `extension-main.ts`, and `src/index.ts` never reaches `src/extension/` |
+| `adapters/pi` adapter files (`src/*.ts` but `extension-main.ts`) | protocol, policy, `@clawdbuilder/jig-sandbox/pure`, `node:` modules other than HTTP |
+| `adapters/opencode` adapter files (`src/*.ts` but `plugin-main.ts` and `gateway-main.ts`) | protocol, policy, `@clawdbuilder/jig-sandbox/pure`, `node:` modules other than HTTP |
+| `adapters/opencode/src/plugin-main.ts`, `src/plugin/` | policy, `@clawdbuilder/jig-sandbox/pure`, and `node:child_process`, `crypto`, `fs`, `os`, `path`, `url`: no network module, and the proxy only as a separate process. Never OpenCode, `effect`, Pi or TypeBox: OpenCode's types are written out structurally. `src/index.ts` never reaches them |
+| `adapters/opencode/src/gateway-main.ts` | also the gateway, the built-in connectors (`review` only beside an active sandbox), `@clawdbuilder/jig-sandbox` and its `/proxy`. Nothing imports this file |
+| `adapters/pi/src/extension-main.ts`, `src/extension/` | also the gateway, the runtime, the built-in connectors (`review` only beside an active sandbox), `@clawdbuilder/jig-sandbox` and its `/proxy`. Never Pi or TypeBox: Pi's types are written out structurally. Nothing but the bundle imports `extension-main.ts`, and `src/index.ts` never reaches `src/extension/` |
 | `packages/ui` | protocol, policy, `node:` modules. No gateway, runtime, CLI, connector or MCP; no runtime npm dependency |
 | `packages/cli` | protocol, policy, the adapters. The gateway and the runtime only as `import type` or `await import()`; `packages/ui` only as `import type` or `await import()` in `commands/ui.ts` |
 
@@ -82,8 +83,9 @@ Run these before you call a change done, and report what failed:
 npm run check          # exact pins, runtime imports, tsc, biome ci
 npm test
 npm run check:claude   # when you touched policy, gateway, a connector or adapters/claude-code
-npm run check:pi       # when you touched policy, runtime, gateway, a connector or adapters/pi
-npm run check:opencode # when you touched policy, gateway, a connector or adapters/opencode
+npm run check:pi       # when you touched policy, runtime, gateway, a connector, packages/sandbox or adapters/pi
+npm run check:opencode # when you touched policy, gateway, a connector, packages/sandbox or adapters/opencode
+JIG_REQUIRE_SANDBOX=1 node --test "packages/sandbox/test/*.test.ts"  # when you touched packages/sandbox
 ```
 
 - Never commit `adapters/claude-code/dist/`, `adapters/pi/dist/`, `adapters/opencode/dist/` or `node_modules/`.

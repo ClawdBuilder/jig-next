@@ -4,19 +4,25 @@ import { join } from "node:path";
 import { configFile, describeProblem, loadPolicyConfig } from "@clawdbuilder/jig-policy";
 import type { LoadedPolicyConfig } from "@clawdbuilder/jig-policy";
 import type { AgentDoctorContext, DoctorLine } from "@clawdbuilder/jig-protocol";
+import { effectiveNetworkMode, probeSandbox } from "@clawdbuilder/jig-sandbox/pure";
+import type { ProbeOptions, SandboxProbe } from "@clawdbuilder/jig-sandbox/pure";
 import { readTextIfAny } from "./files.ts";
 import { findOpenCode, meetsMinimum, MINIMUM_OPENCODE } from "./install.ts";
 import type { OpenCodeFinding, OpenCodeProgramRunner } from "./install.ts";
 import { parseJsonc } from "./jsonc.ts";
-import { isJigLoader, loaderBundle, PLUGIN_FILE_NAME } from "./loader.ts";
+import { isJigLoader, isJigShim, loaderBundle, PLUGIN_FILE_NAME, SHIM_BUNDLE, SHIM_FILE_NAME } from "./loader.ts";
 import { CONFIG_FILE, GATEWAY_BUNDLE } from "./setup.ts";
 import { denyRulesForJig, jigServerOf } from "./settings.ts";
 
 const SETUP = "Run `jig setup opencode`";
+/** Said when the person switched the sandbox off. */
 export const NO_SANDBOX =
-    "no OS sandbox is active in OpenCode; file tools, shell rules and credential env stripping are enforced, but shell can still reach user-owned files; prompts and MCP forms are confirmations, not cryptographic proof of a person";
+    "sandbox.enabled is false in jig.json: OpenCode's shells run without an OS sandbox; file tools, shell rules and credential env stripping are enforced, but a shell can still reach user-owned files";
 export const AUTO_APPROVE =
-    "avoid --auto / --yolo / TUI auto-accept when relying on prompts, and note OpenCode loads repo-level .opencode/ plugins and configs automatically";
+    "avoid --auto / --yolo / TUI auto-accept when relying on prompts (they are confirmations, not proof of a person); OpenCode loads repo-level .opencode/ plugins and configs automatically, and runs !-templates of commands, PTY terminals, opencode_worktree_create hooks and codemode outside any sandbox";
+
+/** Checks whether the OS sandbox works here. A test gives its own. */
+export type SandboxProber = (options: ProbeOptions) => Promise<SandboxProbe>;
 
 /** The labels and the wording of the CLI for the same facts, so that each is said once. */
 function configLines(jig: LoadedPolicyConfig): DoctorLine[] {
@@ -57,17 +63,79 @@ function installLine({ program, folder, version, configDir }: OpenCodeFinding): 
     return { status: "ok", label, detail: version };
 }
 
+/** Whether OpenCode's shells, and the gateway's `workflow test`, run in the OS sandbox here. */
+async function sandboxLine(
+    jig: LoadedPolicyConfig,
+    env: NodeJS.ProcessEnv,
+    home: string,
+    probe: SandboxProber,
+): Promise<DoctorLine> {
+    const label = "OpenCode OS sandbox";
+    if (!jig.sandbox.enabled) {
+        const fix =
+            'Remove "enabled": false from sandbox in jig.json once bubblewrap (Linux) or sandbox-exec (macOS) is there';
+        return { status: "warn", label, detail: NO_SANDBOX, fix };
+    }
+    const result = await probe({ env, home, programs: jig.sandbox.programs });
+    const mode = effectiveNetworkMode(jig.sandbox.network.mode);
+    if (result.ok) {
+        const version = result.version === undefined ? "" : ` ${result.version}`;
+        const review = mode === "open" ? "review is not offered with an open network" : "review is offered";
+        return { status: "ok", label, detail: `${result.backend}${version}, network ${mode}; ${review}` };
+    }
+    if (result.backend === "none" && process.platform !== "linux" && process.platform !== "darwin") {
+        const fix = result.fix ?? 'Set "sandbox": { "enabled": false } in jig.json to let shells run without one';
+        return { status: "warn", label, detail: result.reason ?? "no OS sandbox on this platform", fix };
+    }
+    const wsl = result.wsl === true && result.wslInteropBlocked === false ? " (WSL interop reached Windows)" : "";
+    return {
+        status: "error",
+        label,
+        detail: `${result.reason ?? "the OS sandbox does not start"}${wsl}: Jig refuses every OpenCode shell`,
+        fix:
+            result.fix ??
+            'Install bubblewrap (sudo apt install bubblewrap), or set "sandbox": { "enabled": false } in jig.json',
+    };
+}
+
 /** What a person relying on Jig in OpenCode should know, said whenever OpenCode is there. */
-function honestLines({ program, folder }: OpenCodeFinding): DoctorLine[] {
-    if (!program && !folder) return [];
+async function honestLines(
+    found: OpenCodeFinding,
+    jig: LoadedPolicyConfig,
+    env: NodeJS.ProcessEnv,
+    home: string,
+    probe: SandboxProber,
+): Promise<DoctorLine[]> {
+    if (!found.program && !found.folder) return [];
     return [
-        { status: "warn", label: "OpenCode OS sandbox", detail: NO_SANDBOX },
+        await sandboxLine(jig, env, home, probe),
         { status: "warn", label: "OpenCode auto-approve & repo plugins", detail: AUTO_APPROVE },
     ];
 }
 
+/** `jig-sh`, which OpenCode runs in place of its shell, and the shim program it starts. */
+function shimLines(opencodeDir: string, bundle: string, jig: LoadedPolicyConfig): DoctorLine[] {
+    if (!jig.sandbox.enabled) return [];
+    const label = "OpenCode sandbox shell";
+    const file = join(opencodeDir, SHIM_FILE_NAME);
+    const text = readTextIfAny(file);
+    if (text === undefined) {
+        return [{ status: "error", label, detail: `there is no ${file}, so Jig refuses every shell`, fix: SETUP }];
+    }
+    if (!isJigShim(text)) {
+        const detail = `${file} is not the shell Jig writes, so Jig refuses every shell`;
+        return [{ status: "error", label, detail, fix: `Move it aside, then ${SETUP.toLowerCase()}` }];
+    }
+    const program = join(bundle, "..", SHIM_BUNDLE);
+    if (!existsSync(program)) {
+        const detail = `${program} is not there beside the plugin, so ${file} cannot run a command`;
+        return [{ status: "error", label, detail, fix: "Build the bundles with `npm run build:opencode`" }];
+    }
+    return [{ status: "ok", label, detail: `${file} runs ${program}` }];
+}
+
 /** The loader in OpenCode's plugins folder, and the bundles it reaches. */
-function pluginLines(opencodeDir: string): DoctorLine[] {
+function pluginLines(opencodeDir: string, jig: LoadedPolicyConfig): DoctorLine[] {
     const label = "OpenCode plugin";
     const file = join(opencodeDir, "plugins", PLUGIN_FILE_NAME);
     const text = readTextIfAny(file);
@@ -95,6 +163,7 @@ function pluginLines(opencodeDir: string): DoctorLine[] {
             fix: "Build the bundles with `npm run build:opencode`",
         });
     }
+    lines.push(...shimLines(opencodeDir, bundle, jig));
     return lines;
 }
 
@@ -158,15 +227,15 @@ function serverLines(opencodeDir: string): DoctorLine[] {
 
 export async function doctor(
     ctx: AgentDoctorContext,
-    options: { run: OpenCodeProgramRunner; home: string },
+    options: { run: OpenCodeProgramRunner; home: string; probeSandbox?: SandboxProber },
 ): Promise<DoctorLine[]> {
     const jig = loadPolicyConfig({ file: configFile(ctx.configDir) });
     const found = await findOpenCode(ctx.env, options.run, options.home);
     return [
         ...configLines(jig),
         installLine(found),
-        ...honestLines(found),
-        ...pluginLines(found.configDir),
+        ...(await honestLines(found, jig, ctx.env, options.home, options.probeSandbox ?? probeSandbox)),
+        ...pluginLines(found.configDir, jig),
         ...serverLines(found.configDir),
     ];
 }

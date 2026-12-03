@@ -12,13 +12,17 @@ Parent: [root](../../EGM.md).
 (`main.ts`): MCP over stdio, notes on standard error. A blank `--config-dir`, or an unfilled `${...}` placeholder, means
 not set, so `jig.json` is never read from the working folder by accident; `~` is the home folder.
 
-- **Entry**: `runGatewayMain(argv?, { connectors? })` is the whole command, with connectors built in by the caller. It
-  resolves once the gateway listens and rejects when it cannot start; the caller reports that. `main.ts` runs it only when
+- **Entry**: `runGatewayMain(argv?, { connectors?, lookApproval?, prepare? })` is the whole command, with connectors built
+  in by the caller. `prepare({ cwd, configDir?, agentName? })` runs after the flags are read and before the gateway
+  starts; it may add connectors, hand in a `sandbox`, an `onStop` and startup `notes` (the OpenCode gateway starts
+  jig-sandbox there and adds `review` only beside an active one). It resolves once the gateway listens and rejects when
+  it cannot start; the caller reports that. `main.ts` runs it only when
   Node was started with that file (also through a link), never from inside a bundle. The Claude Code plugin ships its own
   entry that calls it ([adapter](../../adapters/claude-code/EGM.md)). This package names no connector.
 
 - **Gateway**: `createGateway(options)` (`gateway.ts`) gives `runtime`, `entries`, `instructions`, `notes`,
-  `call(name, args, origin)` and `stop()`. `openBrowser` and `connectClient` are injectable; tests give both.
+  `call(name, args, origin)` and `stop()`. `options.sandbox` goes to the runtime, `onStop` runs at `stop()` with the
+  other closers, and `startupNotes` are among the `notes` `jig status` shows. `openBrowser` and `connectClient` are injectable; tests give both.
 - **One call**: `calls.ts` returns a result or an `input_required` form; `approval-state.ts` is the signed state and the
   form, `look.ts` the browser page, `lane.ts` the order (a `sequential` tool runs alone).
 - **MCP server**: `createMcpServerFactory(gateway, version)` (`server.ts`), for `serveStdio`.

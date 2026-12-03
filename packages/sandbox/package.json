@@ -1,0 +1,25 @@
+{
+    "name": "@clawdbuilder/jig-sandbox",
+    "version": "0.1.1",
+    "description": "Zero-dependency OS sandbox (Linux bubblewrap, macOS Seatbelt) and filtered network proxy for Jig.",
+    "type": "module",
+    "sideEffects": false,
+    "exports": {
+        ".": "./src/index.ts",
+        "./pure": "./src/pure.ts",
+        "./proxy": "./src/proxy.ts",
+        "./shim": "./src/shim-main.ts"
+    },
+    "files": [
+        "src/**",
+        "README.md"
+    ],
+    "license": "MIT",
+    "engines": {
+        "node": ">=22.19.0"
+    },
+    "dependencies": {
+        "@clawdbuilder/jig-policy": "0.1.1",
+        "@clawdbuilder/jig-protocol": "0.1.1"
+    }
+}

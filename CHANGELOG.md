@@ -4,7 +4,25 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
+### OS sandbox
+
+- `@clawdbuilder/jig-sandbox`: Jig's own OS sandbox for agents' shells, with no npm dependency. Bubblewrap on Linux
+  (namespaces, a private `/tmp`, read-only `.git/config` and hooks, no host sockets, Windows interop blocked on WSL) and
+  Seatbelt on macOS. Commands write only in the session's folder, read no credential store and see no credential
+  variable; guarded paths a command plants are moved out after it ends. A sandbox that cannot start refuses commands
+  with the fix, and a bubblewrap setup failure is never taken for the command's own exit code.
+- `jig.json` `sandbox` key: `enabled`, `required`, `allowWrite`, `denyRead`, `denyWrite`, `network` (`off`, `ask`,
+  `filtered` through a domain-allowlist proxy, `open`), `env.keep` and `programs`. Extended files only tighten it.
+- The gateway's `runGatewayMain` takes `prepare` (a sandbox, more connectors, startup notes), and `workflow test` runs
+  in the sandbox with the repository writable.
+- CI: `sandbox-linux` and `sandbox-macos` jobs run the escape tests against the real sandbox (`JIG_REQUIRE_SANDBOX=1`).
+
 ### OpenCode
+
+- Every shell runs in Jig's OS sandbox: `jig setup opencode` writes `jig-sh`, and the plugin hands each shell to it,
+  leaving the command as OpenCode's permission rules saw it. The plugin still holds no network code; `filtered` mode
+  starts the proxy as a separate process. `review` is offered while the gateway's sandbox is active.
+- `jig doctor`: whether the OS sandbox works (an error with the fix when it does not), and `jig-sh`.
 
 - Jig for OpenCode: `@clawdbuilder/jig-opencode` (OpenCode 2.0.27 or newer). Its plugin, `dist/jig-plugin.js`, loaded
   through `plugins/jig.js`, judges every tool call with the policy engine before it runs (`patch` by every file of its
@@ -25,6 +43,9 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ### Pi
 
+- Jig's `bash` replaces Pi's and runs every command in the OS sandbox, with Pi's output shape, streaming, and the full
+  output saved when it is cut. It refuses every command when the sandbox cannot start. `review` is offered while the
+  sandbox is active. `jig doctor` says whether the sandbox works.
 - Jig for Pi: `@clawdbuilder/jig-pi` is now a Pi package (`npm:@clawdbuilder/jig-pi`, Pi 1.7.0 or newer). Its extension,
   bundled to `dist/jig-pi.mjs`, reads the canonical `jig.json` and judges every call of Pi's file tools, shell and other
   extensions' tools with the policy engine before it runs (blocking, or asking in Pi's terminal), freezes the arguments
@@ -33,63 +54,8 @@ Every change that matters to someone using Jig is written here. Versions follow 
   answer is given in Pi.
 - `jig setup pi` lists `npm:@clawdbuilder/jig-pi` instead of `npm:@clawdbuilder/jig`.
 - `jig doctor` for Pi: an error when both the v1 and v2 packages are listed, warnings for the v1 package alone, for
-  `jig-pi` not being last among the packages, for `$JIG_HOME`, and that Pi has no OS sandbox yet. A `jig.json` in
+  `jig-pi` not being last among the packages, and for `$JIG_HOME`. A `jig.json` in
   Pi's agent folder is named as an unused v1 file once `jig-pi` is listed.
 - `npm run build:pi` and `npm run check:pi`.
 
 ### Workbench
-
-- `jig ui` (`@clawdbuilder/jig-ui`): a read-only browser workbench for any agent. Tickets with their workflow stage,
-  holds, repositories, scenarios and notes; the records, live; and the connectors, upstream pins, skills, agents and
-  doctor lines, with each change shown as a command to run. It listens on `127.0.0.1` only, sets no cookie (a one-time
-  fragment token is swapped for a bearer session), allows only `GET` besides that swap, and reads ticket files with
-  `O_NOFOLLOW` and a one-link check.
-- `WorkflowStateFile` in `@clawdbuilder/jig-protocol`: the read contract of a ticket's `workflow.json`.
-- `CliOptions.signal` stops a long-running command.
-
-## 0.1.0
-
-The first standalone release of Jig v2. It needs no Pi, no Jig home folder and no company code.
-
-### Policy
-
-- One stateless policy engine for every agent: environments (`local`, `external`, `production`, plus your own
-  `test` and `production` names), classification, first-match rules and a floor no setting lowers.
-- Declarative `extends`: a company's policy as files. Production stays production, masks stay on, protected paths and
-  mask fields add up.
-- Protected paths by default: credential stores are secret, Jig's configuration and state are guarded, and paths moved by
-  environment variables are followed.
-- Shipped shell rules point `gh` and `glab` writes at Jig's `pr` and `release` tools.
-- Workflow holds read across processes from `workflow-holds.json`, so a hold stops a shell `git push` as surely as a
-  tool call.
-- Records without arguments or output.
-
-### Runtime
-
-- One call from judgement through question, run, redaction, masking and capping to record.
-- Secret backends: `pass`, `env`, `keychain`, `op`, `cmd` and `file`.
-- Relays and transports configured in `jig.json` (relay protocol 1).
-- Masking of personal data in production results, with stable daily tokens.
-- A loopback preview server for "Look in browser", with a CSP, a single-use CSRF token and a time limit.
-
-### Gateway
-
-- An MCP server with native approval forms (`allow`, `allow-session`, `look`, `decline`).
-- Connectors built in or loaded from the `connectors` section.
-- Upstream MCP proxy: allowlisted tools, secrets in the environment only, SHA-256 tool pins (`strict` or `tofu`).
-
-### Connectors
-
-- `git-forge`: `pr` and `release` on GitHub (`gh`) and GitLab (`glab`), with `git.accounts`, `git.forges`,
-  previews, fingerprints and merges pinned to the head commit.
-- `logs`: read-only search over Elasticsearch, OpenSearch, a Dashboards or Kibana console proxy, and Loki.
-- `jira`: Jira Data Center and Cloud, with rendered wiki-markup previews and `updateFields`.
-- `workflow`: staged work per ticket, with holds the policy engine enforces.
-
-### Agents
-
-- Claude Code plugin: a pure policy hook (`PreToolUse` blocks on failure), the bundled gateway
-  (`mcp__plugin_jig_gateway__*`) and a `jig` skill. Setup writes the OS sandbox and deny rules.
-- Pi adapter: detect, doctor, setup of Pi's packages, skill sync.
-- `jig` CLI: `doctor`, `setup` (with `--dry-run` and `--remove`), `status`, `lens` (table, JSON, JSON lines,
-  OpenTelemetry), `skills sync` with overlays, and `pin`.

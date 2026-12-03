@@ -129,6 +129,8 @@ async function run(
     now: () => Date,
 ): Promise<PiToolResult> {
     session.checkConfig();
+    const missing = session.unavailable.get(entry.name);
+    if (missing !== undefined) return refused(`Jig left ${entry.name} out of this session: ${missing}.`);
     const where = ctx ?? session.ctx;
     const framed = frame(entry, params, where.cwd || session.ctx.cwd);
     const progress = (text: string): void => {

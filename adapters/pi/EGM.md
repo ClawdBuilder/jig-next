@@ -13,7 +13,8 @@ Parent: [root](../../EGM.md).
 `src/index.ts` names every export of the adapter.
 
 - **Adapter** (`createPiAdapter(options)`): `detect`, `doctor`, `planSetup`, `applySetup`, `removeSetup`, `syncSkills`.
-  `PiAdapterOptions`: `runProgram`, `home`, `env`, `skillsDir`, `packageSpec`, `now`. `readPiSetupManifest(stateDir)` gives
+  `PiAdapterOptions`: `runProgram`, `home`, `env`, `skillsDir`, `packageSpec`, `now`, `probeSandbox` (the doctor's sandbox
+  probe; default jig-sandbox's). `readPiSetupManifest(stateDir)` gives
   what `removeSetup` takes. `ctx.configDir` is the folder of `jig.json`, never Pi's folder.
 - **Folders** (`paths.ts`): `piAgentDir(env, home)` is `PI_CODING_AGENT_DIR` (empty is unset, a leading `~` expands), else
   `~/.pi/agent`. `piProtectedPaths({ piDir, home })` is what the extension adds to the policy engine's defaults: logins
@@ -29,8 +30,13 @@ Parent: [root](../../EGM.md).
   named `@clawdbuilder/jig-pi` (`@clawdbuilder/jig`); an entry is a string or `{ source }`. Without the location, a
   relative path starts in the default agent folder.
 - **Extension** (`extension-main.ts`): the default export `(pi) => void` that Pi calls. `createJigPiExtension(options)` in
-  `extension/extension.ts` takes `env`, `home`, `now`, `selfSource`, `connectors`, `openBrowser` and
-  `approvalTimeoutMs` for tests. `extension/pi-types.ts` writes out the parts of Pi's API it uses.
+  `extension/extension.ts` takes `env`, `home`, `now`, `selfSource`, `connectors`, `openBrowser`, `approvalTimeoutMs` and
+  `sandbox` (makes the session's `ManagedSandbox`; default `createSandbox` with the proxy) for tests.
+  `extension/pi-types.ts` writes out the parts of Pi's API it uses, `outputSchema` included.
+- **Jig's `bash`** (`extension/bash.ts`): registered under Pi's name `bash`, with `BASH_OUTPUT_SCHEMA` (`output`,
+  `truncated`, `full_output_path`, `exit_code`, …). `runBash` runs a command through `session.sandbox.exec`, or, with the
+  sandbox switched off, through the person's shell with credential variables removed; `truncateTail` keeps the last
+  2000 lines or 50 KiB, and `spillOutput` saves the whole of it, redacted.
 
 ## Invariants
 
@@ -49,6 +55,12 @@ Parent: [root](../../EGM.md).
   extension's tool is not frozen. Package order matters: the doctor warns when `jig-pi` is not last.
 - **Own tools by source.** A call is Jig's own, and left to the runtime, only when the runtime has the tool and Pi's
   `sourceInfo` for it resolves to the extension's own file. A tool of the same name from elsewhere is judged.
+- **`bash` fails closed.** With the sandbox enabled and not active, `bash` refuses every command with the reason and the
+  fix; it never runs one outside. `ownsTool` never counts `bash` as a runtime tool, so every `bash` call is judged; only
+  Jig's own `bash` (by `sourceInfo`) counts as sandboxed for the role gate, and one another extension registered later is
+  judged with `unsandboxed: true` and noted once.
+- **`review` only beside an active sandbox** whose network is not `open`; otherwise its tools are left out of the session
+  with the reason, and a call of them is blocked.
 - **Look only shows.** "Look in browser" opens `runtime.previews.open` without an approval, with `agentFolders` set to
   the session's folder; the page is closed after the next answer.
 - **Settings are the person's.** A merge only appends one entry, and only when `jig-pi` is not listed. Removal takes out
@@ -66,19 +78,21 @@ Parent: [root](../../EGM.md).
 
 ## Side effects
 
-- **The extension**: writes `records/` under the state folder, sets and clears the `jig` status in Pi's footer, may open
+- **The extension**: writes `records/` under the state folder and `spills/<session>/` (mode 0600 in a 0700 folder), sets
+  and clears the `jig` status in Pi's footer, starts jig-sandbox for the session (a private `/tmp`, `bwrap` or
+  `sandbox-exec` per command, the filtered-network proxy when asked) and stops it at `session_shutdown`, may open
   a loopback preview page and a browser, and through its connectors runs `gh`, `glab`, `git` and reaches the services
   `jig.json` names. It reads `jig.json` (and what it extends) at `session_start` only.
 - **`applySetup`**: writes `jig.json` when there is none, adds the package to `<piDir>/settings.json`, and records both in
   `<stateDir>/setup-list.json`. It runs no `pi install` and reaches no network.
 - **`detect` and `doctor`**: run `pi --version` without a shell, with relative `PATH` entries left out, its input closed and a
-  5 second limit. They write nothing.
+  5 second limit; `doctor` also runs the sandbox probe (a smoke command in `bwrap` or `sandbox-exec`). They write nothing.
 - **`syncSkills`**: writes `<piDir>/skills/<name>/`.
 
 ## Verification
 
 - Run: `npm test` (includes `adapters/pi/test/*.test.ts`: the adapter, path translation, the extension in a fake Pi, the
-  approval questions and the bundle)
+  approval questions, `bash` with a fake sandbox and once in real bubblewrap, and the bundle)
 - Run: `npm run check`, `npm run check:pi`
 - Not run by any test: Pi itself. After a change to the extension, setup or skill sync, check it with a real Pi in an
   isolated profile.

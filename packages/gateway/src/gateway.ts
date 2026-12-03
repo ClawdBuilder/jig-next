@@ -1,7 +1,7 @@
 // One gateway: a runtime of its own with the connectors and upstreams the settings name. Whatever does not start is left
 // out with a note for `jig status`; the rest goes on.
 import { describeProblem } from "@clawdbuilder/jig-policy";
-import type { ConnectorModule } from "@clawdbuilder/jig-protocol";
+import type { ConnectorModule, SandboxProvider } from "@clawdbuilder/jig-protocol";
 import { createRuntime, errorMessage, oneLine } from "@clawdbuilder/jig-runtime";
 import type { Runtime } from "@clawdbuilder/jig-runtime";
 import { fromJsonSchema } from "@modelcontextprotocol/server";
@@ -64,6 +64,12 @@ export interface GatewayOptions {
      * form asks again without that choice.
      */
     lookApproval?: boolean;
+    /** The OS sandbox around the agent's shell and sandboxed test runs, when there is one. */
+    sandbox?: SandboxProvider;
+    /** Stops resources the caller owns (such as a sandbox proxy) when the gateway stops. */
+    onStop?: () => Promise<void>;
+    /** Extra status notes to record at start (such as why a sandbox or connector is inactive). */
+    startupNotes?: readonly string[];
 }
 
 export interface Gateway {
@@ -166,8 +172,8 @@ function settingsLines({ runtime, sections }: Assembly): string[] {
 }
 
 function runtimeFor(options: GatewayOptions, now: () => Date): Runtime {
-    const { cwd, configDir, fallbackConfigDirs, stateDir, env, home, agentName, sessionId } = options;
-    const given = { configDir, fallbackConfigDirs, stateDir, env, home, agentName, sessionId };
+    const { cwd, configDir, fallbackConfigDirs, stateDir, env, home, agentName, sessionId, sandbox } = options;
+    const given = { configDir, fallbackConfigDirs, stateDir, env, home, agentName, sessionId, sandbox };
     const set = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined));
     return createRuntime({ ...set, cwd, now });
 }
@@ -182,9 +188,10 @@ export async function createGateway(options: GatewayOptions): Promise<Gateway> {
         entries: new Map(),
         sections: new Set([UPSTREAMS_SECTION, CONNECTORS_SECTION]),
         notes,
-        closers: [],
+        closers: options.onStop === undefined ? [] : [options.onStop],
         note: (text) => notes.push(oneLine(runtime.redactor.text(text), 500)),
     };
+    for (const line of options.startupNotes ?? []) assembly.note(line);
     const stopping = new AbortController();
     const approvals = createApprovalStates({
         now: () => now().getTime(),

@@ -80,7 +80,8 @@ export interface PiToolInfo {
     sourceInfo: PiSourceInfo;
 }
 
-/** `ToolDefinition` with a plain JSON Schema for its parameters and no `outputSchema`. */
+/** `ToolDefinition` with a plain JSON Schema for its parameters. Only Jig's `bash` declares `outputSchema`, as Pi's
+ *  built-in bash does, so that a `codemode` script gets its `structuredContent`. */
 export interface PiToolDefinition {
     name: string;
     label: string;
@@ -88,6 +89,7 @@ export interface PiToolDefinition {
     promptSnippet?: string;
     promptGuidelines?: string[];
     parameters: Record<string, unknown>;
+    outputSchema?: Record<string, unknown>;
     executionMode?: "sequential" | "parallel";
     execute(
         toolCallId: string,

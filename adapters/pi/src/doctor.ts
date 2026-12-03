@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { configFile, describeProblem, loadPolicyConfig } from "@clawdbuilder/jig-policy";
 import type { LoadedPolicyConfig } from "@clawdbuilder/jig-policy";
 import type { AgentDoctorContext, DoctorLine } from "@clawdbuilder/jig-protocol";
+import { effectiveNetworkMode, probeSandbox } from "@clawdbuilder/jig-sandbox/pure";
+import type { ProbeOptions, SandboxProbe } from "@clawdbuilder/jig-sandbox/pure";
 import { readTextIfAny } from "./files.ts";
 import { findPi, meetsMinimum, MINIMUM_PI } from "./install.ts";
 import type { PiFinding, PiProgramRunner } from "./install.ts";
@@ -149,18 +151,65 @@ function settingsLines(location: PiLocation, packageSpec: string): { lines: Doct
     return { lines, jigPiListed: true };
 }
 
-/** Pi runs its shell without an OS sandbox: Jig judges each command, but a command that runs can reach what the person
- *  can. */
-function sandboxLine({ program, folder }: PiFinding): DoctorLine[] {
-    if (!program && !folder) return [];
-    const detail =
-        "no OS sandbox is active in Pi yet; file tools and shell rules are enforced, but bash can reach user-owned files";
-    return [{ status: "warn", label: "Pi OS sandbox", detail }];
+/** Checks whether the OS sandbox works here. A test gives its own. */
+export type SandboxProber = (options: ProbeOptions) => Promise<SandboxProbe>;
+
+const UNSANDBOXED_BANG = "commands typed with ! (user_bash) run outside it";
+
+/** Whether Jig's `bash` in Pi runs in the OS sandbox here: it does when the probe works, it refuses every command when
+ *  the sandbox is on and cannot start, and it runs unsandboxed only when the person switched the sandbox off. */
+export async function sandboxLines(
+    found: PiFinding,
+    jig: LoadedPolicyConfig,
+    env: NodeJS.ProcessEnv,
+    home: string,
+    probe: SandboxProber,
+): Promise<DoctorLine[]> {
+    if (!found.program && !found.folder) return [];
+    const label = "Pi OS sandbox";
+    if (!jig.sandbox.enabled) {
+        return [
+            {
+                status: "warn",
+                label,
+                detail: "sandbox.enabled is false in jig.json: Pi's bash runs without an OS sandbox and can reach user-owned files",
+                fix: 'Remove "enabled": false from sandbox in jig.json once bubblewrap (Linux) or sandbox-exec (macOS) is there',
+            },
+        ];
+    }
+    const result = await probe({ env, home, programs: jig.sandbox.programs });
+    const mode = effectiveNetworkMode(jig.sandbox.network.mode);
+    if (result.ok) {
+        const version = result.version === undefined ? "" : ` ${result.version}`;
+        const detail = `${result.backend}${version}, network ${mode}; ${UNSANDBOXED_BANG}`;
+        return [{ status: "ok", label, detail }];
+    }
+    if (result.backend === "none" && process.platform !== "linux" && process.platform !== "darwin") {
+        return [
+            {
+                status: "warn",
+                label,
+                detail: result.reason ?? "no OS sandbox on this platform",
+                fix: result.fix ?? 'Set "sandbox": { "enabled": false } in jig.json to let bash run without one',
+            },
+        ];
+    }
+    const wsl = result.wsl === true && result.wslInteropBlocked === false ? " (WSL interop reached Windows)" : "";
+    return [
+        {
+            status: "error",
+            label,
+            detail: `${result.reason ?? "the OS sandbox does not start"}${wsl}: Jig's bash refuses every command`,
+            fix:
+                result.fix ??
+                'Install bubblewrap (sudo apt install bubblewrap), or set "sandbox": { "enabled": false } in jig.json',
+        },
+    ];
 }
 
 export async function doctor(
     ctx: AgentDoctorContext,
-    options: { run: PiProgramRunner; home: string; packageSpec: string },
+    options: { run: PiProgramRunner; home: string; packageSpec: string; probeSandbox?: SandboxProber },
 ): Promise<DoctorLine[]> {
     const jig = loadPolicyConfig({ file: configFile(ctx.configDir) });
     const found = await findPi(ctx.env, options.run, options.home);
@@ -171,7 +220,7 @@ export async function doctor(
         ...legacyLines(ctx, jig, location, settings.jigPiListed),
         ...jigHomeLines(ctx.env),
         installLine(found),
-        ...sandboxLine(found),
+        ...(await sandboxLines(found, jig, ctx.env, options.home, options.probeSandbox ?? probeSandbox)),
         ...settings.lines,
     ];
 }

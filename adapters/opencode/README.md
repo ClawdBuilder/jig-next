@@ -3,8 +3,8 @@
 `@clawdbuilder/jig-opencode` is two things:
 
 - **An OpenCode plugin.** `dist/jig-plugin.js` judges every tool call in an OpenCode session with Jig's policy engine
-  before it runs, cleans secrets out of what tools return, and pins Jig's gateway as OpenCode's `jig` MCP server. It
-  needs OpenCode 2.0.27 or newer.
+  before it runs, runs every shell in Jig's OS sandbox, cleans secrets out of what tools return, and pins Jig's gateway
+  as OpenCode's `jig` MCP server. It needs OpenCode 2.0.27 or newer.
 - **Jig's `AgentAdapter` for OpenCode**, which the `jig` command uses to detect OpenCode, check and set up its settings,
   and copy skills into it. It never loads OpenCode.
 
@@ -21,8 +21,8 @@ Nothing in this repository needs OpenCode installed.
 ## Inside OpenCode
 
 `jig setup opencode` writes `<config folder>/plugins/jig.js`, a three-line loader that imports this package's
-`dist/jig-plugin.js` and passes it the Node program and gateway to use (OpenCode's own program is not Node). When
-OpenCode loads it:
+`dist/jig-plugin.js` and passes it the Node program, the gateway and the sandbox shell to use (OpenCode's own program
+is not Node), and `<config folder>/jig-sh`, the sandbox shell. When OpenCode loads the plugin:
 
 - **`mcp.transform`** sets the `jig` MCP server to Jig's gateway, with `codemode: false` and `--no-look-approval`, over
   whatever a project's settings or another plugin named `jig`. A tool counts as Jig's own only when OpenCode's tool list
@@ -36,17 +36,25 @@ OpenCode loads it:
 - **`permission.evaluate`**: a permission OpenCode would grant for a protected path, or for a write a workflow hold
   stops, is turned into a deny. This is defence in depth; `execute.before` already decided.
 - **`create.before`**: the credential variables in [`SECRET_ENV_VARS`](../../packages/policy/src/secret-env.ts) and
-  OpenCode's server passwords are taken out of a shell's environment.
+  OpenCode's server passwords are taken out of a shell's environment. Then the shell is handed to `jig-sh`, which runs
+  the command in Jig's OS sandbox ([jig-sandbox](../../packages/sandbox/README.md)): bubblewrap on Linux, Seatbelt on
+  macOS. The command itself is left as it is, so OpenCode's permission rules, and Jig's tightening of them, judge the
+  real command. `jig-sh` audits the workspace after every command, background shells included. The shell is refused,
+  with the fix, when the sandbox cannot start, `jig-sh` is missing, the shell is not a POSIX shell, or the workspace
+  is remote. In `filtered` network mode the plugin starts Jig's proxy as a separate Node process
+  (`dist/jig-sandbox-proxy.mjs`); the plugin itself holds no network code.
 - **`execute.after`**: secrets are redacted from text parts, `output` and `metadata`. A failure whose message holds a
   secret becomes `Tool failed (output redacted by Jig).`; a result that cannot be checked is withheld whole.
-- **Jig's tools** (`jig_jig`, `jig_pr`, `jig_release`, `jig_logs`, `jig_jira`, `jig_workflow`) run in the gateway,
-  which asks through OpenCode's MCP form. `Look in browser` opens a page that only shows the preview; the answer is
-  given in OpenCode.
+- **Jig's tools** (`jig_jig`, `jig_pr`, `jig_release`, `jig_logs`, `jig_jira`, `jig_workflow`, and `jig_review` while the
+  gateway's sandbox is active with a network that is not `open`) run in the gateway, which asks through OpenCode's MCP
+  form and runs `workflow test` in the same sandbox as the shells. `Look in browser` opens a page that only shows the
+  preview; the answer is given in OpenCode.
 
-OpenCode has no OS sandbox: file tools and shell rules are enforced, but a command that runs can reach the files you can.
-OpenCode's own `permission` settings can auto-approve calls and a repository's `.opencode/` can load plugins; Jig's
-plugin still judges those calls, and `jig doctor` says so. `connectors` and `upstreams` in `jig.json` are loaded by the
-gateway; the `review` connector is not offered yet.
+What the sandbox does not cover: `!` templates in OpenCode's commands, its PTY terminals, `opencode_worktree_create`
+hooks and codemode run outside it. OpenCode's own `permission` settings can auto-approve calls and a repository's
+`.opencode/` can load plugins; Jig's plugin still judges those calls, and `jig doctor` says so. With
+`"sandbox": { "enabled": false }` shells run without the sandbox, credential variables still stripped. `connectors` and
+`upstreams` in `jig.json` are loaded by the gateway.
 
 ## Commands
 
@@ -64,24 +72,31 @@ jig setup opencode --remove
 - Puts `jig` under `mcp.servers` in `<config folder>/opencode.json`, or beside the other servers when the file lists them
   flat under `mcp`. An entry already named `jig` is kept and put back on removal. `opencode.jsonc` is never written.
 - Writes `<config folder>/plugins/jig.js`, unless a file there is not Jig's loader: then nothing is written.
+- Writes `<config folder>/jig-sh` (mode 0755), which runs `dist/jig-sandbox-shim.mjs` with the same Node, both named by
+  absolute path; a `jig-sh` that is not Jig's stops setup.
 - With `--allow-gateway-tools`, appends one `allow` rule per gateway tool, by exact id, to `permissions`.
 - Creates `jig.json` as `{}` when there is none, and records everything in `<state folder>/setup-list.json` under
   `opencode`.
-- `--allow-domain` is refused: OpenCode has no sandbox to allow a host in.
+- `--allow-domain` is refused: list the hosts in `sandbox.network.allowedDomains` of `jig.json`.
 
 The settings file keeps its indentation, byte-order mark, line endings, final newline and key order. A file that is not
 a JSON object, or whose `mcp`, `mcp.servers` or `permissions` has the wrong shape, is never written.
 
 ### `--remove`
 
-Takes out only what setup added and is unchanged since, restores a replaced `jig` entry, and deletes the loader only
-while it still carries the `// Managed by Jig:` mark.
+Takes out only what setup added and is unchanged since, restores a replaced `jig` entry, and deletes the loader and
+`jig-sh` only while they still carry the `Managed by Jig:` mark.
 
 ### `doctor`
 
 - OpenCode is installed, at 2.0.27 or newer (`opencode --version`, without a shell, with a 5-second limit).
-- Two warnings wherever OpenCode is found: it has no OS sandbox, and its auto-approve settings and repository plugins.
-- `plugins/jig.js` is Jig's loader, and the bundle and gateway it names are there.
+- OpenCode OS sandbox: `ok` with the backend, its version, the network mode and whether `review` is offered; an error
+  with the reason and the fix when it cannot start (Jig then refuses every shell); a warning when `jig.json` switches it
+  off.
+- A warning wherever OpenCode is found about its auto-approve settings, repository plugins, and what runs outside the
+  sandbox.
+- `plugins/jig.js` is Jig's loader, and the bundle and gateway it names are there; `jig-sh` is Jig's, and the shim
+  bundle it runs is there.
 - `opencode.json` or `opencode.jsonc` lists the `jig` server, and no permission rule denies Jig's tools.
 
 ### `skills sync`
@@ -93,15 +108,16 @@ holds another skill is never written to.
 ## As a library
 
 `src/index.ts` exports `createOpenCodeAdapter(options)` (`runProgram`, `home`, `env`, `skillsDir`, `allowGatewayTools`,
-`nodePath`, `bundleDir`, `now`), `readOpenCodeSetupManifest`, `opencodeConfigDir`, `opencodeDataDir`,
+`nodePath`, `bundleDir`, `now`, `probeSandbox`), `readOpenCodeSetupManifest`, `shimText`, `isJigShim`, `opencodeConfigDir`, `opencodeDataDir`,
 `opencodeStateDir`, `opencodeProtectedPaths`, `detectOpenCode`, `MINIMUM_OPENCODE`, `mergeOpenCodeConfig`,
 `unmergeOpenCodeConfig` and `OpenCodeSettingsError`. It reaches none of the plugin or the gateway.
 
 ## Building
 
 ```bash
-npm run build:opencode    # adapters/opencode/dist/jig-plugin.js and jig-gateway.mjs; npm pack runs it too
-npm run check:opencode    # packs the package, speaks MCP to the gateway, and drives the plugin against a fake OpenCode
+npm run build:opencode    # dist/: jig-plugin.js, jig-gateway.mjs, jig-sandbox-shim.mjs, jig-sandbox-proxy.mjs, review-web/
+npm run check:opencode    # packs the package, speaks MCP to the gateway, drives the plugin against a fake OpenCode,
+                          # and runs a shell through the packed jig-sh in the OS sandbox
 ```
 
 ## Not covered by tests
