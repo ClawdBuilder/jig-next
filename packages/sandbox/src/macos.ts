@@ -69,7 +69,15 @@ export function buildMacosSeatbeltProfile(
         lines.push(`(allow file-write* (subpath (param "${key}")))`);
     });
 
-    // Last matching rule wins in SBPL: deny guarded writes after allowing roots.
+    // Last matching rule wins in SBPL: block renaming/unlinking ancestor directories of existing guarded paths
+    // (defeats `mv .git .gitold` bypass) while keeping normal writes inside them (e.g. `.git/index`, `.git/HEAD`).
+    rules.ancestorBinds.forEach((ancestor, index) => {
+        const key = `ANC_${index}`;
+        params[key] = canonicalPath(ancestor);
+        lines.push(`(deny file-write-unlink (literal (param "${key}")))`);
+    });
+
+    // Deny guarded writes after allowing roots.
     rules.allGuarded.forEach((guarded, index) => {
         const key = `GUARD_${index}`;
         params[key] = canonicalPath(guarded);

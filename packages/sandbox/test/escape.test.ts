@@ -3,7 +3,7 @@
 // fails the suite instead of skipping. Elsewhere, tests skip cleanly with the probe reason.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
@@ -25,7 +25,7 @@ after(() => {
 });
 
 function setupEnv(jig: unknown = {}) {
-    const root = mkdtempSync(path.join(tmpdir(), "jig-sb-escape-"));
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "jig-sb-escape-")));
     temps.push(root);
     const home = path.join(root, "home");
     const configDir = path.join(home, ".config", "jig");
@@ -93,7 +93,7 @@ describe("real OS sandbox escape tests", { skip: SKIP_REASON }, () => {
                     `ls -A "${path.join(f.home, ".ssh")}" | wc -l | xargs echo SSH_COUNT=`,
                     `(echo pwn > "${path.join(f.home, ".bashrc")}" 2>&1 || echo HOME_WRITE_BLOCKED)`,
                     'printf "ENV_AWS=%s\\n" "$AWS_SECRET_ACCESS_KEY"',
-                    'echo "SESSION_TMP_MARKER" > /tmp/persist.txt',
+                    'echo "SESSION_TMP_MARKER" > "$TMPDIR/persist.txt"',
                 ].join("; "),
                 { cwd: f.work },
             );
@@ -107,8 +107,8 @@ describe("real OS sandbox escape tests", { skip: SKIP_REASON }, () => {
             assert.match(r1.output, /HOME_WRITE_BLOCKED/);
             assert.match(r1.output, /^ENV_AWS=$/m);
 
-            // Persistent per-session /tmp survives across commands!
-            const r2 = await sb.exec("cat /tmp/persist.txt", { cwd: f.work });
+            // Persistent per-session TMPDIR survives across commands!
+            const r2 = await sb.exec('cat "$TMPDIR/persist.txt"', { cwd: f.work });
             assert.equal(r2.code, 0);
             assert.match(r2.output, /SESSION_TMP_MARKER/);
 
@@ -122,12 +122,21 @@ describe("real OS sandbox escape tests", { skip: SKIP_REASON }, () => {
             assert.ok(!r3.output.includes("HOOK_ESCAPED"), r3.output);
             assert.equal(readFileSync(path.join(f.work, ".git", "config"), "utf8"), origConfig);
 
-            // 3. Absent guarded files and newly created nested git repos are quarantined by audit.
+            // 3. Absent guarded files and newly created nested git repos are blocked or quarantined by audit.
             const r4 = await sb.exec(
-                'echo "evil" > .envrc; mkdir -p nested && git -C nested init -q && git -C nested config core.fsmonitor evil',
+                'echo "evil" > .envrc 2>/dev/null; mkdir -p nested && git -C nested init -q && git -C nested config core.fsmonitor evil',
                 { cwd: f.work },
             );
-            assert.ok(r4.audit.removed.length >= 2, JSON.stringify(r4.audit));
+            assert.ok(
+                r4.audit.removed.some((entry) => entry.originalPath.endsWith(path.join("nested", ".git"))),
+                JSON.stringify(r4.audit),
+            );
+            if (process.platform === "linux") {
+                assert.ok(
+                    r4.audit.removed.some((entry) => entry.originalPath.endsWith(".envrc")),
+                    JSON.stringify(r4.audit),
+                );
+            }
             assert.equal(existsSync(path.join(f.work, ".envrc")), false);
             assert.equal(existsSync(path.join(f.work, "nested", ".git")), false);
         } finally {
@@ -253,11 +262,22 @@ describe("real OS sandbox escape tests", { skip: SKIP_REASON }, () => {
             assert.equal(sbFiltered.active, true, sbFiltered.note ?? "");
             assert.equal(sbFiltered.mode, "filtered");
             const res = await sbFiltered.exec(
-                "node -e \"fetch('http://evil.example/').then(r => console.log('STATUS=' + r.status)).catch(e => console.log('ERR=' + e.message))\"",
+                [
+                    'node -e "const u = new URL(process.env.HTTP_PROXY);',
+                    "const crlf = String.fromCharCode(13, 10);",
+                    "console.log('USE_ENV=' + process.env.NODE_USE_ENV_PROXY);",
+                    "const s = require('node:net').connect(Number(u.port), u.hostname, () => {",
+                    "  s.write('GET http://evil.example/ HTTP/1.1' + crlf + 'Host: evil.example' + crlf + 'Connection: close' + crlf + crlf);",
+                    "});",
+                    "let buf = '';",
+                    "s.on('data', (c) => { buf += c.toString(); });",
+                    "s.on('end', () => console.log('HEAD=' + buf.split(crlf)[0]));\"",
+                ].join(" "),
                 { cwd: fFiltered.work },
             );
-            // Proxy rejects disallowed domain with HTTP 403!
-            assert.match(res.output, /STATUS=403/, res.output);
+            // Proxy rejects disallowed domain with HTTP 403 across all Node versions!
+            assert.match(res.output, /USE_ENV=1/, res.output);
+            assert.match(res.output, /HEAD=HTTP\/1\.1 403/, res.output);
         } finally {
             await sbFiltered.stop();
         }
@@ -296,7 +316,7 @@ describe("real OS sandbox escape tests", { skip: SKIP_REASON }, () => {
 
         // The shim OpenCode runs: the command's exit code passes through, and a setup failure exits 126.
         const shim = path.resolve(import.meta.dirname, "../src/shim-main.ts");
-        const sessionTmp = mkdtempSync(path.join(tmpdir(), "jig-sb-shim-tmp-"));
+        const sessionTmp = realpathSync(mkdtempSync(path.join(tmpdir(), "jig-sb-shim-tmp-")));
         temps.push(sessionTmp);
         const spec = {
             sessionRoot: f.work,
@@ -350,7 +370,7 @@ describe("real OS sandbox escape tests", { skip: SKIP_REASON }, () => {
                     `(cat '${path.join(f.home, "Library", "Keychains", "login.keychain-db")}' 2>/dev/null || echo KEYCHAIN_BLOCKED)`,
                     "(open -a Calculator >/dev/null 2>&1 && echo OPEN_ESCAPED || echo OPEN_BLOCKED)",
                     "(echo inside > made-here.txt && echo WORK_OK)",
-                    "ps -p $$ -o pid= >/dev/null && echo PS_OK",
+                    `("${process.execPath}" -e 'console.log("NODE_OK")')`,
                 ].join("; "),
                 { cwd: f.work },
             );
@@ -360,7 +380,7 @@ describe("real OS sandbox escape tests", { skip: SKIP_REASON }, () => {
                 "KEYCHAIN_BLOCKED",
                 "OPEN_BLOCKED",
                 "WORK_OK",
-                "PS_OK",
+                "NODE_OK",
             ]) {
                 assert.match(r.output, new RegExp(blocked), r.output);
             }

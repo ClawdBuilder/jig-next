@@ -7,6 +7,7 @@ import {
     mkdirSync,
     mkdtempSync,
     readFileSync,
+    realpathSync,
     rmSync,
     symlinkSync,
     writeFileSync,
@@ -33,7 +34,7 @@ after(() => {
 });
 
 function makeFixture(jig: unknown = {}) {
-    const root = mkdtempSync(path.join(tmpdir(), "jig-sb-unit-"));
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "jig-sb-unit-")));
     temps.push(root);
     const home = path.join(root, "home");
     const configDir = path.join(home, ".config", "jig");
@@ -225,6 +226,7 @@ describe("buildLinuxBwrapArgs and buildMacosSeatbeltProfile", () => {
 
     test("emits macOS Seatbelt (deny default) profile with -D parameters and no dnssd in off/filtered", () => {
         const f = makeFixture();
+        mkdirSync(path.join(f.work, ".git", "hooks"), { recursive: true });
         const rules = computeSandboxRules({
             sessionRoot: f.work,
             cwd: f.work,
@@ -254,8 +256,13 @@ describe("buildLinuxBwrapArgs and buildMacosSeatbeltProfile", () => {
             off.profile.indexOf("(deny file-write*)") <
                 off.profile.indexOf('(allow file-write* (subpath (param "ROOT_0")))'),
         );
+        assert.equal(off.params.ANC_0, path.join(f.work, ".git"));
         assert.ok(
             off.profile.indexOf('(allow file-write* (subpath (param "ROOT_0")))') <
+                off.profile.indexOf('(deny file-write-unlink (literal (param "ANC_0")))'),
+        );
+        assert.ok(
+            off.profile.indexOf('(deny file-write-unlink (literal (param "ANC_0")))') <
                 off.profile.indexOf("(deny file-read* file-write*"),
         );
 
