@@ -70,8 +70,8 @@ describe("the bundles", () => {
         const manifest = JSON.parse(readFileSync(path.join(PACKAGE, "package.json"), "utf8"));
         assert.equal(manifest.name, "@clawdbuilder/jig-opencode");
         assert.deepEqual(manifest.files, ["dist/**", "src/**", "README.md"]);
-        assert.equal(manifest.dependencies["@clawdbuilder/jig-review"], "0.1.1");
-        assert.equal(manifest.dependencies["@clawdbuilder/jig-sandbox"], "0.1.1");
+        assert.equal(manifest.dependencies["@clawdbuilder/jig-review"], "0.1.2");
+        assert.equal(manifest.dependencies["@clawdbuilder/jig-sandbox"], "0.1.2");
         assert.equal(manifest.dependencies["@clawdbuilder/jig-runtime"], undefined);
         for (const version of Object.values(manifest.dependencies)) assert.match(String(version), /^\d+\.\d+\.\d+$/);
     });

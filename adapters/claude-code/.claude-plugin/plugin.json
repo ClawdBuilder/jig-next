@@ -1,6 +1,6 @@
 {
     "name": "jig",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "description": "Jig governs what Claude Code does: every tool call is judged by one policy, with protected paths, rules and a floor no setting lowers.",
     "author": { "name": "Jig Contributors" },
     "userConfig": {

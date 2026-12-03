@@ -1,6 +1,6 @@
 {
     "name": "@clawdbuilder/jig-cli",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "description": "Cross-agent CLI for Jig: doctor, setup, status, lens (including OpenTelemetry JSON export), skills sync, upstream MCP pin management, and the read-only browser workbench (ui).",
     "type": "module",
     "license": "MIT",
@@ -14,19 +14,19 @@
         "jig-v2": "./src/main.ts"
     },
     "dependencies": {
-        "@clawdbuilder/jig-claude-code": "0.1.1",
-        "@clawdbuilder/jig-gateway": "0.1.1",
-        "@clawdbuilder/jig-git-forge": "0.1.1",
-        "@clawdbuilder/jig-jira": "0.1.1",
-        "@clawdbuilder/jig-logs": "0.1.1",
-        "@clawdbuilder/jig-opencode": "0.1.1",
-        "@clawdbuilder/jig-pi": "0.1.1",
-        "@clawdbuilder/jig-policy": "0.1.1",
-        "@clawdbuilder/jig-protocol": "0.1.1",
-        "@clawdbuilder/jig-review": "0.1.1",
-        "@clawdbuilder/jig-runtime": "0.1.1",
-        "@clawdbuilder/jig-ui": "0.1.1",
-        "@clawdbuilder/jig-workflow": "0.1.1"
+        "@clawdbuilder/jig-claude-code": "0.1.2",
+        "@clawdbuilder/jig-gateway": "0.1.2",
+        "@clawdbuilder/jig-git-forge": "0.1.2",
+        "@clawdbuilder/jig-jira": "0.1.2",
+        "@clawdbuilder/jig-logs": "0.1.2",
+        "@clawdbuilder/jig-opencode": "0.1.2",
+        "@clawdbuilder/jig-pi": "0.1.2",
+        "@clawdbuilder/jig-policy": "0.1.2",
+        "@clawdbuilder/jig-protocol": "0.1.2",
+        "@clawdbuilder/jig-review": "0.1.2",
+        "@clawdbuilder/jig-runtime": "0.1.2",
+        "@clawdbuilder/jig-ui": "0.1.2",
+        "@clawdbuilder/jig-workflow": "0.1.2"
     },
     "files": [
         "src/**",

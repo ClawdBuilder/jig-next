@@ -1,6 +1,6 @@
 {
     "name": "@clawdbuilder/jig-logs",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "description": "Read-only Elasticsearch, OpenSearch, Dashboards proxy, and Loki log search connector for Jig.",
     "type": "module",
     "license": "MIT",
@@ -12,9 +12,9 @@
         "./skills/*": "./skills/*"
     },
     "dependencies": {
-        "@clawdbuilder/jig-policy": "0.1.1",
-        "@clawdbuilder/jig-protocol": "0.1.1",
-        "@clawdbuilder/jig-runtime": "0.1.1"
+        "@clawdbuilder/jig-policy": "0.1.2",
+        "@clawdbuilder/jig-protocol": "0.1.2",
+        "@clawdbuilder/jig-runtime": "0.1.2"
     },
     "files": [
         "src/**",

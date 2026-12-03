@@ -10,7 +10,7 @@ import { validateJiraSection } from "./config.ts";
 import { JIRA_METHODS, JIRA_SETUP } from "./onboarding.ts";
 import { createJiraTool } from "./tool.ts";
 
-export const JIRA_VERSION = "0.1.1";
+export const JIRA_VERSION = "0.1.2";
 
 /** `auth` is one choice among several, so a person's replaces a company's whole. `privateNames` protects against leaking
  *  an internal name: a person's list adds to the company's and cannot drop it. */

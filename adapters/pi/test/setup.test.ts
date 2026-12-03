@@ -126,7 +126,7 @@ describe("setup and removal", () => {
     });
 
     test("uses the package it is given", async () => {
-        const packageSpec = "npm:@clawdbuilder/jig-pi@0.1.1";
+        const packageSpec = "npm:@clawdbuilder/jig-pi@0.1.2";
         const { files, setUp, remove } = machine({ packageSpec });
         await setUp();
         assert.deepEqual(parsed(files.settings).packages, [packageSpec]);

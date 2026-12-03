@@ -24,7 +24,7 @@ import { opencodeConfigDir } from "./paths.ts";
 import { mergeOpenCodeConfig, OpenCodeSettingsError, unmergeOpenCodeConfig } from "./settings.ts";
 import type { OpenCodeApplied, OpenCodeConfigMerge, PermissionRule } from "./settings.ts";
 
-const ADAPTER_VERSION = "0.1.1";
+const ADAPTER_VERSION = "0.1.2";
 const LIST_NAME = "setup-list.json";
 const NEW_CONFIG = "{}\n";
 export const CONFIG_FILE = "opencode.json";

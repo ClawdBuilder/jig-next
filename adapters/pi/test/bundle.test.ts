@@ -39,8 +39,8 @@ describe("the bundle", () => {
         assert.deepEqual(manifest.pi, { extensions: ["./dist/jig-pi.mjs"] });
         assert.deepEqual(manifest.files, ["dist/**", "src/**", "README.md"]);
         // The review page and the OS sandbox it needs come with Jig for Pi.
-        assert.equal(manifest.dependencies["@clawdbuilder/jig-review"], "0.1.1");
-        assert.equal(manifest.dependencies["@clawdbuilder/jig-sandbox"], "0.1.1");
+        assert.equal(manifest.dependencies["@clawdbuilder/jig-review"], "0.1.2");
+        assert.equal(manifest.dependencies["@clawdbuilder/jig-sandbox"], "0.1.2");
         for (const version of Object.values(manifest.dependencies)) assert.match(String(version), /^\d+\.\d+\.\d+$/);
     });
 

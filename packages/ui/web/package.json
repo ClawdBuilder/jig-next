@@ -1,6 +1,6 @@
 {
   "name": "jig-ui-web",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "The browser page of jig-ui, built to static files in dist/.",
   "type": "module",
