@@ -1,0 +1,31 @@
+{
+    "name": "@clawdbuilder/jig-opencode",
+    "version": "0.1.1",
+    "description": "Jig for OpenCode: a plugin that judges every tool call with Jig's policy engine, the Jig MCP gateway, and the adapter that detects OpenCode, sets it up and syncs skills.",
+    "type": "module",
+    "license": "MIT",
+    "engines": {
+        "node": ">=22.19.0"
+    },
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "scripts": {
+        "build": "node ../../scripts/build-opencode.mjs",
+        "prepack": "npm run build"
+    },
+    "dependencies": {
+        "@clawdbuilder/jig-gateway": "0.1.1",
+        "@clawdbuilder/jig-git-forge": "0.1.1",
+        "@clawdbuilder/jig-jira": "0.1.1",
+        "@clawdbuilder/jig-logs": "0.1.1",
+        "@clawdbuilder/jig-policy": "0.1.1",
+        "@clawdbuilder/jig-protocol": "0.1.1",
+        "@clawdbuilder/jig-workflow": "0.1.1"
+    },
+    "files": [
+        "dist/**",
+        "src/**",
+        "README.md"
+    ]
+}

@@ -318,8 +318,8 @@ describe("setup", () => {
     test("needs one agent: unknown, none or several are refused with exit 2", async () => {
         const m = machine();
         const cases: [string[], RegisteredAdapter[], RegExp][] = [
-            [["setup", "other"], m.adapters(), /unknown agent "other"; the agents are: claude-code, pi$/m],
-            [["setup"], m.adapters(null), /no supported agent was detected; name one of claude-code, pi$/m],
+            [["setup", "other"], m.adapters(), /unknown agent "other"; the agents are: claude-code, pi, opencode$/m],
+            [["setup"], m.adapters(null), /no supported agent was detected; name one of claude-code, pi, opencode$/m],
             [["setup"], [stranger("one"), stranger("two")], /more than one agent: name one of one, two/],
             [["setup", "one", "--allow-gateway-tools"], [stranger("one")], /one has no --allow-gateway-tools option/],
             [["setup", "one", "--allow-domain", "github.com"], [stranger("one")], /one has no --allow-domain option/],

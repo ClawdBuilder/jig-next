@@ -4,9 +4,10 @@
 
 The Jig v2 workspace: a policy engine, an execution runtime and an MCP gateway that govern what coding agents do, plus
 the connectors and agent adapters built on them. Every workspace is an npm package under the `@clawdbuilder` scope.
-Node.js runs the TypeScript sources as they are. The only build is the Claude Code plugin's two bundles.
+Node.js runs the TypeScript sources as they are. Only the agent adapters' bundles and the committed browser pages have a
+build.
 
-Nothing here needs Pi, a Jig home folder or a company's code. A company's settings come in as configuration
+Nothing here needs Pi, OpenCode, a Jig home folder or a company's code. A company's settings come in as configuration
 ([docs/company-extensions.md](docs/company-extensions.md)).
 
 ## Map
@@ -25,7 +26,8 @@ Nothing here needs Pi, a Jig home folder or a company's code. A company's settin
 | `connectors/workflow` | `@clawdbuilder/jig-workflow` | Staged work per ticket, and the holds the policy engine enforces | [EGM](connectors/workflow/EGM.md) · [README](connectors/workflow/README.md) |
 | `connectors/review` | `@clawdbuilder/jig-review` | `review`: the change in a local browser page, line comments round by round, approval only by passkey | [EGM](connectors/review/EGM.md) · [README](connectors/review/README.md) |
 | `adapters/claude-code` | `@clawdbuilder/jig-claude-code` | The Claude Code plugin (hook, gateway, skill) and its `AgentAdapter` | [EGM](adapters/claude-code/EGM.md) · [README](adapters/claude-code/README.md) |
-| `adapters/pi` | `@clawdbuilder/jig-pi` | Pi's `AgentAdapter`: detect, doctor, setup, skills | [EGM](adapters/pi/EGM.md) · [README](adapters/pi/README.md) |
+| `adapters/pi` | `@clawdbuilder/jig-pi` | Jig for Pi: the Pi extension (`dist/jig-pi.mjs`) that judges every tool call and runs Jig's tools, and Pi's `AgentAdapter`: detect, doctor, setup, skills | [EGM](adapters/pi/EGM.md) · [README](adapters/pi/README.md) |
+| `adapters/opencode` | `@clawdbuilder/jig-opencode` | Jig for OpenCode: the plugin (`dist/jig-plugin.js`) that judges every tool call, the gateway it pins as the `jig` MCP server, and OpenCode's `AgentAdapter` | [EGM](adapters/opencode/EGM.md) · [README](adapters/opencode/README.md) |
 | `scripts/` | | Build and repository checks (below) | |
 | `docs/` | | Public documentation | [docs/README.md](docs/README.md) |
 
@@ -40,9 +42,16 @@ flowchart BT
     gateway --> bundle["claude-code gateway bundle"]
     connectors --> bundle
     policy --> pi["adapters/pi"]
+    runtime --> piext["pi extension bundle"]
+    gateway --> piext
+    connectors --> piext
     policy --> cli
     hook --> cli
     pi --> cli
+    policy --> oc["adapters/opencode"]
+    gateway --> ocgw["opencode gateway bundle"]
+    connectors --> ocgw
+    oc --> cli
     protocol --> ui
     ui -. "await import(), jig ui only" .-> cli
 ```
@@ -59,6 +68,10 @@ and the dependencies its own `package.json` names. The CLI loads the gateway and
 | `scripts/check-runtime-deps.mjs` | `npm run check` | Every bare import in shipped code names a dependency of its own package |
 | `scripts/build-claude-plugin.mjs` | `npm run build:claude`, the adapter's `prepack` | Bundles `dist/jig-hook.mjs` and `dist/jig-gateway.mjs` with esbuild, and copies the review page to `dist/review-web/` |
 | `scripts/check-claude.mjs` | `npm run check:claude` | Packs the plugin as npm ships it, unpacks it with no `node_modules` and runs both bundles |
+| `scripts/build-pi-extension.mjs` | `npm run build:pi`, the Pi adapter's `prepack` | Bundles `adapters/pi/dist/jig-pi.mjs` with esbuild: the runtime, policy, the built-in connectors but `review`, and the four plain gateway modules the extension uses (no MCP SDK) |
+| `scripts/check-pi.mjs` | `npm run check:pi` | Packs `@clawdbuilder/jig-pi`, unpacks it with no `node_modules`, and runs one session of the bundle against a fake Pi API |
+| `scripts/build-opencode.mjs` | `npm run build:opencode`, the OpenCode adapter's `prepack` | Bundles `adapters/opencode/dist/jig-plugin.js` (policy only) and `dist/jig-gateway.mjs` (the gateway and the built-in connectors but `review`) |
+| `scripts/check-opencode.mjs` | `npm run check:opencode` | Packs `@clawdbuilder/jig-opencode`, unpacks it with no `node_modules`, speaks MCP to the gateway, and drives the plugin against a fake OpenCode |
 | `scripts/check-commit-emails.mjs` | `npm run check:emails` | Commit author and committer emails against a private scan list (`JIG_SCAN_WORDS`) |
 | `scripts/imports.mjs` | the checks above | Reads the import specifiers of a source file |
 | `scripts/file-sizes.mjs` | nothing yet | A size ratchet for source files over 500 lines; its baseline file is not in this repository yet |
@@ -66,7 +79,8 @@ and the dependencies its own `package.json` names. The CLI loads the gateway and
 ## Invariants
 
 - **Zero Pi.** No package imports Pi or needs it installed. The Pi adapter runs `pi --version` and edits Pi's
-  settings, and nothing more. `npm test` passes on a machine without Pi.
+  settings; the Pi extension is loaded by Pi and talks to it only through the API object Pi hands it, typed
+  structurally. `npm test` passes on a machine without Pi. The same holds for OpenCode.
 - **Exact-pinned dependencies.** Every `dependencies`, `devDependencies` and `optionalDependencies` version is
   `x.y.z` (`check-pinned-deps.mjs`). `.npmrc` sets `save-exact` and `min-release-age=2`. Workspaces depend on
   each other at the exact same version.
@@ -105,7 +119,9 @@ npm ci --ignore-scripts
 npm run check          # pinned and runtime dependencies, tsc, biome ci
 npm test               # every packages/*, connectors/* and adapters/* test
 npm run check:claude   # the packed Claude Code plugin, run with no node_modules
+npm run check:pi       # the packed Pi extension, run with no node_modules
+npm run check:opencode # the packed OpenCode plugin and gateway, run with no node_modules
 ```
 
-One test file: `node --test packages/policy/test/evaluate.test.ts`. CI runs the three commands on Node 22.19.0, 24 and
-26, then fails if they left the working tree dirty.
+One test file: `node --test packages/policy/test/evaluate.test.ts`. CI runs these commands on Node 22.19.0, 24 and 26,
+then fails if they left the working tree dirty.

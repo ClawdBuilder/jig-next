@@ -1,15 +1,46 @@
-# Pi adapter
+# Jig for Pi
 
-`@clawdbuilder/jig-pi` is Jig's `AgentAdapter` for the Pi coding agent. It detects Pi, checks and sets up Pi's settings,
-and copies skills into Pi. It never loads Pi, and nothing in this repository needs Pi installed.
+`@clawdbuilder/jig-pi` is two things:
 
-What enforces Jig inside a Pi session is the Pi package `@clawdbuilder/jig`, published separately. This adapter
-registers that package in Pi's settings.
+- **A Pi package.** Its extension, `dist/jig-pi.mjs`, judges every tool call in a Pi session with Jig's policy engine
+  and adds Jig's own tools. Install it with `pi install npm:@clawdbuilder/jig-pi`. It needs Pi 1.7.0 or newer.
+- **Jig's `AgentAdapter` for Pi**, which the `jig` command uses to detect Pi, check and set up Pi's settings, and copy
+  skills into Pi. It never loads Pi.
+
+Nothing in this repository needs Pi installed. The older `@clawdbuilder/jig` Pi package (Jig v1) is replaced by this one.
 
 ## Folders
 
 - Pi's agent folder: `$PI_CODING_AGENT_DIR` (empty means unset, and a leading `~` expands), else `~/.pi/agent`.
-- `jig.json`: the same folder as every other Jig command ([Configuration](../../docs/configuration.md#where-jigjson-is)).
+- `jig.json`: the same file as every other Jig command ([Configuration](../../docs/configuration.md#where-jigjson-is)),
+  inside Pi too. A `jig.json` in Pi's agent folder is a Jig v1 file that is not read.
+- Records: `<state folder>/records/YYYY-MM-DD.jsonl`, with `enforcedBy: "pi"` and `agent: "pi"`.
+
+## Inside Pi
+
+When Pi loads the extension it registers `jig`, `pr`, `release`, `logs`, `jira` and `workflow` with plain JSON Schema. At
+`session_start` it makes Jig's runtime for the session's folder and id; a call that comes before that is refused.
+
+- **`tool_call`**: every call of a tool that is not Jig's own is judged before it runs. Pi's `read`, `write`, `edit`,
+  `grep`, `find` and `ls` are judged by the path Pi will really open (`@`, `~` and `file://` resolved as Pi does), `bash`
+  and `powershell` by their command, and any other tool by its name and arguments. A denied call is blocked with its
+  reason. A call that needs a person is asked about in Pi's terminal (`Allow once`, `Allow for this session` when it may
+  be remembered, `Deny`), one question at a time; in `print`, `json` and `rpc` mode nobody is asked and it is blocked.
+  The arguments of an allowed call of Pi's own tools are frozen, so a later extension cannot change what was judged.
+  A tool is Jig's own only when Pi says it came from this package's file. `codemode` is not judged itself; each tool its
+  script calls is.
+- **`tool_result`**: secrets are redacted from text, `details` and `structuredContent`, and results of a masked
+  environment are masked. A result that cannot be checked is withheld whole.
+- **`turn_end`**: one turn record with the model, tokens and cost.
+- **Jig's tools** run through the runtime: judged, asked about (`Go ahead`, `Allow for this session`, `Look in browser`,
+  `Don't`), run, cleaned and recorded. `Look in browser` opens a page that only shows the preview; the answer is given in
+  Pi.
+- **The footer** says `jig: config changed — run /reload` when `jig.json` changed, and `jig: config problem (read-only)
+  — run jig doctor` when it has a problem, in which case only reads go on.
+- `session_shutdown` dismisses open questions and stops the runtime.
+
+Pi has no OS sandbox yet: file tools and shell rules are enforced, but a command that runs can reach the files you can.
+`connectors` and `upstreams` in `jig.json` are not loaded inside Pi yet, and the `review` connector is not offered.
 
 ## Commands
 
@@ -23,12 +54,12 @@ jig setup pi --remove
 
 ### `setup`
 
-- Adds `npm:@clawdbuilder/jig` to `packages` in `<pi folder>/settings.json`, unless Jig is listed already: by npm
-  name (any version), by a git or web source whose repository is named `jig`, or by a local path whose
-  `package.json` is named `@clawdbuilder/jig`.
+- Adds `npm:@clawdbuilder/jig-pi` to the end of `packages` in `<pi folder>/settings.json`, unless it is listed already:
+  by npm name (any version), by a git or web source whose repository is named `jig-pi`, or by a local path whose
+  `package.json` is named `@clawdbuilder/jig-pi`. The older `@clawdbuilder/jig` does not count and is left in place.
 - Creates `jig.json` as `{}` when there is none.
 - Records both in `<state folder>/setup-list.json` under `pi`.
-- Runs no `pi install` and reaches no network. Run `pi install npm:@clawdbuilder/jig` to install it now.
+- Runs no `pi install` and reaches no network. Run `pi install npm:@clawdbuilder/jig-pi` to install it now.
 
 The settings file keeps its indentation, byte-order mark, line endings, final newline and key order. A file that is
 not a JSON object, or whose `packages` is not a list, is never written.
@@ -40,12 +71,14 @@ is now empty, and `jig.json` only while it still holds exactly `{}`.
 
 ### `doctor`
 
-- Pi is installed, at 1.4.0 or newer. It runs `pi --version` without a shell, with relative `PATH` entries left out
+- Pi is installed, at 1.7.0 or newer. It runs `pi --version` without a shell, with relative `PATH` entries left out
   and a 5-second limit.
-- Jig is listed among Pi's packages.
-- Names any other `jig.json` it finds: in Pi's agent folder, `~/.jig` or `$JIG_HOME`. Inside Pi, the Jig package
-  reads the one in Pi's agent folder. Copy what every agent should follow into the shared `jig.json` (or a file it
-  extends), and keep Pi's file for Pi.
+- Pi has no OS sandbox yet (a warning wherever Pi is found).
+- `@clawdbuilder/jig-pi` is listed among Pi's packages, and is the last of them.
+- The older `@clawdbuilder/jig`: a warning when it is listed alone, an error when it is listed beside `jig-pi`.
+- `$JIG_HOME` set: a warning, since it moves where `jig.json` is read.
+- Names any other `jig.json` it finds: in Pi's agent folder, `~/.jig` or `$JIG_HOME`. With `jig-pi` listed they are
+  unused v1 files; move what you still want into the shared `jig.json`.
 
 ### `skills sync`
 
@@ -58,9 +91,17 @@ holds another skill is never written to. Every skill is checked before the first
 `src/index.ts` exports `createPiAdapter(options)` (`runProgram`, `home`, `env`, `skillsDir`, `packageSpec`,
 `now`), `readPiSetupManifest`, `piAgentDir`, `piProtectedPaths` (Pi's logins as secret; its settings,
 `models.json`, `jig.json` and installed code as guarded; skills, prompts, agents and instruction files as asking),
-`detectPi`, `MINIMUM_PI`, `mergePiSettings` and `unmergePiSettings`.
+`detectPi`, `MINIMUM_PI`, `mergePiSettings`, `unmergePiSettings`, `listedJigSource`, `listedLegacyJigSource` and
+`isJigLastInPackages`. It reaches none of the extension.
+
+## Building
+
+```bash
+npm run build:pi    # adapters/pi/dist/jig-pi.mjs; npm pack runs it too
+npm run check:pi    # packs the package, and runs one session of the packed bundle against a fake Pi
+```
 
 ## Not covered by tests
 
-Pi itself. After changing what setup or skill sync writes, check it with a real `pi list`, in an isolated profile
-(`PI_CODING_AGENT_DIR`). Internals: [EGM.md](EGM.md).
+Pi itself. The extension is tested against a fake Pi API. After changing it, or what setup or skill sync writes, check it
+with a real Pi in an isolated profile (`PI_CODING_AGENT_DIR`). Internals: [EGM.md](EGM.md).

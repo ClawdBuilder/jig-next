@@ -16,6 +16,7 @@
     "dependencies": {
         "@clawdbuilder/jig-claude-code": "0.1.1",
         "@clawdbuilder/jig-gateway": "0.1.1",
+        "@clawdbuilder/jig-opencode": "0.1.1",
         "@clawdbuilder/jig-pi": "0.1.1",
         "@clawdbuilder/jig-policy": "0.1.1",
         "@clawdbuilder/jig-protocol": "0.1.1",

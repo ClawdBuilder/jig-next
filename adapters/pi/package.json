@@ -1,20 +1,39 @@
 {
     "name": "@clawdbuilder/jig-pi",
     "version": "0.1.1",
-    "description": "Jig adapter for Pi: detects Pi, checks and sets up Pi settings, and syncs skills with overlays without loading Pi.",
+    "description": "Jig for Pi: a Pi extension that judges every tool call with Jig's policy engine and runs Jig's own tools, and the adapter that detects Pi, checks and sets up its settings, and syncs skills.",
     "type": "module",
     "license": "MIT",
+    "keywords": [
+        "pi-package"
+    ],
     "engines": {
         "node": ">=22.19.0"
     },
     "exports": {
         ".": "./src/index.ts"
     },
+    "pi": {
+        "extensions": [
+            "./dist/jig-pi.mjs"
+        ]
+    },
+    "scripts": {
+        "build": "node ../../scripts/build-pi-extension.mjs",
+        "prepack": "npm run build"
+    },
     "dependencies": {
+        "@clawdbuilder/jig-gateway": "0.1.1",
+        "@clawdbuilder/jig-git-forge": "0.1.1",
+        "@clawdbuilder/jig-jira": "0.1.1",
+        "@clawdbuilder/jig-logs": "0.1.1",
         "@clawdbuilder/jig-policy": "0.1.1",
-        "@clawdbuilder/jig-protocol": "0.1.1"
+        "@clawdbuilder/jig-protocol": "0.1.1",
+        "@clawdbuilder/jig-runtime": "0.1.1",
+        "@clawdbuilder/jig-workflow": "0.1.1"
     },
     "files": [
+        "dist/**",
         "src/**",
         "README.md"
     ]

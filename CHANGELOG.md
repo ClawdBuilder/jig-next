@@ -4,6 +4,39 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
+### OpenCode
+
+- Jig for OpenCode: `@clawdbuilder/jig-opencode` (OpenCode 2.0.27 or newer). Its plugin, `dist/jig-plugin.js`, loaded
+  through `plugins/jig.js`, judges every tool call with the policy engine before it runs (`patch` by every file of its
+  V4A patch, codemode's `execute` and other MCP tools by name), blocks what would need a person, tightens
+  `permission.evaluate`, strips credentials from shells, redacts results (failing closed), records decisions with
+  `agent: "opencode"`, and pins the `jig` MCP server to Jig's gateway with `codemode: false`.
+- `jig setup opencode` (with `--allow-gateway-tools`), `jig doctor` and `jig skills sync` for OpenCode.
+- `npm run build:opencode` and `npm run check:opencode`.
+
+### Gateway
+
+- `--no-look-approval` (`lookApproval: false`): `Look in browser` opens a view-only page and asks again without it,
+  for hosts whose agent shell runs beside the gateway.
+
+### Policy
+
+- `SECRET_ENV_VARS` and `isSecretEnvVar`: the credential variables an agent's shell should not inherit.
+
+### Pi
+
+- Jig for Pi: `@clawdbuilder/jig-pi` is now a Pi package (`npm:@clawdbuilder/jig-pi`, Pi 1.7.0 or newer). Its extension,
+  bundled to `dist/jig-pi.mjs`, reads the canonical `jig.json` and judges every call of Pi's file tools, shell and other
+  extensions' tools with the policy engine before it runs (blocking, or asking in Pi's terminal), freezes the arguments
+  it judged, redacts secrets in tool results (failing closed), records decisions and turns with `enforcedBy: "pi"`,
+  and registers `jig`, `pr`, `release`, `logs`, `jira` and `workflow`. "Look in browser" only shows a preview; the
+  answer is given in Pi.
+- `jig setup pi` lists `npm:@clawdbuilder/jig-pi` instead of `npm:@clawdbuilder/jig`.
+- `jig doctor` for Pi: an error when both the v1 and v2 packages are listed, warnings for the v1 package alone, for
+  `jig-pi` not being last among the packages, for `$JIG_HOME`, and that Pi has no OS sandbox yet. A `jig.json` in
+  Pi's agent folder is named as an unused v1 file once `jig-pi` is listed.
+- `npm run build:pi` and `npm run check:pi`.
+
 ### Workbench
 
 - `jig ui` (`@clawdbuilder/jig-ui`): a read-only browser workbench for any agent. Tickets with their workflow stage,

@@ -7,8 +7,9 @@ import type { AgentInstallation } from "@clawdbuilder/jig-protocol";
 import { piAgentDir } from "./paths.ts";
 
 export const PI_AGENT_NAME = "pi";
-/** The oldest Pi that Jig's Pi plugins run with: the root package's `jig.agents.pi.minimum`. */
-export const MINIMUM_PI = "1.4.0";
+/** The oldest Pi that Jig for Pi runs with: the first with `sourceInfo` on every tool, `structuredContent` in
+ *  `tool_result` and `parentToolCallId` on calls a `codemode` script makes. */
+export const MINIMUM_PI = "1.7.0";
 
 /** Runs a program without a shell and gives its standard output. Rejects when it cannot run or fails. */
 export type PiProgramRunner = (file: string, args: readonly string[], env: NodeJS.ProcessEnv) => Promise<string>;

@@ -36,7 +36,8 @@ test("the built page inlines no font, which its Content-Security-Policy would re
     const assets = path.join(WEB, "dist", "assets");
     const css = readdirSync(assets).filter((file) => file.endsWith(".css"));
     assert.ok(css.length > 0, "the build has a stylesheet");
-    for (const file of css) assert.doesNotMatch(readFileSync(path.join(assets, file), "utf8"), /url\(\s*["']?data:/, file);
+    for (const file of css)
+        assert.doesNotMatch(readFileSync(path.join(assets, file), "utf8"), /url\(\s*["']?data:/, file);
 });
 
 test("the server finds the built page beside its sources", () => {

@@ -5,7 +5,7 @@ and writes, shell commands and MCP tools. Reads go on. Writes that matter ask a 
 A floor holds whatever the settings say: production writes, credential files and Jig's own configuration.
 
 Jig is plain configuration (`jig.json`) plus a small engine that any agent can host. It ships with adapters for
-**Claude Code** and **Pi**, and with connectors for **GitHub and GitLab**, **log stores** and **Jira**.
+**Claude Code**, **Pi** and **OpenCode**, and with connectors for **GitHub and GitLab**, **log stores** and **Jira**.
 
 `v0.1.0` · MIT · Node.js 22.19 or newer
 
@@ -29,7 +29,7 @@ Jig is plain configuration (`jig.json`) plus a small engine that any agent can h
 
 ```mermaid
 flowchart LR
-    agent["Coding agent<br/>Claude Code · Pi"]
+    agent["Coding agent<br/>Claude Code · Pi · OpenCode"]
     hook["Hook<br/>stateless policy"]
     sandbox["OS sandbox"]
     gateway["Jig gateway<br/>MCP server"]
@@ -87,7 +87,17 @@ jig ui                                               # the read-only workbench i
 
 ```bash
 jig setup pi --dry-run
-jig setup pi --yes        # lists npm:@clawdbuilder/jig among Pi's packages
+jig setup pi --yes        # lists npm:@clawdbuilder/jig-pi, the Jig for Pi extension, last among Pi's packages
+pi install npm:@clawdbuilder/jig-pi                  # installs it now
+jig doctor
+```
+
+### OpenCode
+
+```bash
+npm run build:opencode                               # the plugin and gateway bundles, from a checkout
+jig setup opencode --dry-run
+jig setup opencode --yes  # writes plugins/jig.js and the jig MCP server in OpenCode's opencode.json
 jig doctor
 ```
 
@@ -123,7 +133,7 @@ The threat model and its limits are in [SECURITY.md](SECURITY.md).
 
 | Read | For |
 | --- | --- |
-| [docs/getting-started.md](docs/getting-started.md) | Installing and checking Jig in Claude Code and Pi |
+| [docs/getting-started.md](docs/getting-started.md) | Installing and checking Jig in Claude Code, Pi and OpenCode |
 | [docs/configuration.md](docs/configuration.md) | Every key of `jig.json` |
 | [docs/approvals.md](docs/approvals.md) | How reads, writes and questions work |
 | [docs/company-extensions.md](docs/company-extensions.md) | Layering an organization's policy, connectors, workflows and skills |

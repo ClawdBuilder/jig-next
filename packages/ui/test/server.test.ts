@@ -332,7 +332,11 @@ describe("the API", () => {
     test("serves each file of the built page with its own type", async () => {
         const { port } = await started();
         const assets = readdirSync(new URL("../web/dist/assets", import.meta.url));
-        const types: Record<string, RegExp> = { ".js": /^text\/javascript/, ".css": /^text\/css/, ".woff2": /^font\/woff2$/ };
+        const types: Record<string, RegExp> = {
+            ".js": /^text\/javascript/,
+            ".css": /^text\/css/,
+            ".woff2": /^font\/woff2$/,
+        };
         for (const [extension, type] of Object.entries(types)) {
             const name = assets.find((file) => file.endsWith(extension));
             assert.ok(name, `the build has a ${extension} file`);

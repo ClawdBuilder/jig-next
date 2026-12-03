@@ -30,7 +30,8 @@ One entry point, `src/index.ts`, which names every export.
   against it: file writes, shell commands (`cd`, `git -C`, `sh -c` followed) and tool calls inside a hold's bound
   repositories. `evaluateOperation` runs it after the role policy (`finalSource: "gate"`). `headOf(repo)` reads a HEAD
   from git's files for holds met at a commit (`metAt`); `workflowFolders` names the guarded folders of workflow files.
-- **Also**: role policy and gate (`role-policy.ts`, `role-gate.ts`), `createRedactor` (`redact.ts`), record lines
+- **Also**: `SECRET_ENV_VARS` and `isSecretEnvVar` (`secret-env.ts`), role policy and gate (`role-policy.ts`,
+  `role-gate.ts`), `createRedactor` (`redact.ts`), record lines
   (`records.ts`), renamed actions (`action-names.ts`).
 
 ## Invariants

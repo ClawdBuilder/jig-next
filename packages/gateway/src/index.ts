@@ -8,11 +8,13 @@ export {
     inputDigest,
     offeredChoices,
     readDecision,
+    releaseApproval,
 } from "./approval-state.ts";
 export type {
     ApprovalChoice,
     ApprovalStates,
     FormAnswer,
+    FormOptions,
     NewApproval,
     PendingApproval,
     Taken,
@@ -26,7 +28,9 @@ export { createGateway, GATEWAY_VERSION } from "./gateway.ts";
 export type { Gateway, GatewayOptions } from "./gateway.ts";
 export { jigTool, STATUS_OUTCOMES, statusText } from "./jig-tool.ts";
 export type { GatewayOutcome, StatusSource } from "./jig-tool.ts";
+export { PREVIEW_NOT_SHOWN, PREVIEW_SHOWN } from "./look.ts";
 export { runGatewayMain } from "./main.ts";
+export type { GatewayMainExtra } from "./main.ts";
 export { checkPin, hashUpstreamTools, pinFilePath, savePin } from "./pins.ts";
 export type { PinCheck, PinTarget, UpstreamToolPin } from "./pins.ts";
 export { createMcpServerFactory } from "./server.ts";

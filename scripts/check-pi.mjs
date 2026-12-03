@@ -1,0 +1,229 @@
+// `npm run check:pi`: Jig for Pi packed the way npm ships it, unpacked into an empty folder with no node_modules and no
+// Pi, then loaded the way Pi loads an extension and taken through one session:
+//   1. `npm pack --workspace=@clawdbuilder/jig-pi` runs `prepack` (esbuild) and writes the tarball;
+//   2. the tarball is unpacked and checked: `dist/jig-pi.mjs` is there and is what `pi.extensions` names, no `test/` or
+//      `EGM.md` slipped in, and the bundle names no Pi (`@earendil-works`), no `typebox` and no MCP SDK;
+//   3. a fresh Node with an isolated home imports the bundle, hands it a fake Pi `ExtensionAPI`, and runs
+//      `session_start`, the `jig` status tool, a `tool_call` to a protected path (blocked), a workspace `read` (allowed),
+//      a `tool_result` with a secret in it (redacted), a `turn_end` and `session_shutdown`;
+//   4. today's `records/YYYY-MM-DD.jsonl` holds the decisions and the turn, with `enforcedBy: "pi"` and `agent: "pi"`.
+//   node scripts/check-pi.mjs [--keep]
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+const REPO = path.resolve(import.meta.dirname, "..");
+const BUNDLE = "dist/jig-pi.mjs";
+const REQUIRED_FILES = ["package.json", "README.md", BUNDLE, "src/index.ts", "src/extension-main.ts"];
+const FORBIDDEN_TOKENS = ["@earendil-works", "typebox", "@modelcontextprotocol/"];
+const TOOLS = ["jig", "jira", "logs", "pr", "release", "workflow"];
+const keep = process.argv.includes("--keep");
+
+function run(file, args, options = {}) {
+    const result = spawnSync(file, args, { encoding: "utf8", timeout: 120_000, ...options });
+    if (result.status !== 0) {
+        const output = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim();
+        throw new Error(
+            `${[path.basename(file), ...args].join(" ")} failed (${result.status ?? result.error?.message}):\n${output}`,
+        );
+    }
+    return result.stdout;
+}
+
+function checkPackage(pkgDir, tarEntries) {
+    const problems = [];
+    for (const rel of REQUIRED_FILES) {
+        if (!existsSync(path.join(pkgDir, rel))) problems.push(`missing required file in tarball: ${rel}`);
+    }
+    for (const entry of tarEntries) {
+        const stripped = entry.replace(/^package\//, "");
+        if (stripped.endsWith("EGM.md")) problems.push(`EGM.md must not be packed: ${stripped}`);
+        if (stripped === "test" || stripped.startsWith("test/"))
+            problems.push(`test file must not be packed: ${stripped}`);
+    }
+    const manifest = JSON.parse(readFileSync(path.join(pkgDir, "package.json"), "utf8"));
+    if (JSON.stringify(manifest.pi?.extensions) !== JSON.stringify([`./${BUNDLE}`])) {
+        problems.push(`package.json pi.extensions must be ["./${BUNDLE}"]: ${JSON.stringify(manifest.pi)}`);
+    }
+    if (!manifest.keywords?.includes("pi-package")) problems.push("package.json keywords must hold pi-package");
+    const bundle = path.join(pkgDir, BUNDLE);
+    if (existsSync(bundle)) {
+        const source = readFileSync(bundle, "utf8");
+        for (const token of FORBIDDEN_TOKENS) {
+            if (source.includes(token)) problems.push(`${BUNDLE} must not hold ${token}`);
+        }
+    }
+    return problems;
+}
+
+/** The child: loads the bundle as Pi would and drives one session. It prints one JSON line with what it saw. */
+const CHILD = `
+import { pathToFileURL } from "node:url";
+import path from "node:path";
+const [bundle, cwd, home] = process.argv.slice(1);
+const tools = new Map();
+const handlers = new Map();
+const statuses = [];
+const builtin = (name, extra = {}) => ({ name, sourceInfo: { path: "builtin:" + name, source: "builtin" }, ...extra });
+const api = {
+    on(event, handler) {
+        if (!handlers.has(event)) handlers.set(event, []);
+        handlers.get(event).push(handler);
+    },
+    registerTool(tool) {
+        tools.set(tool.name, tool);
+    },
+    getAllTools() {
+        const mine = [...tools.values()].map((tool) => ({
+            name: tool.name,
+            sourceInfo: { path: bundle, source: "npm:@clawdbuilder/jig-pi", baseDir: path.dirname(bundle) },
+        }));
+        return [builtin("read"), builtin("bash"), builtin("codemode"), ...mine];
+    },
+};
+const ctx = {
+    mode: "print",
+    hasUI: false,
+    cwd,
+    ui: {
+        select: async () => undefined,
+        notify: () => undefined,
+        setStatus: (key, text) => statuses.push([key, text ?? null]),
+    },
+    sessionManager: { getSessionId: () => "check-pi" },
+};
+async function emit(event, payload) {
+    let answer;
+    for (const handler of handlers.get(event) ?? []) {
+        const result = await handler({ type: event, ...payload }, ctx);
+        if (result !== undefined) answer = result;
+    }
+    return answer;
+}
+const { default: extension } = await import(pathToFileURL(bundle).href);
+extension(api);
+const registered = [...tools.keys()].sort();
+const early = await tools.get("jig").execute("t0", { action: "status" }, undefined, undefined, ctx);
+await emit("session_start", { reason: "startup" });
+const status = await tools.get("jig").execute("t1", { action: "status" }, undefined, undefined, ctx);
+const secretRead = await emit("tool_call", {
+    toolName: "read",
+    toolCallId: "t2",
+    input: { path: path.join(home, ".aws", "credentials") },
+});
+const readInput = { path: "README.md" };
+const workspaceRead = await emit("tool_call", { toolName: "read", toolCallId: "t3", input: readInput });
+const token = "ghp_" + "Z".repeat(36);
+const cleaned = await emit("tool_result", {
+    toolName: "bash",
+    toolCallId: "t4",
+    input: { command: "env" },
+    content: [{ type: "text", text: "TOKEN=" + token }],
+    details: { output: token },
+    structuredContent: { output: "TOKEN=" + token, exit_code: 0 },
+    isError: false,
+});
+await emit("turn_end", {
+    turnIndex: 0,
+    message: { role: "assistant", model: "example-model", usage: { input: 10, output: 5, cacheRead: 1, cacheWrite: 2, cost: { total: 0.01 } } },
+});
+await emit("session_shutdown", { reason: "quit" });
+const late = await tools.get("jig").execute("t5", { action: "status" }, undefined, undefined, ctx);
+console.log(JSON.stringify({
+    registered,
+    early,
+    status,
+    secretRead,
+    workspaceRead: workspaceRead ?? null,
+    frozen: Object.isFrozen(readInput),
+    cleaned,
+    late,
+    statuses,
+    leaked: JSON.stringify(cleaned).includes(token),
+}));
+`;
+
+function checkLifecycle(bundle, { env, cwd, home, stateDir }) {
+    const out = run(process.execPath, ["--input-type=module", "-e", CHILD, bundle, cwd, home], { env, cwd });
+    const seen = JSON.parse(out.trim().split("\n").at(-1));
+    const fail = (what) => {
+        throw new Error(`${what}: ${JSON.stringify(seen, null, 2)}`);
+    };
+    if (JSON.stringify(seen.registered) !== JSON.stringify(TOOLS)) fail("the extension did not register Jig's tools");
+    if (seen.early?.isError !== true) fail("a tool call before session_start was not refused");
+    const statusText = seen.status?.content?.[0]?.text ?? "";
+    if (seen.status?.isError === true || !statusText.startsWith("Jig for Pi")) fail("jig status failed");
+    if (seen.secretRead?.block !== true) fail("a read of ~/.aws/credentials was not blocked");
+    if (seen.workspaceRead !== null) fail("a workspace read was blocked");
+    if (!seen.frozen) fail("the judged arguments of an allowed read were not frozen");
+    if (seen.leaked || seen.cleaned?.structuredContent === undefined) fail("tool_result did not redact the secret");
+    if (seen.late?.isError !== true) fail("a tool call after session_shutdown was not refused");
+    const day = new Date().toISOString().slice(0, 10);
+    const file = path.join(stateDir, "records", `${day}.jsonl`);
+    if (!existsSync(file)) throw new Error(`no records file at ${file}`);
+    const lines = readFileSync(file, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+    const decisions = lines.filter((line) => line.kind === "decision");
+    const byPi = decisions.filter((line) => line.enforcedBy === "pi" && line.agent === "pi");
+    if (
+        byPi.length < 2 ||
+        !byPi.some((line) => line.decision === "deny") ||
+        !byPi.some((line) => line.decision === "allow")
+    ) {
+        throw new Error(`records do not hold Pi's allow and deny decisions:\n${JSON.stringify(decisions, null, 2)}`);
+    }
+    if (!lines.some((line) => line.kind === "turn" && line.model === "example-model" && line.session === "check-pi")) {
+        throw new Error(`records do not hold the turn:\n${JSON.stringify(lines, null, 2)}`);
+    }
+    return lines.length;
+}
+
+function main() {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "jig-pi-check-")));
+    const packDir = path.join(root, "pack");
+    const unpackDir = path.join(root, "unpacked");
+    const home = path.join(root, "home");
+    const xdgConfig = path.join(root, "xdg-config");
+    const stateDir = path.join(root, "state");
+    const cwd = path.join(root, "work");
+    for (const folder of [packDir, unpackDir, home, path.join(xdgConfig, "jig"), stateDir, cwd]) {
+        mkdirSync(folder, { recursive: true });
+    }
+    const env = {
+        PATH: process.env.PATH,
+        HOME: home,
+        XDG_CONFIG_HOME: xdgConfig,
+        JIG_STATE_DIR: stateDir,
+        PI_CODING_AGENT_DIR: path.join(home, ".pi", "agent"),
+    };
+    let failed = false;
+    try {
+        run("npm", ["pack", "--workspace=@clawdbuilder/jig-pi", "--pack-destination", packDir], { cwd: REPO });
+        const filename = readdirSync(packDir).find((entry) => entry.endsWith(".tgz"));
+        if (filename === undefined) throw new Error("npm pack did not write a tarball");
+        const tarball = path.join(packDir, filename);
+        const tarEntries = run("tar", ["-tzf", tarball]).split("\n").filter(Boolean);
+        run("tar", ["-xzf", tarball, "-C", unpackDir]);
+        const pkgDir = path.join(unpackDir, "package");
+        const problems = checkPackage(pkgDir, tarEntries);
+        if (problems.length > 0) throw new Error(`Jig for Pi tarball failed checks:\n  ${problems.join("\n  ")}`);
+        const bundle = path.join(pkgDir, BUNDLE);
+        const records = checkLifecycle(bundle, { env, cwd, home, stateDir });
+        const kib = (statSync(bundle).size / 1024).toFixed(1);
+        console.log(
+            `ok: packed @clawdbuilder/jig-pi (${kib} KiB extension; tools: ${TOOLS.join(", ")}; ${records} record lines)`,
+        );
+    } catch (error) {
+        failed = true;
+        console.error(error instanceof Error ? error.message : error);
+        process.exitCode = 1;
+    } finally {
+        if (keep || failed) console.log(`kept: ${root}`);
+        else rmSync(root, { recursive: true, force: true });
+    }
+}
+
+main();

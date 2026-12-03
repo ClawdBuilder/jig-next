@@ -7,9 +7,23 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expandTilde } from "./paths.ts";
 
-const JIG_PACKAGE = "@clawdbuilder/jig";
+/** Jig for Pi: this package, whose extension judges every tool call inside Pi. */
+export const JIG_PI_PACKAGE = "@clawdbuilder/jig-pi";
+/** The older Pi package of Jig v1. Listed beside this one, the two register the same tools. */
+export const LEGACY_JIG_PACKAGE = "@clawdbuilder/jig";
 /** What setup adds to Pi's packages. */
-export const PI_PACKAGE_SPEC = "npm:@clawdbuilder/jig";
+export const PI_PACKAGE_SPEC = `npm:${JIG_PI_PACKAGE}`;
+
+/** Which Jig an entry of `packages` is: this package, or the older one. */
+interface Which {
+    /** The npm name, and the name of a `package.json` of a package listed by its path. */
+    name: string;
+    /** The name of a git repository that holds it. */
+    repository: string;
+}
+
+const JIG_PI: Which = { name: JIG_PI_PACKAGE, repository: "jig-pi" };
+const LEGACY_JIG: Which = { name: LEGACY_JIG_PACKAGE, repository: "jig" };
 
 export class PiSettingsError extends Error {
     override name = "PiSettingsError";
@@ -83,57 +97,76 @@ function serialize(value: Json, original: string | undefined): string {
 /** The sources Pi reads as git or web addresses. */
 const REMOTE = /^(?:git:|github:|https?:\/\/|ssh:\/\/|git:\/\/)/;
 
-/** A repository named `jig`, whatever its host, owner, ref or `.git` ending. */
-function isJigRepository(source: string): boolean {
+/** A repository of that name, whatever its host, owner, ref or `.git` ending. */
+function isRepositoryNamed(source: string, repository: string): boolean {
     const address = source
         .replace(REMOTE, "")
         .replace(/^\/\//, "")
         .replace(/^[^/@]+@/, "");
     const path = (address.split(/[@#?]/)[0] ?? "").replace(/\/+$/, "").replace(/\.git$/i, "");
-    return /[/:]jig$/i.test(path);
+    const named = path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf(":")) + 1);
+    return path.length > named.length && named.toLowerCase() === repository;
 }
 
-function isJigFolder(source: string, location: PiLocation | undefined): boolean {
+function isFolderNamed(source: string, location: PiLocation | undefined, name: string): boolean {
     try {
         const home = location?.home ?? homedir();
         const path = source.startsWith("file://") ? fileURLToPath(source) : expandTilde(source, home);
         const folder = resolve(location?.piDir ?? join(home, ".pi", "agent"), path);
         const manifest: unknown = JSON.parse(readFileSync(join(folder, "package.json"), "utf8"));
-        return isRecord(manifest) && manifest.name === JIG_PACKAGE;
+        return isRecord(manifest) && manifest.name === name;
     } catch {
         return false;
     }
 }
 
-/** Whether one entry of `packages`, a source or `{ source, ... }`, is Jig. */
-function isJigEntry(entry: unknown, location: PiLocation | undefined): boolean {
+/** Whether one entry of `packages`, a source or `{ source, ... }`, is that Jig. */
+function isEntryOf(which: Which, entry: unknown, location: PiLocation | undefined): boolean {
     const named = isRecord(entry) ? entry.source : entry;
     if (typeof named !== "string") return false;
     const source = named.trim();
     if (source.startsWith("npm:")) {
         const spec = source.slice("npm:".length).trim();
-        return spec === JIG_PACKAGE || spec.startsWith(`${JIG_PACKAGE}@`);
+        return spec === which.name || spec.startsWith(`${which.name}@`);
     }
-    if (REMOTE.test(source)) return isJigRepository(source);
-    return source !== "" && !source.startsWith("builtin:") && isJigFolder(source, location);
+    if (REMOTE.test(source)) return isRepositoryNamed(source, which.repository);
+    return source !== "" && !source.startsWith("builtin:") && isFolderNamed(source, location, which.name);
 }
 
-/** The source under which Pi's packages list Jig, or undefined when they do not. */
+const sourceOf = (entry: unknown): string => (isRecord(entry) ? String(entry.source) : String(entry));
+
+function listedSource(which: Which, text: string | undefined, location: PiLocation | undefined): string | undefined {
+    const entry = parsePiSettings(text).packages?.find((one) => isEntryOf(which, one, location));
+    return entry === undefined ? undefined : sourceOf(entry);
+}
+
+/** The source under which Pi's packages list Jig for Pi (`@clawdbuilder/jig-pi`), or undefined when they do not. */
 export function listedJigSource(text: string | undefined, location?: PiLocation): string | undefined {
-    const entry = parsePiSettings(text).packages?.find((one) => isJigEntry(one, location));
-    if (entry === undefined) return undefined;
-    return typeof entry === "string" ? entry : String((entry as Json).source);
+    return listedSource(JIG_PI, text, location);
 }
 
-/** Adds `packageSpec` to the packages, unless Jig is listed already in any form. `text` is undefined when there is no
- *  file. Throws `PiSettingsError` for a file that cannot be read whole. */
+/** The source under which Pi's packages list the older `@clawdbuilder/jig`, or undefined when they do not. */
+export function listedLegacyJigSource(text: string | undefined, location?: PiLocation): string | undefined {
+    return listedSource(LEGACY_JIG, text, location);
+}
+
+/** Whether Jig for Pi is the last of Pi's packages, so that its `tool_call` handler runs after every other one and no
+ *  later extension can change a call it judged. */
+export function isJigLastInPackages(text: string | undefined, location?: PiLocation): boolean {
+    const packages = parsePiSettings(text).packages ?? [];
+    return packages.length > 0 && isEntryOf(JIG_PI, packages.at(-1), location);
+}
+
+/** Adds `packageSpec` to the end of the packages, unless Jig for Pi is listed already in any form. The older
+ *  `@clawdbuilder/jig` does not count: it is the person's to take out, and the doctor says so. `text` is undefined when
+ *  there is no file. Throws `PiSettingsError` for a file that cannot be read whole. */
 export function mergePiSettings(
     existingText: string | undefined,
     packageSpec: string = PI_PACKAGE_SPEC,
     location?: PiLocation,
 ): PiSettingsMerge {
     const { settings, packages } = parsePiSettings(existingText);
-    const listed = packages?.some((entry) => entry === packageSpec || isJigEntry(entry, location)) === true;
+    const listed = packages?.some((entry) => entry === packageSpec || isEntryOf(JIG_PI, entry, location)) === true;
     if (listed) {
         const text = existingText ?? "";
         return { changed: false, text, addedSpec: undefined, createdFile: false, createdList: false };

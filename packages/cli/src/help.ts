@@ -41,7 +41,7 @@ is set up. With no terminal to ask at, nothing changes without --yes.
   -y, --yes               Apply without asking
   --remove                Take out what setup applied; what you changed since stays
   --allow-gateway-tools   Also let the agent run Jig's gateway tools without its own question (Jig still asks)
-  --allow-domain <host>   Also allow this outbound host in the sandbox (repeatable, e.g. github.com)
+  --allow-domain <host>   Also allow this outbound host in the sandbox (repeatable, e.g. github.com; Claude Code)
   --json                  { schema, agent, action, dryRun, applied, changes }`,
     status: `Usage: jig status [--config-dir <dir>] [--json]
 

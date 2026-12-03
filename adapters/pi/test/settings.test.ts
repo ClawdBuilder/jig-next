@@ -2,61 +2,103 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { describe, test } from "node:test";
-import { mergePiSettings, PI_PACKAGE_SPEC, PiSettingsError, unmergePiSettings } from "../src/index.ts";
+import {
+    isJigLastInPackages,
+    listedJigSource,
+    listedLegacyJigSource,
+    mergePiSettings,
+    PI_PACKAGE_SPEC,
+    PiSettingsError,
+    unmergePiSettings,
+} from "../src/index.ts";
 import { put, temporary } from "./support.ts";
 
 const withPackage = (entry: unknown) => JSON.stringify({ packages: ["npm:other", entry] });
 
 describe("whether Jig is listed", () => {
-    const listed = (entry: unknown, location?: { piDir: string; home: string }) =>
-        !mergePiSettings(withPackage(entry), PI_PACKAGE_SPEC, location).changed;
+    type Location = { piDir: string; home: string };
+    /** Listed as Jig for Pi: setup then adds nothing, and the source is found. */
+    const listed = (entry: unknown, location?: Location) => {
+        const text = withPackage(entry);
+        const found = listedJigSource(text, location) !== undefined;
+        assert.equal(!mergePiSettings(text, PI_PACKAGE_SPEC, location).changed, found, JSON.stringify(entry));
+        return found;
+    };
+    const legacy = (entry: unknown, location?: Location) =>
+        listedLegacyJigSource(withPackage(entry), location) !== undefined;
 
     test("by npm name, with or without a version, also as an object", () => {
-        for (const source of ["npm:@clawdbuilder/jig", "npm:@clawdbuilder/jig@0.5.10", "npm: @clawdbuilder/jig@^1"]) {
+        for (const source of [
+            "npm:@clawdbuilder/jig-pi",
+            "npm:@clawdbuilder/jig-pi@0.1.1",
+            "npm: @clawdbuilder/jig-pi@^0",
+        ]) {
             assert.ok(listed(source), source);
             assert.ok(listed({ source, extensions: [] }), source);
+            assert.ok(!legacy(source), source);
         }
-        for (const source of ["npm:@clawdbuilder/jig-cli", "npm:@other/jig", "npm:jig", 7, { name: "x" }, null]) {
-            assert.ok(!listed(source), JSON.stringify(source));
-        }
-    });
-
-    test("by a repository named jig", () => {
-        for (const source of [
-            "git:github.com/ClawdBuilder/jig",
-            "git:github.com/ClawdBuilder/jig@v0.5.10",
-            "git:github.com/ClawdBuilder/jig@feature/x",
-            "git:git@github.com:ClawdBuilder/jig.git",
-            "https://github.com/ClawdBuilder/jig.git#main",
-            "ssh://git@github.com:22/ClawdBuilder/jig/",
-            "github:ClawdBuilder/jig",
-        ]) {
-            assert.ok(listed(source), source);
-        }
-        for (const source of [
-            "git:github.com/ClawdBuilder/jig-herdr",
-            "https://jig/other",
-            "https://github.com/jig/other.git",
-            "git:github.com/orders/api@jig",
-            "https://jig",
-        ]) {
+        for (const source of ["npm:@clawdbuilder/jig", "npm:@clawdbuilder/jig@0.5.10", "npm: @clawdbuilder/jig@^1"]) {
+            assert.ok(legacy(source), source);
+            assert.ok(legacy({ source, extensions: [] }), source);
             assert.ok(!listed(source), source);
         }
+        for (const source of ["npm:@clawdbuilder/jig-cli", "npm:@other/jig-pi", "npm:jig-pi", 7, { name: "x" }, null]) {
+            assert.ok(!listed(source) && !legacy(source), JSON.stringify(source));
+        }
+        assert.equal(
+            listedJigSource(withPackage({ source: "npm:@clawdbuilder/jig-pi", skills: [] })),
+            "npm:@clawdbuilder/jig-pi",
+        );
     });
 
-    test("by a path whose package.json is named @clawdbuilder/jig", () => {
+    test("by a repository named jig-pi, or jig for the older package", () => {
+        const forms = (name: string) => [
+            `git:example.com/ClawdBuilder/${name}`,
+            `git:example.com/ClawdBuilder/${name}@v0.5.10`,
+            `git:example.com/ClawdBuilder/${name}@feature/x`,
+            `git:git@example.com:ClawdBuilder/${name}.git`,
+            `https://example.com/ClawdBuilder/${name}.git#main`,
+            `ssh://git@example.com:22/ClawdBuilder/${name}/`,
+            `github:ClawdBuilder/${name}`,
+        ];
+        for (const source of forms("jig-pi")) assert.ok(listed(source) && !legacy(source), source);
+        for (const source of forms("jig")) assert.ok(legacy(source) && !listed(source), source);
+        for (const source of [
+            "git:example.com/ClawdBuilder/jig-herdr",
+            "https://jig-pi/other",
+            "https://example.com/jig-pi/other.git",
+            "git:example.com/orders/api@jig-pi",
+            "https://jig-pi",
+        ]) {
+            assert.ok(!listed(source) && !legacy(source), source);
+        }
+    });
+
+    test("by a path whose package.json is named @clawdbuilder/jig-pi, or @clawdbuilder/jig", () => {
         const home = temporary();
         const piDir = path.join(home, ".pi", "agent");
         const checkout = path.join(home, "src", "checkout");
-        put(path.join(checkout, "package.json"), JSON.stringify({ name: "@clawdbuilder/jig" }));
-        put(path.join(home, "src", "jig", "package.json"), JSON.stringify({ name: "something-else" }));
+        const older = path.join(home, "src", "older");
+        put(path.join(checkout, "package.json"), JSON.stringify({ name: "@clawdbuilder/jig-pi" }));
+        put(path.join(older, "package.json"), JSON.stringify({ name: "@clawdbuilder/jig" }));
+        put(path.join(home, "src", "jig-pi", "package.json"), JSON.stringify({ name: "something-else" }));
         const location = { piDir, home };
         for (const source of [checkout, "~/src/checkout", "../../src/checkout", `file://${checkout}`]) {
-            assert.ok(listed(source, location), source);
+            assert.ok(listed(source, location) && !legacy(source, location), source);
         }
-        for (const source of ["~/src/jig", "~/src/gone", "builtin:jig", ""]) {
+        assert.ok(legacy(older, location) && !listed(older, location));
+        for (const source of ["~/src/jig-pi", "~/src/gone", "builtin:jig-pi", ""]) {
             assert.ok(!listed(source, location), source);
         }
+    });
+
+    test("last of the packages, or not", () => {
+        assert.ok(isJigLastInPackages(withPackage("npm:@clawdbuilder/jig-pi")));
+        assert.ok(isJigLastInPackages(withPackage({ source: "npm:@clawdbuilder/jig-pi@0.1.1" })));
+        assert.ok(!isJigLastInPackages(JSON.stringify({ packages: ["npm:@clawdbuilder/jig-pi", "npm:other"] })));
+        assert.ok(!isJigLastInPackages(withPackage("npm:@clawdbuilder/jig")));
+        assert.ok(!isJigLastInPackages("{}"));
+        assert.ok(!isJigLastInPackages(undefined));
     });
 
     test("never twice, also when it is the very package asked for", () => {

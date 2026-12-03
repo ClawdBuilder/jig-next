@@ -1,2 +1,4 @@
 node_modules/
 adapters/claude-code/dist/
+adapters/pi/dist/
+adapters/opencode/dist/

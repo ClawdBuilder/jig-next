@@ -1,11 +1,11 @@
 # Getting started
 
-This page sets Jig up in Claude Code or Pi, checks it, and takes it out again. It takes about ten minutes.
+This page sets Jig up in Claude Code, Pi or OpenCode, checks it, and takes it out again. It takes about ten minutes.
 
 ## Requirements
 
 - Node.js 22.19 or newer.
-- Claude Code 2.1.295 or newer (older versions do not block a call when a hook fails), or Pi 1.4.0 or newer.
+- Claude Code 2.1.295 or newer (older versions do not block a call when a hook fails), Pi 1.7.0 or newer, or OpenCode 2.0.27 or newer.
 - For the `pr` and `release` tools: `git`, plus `gh` or `glab` signed in.
 
 ## Get the `jig` command
@@ -110,12 +110,44 @@ jig setup pi --yes
 jig doctor
 ```
 
-Setup adds `npm:@clawdbuilder/jig`, the package that enforces Jig inside Pi, to the `packages` of Pi's
+Setup adds `npm:@clawdbuilder/jig-pi`, the Jig for Pi extension, to the end of the `packages` of Pi's
 `settings.json` (`$PI_CODING_AGENT_DIR`, else `~/.pi/agent`). It creates `jig.json` if there is none. It runs no
-`pi install` and reaches no network. To install the package at once, run `pi install npm:@clawdbuilder/jig`.
+`pi install` and reaches no network. To install the package at once, run `pi install npm:@clawdbuilder/jig-pi`.
 
-Inside Pi, that package reads the `jig.json` in Pi's agent folder. When `jig doctor` finds one there, it says so: copy
-what every agent should follow into the shared `jig.json` (or a file it extends), and keep Pi's file for Pi.
+Inside Pi, the extension reads the same `jig.json` as every other Jig command, with its `extends`. It judges every
+call of Pi's file tools, shell and other extensions' tools before it runs, asks in Pi's terminal when a call needs a
+person, cleans secrets out of what tools return, and adds Jig's `jig`, `pr`, `release`, `logs`, `jira` and `workflow`
+tools. Its records are in the same `records/` folder, with `enforcedBy: "pi"`. Pi has no OS sandbox yet: file tools
+and shell rules are enforced, but a command that runs can reach what you can. A changed `jig.json` is taken at
+`/reload`.
+
+`jig doctor` says what to fix:
+
+- the older Jig v1 package, `npm:@clawdbuilder/jig`, still listed: take it out. Listed beside `jig-pi`, it is an error.
+- `jig-pi` not last among the packages: move it to the end, so that no extension after it can change a call it judged.
+- a `jig.json` in Pi's agent folder: a Jig v1 file that `jig-pi` does not read. Move what you still want into the
+  shared `jig.json`.
+- `$JIG_HOME` set: it moves where `jig.json` is read. Unset it, or set `JIG_CONFIG_DIR`.
+
+## OpenCode
+
+```bash
+npm run build:opencode      # from a checkout: adapters/opencode/dist/
+jig setup opencode --dry-run
+jig setup opencode --yes
+jig doctor
+```
+
+Setup writes `plugins/jig.js` in OpenCode's config folder (`$OPENCODE_CONFIG_DIR`, else `~/.config/opencode`), a
+loader for Jig's plugin, and adds the `jig` MCP server to `opencode.json` there. `--allow-gateway-tools` also allows
+Jig's six tools by exact id. It never writes `opencode.jsonc`.
+
+Inside OpenCode, the plugin judges every call of OpenCode's tools before it runs, codemode's `execute` and other MCP
+servers' tools included, and blocks what would need a person: a plugin cannot ask, so allow such tools with a rule in
+`jig.json`. It strips credentials from shells, cleans secrets out of results, and pins the `jig` server to Jig's
+gateway. Its records have `enforcedBy: "hook"` and `agent: "opencode"`. Jig's tools ask through OpenCode's form;
+`Look in browser` only shows the preview. OpenCode has no OS sandbox, which `jig doctor` says along with a warning about
+OpenCode's auto-approve settings and repository plugins.
 
 ## Read the records
 
@@ -160,6 +192,7 @@ jig skills sync --source review=./skills/review --agent claude-code
 ```bash
 jig setup claude-code --remove
 jig setup pi --remove
+jig setup opencode --remove
 ```
 
 Removal takes out exactly what setup recorded in `setup-list.json`. It keeps anything you changed since. Uninstall the
@@ -173,6 +206,7 @@ To try Jig without touching your own settings, point every folder at a throwaway
 TRIAL=$(mktemp -d)
 export CLAUDE_CONFIG_DIR=$TRIAL/claude     # Claude Code's settings (and its sign-in)
 export PI_CODING_AGENT_DIR=$TRIAL/pi       # Pi's settings
+export OPENCODE_CONFIG_DIR=$TRIAL/opencode # OpenCode's settings
 export JIG_CONFIG_DIR=$TRIAL/jig           # jig.json
 export JIG_STATE_DIR=$TRIAL/state          # records, pins, setup list
 

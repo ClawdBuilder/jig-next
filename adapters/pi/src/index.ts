@@ -6,7 +6,17 @@ export { compareVersions, detectPi, meetsMinimum, MINIMUM_PI, PI_AGENT_NAME } fr
 export type { PiProgramRunner } from "./install.ts";
 export { legacyJigConfigPaths, piAgentDir, piProtectedPaths } from "./paths.ts";
 export type { PiProtectedInput } from "./paths.ts";
-export { mergePiSettings, PI_PACKAGE_SPEC, PiSettingsError, unmergePiSettings } from "./settings.ts";
+export {
+    isJigLastInPackages,
+    JIG_PI_PACKAGE,
+    LEGACY_JIG_PACKAGE,
+    listedJigSource,
+    listedLegacyJigSource,
+    mergePiSettings,
+    PI_PACKAGE_SPEC,
+    PiSettingsError,
+    unmergePiSettings,
+} from "./settings.ts";
 export type { PiCreated, PiLocation, PiSettingsMerge } from "./settings.ts";
 export { readPiSetupManifest } from "./setup.ts";
 export { SKILL_MARKER } from "./skills.ts";
