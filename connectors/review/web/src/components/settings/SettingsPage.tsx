@@ -1,5 +1,5 @@
 import { fetchPasskeys, fetchSettings, registerPasskey, removePasskey, updateReviewSettings } from "@web/api.js";
-import { Button } from "@web/components/ui/index.js";
+import { Button, TopBar } from "@web/components/ui/index.js";
 import { describePasskeyError, supportsPasskeys } from "@web/passkeys.js";
 import type { PasskeyListPayload, ReviewSettings } from "@web/types.js";
 import type { FC } from "react";
@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from "react";
  * Review settings, and the passkeys that can approve a review: each with its SHA-256 fingerprint, and a button to remove it.
  * Registering and removing a passkey are each confirmed in the agent session, so this page only asks.
  */
-export const SettingsPage: FC = () => {
+export const SettingsPage: FC<{ activeReviewId?: string }> = ({ activeReviewId }) => {
   const [settings, setSettings] = useState<ReviewSettings>();
   const [passkeys, setPasskeys] = useState<PasskeyListPayload>();
   const [notice, setNotice] = useState<string>();
@@ -48,24 +48,34 @@ export const SettingsPage: FC = () => {
   };
 
   if (settings === undefined || passkeys === undefined) {
-    return <div className="mx-auto max-w-3xl p-8">{notice ?? "Loading settings…"}</div>;
+    return (
+      <>
+        <TopBar activeReviewId={activeReviewId} current="settings" />
+        <p className="loading" role="status">
+          {notice ?? "Loading settings…"}
+        </p>
+      </>
+    );
   }
 
   return (
-    <main className="min-h-screen bg-slate-100 p-6 text-slate-950">
-      <div className="mx-auto max-w-3xl space-y-5">
-        <header className="rounded-xl bg-white p-6 shadow">
-          <a className="text-sm font-medium text-blue-700 hover:underline" href="/reviews">
-            Reviews
-          </a>
-          <h1 className="mt-1 text-2xl font-semibold">Settings</h1>
+    <>
+      <TopBar activeReviewId={activeReviewId} current="settings" />
+      <main className="view" id="main">
+        <header className="view-head">
+          <h1 className="view-title">Settings</h1>
         </header>
-        <section className="space-y-3 rounded-xl bg-white p-6 shadow">
-          <h2 className="text-lg font-semibold">Review</h2>
-          <label className="flex items-center gap-3 text-sm">
-            Diff view
+        <section aria-labelledby="settings-review" className="settings-section">
+          <h2 className="label" id="settings-review">
+            Review
+          </h2>
+          <div className="settings-row">
+            <label className="check" htmlFor="diff-view">
+              Diff view
+            </label>
             <select
-              className="rounded-md border border-slate-300 px-2 py-1"
+              className="field"
+              id="diff-view"
               onChange={(event) => {
                 void change({ diffView: event.target.value === "unified" ? "unified" : "split" });
               }}
@@ -74,39 +84,39 @@ export const SettingsPage: FC = () => {
               <option value="split">Split</option>
               <option value="unified">Unified</option>
             </select>
-          </label>
+          </div>
         </section>
-        <section className="rounded-xl bg-white p-6 shadow">
-          <h2 className="text-lg font-semibold">Passkeys</h2>
-          <p className="mt-1 text-sm text-slate-600">
+        <section aria-labelledby="settings-passkeys" className="settings-section">
+          <h2 className="label" id="settings-passkeys">
+            Passkeys
+          </h2>
+          <p className="prose">
             A passkey approves a review here, and the agent cannot make its signature. A key is stored only after you confirm its
             fingerprint in your agent session, where Jig asks you, and removing one is confirmed there too.
           </p>
           {passkeys.problem === undefined ? undefined : (
-            <p className="mt-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-900">
-              {passkeys.problem}. No passkey is used until it is fixed or deleted.
-            </p>
+            <p className="note note-deny">{passkeys.problem}. No passkey is used until it is fixed or deleted.</p>
           )}
           {passkeys.problems.map((problem) => (
-            <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950" key={problem}>
+            <p className="note note-ask" key={problem}>
               {problem}
             </p>
           ))}
           {passkeys.passkeys.length === 0 ? (
-            <p className="mt-3 text-sm text-slate-600">No passkey is registered.</p>
+            <p className="muted">No passkey is registered.</p>
           ) : (
-            <ul className="mt-3 divide-y divide-slate-200 border-y border-slate-200">
+            <ul className="passkeys">
               {passkeys.passkeys.map((key) => (
-                <li className="flex flex-wrap items-center justify-between gap-3 py-3" key={key.fingerprint}>
-                  <div className="min-w-0">
-                    <div className="break-all font-mono text-xs">{formatFingerprint(key.fingerprint)}</div>
-                    <div className="mt-1 text-xs text-slate-500">
+                <li key={key.fingerprint}>
+                  <div>
+                    <code>{formatFingerprint(key.fingerprint)}</code>
+                    <div className="muted">
                       {key.algorithm} · registered {formatDateTime(key.createdAt)}
                       {key.lastUsedAt === undefined ? "" : ` · last used ${formatDateTime(key.lastUsedAt)}`}
                     </div>
                   </div>
                   <Button
-                    className="px-3 py-1 text-sm"
+                    aria-label={`Remove passkey ${formatFingerprint(key.fingerprint).slice(0, 8)}`}
                     disabled={isBusy}
                     onClick={() => {
                       void act(async () => {
@@ -116,6 +126,7 @@ export const SettingsPage: FC = () => {
                         return outcome.ok ? "Passkey removed." : outcome.message;
                       });
                     }}
+                    small
                   >
                     Remove
                   </Button>
@@ -123,9 +134,8 @@ export const SettingsPage: FC = () => {
               ))}
             </ul>
           )}
-          <div className="mt-4 flex items-center gap-3">
+          <div className="settings-row register-row">
             <Button
-              className="px-4 py-2"
               disabled={isBusy || passkeys.problem !== undefined || !supportsPasskeys()}
               onClick={() => {
                 void act(async () => {
@@ -139,16 +149,16 @@ export const SettingsPage: FC = () => {
             >
               Register a passkey
             </Button>
-            {supportsPasskeys() ? undefined : <span className="text-sm text-red-800">This browser has no passkey support.</span>}
+            {supportsPasskeys() ? undefined : <span className="chip chip-deny">This browser has no passkey support.</span>}
           </div>
           {notice === undefined ? undefined : (
-            <p className="mt-3 text-sm text-slate-700" role="status">
+            <p className="note note-plain" role="status">
               {notice}
             </p>
           )}
         </section>
-      </div>
-    </main>
+      </main>
+    </>
   );
 };
 

@@ -1,4 +1,5 @@
-import "react-diff-view/style/index.css";
+import "@fontsource-variable/bricolage-grotesque/opsz.css";
+import "@fontsource-variable/jetbrains-mono/wght.css";
 import "./styles.css";
 import "./theme.js";
 

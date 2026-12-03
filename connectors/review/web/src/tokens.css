@@ -1,0 +1,82 @@
+/* The design language of the Jig workbench (packages/ui/DESIGN.md), copied here so this page builds on its own: a warm
+   near-black desk, off-white ink, one acid lime spent as a fill, square corners and 1 px rules. Dark unless the page was
+   told otherwise. Lime is never text or a thin line on the light theme: there it becomes the olive accent-line and
+   accent-text. Muted is at least 5.7:1 on every surface and every control outline at least 3:1; src/contrast.test.ts
+   checks the pairs below. */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #131311;
+  --surface: #161614;
+  --raised: #1b1b18;
+  --line: #2c2d28;
+  --line-strong: #4a4a43;
+  --control-line: #6a6962;
+  --ink: #f0efe9;
+  --ink-2: #d9d8d0;
+  --muted: #9e9d95;
+  --accent: #e6f438;
+  --accent-ink: #131311;
+  --accent-line: #e6f438;
+  --accent-text: #e6f438;
+  --select: #23241b;
+  --ask: #f2dc6d;
+  --ask-bg: #322c14;
+  --ask-line: #6b5e26;
+  --deny: #f49c92;
+  --deny-bg: #351c19;
+  --deny-line: #6e3530;
+  --allow: #8fe3a8;
+  --allow-bg: #1b2f21;
+  --focus: #f0efe9;
+  --code: #1b1b18;
+  --scroll: #4a4a43;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #efefe9;
+  --surface: #e8e8e1;
+  --raised: #f7f7f2;
+  --line: #d3d2c8;
+  --line-strong: #a3a297;
+  --control-line: #7e7d74;
+  --ink: #131311;
+  --ink-2: #2a2a26;
+  --muted: #56554f;
+  --accent: #e6f438;
+  --accent-ink: #131311;
+  --accent-line: #6b7300;
+  --accent-text: #4f5500;
+  --select: #e3e7c2;
+  --ask: #6b5500;
+  --ask-bg: #f6edbf;
+  --ask-line: #c9b048;
+  --deny: #9a2a1f;
+  --deny-bg: #f8dcd6;
+  --deny-line: #d98f84;
+  --allow: #1d6234;
+  --allow-bg: #d4efdc;
+  --focus: #131311;
+  --code: #e4e4dc;
+  --scroll: #a3a297;
+}
+
+/* Fonts, motion, and the diff's surfaces, which are the tokens above mixed the same way in both themes. The diff's code
+   well is "raised" (the code token is darker than paper on light, which would take contrast from the syntax colours);
+   its added and removed lines are the allow and deny fills, and a changed word is the same fill with more of its ink. */
+:root {
+  --sans: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif;
+  --mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --diff-bg: var(--raised);
+  --diff-gutter: var(--surface);
+  --diff-add: var(--allow-bg);
+  --diff-add-gutter: color-mix(in srgb, var(--allow-bg) 88%, var(--allow));
+  --diff-add-word: color-mix(in srgb, var(--allow-bg) 90%, var(--allow));
+  --diff-del: var(--deny-bg);
+  --diff-del-gutter: color-mix(in srgb, var(--deny-bg) 88%, var(--deny));
+  --diff-del-word: color-mix(in srgb, var(--deny-bg) 90%, var(--deny));
+  background: var(--bg);
+  color: var(--ink);
+}

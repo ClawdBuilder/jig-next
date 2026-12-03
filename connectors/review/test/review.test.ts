@@ -219,7 +219,9 @@ describe("the wait", () => {
             succeeded(await h.call({ action: "close" })),
             /it is kept as closed\. The local review page is stopped\./,
         );
-        await assert.rejects(send(page.port, "GET", "/api/review", { cookie: page.cookie }), /ECONNREFUSED/);
+        // A stopped server refuses the connection; under load the closing socket may reset it instead. Either way nothing
+        // answers.
+        await assert.rejects(send(page.port, "GET", "/api/review", { cookie: page.cookie }), /ECONNREFUSED|ECONNRESET/);
         assert.match(succeeded(await h.call({ action: "close" })), /^No review is open/);
     });
 

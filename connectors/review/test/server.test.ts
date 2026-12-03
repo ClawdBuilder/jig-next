@@ -2,7 +2,9 @@
 // on every request, the Origin on every write, the security headers on every answer (refusals included), the size limit,
 // and the page's files with nothing outside them.
 import assert from "node:assert/strict";
+import { readdirSync } from "node:fs";
 import { describe, test } from "node:test";
+import { commentLines } from "../src/format.ts";
 import { harness, Page, send } from "./support/harness.ts";
 import type { Reply } from "./support/harness.ts";
 
@@ -104,6 +106,35 @@ describe("the review server", () => {
         await s.done();
     });
 
+    test("a comment may cover a range of lines, and only a sane one is kept", async () => {
+        const s = await opened();
+        const page = await Page.enter(s.address);
+        const sent = await page.post("/api/comments", {
+            comments: [
+                { body: "range", filePath: "src/orders.ts", line: 5, endLine: 7, side: "new" },
+                { body: "same line", filePath: "src/orders.ts", line: 5, endLine: 5 },
+                { body: "too long", filePath: "src/orders.ts", line: 5, endLine: 5000 },
+                { body: "backwards", filePath: "src/orders.ts", line: 5, endLine: 2 },
+                { body: "no start", filePath: "src/orders.ts", endLine: 3 },
+            ],
+        });
+        assert.equal(sent.status, 200, sent.body);
+        const kept = (await page.review()).review.comments.map(
+            ({ body, line, endLine }: { body: string; line?: number; endLine?: number }) => ({ body, line, endLine }),
+        );
+        assert.deepEqual(kept, [
+            { body: "range", line: 5, endLine: 7 },
+            { body: "same line", line: 5, endLine: undefined },
+            { body: "too long", line: 5, endLine: undefined },
+            { body: "backwards", line: 5, endLine: undefined },
+            { body: "no start", line: undefined, endLine: undefined },
+        ]);
+        const range = (await page.review()).review.comments[0];
+        assert.ok(range !== undefined);
+        assert.match(commentLines(range).join("\n"), /src\/orders\.ts:5-7 \(new\): range/);
+        await s.done();
+    });
+
     test("bodies are limited, ids are checked, and only the page's own files are served", async () => {
         const s = await opened();
         const page = await Page.enter(s.address);
@@ -129,6 +160,19 @@ describe("the review server", () => {
         assert.match(index.body, /<title>Jig code review<\/title>/);
         assert.doesNotMatch(index.body, /data-theme-placeholder|__JIG_THEME_DEFAULT__/);
         assert.match((await page.get("/theme-boot.js")).headers["content-type"] as string, /^text\/javascript/);
+        // The page's fonts are files of its own (its policy allows no data: font), and are served as fonts.
+        const font = readdirSync(new URL("../web/dist/assets/", import.meta.url)).find((name) =>
+            name.endsWith(".woff2"),
+        );
+        assert.ok(font, "the build holds a font file");
+        const served = await page.get(`/assets/${font}`);
+        assert.equal(served.status, 200);
+        assert.equal(served.headers["content-type"], "font/woff2");
+        // The license notices of the bundled packages are part of the page.
+        const notices = await page.get("/THIRD-PARTY-NOTICES.txt");
+        assert.equal(notices.status, 200);
+        assert.match(String(notices.headers["content-type"]), /^text\/plain/);
+        assert.match(notices.body, /Apache License[\s\S]*@pierre\/diffs/);
         // The saved theme is put in before first paint.
         assert.equal((await page.write("PATCH", "/api/settings", { theme: "dark", diffView: "unified" })).status, 200);
         assert.match((await page.get("/")).body, /<html lang="en" data-theme="dark">/);

@@ -1,10 +1,9 @@
-import { getReviewFilePath } from "@web/review-file.js";
+import { TopBar } from "@web/components/ui/index.js";
+import { ReviewFileDiff } from "@web/diff/ReviewFileDiff.js";
+import { getReviewFilePath, parseReviewDiff } from "@web/review-file.js";
 import type { ReviewRecord } from "@web/types.js";
 import type { FC } from "react";
-import { Diff, Hunk, parseDiff } from "react-diff-view";
-
-import { getTokens } from "../review-page/components/diffFileHelpers.js";
-import { ReviewNavigation } from "./components/ReviewNavigation.js";
+import { useMemo } from "react";
 
 type ReadOnlyFilesPageProps = {
   isActive: boolean;
@@ -12,33 +11,34 @@ type ReadOnlyFilesPageProps = {
 };
 
 /**
- * Shows a readonly diff snapshot for approved, abandoned, or otherwise inactive reviews.
+ * Shows a read-only diff snapshot for approved, abandoned, or otherwise inactive reviews.
  */
 export const ReadOnlyFilesPage: FC<ReadOnlyFilesPageProps> = ({ isActive, review }) => {
-  const files = parseDiff(review.iterations.at(-1)?.diff ?? "");
+  const files = useMemo(() => parseReviewDiff(review.iterations.at(-1)?.diff ?? ""), [review]);
 
   return (
-    <main className="min-h-screen bg-slate-100 p-6 text-slate-950">
-      <div className="mx-auto max-w-6xl space-y-4">
-        <ReviewNavigation currentPage="files" isActive={isActive} review={review} />
-        {files.map((file) => (
-          <article className="rounded-lg bg-white shadow" key={`${file.oldPath}-${file.newPath}`}>
-            <header className="border-b border-slate-200 px-4 py-3 font-mono text-sm font-semibold">
-              {getReviewFilePath(file)}
-            </header>
-            <div className="overflow-x-auto text-sm">
-              <Diff
-                diffType={file.type}
-                hunks={file.hunks}
-                tokens={getTokens(file)}
-                viewType="split"
-              >
-                {(hunks) => hunks.map((hunk) => <Hunk hunk={hunk} key={hunk.content} />)}
-              </Diff>
-            </div>
-          </article>
-        ))}
-      </div>
-    </main>
+    <>
+      <TopBar current="files" isActive={isActive} review={review} />
+      <main className="view" id="main">
+        <header className="view-head">
+          <h1 className="view-title">Files</h1>
+          <p className="view-meta">{files.length.toString()} changed in the last round, read-only.</p>
+        </header>
+        <div className="view-body">
+          {files.map((file) => (
+            <article className="file" key={`${file.prevName ?? ""}-${file.name}`}>
+              <div className="file-head">
+                <h2 className="file-path" title={getReviewFilePath(file)}>
+                  {getReviewFilePath(file)}
+                </h2>
+              </div>
+              <div className="diff-body">
+                <ReviewFileDiff file={file} viewType="split" />
+              </div>
+            </article>
+          ))}
+        </div>
+      </main>
+    </>
   );
 };

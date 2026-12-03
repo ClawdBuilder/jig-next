@@ -1,9 +1,13 @@
 import { Button } from "@web/components/ui/index.js";
 import type { DraftComment } from "@web/types.js";
 import type { FC } from "react";
-import { useState } from "react";
+import { useId, useState } from "react";
+
+import { CommentBody } from "../CommentBody.js";
 
 type DraftConversationMessageProps = {
+  /** The lines the draft is on, for drawing a suggestion block as before and after. */
+  before?: string[];
   draft: DraftComment;
   onAskDraft: (draft: DraftComment) => Promise<void>;
   onRemoveDraft: (draftId: string) => void;
@@ -14,6 +18,7 @@ type DraftConversationMessageProps = {
  * Renders a draft message inside its conversation thread with edit, ask, and remove actions.
  */
 export const DraftConversationMessage: FC<DraftConversationMessageProps> = ({
+  before,
   draft,
   onAskDraft,
   onRemoveDraft,
@@ -23,73 +28,79 @@ export const DraftConversationMessage: FC<DraftConversationMessageProps> = ({
   const [editedBody, setEditedBody] = useState(draft.body);
   const [isAsking, setIsAsking] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
+  const fieldId = useId();
 
   return (
-    <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-blue-950 shadow-sm">
-      <div className="text-xs font-medium text-blue-800">You · draft</div>
+    <div className="msg" data-draft="" data-speaker="user">
+      <div className="msg-meta">
+        <span className="label">You</span>
+        <span className="msg-time">draft</span>
+      </div>
       {isEditing ? (
-        <textarea
-          className="mt-2 h-24 w-full rounded border border-blue-200 bg-white p-2 text-sm text-slate-950"
-          onChange={(event) => {
-            setEditedBody(event.target.value);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
-              event.preventDefault();
-              saveEdit();
-            }
-          }}
-          value={editedBody}
-        />
+        <>
+          <label className="sr-only" htmlFor={fieldId}>
+            Edit the draft comment
+          </label>
+          <textarea
+            autoFocus
+            className="field"
+            id={fieldId}
+            onChange={(event) => {
+              setEditedBody(event.target.value);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                cancelEdit();
+              } else if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                saveEdit();
+              }
+            }}
+            rows={3}
+            value={editedBody}
+          />
+          <p className="composer-hint">
+            <kbd>Enter</kbd> saves, <kbd>Shift+Enter</kbd> starts a new line, <kbd>Esc</kbd> cancels.
+          </p>
+        </>
       ) : (
-        <p className="mt-1 whitespace-pre-wrap text-sm">{draft.body}</p>
+        <CommentBody before={before} body={draft.body} fileName={draft.filePath} startLine={draft.line} />
       )}
       {isEditing ? (
-        <div className="mt-2 flex justify-end gap-2">
-          <Button
-            className="px-2 py-1 text-xs"
-            onClick={() => {
-              saveEdit();
-            }}
-            variant="primary"
-          >
-            Save
-          </Button>
-          <Button
-            className="px-2 py-1 text-xs"
-            onClick={() => {
-              cancelEdit();
-            }}
-          >
+        <div className="msg-actions">
+          <Button onClick={cancelEdit} small>
             Cancel
+          </Button>
+          <Button onClick={saveEdit} small variant="primary">
+            Save
           </Button>
         </div>
       ) : (
-        <div className="mt-2 flex justify-end gap-2">
+        <div className="msg-actions">
           <Button
-            className="px-2 py-1 text-xs"
             disabled={isAsking}
             onClick={() => {
               void askDraft();
             }}
+            small
             title="Ask the agent now and remove this item from drafts."
-            variant="link"
           >
             {isAsking ? "Asking…" : "Ask"}
           </Button>
           <Button
-            className="px-2 py-1 text-xs"
             onClick={() => {
               setIsEditing(true);
             }}
+            small
           >
             Edit
           </Button>
           <Button
-            className="px-2 py-1 text-xs"
             onClick={() => {
               onRemoveDraft(draft.id);
             }}
+            small
           >
             Remove
           </Button>

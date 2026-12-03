@@ -27,6 +27,8 @@ export type DraftComment = {
   body: string;
   filePath?: string;
   line?: number;
+  /** The last line of a range, after `line`, on the same side. */
+  endLine?: number;
   side?: "old" | "new";
 };
 

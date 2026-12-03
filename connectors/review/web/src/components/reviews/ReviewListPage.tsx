@@ -1,5 +1,6 @@
+import { TopBar } from "@web/components/ui/index.js";
 import type { ReviewRecord } from "@web/types.js";
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 
 import { ReviewListItem } from "./components/ReviewListItem.js";
 
@@ -9,37 +10,59 @@ type ReviewListPageProps = {
 };
 
 /**
- * Lists persisted reviews so users can open active or readonly review records.
+ * Lists persisted reviews so users can open the active one to continue working, or inspect approved and abandoned records
+ * read-only. The active review comes first.
  */
-export const ReviewListPage: FC<ReviewListPageProps> = ({ activeReviewId, reviews }) => (
-  <main className="min-h-screen bg-slate-100 p-6 text-slate-950">
-    <div className="mx-auto max-w-6xl space-y-5">
-      <header className="rounded-xl bg-white p-6 shadow">
-        <div className="flex items-center justify-between gap-4">
-          <p className="text-sm font-medium uppercase tracking-wide text-blue-700">Jig code review</p>
-          <a className="text-sm font-medium text-blue-700 hover:underline" href="/settings">
-            Settings
-          </a>
-        </div>
-        <h1 className="mt-1 text-3xl font-semibold">Reviews</h1>
-        <p className="mt-2 max-w-3xl text-sm text-slate-600">
-          Open the active review to continue working, or inspect approved and abandoned records in
-          readonly mode.
-        </p>
-      </header>
-      {reviews.length === 0 ? (
-        <p className="rounded-xl bg-white p-5 text-slate-600 shadow">No reviews found.</p>
-      ) : (
-        <div className="grid gap-3">
-          {reviews.map((review) => (
-            <ReviewListItem
-              isActive={review.id === activeReviewId}
-              key={review.id}
-              review={review}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  </main>
-);
+export const ReviewListPage: FC<ReviewListPageProps> = ({ activeReviewId, reviews }) => {
+  const active = reviews.filter((review) => review.id === activeReviewId);
+  const earlier = reviews.filter((review) => review.id !== activeReviewId);
+
+  return (
+    <>
+      <TopBar activeReviewId={activeReviewId} current="reviews" />
+      <main className="view" id="main">
+        <header className="view-head">
+          <h1 className="view-title">Reviews</h1>
+          <p className="view-meta">
+            Open the active review to continue working, or inspect approved and abandoned records read-only.
+          </p>
+        </header>
+        {reviews.length === 0 ? (
+          <p className="empty">No reviews found.</p>
+        ) : (
+          <>
+            <dl className="tally">
+              <div>
+                <dt>Reviews</dt>
+                <dd>{reviews.length.toString()}</dd>
+              </div>
+              <div>
+                <dt>Active</dt>
+                <dd>{active.length.toString()}</dd>
+              </div>
+            </dl>
+            {renderGroup("Active", active, activeReviewId)}
+            {renderGroup("Earlier", earlier, activeReviewId)}
+          </>
+        )}
+      </main>
+    </>
+  );
+};
+
+function renderGroup(title: string, reviews: ReviewRecord[], activeReviewId: string | undefined): ReactNode {
+  if (reviews.length === 0) {
+    return undefined;
+  }
+
+  return (
+    <section aria-label={title} className="group">
+      <h2 className="group-title label">{title}</h2>
+      <ul className="rows">
+        {reviews.map((review) => (
+          <ReviewListItem isActive={review.id === activeReviewId} key={review.id} review={review} />
+        ))}
+      </ul>
+    </section>
+  );
+}

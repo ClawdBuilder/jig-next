@@ -1,6 +1,5 @@
 import type { FC } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { parseDiff } from "react-diff-view";
 
 import { fetchReviewById, fetchReviews, getReviewApiUrl } from "./api.js";
 import { ReviewPage } from "./components/review-page/index.js";
@@ -8,6 +7,8 @@ import { ReadOnlyFilesPage } from "./components/reviews/ReadOnlyFilesPage.js";
 import { ReviewConversationPage } from "./components/reviews/ReviewConversationPage.js";
 import { ReviewListPage } from "./components/reviews/ReviewListPage.js";
 import { SettingsPage } from "./components/settings/SettingsPage.js";
+import { type NavPage, TopBar } from "./components/ui/index.js";
+import { parseReviewDiff } from "./review-file.js";
 import type { DraftComment, ReviewListPayload, ReviewRecord, ReviewSettings } from "./types.js";
 
 type Route =
@@ -25,6 +26,7 @@ export const App: FC = () => {
   const [reviewList, setReviewList] = useState<ReviewListPayload>();
   const [review, setReview] = useState<ReviewRecord>();
   const [isActiveReview, setIsActiveReview] = useState(false);
+  const [activeReviewId, setActiveReviewId] = useState<string>();
   const [settings, setSettings] = useState<ReviewSettings>();
   const [drafts, setDrafts] = useState<DraftComment[]>([]);
   const [generalComment, setGeneralComment] = useState("");
@@ -33,16 +35,23 @@ export const App: FC = () => {
   const reload = useCallback(async (): Promise<void> => {
     try {
       if (route.name === "settings") {
+        // Only the top bar's Files and Conversation links need to know which review is active.
+        setActiveReviewId((await fetchReviews()).activeReviewId);
+
         return;
       }
 
       if (route.name === "reviews") {
-        setReviewList(await fetchReviews());
+        const payload = await fetchReviews();
+
+        setReviewList(payload);
+        setActiveReviewId(payload.activeReviewId);
         setReview(undefined);
       } else {
         const payload = await fetchReviewById(route.id);
 
         setIsActiveReview(payload.isActive);
+        setActiveReviewId((current) => (payload.isActive ? payload.review.id : current));
         setReview(payload.review);
         setSettings(payload.settings);
         setReviewList(undefined);
@@ -56,28 +65,49 @@ export const App: FC = () => {
 
   useReviewUpdates(reload);
 
-  const files = useMemo(() => parseDiff(review?.iterations.at(-1)?.diff ?? ""), [review]);
+  const files = useMemo(() => parseReviewDiff(review?.iterations.at(-1)?.diff ?? ""), [review]);
 
   useHashAnchorScroll(review?.id, files.length);
 
   if (error !== undefined) {
-    return <div className="mx-auto max-w-3xl p-8 text-red-700">{error}</div>;
+    return (
+      <>
+        <TopBar activeReviewId={activeReviewId} current={getNavPage(route)} />
+        <main className="view" id="main">
+          <p className="note note-deny" role="alert">
+            {error}
+          </p>
+        </main>
+      </>
+    );
   }
 
   if (route.name === "settings") {
-    return <SettingsPage />;
+    return <SettingsPage activeReviewId={activeReviewId} />;
   }
 
   if (route.name === "reviews") {
     return reviewList === undefined ? (
-      <div className="mx-auto max-w-3xl p-8">Loading reviews…</div>
+      <>
+        <TopBar current="reviews" />
+        <p className="loading" role="status">
+          Loading reviews…
+        </p>
+      </>
     ) : (
       <ReviewListPage activeReviewId={reviewList.activeReviewId} reviews={reviewList.reviews} />
     );
   }
 
   if (review === undefined || settings === undefined) {
-    return <div className="mx-auto max-w-3xl p-8">Loading review…</div>;
+    return (
+      <>
+        <TopBar current={getNavPage(route)} />
+        <p className="loading" role="status">
+          Loading review…
+        </p>
+      </>
+    );
   }
 
   if (route.name === "conversation") {
@@ -101,6 +131,11 @@ export const App: FC = () => {
     />
   );
 };
+
+/** The page of the top bar that a route belongs to. */
+function getNavPage(route: Route): NavPage {
+  return route.name;
+}
 
 function useBrowserRoute(): Route {
   const [path, setPath] = useState(window.location.pathname);

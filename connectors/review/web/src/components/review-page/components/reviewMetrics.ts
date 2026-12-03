@@ -1,6 +1,5 @@
-import { getReviewFilePath, type ReviewFile } from "@web/review-file.js";
+import { getReviewFilePath, parseReviewDiff, type ReviewFile } from "@web/review-file.js";
 import type { DraftComment, ReviewRecord } from "@web/types.js";
-import { isDelete, isInsert, parseDiff } from "react-diff-view";
 
 export type DiffStats = {
   added: number;
@@ -100,15 +99,13 @@ function compareFilePaths(left: string, right: string): number {
 }
 
 function getFileDiffStats(file: ReviewFile): DiffStats {
-  return file.hunks
-    .flatMap((hunk) => hunk.changes)
-    .reduce(
-      (stats, change) => ({
-        added: stats.added + (isInsert(change) ? 1 : 0),
-        deleted: stats.deleted + (isDelete(change) ? 1 : 0),
-      }),
-      { added: 0, deleted: 0 },
-    );
+  return file.hunks.reduce(
+    (stats, hunk) => ({
+      added: stats.added + hunk.additionLines,
+      deleted: stats.deleted + hunk.deletionLines,
+    }),
+    { added: 0, deleted: 0 },
+  );
 }
 
 function getFileMessageCount(
@@ -146,7 +143,7 @@ function isFileChangedSinceLastReview(file: ReviewFile, review: ReviewRecord): b
     return false;
   }
 
-  const previousFiles = parseDiff(review.iterations.at(-2)?.diff ?? "");
+  const previousFiles = parseReviewDiff(review.iterations.at(-2)?.diff ?? "");
   const previousFile = previousFiles.find(
     (item) => getReviewFilePath(item) === getReviewFilePath(file),
   );
@@ -157,6 +154,7 @@ function isFileChangedSinceLastReview(file: ReviewFile, review: ReviewRecord): b
   );
 }
 
+/** The hunks say where lines are and how many; the lines themselves are what tells two versions of a file apart. */
 function getComparableFileDiff(file: ReviewFile): string {
-  return JSON.stringify(file.hunks);
+  return JSON.stringify([file.hunks, file.additionLines, file.deletionLines]);
 }

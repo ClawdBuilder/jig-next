@@ -11,6 +11,11 @@
     "check": "tsc -p tsconfig.json"
   },
   "devDependencies": {
+    "@fontsource-variable/bricolage-grotesque": "5.3.0",
+    "@fontsource-variable/jetbrains-mono": "5.3.0",
+    "@pierre/diffs": "1.7.2",
+    "@pierre/theme": "2.1.0",
+    "@shikijs/langs": "4.6.0",
     "@tailwindcss/vite": "4.3.3",
     "@types/node": "26.6.6",
     "@types/react": "19.3.0",
@@ -18,9 +23,7 @@
     "@vitejs/plugin-react": "6.1.2",
     "jsdom": "26.1.0",
     "react": "19.3.1",
-    "react-diff-view": "3.3.3",
     "react-dom": "19.3.1",
-    "refractor": "5.0.0",
     "tailwindcss": "4.3.3",
     "typescript": "7.0.2",
     "vite": "8.3.5",

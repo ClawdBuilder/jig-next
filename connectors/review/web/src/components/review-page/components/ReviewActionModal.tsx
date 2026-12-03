@@ -1,13 +1,14 @@
-import { askAgent, submitComments } from "@web/api.js";
+import { submitComments } from "@web/api.js";
 import { Button } from "@web/components/ui/index.js";
 import type { ApprovalMethod, DraftComment, ReviewRecord } from "@web/types.js";
-import type { FC, ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import type { FC, KeyboardEvent, ReactNode } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { ApprovalPanel } from "./ApprovalPanel.js";
 import { DraftCommentList } from "./DraftCommentList.js";
 import { getSubmittedComments, hasDraftComments, ReviewActionModalButtons } from "./ReviewActionModalButtons.js";
 import { useApproval } from "./useApproval.js";
+import { useGeneralCommentAsk } from "./useGeneralCommentAsk.js";
 
 type ReviewActionModalProps = {
   /** True when the header's Approve button asked this modal to start an approval. */
@@ -28,6 +29,23 @@ type ReviewActionModalProps = {
  */
 export const ReviewActionModal: FC<ReviewActionModalProps> = (props) => {
   const { askGeneralComment, isAsking } = useGeneralCommentAsk(props);
+  const titleId = useId();
+  const dialog = useRef<HTMLElement>(null);
+
+  // A modal dialog takes focus when it opens and gives it back to what opened it, so the keyboard never ends up behind it.
+  useEffect(() => {
+    if (!props.isOpen) {
+      return undefined;
+    }
+
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+
+    dialog.current?.focus();
+
+    return (): void => {
+      opener?.focus();
+    };
+  }, [props.isOpen]);
   const diffHash = props.review.iterations.at(-1)?.diffHash ?? "";
   const [approvalNeedsDecision, setApprovalNeedsDecision] = useState(false);
   const [submitError, setSubmitError] = useState<string>();
@@ -130,44 +148,48 @@ export const ReviewActionModal: FC<ReviewActionModalProps> = (props) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-6">
-      <section className="w-full max-w-2xl rounded-xl bg-white p-5 shadow-2xl">
-        {renderModalHeader(close)}
+    <div className="scrim">
+      <section
+        aria-labelledby={titleId}
+        aria-modal="true"
+        className="modal"
+        onKeyDown={(event) => {
+          handleDialogKeyDown(event, close);
+        }}
+        ref={dialog}
+        role="dialog"
+        tabIndex={-1}
+      >
+        {renderModalHeader(close, titleId)}
         {renderReviewCommentField({
           isAsking,
           onAsk: askGeneralComment,
           onChange: props.onGeneralCommentChange,
           value: props.generalComment,
         })}
-        <div className="mt-4">
-          <h3 className="font-medium">Draft line comments</h3>
-          <DraftCommentList drafts={props.drafts} />
-        </div>
+        <h3 className="label">Draft line comments</h3>
+        {props.drafts.length === 0 ? <p className="muted">None.</p> : <DraftCommentList drafts={props.drafts} />}
         {submitError !== undefined && !approvalNeedsDecision ? (
-          <p className="mt-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">
+          <p className="note note-deny" role="alert">
             {submitError}
           </p>
         ) : undefined}
         {approvalNeedsDecision ? (
-          <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950" role="alert">
-            <p className="font-medium">You have draft comments.</p>
-            <p className="mt-1">
+          <div className="note note-ask" role="alert">
+            <p>
+              <b>You have draft comments.</b>
+            </p>
+            <p>
               Approving does not submit them. Submitting lets the agent answer; discarding removes them before the
               approval starts.
             </p>
-            {submitError === undefined ? undefined : <p className="mt-2 text-red-800">{submitError}</p>}
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button className="px-3 py-1.5" onClick={() => void submitReview()} variant="primary">
+            {submitError === undefined ? undefined : <p>{submitError}</p>}
+            <div className="modal-actions">
+              <Button onClick={() => void submitReview()} variant="primary">
                 Submit comments
               </Button>
-              <Button
-                className="border-red-300 px-3 py-1.5 text-red-800"
-                onClick={discardAndApprove}
-                variant="secondary"
-              >
-                Discard comments and approve
-              </Button>
-              <Button className="px-3 py-1.5" onClick={keepReviewing} variant="link">
+              <Button onClick={discardAndApprove}>Discard comments and approve</Button>
+              <Button onClick={keepReviewing} variant="quiet">
                 Keep reviewing
               </Button>
             </div>
@@ -197,46 +219,54 @@ export const ReviewActionModal: FC<ReviewActionModalProps> = (props) => {
   );
 };
 
-type GeneralCommentAsk = {
-  askGeneralComment: () => Promise<void>;
-  isAsking: boolean;
-};
+/**
+ * Escape closes the dialog and Tab stays inside it, as a modal dialog's keyboard contract says. Focus moves in when the dialog
+ * opens and back to what opened it when it closes (see the effect in the component).
+ */
+function handleDialogKeyDown(event: KeyboardEvent<HTMLElement>, close: () => void): void {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    close();
 
-function useGeneralCommentAsk(props: ReviewActionModalProps): GeneralCommentAsk {
-  const [isAsking, setIsAsking] = useState(false);
+    return;
+  }
 
-  return {
-    askGeneralComment: async (): Promise<void> => {
-      const body = props.generalComment.trim();
+  if (event.key !== "Tab") {
+    return;
+  }
 
-      if (body.length === 0) {
-        return;
-      }
+  const focusable = [
+    ...event.currentTarget.querySelectorAll<HTMLElement>(
+      'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+    ),
+  ];
+  const first = focusable.at(0);
+  const last = focusable.at(-1);
 
-      setIsAsking(true);
+  if (first === undefined || last === undefined) {
+    return;
+  }
 
-      try {
-        await askAgent({ id: crypto.randomUUID(), body });
-        props.onGeneralCommentChange("");
-        await props.onReload();
-      } finally {
-        setIsAsking(false);
-      }
-    },
-    isAsking,
-  };
+  const active = document.activeElement;
+
+  if (event.shiftKey && (active === first || active === event.currentTarget)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && active === last) {
+    event.preventDefault();
+    first.focus();
+  }
 }
 
-function renderModalHeader(onClose: () => void): ReactNode {
+function renderModalHeader(onClose: () => void, titleId: string): ReactNode {
   return (
-    <div className="flex items-start justify-between gap-4">
+    <div className="modal-head">
       <div>
-        <h2 className="text-lg font-semibold">Finish review</h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Approve the changes, or submit your drafted line comments for the agent.
-        </p>
+        <h2 id={titleId}>Finish review</h2>
+        <p>Approve the changes, or submit your drafted line comments for the agent.</p>
       </div>
-      <Button className="px-3 py-1 text-sm" onClick={onClose}>
+      <Button onClick={onClose} small>
         Close
       </Button>
     </div>
@@ -253,27 +283,28 @@ type GeneralCommentFieldOptions = {
 function renderReviewCommentField(options: GeneralCommentFieldOptions): ReactNode {
   return (
     <>
-      <label className="mt-4 block text-sm font-medium text-slate-700" htmlFor="general-comment">
+      <label className="label" htmlFor="general-comment">
         General comment
       </label>
       <textarea
-        className="mt-2 h-28 w-full rounded-md border border-slate-300 p-2"
+        className="field"
         id="general-comment"
         onChange={(event) => {
           options.onChange(event.target.value);
         }}
         placeholder="Optional whole-review comment"
+        rows={4}
         value={options.value}
       />
-      <div className="mt-2 flex justify-end">
+      <div className="modal-actions modal-actions-tight">
         <Button
-          className="px-3 py-1 text-sm"
           disabled={options.isAsking}
           onClick={() => {
             void options.onAsk();
           }}
+          small
           title="Ask the agent now without submitting the whole review. The agent can answer or change code immediately."
-          variant="link"
+          variant="quiet"
         >
           {options.isAsking ? "Asking…" : "Ask"}
         </Button>
@@ -293,7 +324,7 @@ function closeReviewPage(message: string): void {
   window.setTimeout(() => {
     const main = document.createElement("main");
 
-    main.setAttribute("style", "font-family: system-ui; padding: 2rem;");
+    main.className = "closed-note";
     main.textContent = message;
     document.body.replaceChildren(main);
   }, 150);

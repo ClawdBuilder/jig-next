@@ -30,8 +30,7 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
 - **`src/styles.css`**: the design language (see `../DESIGN.md`): dark and light tokens, Bricolage Grotesque and
   JetBrains Mono (self-hosted from `@fontsource-variable`, imported in `main.tsx`), square corners, 1 px rules.
 - **`theme/`**: `theme-client.ts` (`themeBootScript` and the choice helpers); `scripts/theme-boot.ts` writes
-  `public/theme-boot.js` from it, dark by default. `theme.css` is the review page's palette, kept for that page; the
-  workbench no longer imports it.
+  `public/theme-boot.js` from it, dark by default.
 - **`scripts/manifest.ts`**: writes `build.json` (hashes of the sources and of `dist/`).
 - Types come from `../src/types.ts` and `@clawdbuilder/jig-protocol`, as `import type` only.
 

@@ -22,21 +22,17 @@ export const ReviewActionModalButtons: FC<ReviewActionModalButtonsProps> = ({
   onSubmitReview,
   review,
 }) => (
-  <div className="mt-5 flex justify-end gap-3">
-    <Button className="px-4 py-2" onClick={onClose}>
-      Keep reviewing
-    </Button>
+  <div className="modal-actions">
+    <Button onClick={onClose}>Keep reviewing</Button>
     <Button
-      className="px-4 py-2"
       disabled={review.status === "approved" || review.status === "awaiting-agent"}
       onClick={() => void onApprove()}
       title="Approve with your passkey, or in your agent session if you have none"
-      variant="success"
+      variant="approve"
     >
       Approve
     </Button>
     <Button
-      className="px-4 py-2"
       disabled={
         review.status === "approved" ||
         review.status === "awaiting-agent" ||

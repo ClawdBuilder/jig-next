@@ -10,40 +10,73 @@ type ReviewPageLayoutProps = {
   addDraft: (draft: DraftComment) => void;
   askDraft: (draft: DraftComment) => Promise<void>;
   drafts: DraftComment[];
+  fileMetrics: FileReviewMetrics[];
+  generalComment: string;
+  globalStats: DiffStats;
+  onGeneralCommentChange: (value: string) => void;
+  onReload: () => Promise<void>;
   removeDraft: (draftId: string) => void;
   review: ReviewRecord;
   updateDraft: (draft: DraftComment) => void;
-  fileMetrics: FileReviewMetrics[];
-  globalStats: DiffStats;
+  viewed: {
+    count: number;
+    isViewed: (filePath: string) => boolean;
+    setViewed: (filePath: string, isViewed: boolean) => void;
+  };
   viewType: ReviewSettings["diffView"];
 };
 
 /**
- * Renders the three-column review workspace: explorer, diff, and summary.
+ * Renders the three-column review workspace: the file tree on the left, the files, and the summary on the right.
  */
 export const ReviewPageLayout: FC<ReviewPageLayoutProps> = ({
   addDraft,
   askDraft,
   drafts,
+  fileMetrics,
+  generalComment,
+  globalStats,
+  onGeneralCommentChange,
+  onReload,
   removeDraft,
   review,
   updateDraft,
-  fileMetrics,
-  globalStats,
+  viewed,
   viewType,
 }) => (
-  <div className="grid w-full grid-cols-[300px_minmax(0,1fr)_280px] gap-4 px-4 py-6">
-    <FileExplorer files={fileMetrics} />
-    <DiffList
-      drafts={drafts}
-      files={fileMetrics.map((file) => file.file)}
-      onAddDraft={addDraft}
-      onAskDraft={askDraft}
-      onRemoveDraft={removeDraft}
-      onUpdateDraft={updateDraft}
-      review={review}
-      viewType={viewType}
+  <div className="workspace">
+    <FileExplorer
+      files={fileMetrics}
+      isViewed={viewed.isViewed}
+      onViewedChange={viewed.setViewed}
+      viewedCount={viewed.count}
     />
-    <ReviewSidebar drafts={drafts} files={fileMetrics} globalStats={globalStats} review={review} />
+    <div className="files-col" id="files" tabIndex={-1}>
+      {fileMetrics.length === 0 ? (
+        <p className="empty">This round has no changed files.</p>
+      ) : (
+        <DiffList
+          drafts={drafts}
+          files={fileMetrics}
+          isViewed={viewed.isViewed}
+          onAddDraft={addDraft}
+          onAskDraft={askDraft}
+          onRemoveDraft={removeDraft}
+          onUpdateDraft={updateDraft}
+          onViewedChange={viewed.setViewed}
+          review={review}
+          viewType={viewType}
+        />
+      )}
+    </div>
+    <ReviewSidebar
+      drafts={drafts}
+      files={fileMetrics}
+      generalComment={generalComment}
+      globalStats={globalStats}
+      onGeneralCommentChange={onGeneralCommentChange}
+      onReload={onReload}
+      review={review}
+    />
   </div>
 );

@@ -1,3 +1,4 @@
+import type { SelectedLineRange } from "@pierre/diffs";
 import { getReviewFilePath, type ReviewFile } from "@web/review-file.js";
 import type {
   DraftComment,
@@ -6,16 +7,22 @@ import type {
   ReviewResolution,
   ReviewResolutionLocation,
 } from "@web/types.js";
-import type { ChangeData, ChangeEventArgs } from "react-diff-view";
-import { getChangeKey, isDelete, isInsert, isNormal } from "react-diff-view";
 
 import type { ReviewThread, ReviewThreadMap } from "./types.js";
 
+/** The server keeps a range only when it ends fewer than 500 lines after it starts. */
+export const MAX_RANGE_SPAN = 499;
+
+type LineItem = DraftComment | ReviewComment | ReviewResolutionLocation;
+
 export type SelectedLine = {
-  changeKey: string;
+  /** The last line of a range, after `line`. Absent for one line. */
+  endLine?: number;
   filePath: string;
   line: number;
   side: "old" | "new";
+  /** Where the composer or thread sits: `getThreadKey(side, endLine ?? line)`. */
+  threadKey: string;
 };
 
 type BuildReviewThreadsOptions = {
@@ -25,13 +32,24 @@ type BuildReviewThreadsOptions = {
 };
 
 /**
+ * Names the place a thread sits: a side of the diff and a line number on it.
+ *
+ * @param side Side of the diff, `old` for deleted and unchanged lines counted in the old file, else `new`.
+ * @param line Line the thread sits under: the last line of a range comment.
+ * @returns Key of that place in a `ReviewThreadMap`.
+ */
+export function getThreadKey(side: "old" | "new", line: number): string {
+  return `${side}:${line.toString()}`;
+}
+
+/**
  * Builds display-only thread data for the active review diff file.
  *
  * @param options Active review, draft comments, and parsed diff file.
  * @param options.activeReview Active review record that owns comments and lifecycle state.
  * @param options.drafts Local draft comments that have not been submitted yet.
  * @param options.file Parsed diff file whose lines can host inline threads.
- * @returns Threads keyed by react-diff-view change key for widget rendering.
+ * @returns Threads keyed by side and line (`getThreadKey`). A range comment's thread sits under its last line.
  */
 export function buildReviewThreads({
   activeReview,
@@ -49,29 +67,38 @@ export function buildReviewThreads({
 }
 
 /**
- * Converts a clicked diff line into an inline comment location.
+ * Converts lines picked in the diff into an inline comment location.
  *
- * @param change Parsed diff change from react-diff-view.
- * @param side Side clicked by the user in split or unified diff view.
- * @param filePath Project path represented by the clicked diff file.
- * @returns Selected line metadata, or undefined when the change cannot host comments.
+ * @param range Lines the diff library reports: a click on the + button or a drag across line numbers.
+ * @param filePath Project path represented by the picked diff file.
+ * @returns The location: `line` is the first line, `endLine` the last when the pick covers several lines, on the side
+ *   where the pick ended. `undefined` when nothing usable was picked.
  */
 export function getSelectedLine(
-  change: ChangeData | null,
-  side: ChangeEventArgs["side"],
+  range: SelectedLineRange | null,
   filePath: string,
 ): SelectedLine | undefined {
-  if (change === null) {
+  if (range === null) {
     return undefined;
   }
 
-  const line = getLineNumber(change, side);
+  const first = Math.min(range.start, range.end);
+  const last = Math.max(range.start, range.end);
 
-  if (line === undefined) {
+  if (!Number.isInteger(first) || !Number.isInteger(last) || first < 1) {
     return undefined;
   }
 
-  return { changeKey: getChangeKey(change), filePath, line, side: getCommentSide(change, side) };
+  const side = (range.endSide ?? range.side) === "deletions" ? "old" : "new";
+  const endLine = last > first ? Math.min(last, first + MAX_RANGE_SPAN) : undefined;
+
+  return {
+    ...(endLine === undefined ? {} : { endLine }),
+    filePath,
+    line: first,
+    side,
+    threadKey: getThreadKey(side, endLine ?? first),
+  };
 }
 
 function addDraftsToThreads(
@@ -150,39 +177,50 @@ function addUniqueResolution(
   }
 }
 
+/**
+ * Finds or starts the thread an item belongs to: the one under the item's last line, or under its first line when
+ * the last one is not in the diff. An item whose lines are not in the diff has no thread.
+ */
 function getThread(
   threads: ReviewThreadMap,
   file: ReviewFile,
-  item: DraftComment | ReviewComment | ReviewResolutionLocation,
+  item: LineItem,
 ): ReviewThread | undefined {
   if (item.line === undefined) {
     return undefined;
   }
 
-  const changeKey = getChangeKeyForLine(file, item.line, item.side);
+  const side = item.side ?? "new";
+  const anchor = getAnchorLine(file, side, item.line, getEndLine(item));
 
-  if (changeKey === undefined) {
+  if (anchor === undefined) {
     return undefined;
   }
 
-  const thread = threads.get(changeKey) ?? createThread(file, item);
+  const key = getThreadKey(side, anchor);
+  const thread = threads.get(key) ?? createThread(file, side, item.line);
 
-  threads.set(changeKey, thread);
+  // One thread per place: a range that shares its last line with another comment shares its thread, which then
+  // starts at the earliest first line.
+  thread.line = Math.min(thread.line, item.line);
+
+  if (anchor > thread.line) {
+    thread.endLine = anchor;
+  }
+
+  threads.set(key, thread);
 
   return thread;
 }
 
-function createThread(
-  file: ReviewFile,
-  item: DraftComment | ReviewComment | ReviewResolutionLocation,
-): ReviewThread {
+function createThread(file: ReviewFile, side: "old" | "new", line: number): ReviewThread {
   return {
     current: { comments: [], drafts: [], resolutions: [] },
     defaultCollapsed: false,
     filePath: getReviewFilePath(file),
     isAgentAnswering: false,
-    line: item.line ?? 0,
-    side: item.side ?? "new",
+    line,
+    side,
   };
 }
 
@@ -220,58 +258,38 @@ function getRecentDiscussionIteration(
     );
 }
 
-function getChangeKeyForLine(
+function getEndLine(item: LineItem): number | undefined {
+  return "endLine" in item ? item.endLine : undefined;
+}
+
+/** The line a thread sits under: the range's last line if the diff shows it, else its first line if the diff shows that. */
+function getAnchorLine(
   file: ReviewFile,
-  line: number | undefined,
-  side: "old" | "new" | undefined,
-): string | undefined {
-  if (line === undefined) {
-    return undefined;
+  side: "old" | "new",
+  line: number,
+  endLine: number | undefined,
+): number | undefined {
+  if (endLine !== undefined && endLine > line && isLineInDiff(file, side, endLine)) {
+    return endLine;
   }
 
-  const expectedSide = side ?? "new";
-  const change = file.hunks
-    .flatMap((hunk) => hunk.changes)
-    .find(
-      (item) =>
-        getLineNumber(item, expectedSide) === line &&
-        getCommentSide(item, expectedSide) === expectedSide,
-    );
-
-  return change === undefined ? undefined : getChangeKey(change);
+  return isLineInDiff(file, side, line) ? line : undefined;
 }
 
-function getLineNumber(change: ChangeData, side: ChangeEventArgs["side"]): number | undefined {
-  if (isNormal(change)) {
-    return side === "old" ? change.oldLineNumber : change.newLineNumber;
-  }
+/** Whether a line of one side is among the lines the diff shows: a hunk's changed lines and the context around them. */
+export function isLineInDiff(file: ReviewFile, side: "old" | "new", line: number): boolean {
+  return file.hunks.some((hunk) => {
+    const start = side === "old" ? hunk.deletionStart : hunk.additionStart;
+    const count = side === "old" ? hunk.deletionCount : hunk.additionCount;
 
-  if (isInsert(change) || isDelete(change)) {
-    return change.lineNumber;
-  }
-
-  return undefined;
-}
-
-function getCommentSide(change: ChangeData, side: ChangeEventArgs["side"]): "old" | "new" {
-  if (isDelete(change)) {
-    return "old";
-  }
-
-  if (isInsert(change)) {
-    return "new";
-  }
-
-  return side === "old" ? "old" : "new";
+    return line >= start && line < start + count;
+  });
 }
 
 function getResolutionsById(review: ReviewRecord): Map<string, ReviewResolution> {
   return new Map(review.resolutions.map((resolution) => [resolution.id, resolution]));
 }
 
-function isLineItemForFile(
-  item: DraftComment | ReviewComment | ReviewResolutionLocation,
-  filePath: string,
-): boolean {
+function isLineItemForFile(item: LineItem, filePath: string): boolean {
   return item.filePath === filePath && item.line !== undefined;
 }

@@ -30,7 +30,13 @@ import {
 import { REVIEW_ID } from "./store.ts";
 import type { ReviewRecord, ReviewSettings } from "./types.ts";
 
-export type SubmittedComment = { body: string; filePath?: string; line?: number; side?: "old" | "new" };
+export type SubmittedComment = {
+    body: string;
+    filePath?: string;
+    line?: number;
+    endLine?: number;
+    side?: "old" | "new";
+};
 export type SubmitMode = "ask" | "review";
 
 export interface ServerHandlers {
@@ -53,6 +59,8 @@ const MAX_BOOT_TOKENS = 8;
 const HEARTBEAT_MS = 15_000;
 const MAX_COMMENTS = 200;
 const MAX_COMMENT_CHARS = 20_000;
+/** The most lines one comment may cover. */
+const MAX_COMMENT_LINES = 500;
 /** A path a refresh may go to: what this server makes, never a quote or a tag. */
 const PLAIN_PATH = /^\/[A-Za-z0-9/_.-]*$/;
 
@@ -300,6 +308,16 @@ function parseComments(body: unknown): SubmittedComment[] {
             comment.filePath = value.filePath;
         }
         if (typeof value.line === "number" && Number.isInteger(value.line) && value.line > 0) comment.line = value.line;
+        // A range: its last line, after the first and at most MAX_COMMENT_LINES lines on.
+        if (
+            comment.line !== undefined &&
+            typeof value.endLine === "number" &&
+            Number.isInteger(value.endLine) &&
+            value.endLine > comment.line &&
+            value.endLine - comment.line < MAX_COMMENT_LINES
+        ) {
+            comment.endLine = value.endLine;
+        }
         if (value.side === "old" || value.side === "new") comment.side = value.side;
         return [comment];
     });

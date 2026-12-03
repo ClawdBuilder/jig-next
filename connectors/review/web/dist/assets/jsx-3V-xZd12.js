@@ -1,0 +1,1 @@
+import{t as e}from"./tsx-CwpqmCgk.js";import{t}from"./derive-Chg2NWeP.js";var n=[t(e,{rename:[`.tsx`,`.js.jsx`],fields:{displayName:`JSX`,name:`jsx`,scopeName:`source.js.jsx`},drop:[],rules:{}})];export{n as default};

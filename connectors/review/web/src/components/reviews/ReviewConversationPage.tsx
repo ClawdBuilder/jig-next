@@ -1,9 +1,11 @@
 import { ConversationDiffSnippet } from "@web/components/review-page/components/ConversationDiffSnippet.js";
 import { ConversationMessageBubble } from "@web/components/review-page/components/ConversationMessageBubble.js";
+import { ResolutionKindChip } from "@web/components/review-page/components/InlineThread.js";
+import { getCommentLines } from "@web/components/review-page/components/suggestions.js";
+import { shortHead } from "@web/components/reviewLabels.js";
+import { Chip, TopBar } from "@web/components/ui/index.js";
 import type { ReviewComment, ReviewRecord, ReviewResolution } from "@web/types.js";
 import type { FC, ReactNode } from "react";
-
-import { ReviewNavigation } from "./components/ReviewNavigation.js";
 
 type ReviewConversationPageProps = {
   isActive: boolean;
@@ -17,45 +19,34 @@ export const ReviewConversationPage: FC<ReviewConversationPageProps> = ({ isActi
   const events = getReviewEvents(review);
 
   return (
-    <main className="min-h-screen bg-slate-100 p-6 text-slate-950">
-      <div className="mx-auto max-w-5xl space-y-4">
-        <ReviewNavigation currentPage="conversation" isActive={isActive} review={review} />
-        <section className="grid gap-4 md:grid-cols-4">
-          {renderSummaryCard("Comments", review.comments.length)}
-          {renderSummaryCard("Agent responses", review.resolutions.length)}
-          {renderSummaryCard("Iterations", review.iterations.length)}
-          {renderSummaryCard("Files scope", review.fileScope)}
-        </section>
-        <section className="rounded-xl bg-white p-5 shadow">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <h2 className="text-lg font-semibold">Conversation</h2>
-              <p className="mt-1 text-sm text-slate-600">
-                Review comments, agent responses, and lifecycle events for this review record.
-              </p>
-            </div>
-            {!isActive ? (
-              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
-                Readonly
-              </span>
-            ) : undefined}
-          </div>
-          <div className="mt-5 space-y-4 border-l-2 border-slate-200 pl-4">
-            {events.map((event) => (
-              <div className="relative" key={event.key}>
-                <span className="absolute left-[-1.42rem] top-3 h-3 w-3 rounded-full border-2 border-white bg-slate-300" />
-                {event.node}
-              </div>
-            ))}
-          </div>
-        </section>
-      </div>
-    </main>
+    <>
+      <TopBar current="conversation" isActive={isActive} review={review} />
+      <main className="view" id="main">
+        <header className="view-head">
+          <h1 className="view-title">Conversation</h1>
+          <p className="view-meta">Review comments, agent responses, and lifecycle events for this review record.</p>
+        </header>
+        <dl className="tally">
+          {renderTally("Comments", review.comments.length)}
+          {renderTally("Agent responses", review.resolutions.length)}
+          {renderTally("Iterations", review.iterations.length)}
+          {renderTally("Files scope", review.fileScope)}
+        </dl>
+        <ol className="events">
+          {events.map((event) => (
+            <li className="event" data-kind={event.kind} key={event.key}>
+              {event.node}
+            </li>
+          ))}
+        </ol>
+      </main>
+    </>
   );
 };
 
 type ReviewEvent = {
   key: string;
+  kind: "agent" | "system" | "user";
   node: ReactNode;
   timestamp: string;
 };
@@ -64,26 +55,32 @@ function getReviewEvents(review: ReviewRecord): ReviewEvent[] {
   const events: ReviewEvent[] = [
     {
       key: `${review.id}-created`,
+      kind: "system",
       timestamp: review.createdAt,
       node: (
         <ConversationMessageBubble
-          body={`Review created against HEAD ${review.headSha.slice(0, 12)}.`}
-          meta={formatDateTime(review.createdAt)}
+          body={`Review created against HEAD ${shortHead(review.headSha)}.`}
+          layout="box"
           speaker="system"
+          speakerLabel="Review"
+          time={formatDateTime(review.createdAt)}
           title="Review created"
         />
       ),
     },
-    ...review.comments.map((comment) => getCommentEvent(comment)),
-    ...review.resolutions.map((resolution) => getResolutionEvent(resolution)),
+    ...review.comments.map((comment) => getCommentEvent(comment, review)),
+    ...review.resolutions.map((resolution) => getResolutionEvent(resolution, review)),
     ...review.iterations.slice(1).map((iteration) => ({
       key: `${review.id}-iteration-${iteration.id.toString()}`,
+      kind: "system" as const,
       timestamp: iteration.createdAt,
       node: (
         <ConversationMessageBubble
           body={`Agent response recorded; diff iteration ${iteration.id.toString()} created.`}
-          meta={formatDateTime(iteration.createdAt)}
+          layout="box"
           speaker="system"
+          speakerLabel="Review"
+          time={formatDateTime(iteration.createdAt)}
           title="New diff iteration"
         />
       ),
@@ -93,12 +90,16 @@ function getReviewEvents(review: ReviewRecord): ReviewEvent[] {
   if (review.approvedAt !== undefined) {
     events.push({
       key: `${review.id}-approved`,
+      kind: "system",
       timestamp: review.approvedAt,
       node: (
         <ConversationMessageBubble
           body={getApprovalText(review)}
-          meta={formatDateTime(review.approvedAt)}
+          chip={<Chip tone="allow">approved</Chip>}
+          layout="box"
           speaker="system"
+          speakerLabel="Review"
+          time={formatDateTime(review.approvedAt)}
           title="Approved"
         />
       ),
@@ -116,52 +117,73 @@ function getApprovalText(review: ReviewRecord): string {
   return review.approval === undefined ? "Review approved." : "Review approved and confirmed in the agent session.";
 }
 
-function getCommentEvent(comment: ReviewComment): ReviewEvent {
+function getCommentEvent(comment: ReviewComment, review: ReviewRecord): ReviewEvent {
   return {
     key: comment.id,
+    kind: "user",
     timestamp: comment.createdAt,
     node: (
       <ConversationMessageBubble
+        before={getCommentLines(review, comment)}
         body={comment.body}
+        fileName={comment.filePath}
         footer={renderCommentFooter(comment)}
-        meta={["You", formatDateTime(comment.createdAt), comment.status]
-          .filter(Boolean)
-          .join(" · ")}
+        layout="box"
         speaker="user"
+        speakerLabel="You"
+        startLine={comment.line}
+        time={[formatDateTime(comment.createdAt), comment.status].filter(Boolean).join(" · ")}
         title={`Comment · ${formatLocation(comment)}`}
       />
     ),
   };
 }
 
-function getResolutionEvent(resolution: ReviewResolution): ReviewEvent {
+function getResolutionEvent(resolution: ReviewResolution, review: ReviewRecord): ReviewEvent {
   return {
     key: resolution.id,
+    kind: "agent",
     timestamp: resolution.createdAt,
     node: (
       <ConversationMessageBubble
         body={resolution.summary}
+        chip={<ResolutionKindChip kind={resolution.kind} />}
         footer={
           resolution.beforeAfter === undefined ? undefined : (
-            <div className="mt-3">
-              <div className="mb-1 text-xs font-medium text-emerald-800">Changed diff</div>
-              <ConversationDiffSnippet diff={resolution.beforeAfter} />
+            <div className="suggest">
+              <div className="suggest-head">
+                <span className="label">Changed diff</span>
+              </div>
+              <ConversationDiffSnippet
+                diff={resolution.beforeAfter}
+                fileName={getResolutionFile(resolution, review)}
+              />
             </div>
           )
         }
-        meta={["Agent", formatDateTime(resolution.createdAt), resolution.kind].join(" · ")}
+        layout="box"
         speaker="agent"
+        speakerLabel="Agent"
+        time={formatDateTime(resolution.createdAt)}
         title="Agent response"
       />
     ),
   };
 }
 
-function renderSummaryCard(label: string, value: number | string): ReactNode {
+/** The file a resolution is about: where it says it touched, else where the first comment it answers was left. */
+function getResolutionFile(resolution: ReviewResolution, review: ReviewRecord): string | undefined {
   return (
-    <div className="rounded-xl bg-white p-4 shadow">
-      <div className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</div>
-      <div className="mt-1 text-2xl font-semibold text-slate-950">{value}</div>
+    resolution.addressedLocations?.[0]?.filePath ??
+    review.comments.find((comment) => resolution.commentIds.includes(comment.id))?.filePath
+  );
+}
+
+function renderTally(label: string, value: number | string): ReactNode {
+  return (
+    <div key={label}>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
     </div>
   );
 }
@@ -172,12 +194,11 @@ function renderCommentFooter(comment: ReviewComment): ReactNode {
   }
 
   return (
-    <a
-      className="mt-2 inline-flex text-xs font-medium text-blue-700 hover:underline"
-      href={getFileLink(comment)}
-    >
-      Open in files changed
-    </a>
+    <p className="msg-note">
+      <a className="link" href={getFileLink(comment)}>
+        Open in files changed
+      </a>
+    </p>
   );
 }
 
@@ -192,9 +213,16 @@ function formatLocation(comment: ReviewComment): string {
     return "General";
   }
 
-  return comment.line === undefined
-    ? comment.filePath
-    : `${comment.filePath}:${comment.line.toString()} ${comment.side ?? "new"}`;
+  if (comment.line === undefined) {
+    return comment.filePath;
+  }
+
+  const span =
+    comment.endLine === undefined
+      ? comment.line.toString()
+      : `${comment.line.toString()}-${comment.endLine.toString()}`;
+
+  return `${comment.filePath}:${span} ${comment.side ?? "new"}`;
 }
 
 function formatDateTime(value: string): string {

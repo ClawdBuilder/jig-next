@@ -1,45 +1,38 @@
+import { getStatusWords } from "@web/components/reviewLabels.js";
+import { Chip, type ChipTone } from "@web/components/ui/Chip.js";
 import type { ReviewApproval, ReviewRecord } from "@web/types.js";
 import type { FC } from "react";
 
 type ReviewStatusBadgeProps = {
   approval?: ReviewApproval;
-  isActive?: boolean;
   status: ReviewRecord["status"];
 };
 
 /**
- * Displays review status consistently across list and detail pages.
+ * Displays review status consistently across list and detail pages: a chip with the status in words (awaiting review in the
+ * ask pair, awaiting agent quiet, approved in the allow pair, abandoned in the deny pair).
  */
-export const ReviewStatusBadge: FC<ReviewStatusBadgeProps> = ({ approval, isActive = false, status }) => (
-  <span className={getStatusClassName(status, isActive)}>{isActive ? "active" : getLabel(status, approval)}</span>
+export const ReviewStatusBadge: FC<ReviewStatusBadgeProps> = ({ approval, status }) => (
+  <Chip tone={getTone(status)}>{getLabel(status, approval)}</Chip>
 );
 
 function getLabel(status: ReviewRecord["status"], approval: ReviewApproval | undefined): string {
   if (status !== "approved" || approval === undefined) {
-    return status;
+    return getStatusWords(status);
   }
 
   return approval.method === "passkey" ? "approved · passkey" : "approved · confirmed";
 }
 
-function getStatusClassName(status: ReviewRecord["status"], isActive: boolean): string {
-  const baseClassName = "inline-flex rounded-full px-2.5 py-1 text-xs font-semibold";
-
-  if (isActive) {
-    return `${baseClassName} bg-blue-100 text-blue-800`;
+function getTone(status: ReviewRecord["status"]): ChipTone {
+  switch (status) {
+    case "approved":
+      return "allow";
+    case "abandoned":
+      return "deny";
+    case "awaiting-agent":
+      return "quiet";
+    case "awaiting-review":
+      return "ask";
   }
-
-  if (status === "approved") {
-    return `${baseClassName} bg-emerald-100 text-emerald-800`;
-  }
-
-  if (status === "abandoned") {
-    return `${baseClassName} bg-slate-200 text-slate-700`;
-  }
-
-  if (status === "awaiting-agent") {
-    return `${baseClassName} bg-purple-100 text-purple-800`;
-  }
-
-  return `${baseClassName} bg-amber-100 text-amber-800`;
 }
