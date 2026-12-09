@@ -23,7 +23,8 @@ One entry point, `src/index.ts`, which names every export:
   may write, held by the provider to the same floor as its own roots). **`watch.ts`** (with `WatchDoneEvent`).
 - **`onboarding.ts`**: setup and sign-in method types, `DETECTS`, `DetectName`.
 - **`api.ts`**: `JigApi`, `ProfileRegistration`, `ProfileSelection`.
-- **`tool.ts`**: `EngineTool`, `CallContext`, `ToolResult`, `JsonSchema`, `isRefusal`, `ConnectorModule`, `ConnectorSectionSpec`.
+- **`tool.ts`**: `EngineTool`, `CallContext`, `ToolResult`, `JsonSchema`, `isRefusal`, `ConnectorModule` (with an optional
+  `close()` the runtime calls once from `stop()`), `ConnectorSectionSpec`.
 - **`records.ts`**: record line shapes (`CallRecord`, `DecisionRecord`, `TurnRecord`). `jig-core`'s `records.ts` builds and writes
   Pi's lines; its `callRecord` does not write `opKind`, `enforcedBy` or `agent`. [`packages/policy`](../policy/EGM.md) writes them
   when given and builds `DecisionRecord` lines; nothing in a plugin writes one.

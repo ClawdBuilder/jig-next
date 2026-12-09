@@ -1,10 +1,10 @@
 // The connectors Jig ships, and where each one's skill is. A skill is found through its package's `./skills/*` export,
-// from this package's own folder: the CLI lists the five as its dependencies, so a strict install (pnpm) has them here
+// from this package's own folder: the CLI lists the six as its dependencies, so a strict install (pnpm) has them here
 // too. Resolving a file runs none of its package's code, so `jig skills sync` and `jig ui` stay free of connectors.
 import { createRequire } from "node:module";
 import path from "node:path";
 
-export type BuiltInName = "git-forge" | "logs" | "jira" | "workflow" | "review";
+export type BuiltInName = "git-forge" | "logs" | "jira" | "workflow" | "review" | "mongo";
 
 export interface BuiltInConnector {
     readonly name: BuiltInName;
@@ -48,11 +48,17 @@ export const BUILT_INS: readonly BuiltInConnector[] = [
         description: "the change in a browser page, approved by passkey",
         skillOnBy: true,
     },
+    {
+        name: "mongo",
+        packageName: "@clawdbuilder/jig-mongo",
+        description: "MongoDB: reads with access lists, writes to test environments after a preview",
+        skillOnBy: { section: "mongo" },
+    },
 ];
 
 export const builtInNamed = (name: string): BuiltInConnector | undefined => BUILT_INS.find((one) => one.name === name);
 
-/** "git-forge, logs, jira, workflow and review", for messages. */
+/** "git-forge, logs, jira, workflow, review and mongo", for messages. */
 export function builtInList(): string {
     const names = BUILT_INS.map((one) => one.name);
     return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;

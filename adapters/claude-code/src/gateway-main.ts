@@ -5,6 +5,7 @@ import { createGitForgeConnector } from "@clawdbuilder/jig-git-forge";
 import { createJiraConnector } from "@clawdbuilder/jig-jira";
 import { createLogsConnector } from "@clawdbuilder/jig-logs";
 import { runGatewayMain } from "@clawdbuilder/jig-gateway";
+import { createMongoConnector } from "@clawdbuilder/jig-mongo";
 import { createReviewConnector } from "@clawdbuilder/jig-review";
 import { createWorkflowConnector } from "@clawdbuilder/jig-workflow";
 
@@ -14,6 +15,7 @@ const connectors = [
     createJiraConnector(),
     createWorkflowConnector(),
     createReviewConnector(),
+    createMongoConnector(),
 ];
 
 runGatewayMain(process.argv.slice(2), { connectors }).catch((error: unknown) => {

@@ -4,10 +4,33 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
+### MongoDB
+
+- `@clawdbuilder/jig-mongo`: the `mongo` tool, built into the Claude Code, OpenCode and Pi gateways. It reads databases,
+  collections, schemas, statistics, indexes, plans and documents (`count`, `find`, `distinct`, `sample`, `aggregate`)
+  through allow or deny lists, and writes (`insert`, `update`, `replace`, `delete`, `bulk`, index changes,
+  `$out` and `$merge`) only to test environments, after a preview with a count read again before the write. Production
+  writes are refused, production needs an allow list and runs no server-side JavaScript, and a production read whose plan
+  scans a whole collection is refused, with the index fields to filter on.
+- `mongo access` lists what the agent may read in an environment and whether the index check is on, without connecting.
+- Documents, values and field paths from the database come between marker lines with a warning that they are data.
+- `explain` names a scan, a sort in memory and the documents examined for each returned, and suggests an index in
+  equality, sort, range order from the caller's own filter and sort.
+- A direct connection to a production host that is not on this machine must use TLS. The `tls` and `ssl` options of a
+  connection string are refused (TLS is set by the connection's `tls`), and so are sign-in mechanisms and compressors
+  the bundled driver cannot load (`GSSAPI`, `MONGODB-AWS`, `MONGODB-OIDC`, `snappy`, `zstd`).
+- The driver is loaded only when a connection is opened. The `mongo` skill is synced while `jig.json` has a `mongo`
+  section.
+
+### Runtime
+
+- `ConnectorModule.close()`: the runtime's `stop()` calls each connector's close, with a grace period, and a second
+  `stop()` does nothing more.
+
 ### Skills
 
 - `jig skills sync` copies the built-in connectors' skills with no `skills.sources` line: `git-forge`, `workflow` and
-  `review` always, `jira` and `logs` while `jig.json` (or a file it extends) has their section. They are found in
+  `review` always, `jira`, `logs` and `mongo` while `jig.json` (or a file it extends) has their section. They are found in
   Jig's install, so a company config no longer needs paths into a clone of Jig. An overlay for one needs no source.
 - `skills.sources` takes `{ "name", "builtIn" }`, a built-in skill under another name, in place of the built-in one.
   `skills.builtIns` turns each built-in skill on or off (`false` turns them all off).

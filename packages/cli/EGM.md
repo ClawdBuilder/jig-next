@@ -88,7 +88,7 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
   `syncSkills` call; then each built-in one goes alone, and one the agent's folder refuses (a skill of the person's) is
   left out with a warning and `skipped` in `--json`. With only built-in skills and no agent detected, it exits 0.
 - **`skills sync` and `ui` load no connector.** They find the built-in skills with `require.resolve` on the CLI's own
-  dependencies (the five connectors are listed there, for a strict install); `ui.test.ts` audits both.
+  dependencies (the six connectors are listed there, for a strict install); `ui.test.ts` audits both.
   `module-audit.ts` counts what is loaded (a `load` hook), not what is resolved, and fails when it saw nothing load.
 - **Setup writes nothing without a yes**: a terminal's answer or `--yes`. `--dry-run` wins over `--yes`.
 - **Printed lines hold no control characters** (`say`, `warn`): records and vendors' tool names are not trusted.

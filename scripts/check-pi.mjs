@@ -29,7 +29,7 @@ const REQUIRED_FILES = [
 ];
 const FORBIDDEN_TOKENS = ["@earendil-works", "typebox", "@modelcontextprotocol/"];
 // Jig's seven tools, and its `bash` in place of Pi's.
-const TOOLS = ["bash", "jig", "jira", "logs", "pr", "release", "review", "workflow"];
+const TOOLS = ["bash", "jig", "jira", "logs", "mongo", "pr", "release", "review", "workflow"];
 const keep = process.argv.includes("--keep");
 
 function run(file, args, options = {}) {
@@ -65,6 +65,9 @@ function checkPackage(pkgDir, tarEntries) {
         for (const token of FORBIDDEN_TOKENS) {
             if (source.includes(token)) problems.push(`${BUNDLE} must not hold ${token}`);
         }
+        // esbuild inlines socks when it can find it; a require left behind means a SOCKS tunnel to MongoDB would fail.
+        if (/require\(\s*["']socks["']\s*\)/.test(source))
+            problems.push(`${BUNDLE} still requires socks: it was not bundled`);
     }
     return problems;
 }
@@ -119,6 +122,7 @@ const registered = [...tools.keys()].sort();
 const early = await tools.get("jig").execute("t0", { action: "status" }, undefined, undefined, ctx);
 await emit("session_start", { reason: "startup" });
 const status = await tools.get("jig").execute("t1", { action: "status" }, undefined, undefined, ctx);
+const mongo = await tools.get("mongo").execute("t8", { action: "access", environment: "staging" }, undefined, undefined, ctx);
 const secretRead = await emit("tool_call", {
     toolName: "read",
     toolCallId: "t2",
@@ -158,6 +162,7 @@ console.log(JSON.stringify({
     bashSchema: tools.get("bash").outputSchema !== undefined,
     cleaned,
     late,
+    mongo,
     statuses,
     leaked: JSON.stringify(cleaned).includes(token),
 }));
@@ -186,6 +191,9 @@ function checkLifecycle(bundle, { env, cwd, home, stateDir }) {
     if (!ranInside && process.env.JIG_REQUIRE_SANDBOX === "1") fail("JIG_REQUIRE_SANDBOX=1, but Jig's bash refused");
     if (seen.leaked || seen.cleaned?.structuredContent === undefined) fail("tool_result did not redact the secret");
     if (seen.late?.isError !== true) fail("a tool call after session_shutdown was not refused");
+    const mongoText = seen.mongo?.content?.[0]?.text ?? "";
+    if (seen.mongo?.isError !== true || !mongoText.includes('"mongo" section'))
+        fail("mongo with no section did not name it");
     const day = new Date().toISOString().slice(0, 10);
     const file = path.join(stateDir, "records", `${day}.jsonl`);
     if (!existsSync(file)) throw new Error(`no records file at ${file}`);

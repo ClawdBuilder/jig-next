@@ -41,7 +41,7 @@ export {
 export type { WebAuthnFailure } from "./passkey/webauthn.ts";
 export { createRelay, RELAY_PROTOCOL, RelayAnswerError, relayHealth, relayRequest } from "./relay.ts";
 export type { RelayDeps, RelayHttp } from "./relay.ts";
-export { createRuntime } from "./runtime.ts";
+export { CLOSE_GRACE_MS, createRuntime } from "./runtime.ts";
 export type {
     ApprovalAnswer,
     ApprovalRequest,

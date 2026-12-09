@@ -392,3 +392,67 @@ describe("a call that cannot run", () => {
         assert.equal(existsSync(path.join(made.root, "from-env")), false);
     });
 });
+
+describe("stopping", () => {
+    const closing = (name: string, close: () => unknown, register?: () => void): ConnectorModule => ({
+        name,
+        version: "1.0.0",
+        tools: [],
+        ...(register === undefined ? {} : { register }),
+        close: close as () => void,
+    });
+
+    test("closes every connector that registered, once, however often stop is called", async () => {
+        const closed: string[] = [];
+        const runtime = world().runtime({
+            connectors: [closing("one", () => closed.push("one")), closing("two", async () => closed.push("two"))],
+        });
+        const first = runtime.stop();
+        assert.equal(runtime.stop(), first);
+        await first;
+        await runtime.stop();
+        assert.deepEqual(closed.sort(), ["one", "two"]);
+    });
+
+    test("a close that throws or rejects stops none of the others", async () => {
+        const closed: string[] = [];
+        const runtime = world().runtime({
+            connectors: [
+                closing("throws", () => {
+                    throw new Error("no");
+                }),
+                closing("rejects", () => Promise.reject(new Error("no"))),
+                closing("fine", () => closed.push("fine")),
+            ],
+        });
+        await runtime.stop();
+        assert.deepEqual(closed, ["fine"]);
+    });
+
+    test("a close that never ends holds stop only for the grace period", async () => {
+        const runtime = world().runtime({
+            closeGraceMs: 50,
+            connectors: [closing("forever", () => new Promise(() => undefined))],
+        });
+        const started = Date.now();
+        await runtime.stop();
+        assert.ok(Date.now() - started < 2000);
+    });
+
+    test("a connector whose register failed is not closed", async () => {
+        const runtime = world().runtime({ connectors: [] });
+        let closed = false;
+        const broken = closing(
+            "broken",
+            () => {
+                closed = true;
+            },
+            () => {
+                throw new Error("no");
+            },
+        );
+        assert.throws(() => runtime.registerConnector(broken), /no/);
+        await runtime.stop();
+        assert.equal(closed, false);
+    });
+});

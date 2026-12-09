@@ -266,20 +266,21 @@ describe("the bundles", () => {
     test("the built gateway serves MCP over stdio with its own version", async () => {
         const { server, status } = await gatewayStatus(["--agent", "claude-code"]);
         assert.deepEqual(server, { name: "jig-gateway", version: ADAPTER_VERSION });
-        assert.match(status, /Tools: jig, pr, release, logs, jira, workflow, review\n/);
+        assert.match(status, /Tools: jig, pr, release, logs, jira, workflow, review, mongo\n/);
         assert.match(status, /Startup and upstream notes:\n- none/);
     });
 
-    test("the built gateway has pr, release, logs, jira, workflow and review built in; those that work on a folder have dir", async () => {
+    test("the built gateway has pr, release, logs, jira, workflow, review and mongo built in; those that work on a folder have dir", async () => {
         const { tools } = await gatewayStatus([]);
         assert.deepEqual(
             tools.map((tool) => tool.name),
-            ["jig", "pr", "release", "logs", "jira", "workflow", "review"],
+            ["jig", "pr", "release", "logs", "jira", "workflow", "review", "mongo"],
         );
         assert.deepEqual(tools.map((tool) => tool.name).sort(), [
             "jig",
             "jira",
             "logs",
+            "mongo",
             "pr",
             "release",
             "review",
@@ -297,6 +298,9 @@ describe("the bundles", () => {
         const review = tools[6]?.inputSchema.properties;
         assert.ok(review?.scope && review.comment && review.dir, "the review schema travels with the bundle, with dir");
         assert.ok(existsSync(path.join(dist, "review-web", "index.html")), "the review page is beside the gateway");
+        const mongo = tools[7]?.inputSchema.properties;
+        assert.ok(mongo?.environment && mongo.action, "the mongo schema travels with the bundle");
+        assert.equal(mongo?.dir, undefined);
     });
 
     test("the built hook enforces the workflow holds another process wrote, and lets reads go", () => {

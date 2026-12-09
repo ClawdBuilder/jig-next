@@ -70,7 +70,7 @@ const NOT_IN_PLUGIN = [
 /** The only modules the plugin may import: Node built-ins with no network in them. */
 const PLUGIN_IMPORTS = new Set(["node:child_process", "node:crypto", "node:fs", "node:os", "node:path", "node:url"]);
 const NOT_IN_GATEWAY = ["@opencode", "@earendil-works", "typebox"];
-const TOOLS = ["jig", "jira", "logs", "pr", "release", "workflow"];
+const TOOLS = ["jig", "jira", "logs", "mongo", "pr", "release", "workflow"];
 const requireSandbox = process.env.JIG_REQUIRE_SANDBOX === "1";
 const keep = process.argv.includes("--keep");
 
@@ -120,6 +120,9 @@ function checkPackage(pkgDir, tarEntries) {
         const source = readFileSync(file, "utf8");
         for (const token of tokens) if (source.includes(token)) problems.push(`${rel} must not hold ${token}`);
         if (/from\s+["']@clawdbuilder\//.test(source)) problems.push(`${rel} imports a workspace package`);
+        // esbuild inlines socks when it can find it; a require left behind means a SOCKS tunnel to MongoDB would fail.
+        if (/require\(\s*["']socks["']\s*\)/.test(source))
+            problems.push(`${rel} still requires socks: it was not bundled`);
     }
     return problems;
 }
@@ -238,6 +241,14 @@ async function checkGateway(gatewayFile, { env, cwd, configDir }) {
         const status = await request(3, "tools/call", { name: "jig", arguments: { action: "status" } });
         if (status.error !== undefined || status.result?.isError === true) {
             throw new Error(`jig status failed: ${JSON.stringify(status)}`);
+        }
+        // mongo loads with no driver, and with no section it says what to set up.
+        const mongo = await request(4, "tools/call", {
+            name: "mongo",
+            arguments: { action: "access", environment: "staging" },
+        });
+        if (mongo.result?.isError !== true || !JSON.stringify(mongo.result).includes('\\"mongo\\" section')) {
+            throw new Error(`mongo with no section did not name its section: ${JSON.stringify(mongo)}`);
         }
     } finally {
         child.stdin.end();

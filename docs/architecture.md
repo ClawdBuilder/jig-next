@@ -161,7 +161,9 @@ Because the hook reads the same file, a hold stops a shell `git push` as surely 
 
 - A **connector** is a `ConnectorModule`: a name, its `EngineTool`s, the `jig.json` sections it reads, and its
   skills. Each tool classifies its own calls, builds a preview for a write, and runs through the API the runtime gives
-  it. A connector never reads a credential itself.
+  it. A connector never reads a credential itself, with one exception: `mongo` has the runtime resolve a database
+  password and hands it to the MongoDB driver, which needs it to sign in, and never returns or records it. A connector
+  that holds connections has `close()`, which the runtime's `stop()` calls, each with a grace period.
 - An **adapter** is an `AgentAdapter`: `detect`, `doctor`, `planSetup`, `applySetup`, `removeSetup` and
   `syncSkills`. It never loads the agent. The Claude Code adapter's folder is also the Claude Code plugin.
 - The **CLI** finds every adapter it knows, and no command names an agent.

@@ -24,6 +24,24 @@ import { isObject, printable } from "./text.ts";
 import { createTransports } from "./transports.ts";
 import { createTunnels } from "./tunnels.ts";
 
+/** How long `stop()` waits for the connectors to close what they hold open. */
+export const CLOSE_GRACE_MS = 5000;
+
+/** Closes the connectors and the preview pages, and waits for them at most `graceMs`. Nothing here throws. */
+async function closeAll(closers: ReadonlyArray<() => unknown>, graceMs: number): Promise<void> {
+    const closing = Promise.allSettled(closers.map((close) => Promise.resolve().then(close)));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const grace = new Promise<void>((done) => {
+        timer = setTimeout(done, graceMs);
+        timer.unref?.();
+    });
+    try {
+        await Promise.race([closing, grace]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 /** A masker that knows the mask fields the configuration has now: a new one is made when the configuration is read again. */
 function currentMasker(state: Pick<RuntimeState, "config" | "stateDir" | "now">): Masker {
     let made: { fields: readonly string[]; masker: Masker } | undefined;
@@ -143,6 +161,9 @@ export function createRuntime(options: RuntimeOptions): Runtime {
     const api: JigApi = buildJigApi(state);
     const tools = new Map<string, EngineTool>();
     const connectors = new Set<string>();
+    // In the order they were registered: only a connector that registered whole has anything to close.
+    const registered: ConnectorModule[] = [];
+    let stopped: Promise<void> | undefined;
     const previews = createPreviewServer();
     const host: Host = {
         state,
@@ -186,6 +207,7 @@ export function createRuntime(options: RuntimeOptions): Runtime {
         // Only now can they be called: a connector whose `register` failed brings no tool.
         for (const tool of connector.tools) tools.set(tool.tool, tool);
         connectors.add(connector.name);
+        registered.push(connector);
     }
 
     for (const connector of options.connectors ?? []) registerConnector(connector);
@@ -205,6 +227,12 @@ export function createRuntime(options: RuntimeOptions): Runtime {
         registerConnector,
         assess: (request) => assessCall(host, request),
         executeCall: (request) => executeCall(host, request),
-        stop: () => previews.close(),
+        stop: () => {
+            stopped ??= closeAll(
+                [() => previews.close(), ...registered.map((connector) => () => connector.close?.())],
+                options.closeGraceMs ?? CLOSE_GRACE_MS,
+            );
+            return stopped;
+        },
     };
 }
