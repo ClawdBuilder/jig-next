@@ -81,6 +81,10 @@ export function checksOf(checks: { pass: number; fail: number; pending: number; 
 }
 
 /** A repository's state in a word or two, for a board card: its pull request when it has one, else its tests. */
+/** The ticket's issue on the Jira site, when the server gave one. */
+export const jiraLink = (site: string | undefined, key: string): string | undefined =>
+  site === undefined ? undefined : `${site}/browse/${encodeURIComponent(key)}`;
+
 export function repoStateOf(repo: UiRepoStatus): { text: string; tone: Tone } {
   const pr = repo.pullRequest;
   if (pr?.error !== undefined) return { text: "PR unreadable", tone: "deny" };

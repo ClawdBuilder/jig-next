@@ -7,7 +7,7 @@ import { request as httpRequest } from "node:http";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { parseWorkflowState } from "../src/workflow-read.ts";
-import { BUILT_IN_CONNECTORS, shellWord } from "../src/ui-source.ts";
+import { BUILT_IN_CONNECTORS, jiraSiteOf, shellWord } from "../src/ui-source.ts";
 import { percentile } from "../src/ui-trace.ts";
 import { HEAVY_MODULES, loadedBy } from "./module-audit.ts";
 import { machine, NOW, run } from "./support.ts";
@@ -607,5 +607,31 @@ describe("pieces", () => {
         assert.equal(shellWord("/home/me/.config/jig"), "/home/me/.config/jig");
         assert.equal(shellWord("/home/me/my jig"), "'/home/me/my jig'");
         assert.equal(shellWord("it's"), "'it'\\''s'");
+    });
+});
+
+describe("the Jira site tickets link to", () => {
+    test("is jira.site as a plain https address, with no / at the end", () => {
+        assert.equal(jiraSiteOf({ site: "https://jira.example.com" }), "https://jira.example.com");
+        assert.equal(jiraSiteOf({ site: "https://jira.example.com/" }), "https://jira.example.com");
+        assert.equal(jiraSiteOf({ site: "https://example.com/jira/" }), "https://example.com/jira");
+    });
+
+    test("is missing without a jira section or site, and for any other address", () => {
+        for (const section of [
+            undefined,
+            null,
+            "https://jira.example.com",
+            {},
+            { site: 42 },
+            { site: "not an address" },
+            { site: "http://jira.example.com" },
+            { site: "javascript:alert(1)" },
+            { site: "https://me:secret@jira.example.com" },
+            { site: "https://jira.example.com/?a=1" },
+            { site: "https://jira.example.com/#top" },
+        ]) {
+            assert.equal(jiraSiteOf(section), undefined, JSON.stringify(section));
+        }
     });
 });

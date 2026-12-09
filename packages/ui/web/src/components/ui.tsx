@@ -2,9 +2,25 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { tickParts } from "../model.ts";
-import { Icon } from "./Icon.tsx";
+import { Icon, MarkIcon } from "./Icon.tsx";
 
 export type Tone = "deny" | "ask" | "allow" | "quiet";
+
+/** The Jira mark as a link to the ticket's issue, opened in a new tab. */
+export function JiraLink({ href, ticketKey, className }: { href: string; ticketKey: string; className?: string }) {
+  return (
+    <a
+      className={className === undefined ? "jira-link" : `jira-link ${className}`}
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={`Open ${ticketKey} in Jira`}
+      aria-label={`Open ${ticketKey} in Jira`}
+    >
+      <MarkIcon mark={{ brand: "jira" }} size={14} />
+    </a>
+  );
+}
 
 /** A word in a decision colour: only what needs attention gets one. */
 export function Chip({ tone, children, title }: { tone: Tone; children: ReactNode; title?: string }) {

@@ -20,6 +20,7 @@ import {
   pathInside,
   questionLine,
   questionsInside,
+  jiraLink,
   repoStateOf,
   rowStatus,
   scenarioCells,
@@ -481,5 +482,13 @@ describe("the place for approvals in the Inbox", () => {
   test("says so when the host has no approvals, and while it is not known yet", () => {
     expect(approvalsPlace(undefined, true)).toMatch(/without approvals/);
     expect(approvalsPlace(undefined, false)).toMatch(/Looking/);
+  });
+});
+
+describe("jiraLink", () => {
+  test("points at the issue on the site, and is missing without a site", () => {
+    expect(jiraLink("https://jira.example.com", "ORDERS-12")).toBe("https://jira.example.com/browse/ORDERS-12");
+    expect(jiraLink("https://example.com/jira", "ORDERS-12")).toBe("https://example.com/jira/browse/ORDERS-12");
+    expect(jiraLink(undefined, "ORDERS-12")).toBeUndefined();
   });
 });

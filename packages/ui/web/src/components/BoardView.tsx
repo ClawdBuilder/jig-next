@@ -6,19 +6,26 @@ import type { ReactNode } from "react";
 import type { UiTicket, UiTickets } from "../../../src/types.ts";
 import { formatSince } from "../format.ts";
 import type { Loaded } from "../hooks.ts";
-import { boardOf, mismatchOf, repoStateOf, scenarioCells, statusBoxOf } from "../model.ts";
+import { boardOf, jiraLink, mismatchOf, repoStateOf, scenarioCells, statusBoxOf } from "../model.ts";
 import type { BoardColumn } from "../model.ts";
-import { Empty, ErrorNote, Loading } from "./ui.tsx";
+import { Empty, ErrorNote, JiraLink, Loading } from "./ui.tsx";
 
 const toneClass = { deny: "text-deny", ask: "text-ask", quiet: "text-muted" } as const;
 
-function Card({ ticket, changed, now, onOpen }: { ticket: UiTicket; changed: boolean; now: number; onOpen: () => void }) {
+function Card(props: { ticket: UiTicket; changed: boolean; now: number; linked: boolean; onOpen: () => void }) {
+  const { ticket, changed, now, onOpen } = props;
   const scenarios = scenarioCells(ticket);
   const total = Math.max(scenarios.planned, scenarios.cells.length);
   const box = statusBoxOf(ticket, now);
   const mismatch = mismatchOf(ticket);
   return (
-    <button type="button" className="card" data-changed={changed ? "" : undefined} onClick={onOpen}>
+    <button
+      type="button"
+      className="card"
+      data-changed={changed ? "" : undefined}
+      data-linked={props.linked ? "" : undefined}
+      onClick={onOpen}
+    >
       <span className="card-row">
         <span className="card-id">
           <span className="card-key mono">{ticket.key}</span>
@@ -68,7 +75,13 @@ function Card({ ticket, changed, now, onOpen }: { ticket: UiTicket; changed: boo
   );
 }
 
-function Column(props: { column: BoardColumn; changed: ReadonlySet<string>; now: number; onOpen: (key: string) => void }) {
+function Column(props: {
+  column: BoardColumn;
+  changed: ReadonlySet<string>;
+  now: number;
+  jiraSite: string | undefined;
+  onOpen: (key: string) => void;
+}) {
   const { column } = props;
   const empty = column.tickets.length === 0;
   return (
@@ -87,11 +100,22 @@ function Column(props: { column: BoardColumn; changed: ReadonlySet<string>; now:
       {column.gone ? <p className="col-note">This workflow no longer has this stage.</p> : null}
       {empty ? null : (
         <ul className="cards">
-          {column.tickets.map((ticket) => (
-            <li key={ticket.key}>
-              <Card ticket={ticket} changed={props.changed.has(ticket.key)} now={props.now} onOpen={() => props.onOpen(ticket.key)} />
-            </li>
-          ))}
+          {column.tickets.map((ticket) => {
+            // The Jira link sits beside the card's button, over its corner: a link inside a button is not valid HTML.
+            const jira = jiraLink(props.jiraSite, ticket.key);
+            return (
+              <li key={ticket.key} className="card-slot">
+                <Card
+                  ticket={ticket}
+                  changed={props.changed.has(ticket.key)}
+                  now={props.now}
+                  linked={jira !== undefined}
+                  onOpen={() => props.onOpen(ticket.key)}
+                />
+                {jira === undefined ? null : <JiraLink href={jira} ticketKey={ticket.key} className="card-jira" />}
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>
@@ -168,7 +192,14 @@ export function BoardView(props: { tickets: Loaded<UiTickets>; changed: Readonly
                 </h2>
                 <Columns columns={lane.columns}>
                   {lane.columns.map((column) => (
-                    <Column key={column.stage} column={column} changed={props.changed} now={now} onOpen={props.onOpen} />
+                    <Column
+                      key={column.stage}
+                      column={column}
+                      changed={props.changed}
+                      now={now}
+                      jiraSite={data.jiraSite}
+                      onOpen={props.onOpen}
+                    />
                   ))}
                 </Columns>
               </section>

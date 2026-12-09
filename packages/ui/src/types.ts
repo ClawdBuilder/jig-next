@@ -102,6 +102,9 @@ export interface UiTicket {
 
 export interface UiTickets {
     ticketsDir: string | null;
+    /** The Jira site's https address from jig.json's `jira` section, with no "/" at the end, when it has one: each ticket
+     *  links to its issue there. */
+    jiraSite?: string;
     tickets: UiTicket[];
     /** Holds of tickets that have no state file or folder. */
     holds: UiHold[];

@@ -35,7 +35,7 @@ import { BUILT_INS } from "./built-ins.ts";
 import { skillsInEffect } from "./commands/skills.ts";
 import type { CliContext } from "./context.ts";
 import { messageOf } from "./errors.ts";
-import { connectorReport, sectionParts, upstreamReport } from "./settings.ts";
+import { connectorReport, mergedSection, sectionParts, upstreamReport } from "./settings.ts";
 import type { UpstreamReport } from "./settings.ts";
 import { readTrace } from "./ui-trace.ts";
 import { readWorkflowState, workflowStages, workflowStateFile, workflowTickets } from "./workflow-read.ts";
@@ -127,6 +127,32 @@ function reposOf(state: WorkflowStateFile): UiRepoStatus[] {
     });
 }
 
+/**
+ * The Jira site to link tickets to, from the merged `jira` section: a plain https address with no user, query or
+ * fragment, as the Jira connector takes it, with no "/" at the end. Anything else gives no links.
+ */
+export function jiraSiteOf(section: unknown): string | undefined {
+    const site =
+        typeof section === "object" && section !== null ? (section as Record<string, unknown>).site : undefined;
+    if (typeof site !== "string") return undefined;
+    let url: URL;
+    try {
+        url = new URL(site);
+    } catch {
+        return undefined;
+    }
+    if (
+        url.protocol !== "https:" ||
+        url.username !== "" ||
+        url.password !== "" ||
+        url.search !== "" ||
+        url.hash !== ""
+    ) {
+        return undefined;
+    }
+    return url.href.replace(/\/+$/, "");
+}
+
 export function createUiSource(ctx: CliContext, readers: UiReaders): UiSource {
     let detections: Detection[] | undefined;
     let status: { revision: string; value: UiStatus } | undefined;
@@ -216,8 +242,10 @@ export function createUiSource(ctx: CliContext, readers: UiReaders): UiSource {
             };
         });
         list.sort((a, b) => b.activity.localeCompare(a.activity) || a.key.localeCompare(b.key));
+        const jiraSite = jiraSiteOf(mergedSection(jig, "jira"));
         return {
             ticketsDir: dir ?? null,
+            ...(jiraSite === undefined ? {} : { jiraSite }),
             tickets: list.map(({ activity: _activity, ...ticket }) => ticket),
             holds: held.holds.filter((hold) => !readers.isTicketKey(hold.ticket)),
             ...(held.problem === undefined ? {} : { holdsProblem: held.problem }),
