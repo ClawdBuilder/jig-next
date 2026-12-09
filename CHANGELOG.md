@@ -103,6 +103,8 @@ Every change that matters to someone using Jig is written here. Versions follow 
 - OpenCode's tile on Plugins and in Activity shows its own logo instead of the letters "OP".
 - Board cards show the ticket key in lime (olive on the light theme), on one line: a long Jira status beside it is cut
   short instead of breaking the key in two. The Jira link turns lime on hover.
+- The workbench no longer goes blank when an answer from its server cannot be read (cut short, say): the view shows the
+  error instead of reading an empty object as data.
 - Approvals in the workbench: an agent's question waits in the Inbox under "Approvals and reviews", with its whole
   preview. "Go ahead" and "Allow for this session" need your passkey; "Don't" needs none. `jig ui` passes the answer to
   the gateway through private files in `<state>/approvals/` and has one write route, `POST /api/approvals/answer`,
