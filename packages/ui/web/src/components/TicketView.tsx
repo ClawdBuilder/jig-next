@@ -8,11 +8,11 @@ import type { UiHold, UiTicket, UiTicketFile } from "../../../src/types.ts";
 import { baseName, formatAgo, formatBytes, formatClock, formatDay, formatHourMinute, formatSince, shortCommit } from "../format.ts";
 import { useJson } from "../hooks.ts";
 import { Markdown, PlainText, safeHref } from "../markdown.tsx";
-import { checksOf, orderFiles, pastEvents, scenarioCells, stagesOf, upcomingStages } from "../model.ts";
+import { checksOf, jiraLink, orderFiles, pastEvents, scenarioCells, stagesOf, upcomingStages } from "../model.ts";
 import type { LineEvent } from "../model.ts";
 import { ApprovalList } from "./ApprovalRow.tsx";
 import { Icon } from "./Icon.tsx";
-import { Empty, ErrorNote } from "./ui.tsx";
+import { Empty, ErrorNote, JiraLink } from "./ui.tsx";
 
 function Stepper({ ticket }: { ticket: UiTicket }) {
   const { stages, current } = stagesOf(ticket);
@@ -263,20 +263,25 @@ export function TicketView({
   doc,
   revision,
   waiting,
+  jiraSite,
 }: {
   ticket: UiTicket;
   doc: string | undefined;
   revision: number;
   /** The questions asked from a folder inside this ticket's repositories. */
   waiting: readonly WorkbenchQuestion[];
+  /** The Jira site the ticket's key links to, when there is one. */
+  jiraSite?: string | undefined;
 }) {
   const files = useMemo(() => orderFiles(ticket.files), [ticket.files]);
   const shown = files.find((file) => file.name === doc)?.name ?? files[0]?.name;
   const workflow = ticket.workflow;
+  const jira = jiraLink(jiraSite, ticket.key);
   return (
     <div className="tv">
       <header className="tv-head">
         <h1 className="folder-tab mono">{ticket.key}</h1>
+        {jira === undefined ? null : <JiraLink href={jira} ticketKey={ticket.key} className="tv-jira" />}
         <p className="tv-meta">
           {workflow === undefined ? (
             "no workflow"
