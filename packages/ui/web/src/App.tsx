@@ -154,7 +154,14 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
           ) : null}
           {view.kind === "ticket" ? (
             ticket !== undefined ? (
-              <TicketView key={ticket.key} ticket={ticket} doc={view.doc} revision={revisions.tickets} waiting={waitingHere} />
+              <TicketView
+                key={ticket.key}
+                ticket={ticket}
+                doc={view.doc}
+                revision={revisions.tickets}
+                waiting={waitingHere}
+                jiraSite={tickets.data?.jiraSite}
+              />
             ) : tickets.data === undefined ? (
               tickets.error === undefined ? (
                 <Loading what="tickets" />

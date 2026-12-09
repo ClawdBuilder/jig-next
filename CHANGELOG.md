@@ -80,6 +80,10 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ### Workbench
 
+- Each ticket links to its Jira issue when `jig.json` (or a file it extends) has a `jira.site`: a small Jira mark in the
+  corner of its board card and beside its key on the ticket page opens `<site>/browse/<key>` in a new tab.
+  `/api/tickets` gives the site as `jiraSite`.
+- OpenCode's tile on Plugins and in Activity shows its own logo instead of the letters "OP".
 - Approvals in the workbench: an agent's question waits in the Inbox under "Approvals and reviews", with its whole
   preview. "Go ahead" and "Allow for this session" need your passkey; "Don't" needs none. `jig ui` passes the answer to
   the gateway through private files in `<state>/approvals/` and has one write route, `POST /api/approvals/answer`,
