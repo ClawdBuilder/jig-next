@@ -342,7 +342,7 @@ code, kbd, .mono { font-family: var(--mono); letter-spacing: 0; }
 .tv-jira { margin: 0 -8px 7px -12px; }
 /* The Jira mark that opens a ticket's issue: muted until pointed at, in the page's colours, never Jira's blue. */
 .jira-link { align-items: center; border: 1px solid transparent; color: var(--muted); display: inline-flex; flex: none; height: 24px; justify-content: center; transition: background-color 0.16s var(--ease), border-color 0.16s var(--ease), color 0.16s var(--ease); width: 24px; }
-.jira-link:hover { background: var(--raised); border-color: var(--control-line); color: var(--ink); }
+.jira-link:hover { background: var(--raised); border-color: var(--control-line); color: var(--accent-text); }
 .tv-meta b { color: var(--ink); font-weight: 600; }
 .stepper { align-items: center; display: flex; list-style: none; margin: 0 0 0 auto; padding: 0 0 8px; }
 .step { background: var(--bg); border: 1px solid var(--line-strong); color: var(--muted); font-family: var(--mono); font-size: 12px; line-height: 1; padding: 6px 10px; position: relative; }
@@ -632,7 +632,7 @@ code, kbd, .mono { font-family: var(--mono); letter-spacing: 0; }
 .card[data-linked] .card-row { padding-right: 26px; }
 .card-slot { position: relative; }
 .card-jira { position: absolute; right: 7px; top: 7px; }
-.card-key { font-size: 14px; font-weight: 600; }
+.card-key { color: var(--accent-text); flex: none; font-size: 14px; font-weight: 600; white-space: nowrap; }
 /* The tracker's status beside the key: small and muted, cut with an ellipsis; its age is in the title. */
 .card-status { border: 1px solid var(--line-strong); color: var(--muted); font-size: 11.5px; line-height: 1.5; min-width: 0; overflow: hidden; padding: 0 5px; text-overflow: ellipsis; white-space: nowrap; }
 /* Where the ticket and the work disagree: the reason is in the title. */
