@@ -34,7 +34,7 @@ flowchart LR
     sandbox["OS sandbox"]
     gateway["Jig gateway<br/>MCP server"]
     config[("jig.json<br/>+ extends")]
-    connectors["Connectors<br/>git-forge · logs · jira · workflow · review · mongo"]
+    connectors["Connectors<br/>git-forge · logs · jira · workflow · review · mongo · api"]
     upstreams["Upstream MCP servers<br/>pinned"]
     person(("Person"))
     systems["GitHub · GitLab<br/>log stores · Jira"]
@@ -115,8 +115,10 @@ jig doctor                # says whether Jig's OS sandbox works here
 | [`workflow`](connectors/workflow/README.md) | `workflow` | Jig's state folder | Holds that stop writes and pushes in a ticket's repositories until its conditions are met |
 | [`review`](connectors/review/README.md) | `review` | git, a local page in the person's browser | Line comments handed to the agent round by round; approval only by the person's passkey, which a workflow counts as `review-done` |
 | [`mongo`](connectors/mongo/README.md) | `mongo` | MongoDB, directly or through an SSH forward or a company tunnel | Ask with a preview and a count, in test environments only. Reads go through allow or deny lists, and production reads must use an index |
+| [`api`](connectors/api/README.md) | `api` | Saved requests in Postman, Bruno, OpenAPI and `.http` collections, on the hosts `jig.json` pins | Ask with the exact request as a preview; production is read-only |
 
-A connector is configured by a section of `jig.json` named after it: `git`, `logs`, `jira`, `workflow`, `review` or `mongo`. A
+A connector is configured by a section of `jig.json` named after it: `git`, `logs`, `jira`, `workflow`, `review`, `mongo` or
+`api`. A
 company can add its own connectors through the `connectors` section ([Company extensions](docs/company-extensions.md)).
 
 ## Security guarantees

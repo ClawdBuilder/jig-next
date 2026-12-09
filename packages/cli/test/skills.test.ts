@@ -393,6 +393,7 @@ describe("the built-in skills table", () => {
             workflow: ["@clawdbuilder/jig-workflow", "createWorkflowConnector"],
             review: ["@clawdbuilder/jig-review", "createReviewConnector"],
             mongo: ["@clawdbuilder/jig-mongo", "createMongoConnector"],
+            api: ["@clawdbuilder/jig-api", "createApiConnector"],
         };
         assert.deepEqual(Object.keys(factories).sort(), BUILT_INS.map((one) => one.name).sort());
         for (const connector of BUILT_INS) {

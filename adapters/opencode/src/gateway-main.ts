@@ -7,6 +7,7 @@
 // "open": its page approves with buttons, and the sandbox is what keeps a command off this machine's loopback. "Look in
 // browser" only shows the preview here, always (`lookApproval: false`): OpenCode's codemode and an allowed browser MCP
 // server still reach loopback outside any sandbox, so the person answers in OpenCode's form.
+import { createApiConnector } from "@clawdbuilder/jig-api";
 import { createGitForgeConnector } from "@clawdbuilder/jig-git-forge";
 import { createJiraConnector } from "@clawdbuilder/jig-jira";
 import { createLogsConnector } from "@clawdbuilder/jig-logs";
@@ -27,6 +28,7 @@ const connectors = [
     createJiraConnector(),
     createWorkflowConnector(),
     createMongoConnector(),
+    createApiConnector(),
 ];
 
 /** Starts the OS sandbox for the session's folder, and says whether `review` may run beside it. */

@@ -4,6 +4,24 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
+### Saved API requests
+
+- `@clawdbuilder/jig-api`: the `api` tool, built into the Claude Code, OpenCode and Pi gateways. It runs the saved requests
+  of Postman (an exported file or a copy fetched from the Postman API), Bruno, OpenAPI and `.http` collections by name
+  (`run`, `run_folder`), makes ad-hoc calls where the section allows them (`call`), and describes collections (`list`,
+  `show`, `postman_environments`). A write asks with the exact request as its preview, and is not sent if anything
+  that would be sent changed after the person saw it; production is read-only.
+- Every environment pins the hosts its requests may reach in `api.environments.<name>.hosts`; a collection's own
+  variables never choose where a request or its credential goes. A host name is looked up before sending, and one that
+  points at a cloud metadata service, a link-local address or this machine is refused.
+- `allowPlainLocal` lists the ports of this machine that may be called (one to five); `true` is not accepted.
+- `api.reads` names each read that uses a writing method as `"<METHOD> <collection>:<path>"`.
+- `api refresh` fetches the Postman cloud copies again, after a preview that names the collection, the host and the key's
+  reference. Copies are kept in Jig's state folder.
+- Answers, collection text and refresh reports come between marker lines tagged with a random word, with a warning that
+  they are data. A result keeps to 40,000 characters; the whole answer is in its structured data.
+- The `api` skill is synced while `jig.json` has an `api` section.
+
 ### MongoDB
 
 - `@clawdbuilder/jig-mongo`: the `mongo` tool, built into the Claude Code, OpenCode and Pi gateways. It reads databases,

@@ -1,6 +1,7 @@
 // The gateway the Claude Code plugin ships: `packages/gateway`, with Jig's own connectors built in. It is bundled to
 // `dist/jig-gateway.mjs`. This is the one file of the adapter that may name the gateway or a connector, and no other
 // file imports it, so the hook never takes them on.
+import { createApiConnector } from "@clawdbuilder/jig-api";
 import { createGitForgeConnector } from "@clawdbuilder/jig-git-forge";
 import { createJiraConnector } from "@clawdbuilder/jig-jira";
 import { createLogsConnector } from "@clawdbuilder/jig-logs";
@@ -16,6 +17,7 @@ const connectors = [
     createWorkflowConnector(),
     createReviewConnector(),
     createMongoConnector(),
+    createApiConnector(),
 ];
 
 runGatewayMain(process.argv.slice(2), { connectors }).catch((error: unknown) => {

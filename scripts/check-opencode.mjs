@@ -70,7 +70,7 @@ const NOT_IN_PLUGIN = [
 /** The only modules the plugin may import: Node built-ins with no network in them. */
 const PLUGIN_IMPORTS = new Set(["node:child_process", "node:crypto", "node:fs", "node:os", "node:path", "node:url"]);
 const NOT_IN_GATEWAY = ["@opencode", "@earendil-works", "typebox"];
-const TOOLS = ["jig", "jira", "logs", "mongo", "pr", "release", "workflow"];
+const TOOLS = ["api", "jig", "jira", "logs", "mongo", "pr", "release", "workflow"];
 const requireSandbox = process.env.JIG_REQUIRE_SANDBOX === "1";
 const keep = process.argv.includes("--keep");
 
@@ -123,6 +123,9 @@ function checkPackage(pkgDir, tarEntries) {
         // esbuild inlines socks when it can find it; a require left behind means a SOCKS tunnel to MongoDB would fail.
         if (/require\(\s*["']socks["']\s*\)/.test(source))
             problems.push(`${rel} still requires socks: it was not bundled`);
+        // yaml is CommonJS: the bundle must hold it, with no require left that the unpacked package could not meet.
+        if (/require\(\s*["']yaml["']\s*\)/.test(source))
+            problems.push(`${rel} still requires yaml: it was not bundled`);
     }
     return problems;
 }
@@ -249,6 +252,11 @@ async function checkGateway(gatewayFile, { env, cwd, configDir }) {
         });
         if (mongo.result?.isError !== true || !JSON.stringify(mongo.result).includes('\\"mongo\\" section')) {
             throw new Error(`mongo with no section did not name its section: ${JSON.stringify(mongo)}`);
+        }
+        // api reads its YAML collection with the bundled parser, and lists its one request.
+        const api = await request(5, "tools/call", { name: "api", arguments: { action: "list" } });
+        if (api.result?.isError === true || !JSON.stringify(api.result).includes("listCheckItems")) {
+            throw new Error(`api did not list the YAML collection: ${JSON.stringify(api)}`);
         }
     } finally {
         child.stdin.end();
@@ -441,6 +449,34 @@ function writeShim(file, shimBundle) {
     );
 }
 
+/** An `api` section with one OpenAPI collection written as YAML, so that the bundled `yaml` parser is exercised. */
+const API_SPEC = [
+    "openapi: 3.0.3",
+    "info:",
+    "  title: Check",
+    '  version: "1"',
+    "paths:",
+    "  /items:",
+    "    get:",
+    "      operationId: listCheckItems",
+    "      responses:",
+    '        "200":',
+    "          description: ok",
+    "",
+].join("\n");
+
+function writeApiSection(configDir, folder) {
+    const spec = path.join(folder, "check.openapi.yaml");
+    writeFileSync(spec, API_SPEC);
+    const section = {
+        collections: {
+            check: { openapi: spec, environments: ["Staging"], servers: { Staging: "https://api.example.test/v1" } },
+        },
+        environments: { Staging: { environment: "staging", hosts: ["api.example.test"] } },
+    };
+    writeFileSync(path.join(configDir, "jig.json"), `${JSON.stringify({ api: section }, null, 4)}\n`);
+}
+
 async function main() {
     const root = realpathSync(mkdtempSync(path.join(tmpdir(), "jig-opencode-check-")));
     const packDir = path.join(root, "pack");
@@ -452,7 +488,7 @@ async function main() {
     const cwd = path.join(home, "work");
     for (const folder of [packDir, unpackDir, configDir, stateDir, cwd]) mkdirSync(folder, { recursive: true });
     writeFileSync(path.join(cwd, "README.md"), "hello\n");
-    writeFileSync(path.join(configDir, "jig.json"), "{}\n");
+    writeApiSection(configDir, root);
     const env = {
         PATH: process.env.PATH,
         HOME: home,

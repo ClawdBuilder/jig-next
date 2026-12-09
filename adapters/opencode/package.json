@@ -15,6 +15,7 @@
         "prepack": "npm run build"
     },
     "dependencies": {
+        "@clawdbuilder/jig-api": "0.1.2",
         "@clawdbuilder/jig-gateway": "0.1.2",
         "@clawdbuilder/jig-git-forge": "0.1.2",
         "@clawdbuilder/jig-jira": "0.1.2",

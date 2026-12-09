@@ -8,10 +8,10 @@ import { WITHHELD } from "../src/extension/results.ts";
 import { builtin, fakePi, records } from "./fake-pi.ts";
 
 const TOKEN = `ghp_${"Q".repeat(36)}`;
-const TOOLS = ["bash", "jig", "jira", "logs", "mongo", "pr", "release", "review", "workflow"];
+const TOOLS = ["api", "bash", "jig", "jira", "logs", "mongo", "pr", "release", "review", "workflow"];
 
 describe("when Pi loads it", () => {
-    test("registers Jig's eight tools and its bash at once, each with a plain JSON Schema and an optional dir", () => {
+    test("registers Jig's nine tools and its bash at once, each with a plain JSON Schema and an optional dir", () => {
         const pi = fakePi();
         assert.deepEqual([...pi.tools.keys()].sort(), TOOLS);
         for (const tool of pi.tools.values()) {

@@ -266,17 +266,18 @@ describe("the bundles", () => {
     test("the built gateway serves MCP over stdio with its own version", async () => {
         const { server, status } = await gatewayStatus(["--agent", "claude-code"]);
         assert.deepEqual(server, { name: "jig-gateway", version: ADAPTER_VERSION });
-        assert.match(status, /Tools: jig, pr, release, logs, jira, workflow, review, mongo\n/);
+        assert.match(status, /Tools: jig, pr, release, logs, jira, workflow, review, mongo, api\n/);
         assert.match(status, /Startup and upstream notes:\n- none/);
     });
 
-    test("the built gateway has pr, release, logs, jira, workflow, review and mongo built in; those that work on a folder have dir", async () => {
+    test("the built gateway has pr, release, logs, jira, workflow, review, mongo and api built in; those that work on a folder have dir", async () => {
         const { tools } = await gatewayStatus([]);
         assert.deepEqual(
             tools.map((tool) => tool.name),
-            ["jig", "pr", "release", "logs", "jira", "workflow", "review", "mongo"],
+            ["jig", "pr", "release", "logs", "jira", "workflow", "review", "mongo", "api"],
         );
         assert.deepEqual(tools.map((tool) => tool.name).sort(), [
+            "api",
             "jig",
             "jira",
             "logs",
@@ -301,6 +302,9 @@ describe("the bundles", () => {
         const mongo = tools[7]?.inputSchema.properties;
         assert.ok(mongo?.environment && mongo.action, "the mongo schema travels with the bundle");
         assert.equal(mongo?.dir, undefined);
+        const api = tools[8]?.inputSchema.properties;
+        assert.ok(api?.action && api.collection && api.request, "the api schema travels with the bundle");
+        assert.equal(api?.dir, undefined);
     });
 
     test("the built hook enforces the workflow holds another process wrote, and lets reads go", () => {
