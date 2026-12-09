@@ -5,7 +5,8 @@ import type { Plan } from "./plan.ts";
 import { planComment, planDeleteComment, planEditComment } from "./plan-comment.ts";
 import { planCreate } from "./plan-create.ts";
 import { planLink, planUnlink } from "./plan-link.ts";
-import { planTransition, planUpdate } from "./plan-issue.ts";
+import { planTransition } from "./plan-issue.ts";
+import { planUpdate } from "./plan-update.ts";
 import { InputError } from "./values.ts";
 
 /** Builds the plan for a write. `preview` is true when a person will read it, which is when it also looks for duplicates. */

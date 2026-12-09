@@ -28,17 +28,31 @@ export function jiraInput(): JsonSchema {
             query: text("assignable/find_field: user or field name part."),
             commentId: text("Comment id, from comments"),
             text: text("Comment text, in Jira wiki markup"),
-            transition: text("Transition name (or id), from transitions"),
+            transition: text("transition: a transition's name or id, from transitions. Or give to instead."),
             project: text("Project key, such as PROJ"),
             type: text("Issue type name, such as Bug"),
             summary: text("One-line title"),
             description: text("Description, in Jira wiki markup"),
-            to: text("The other issue's key, for link and unlink"),
+            to: text("link, unlink: the other issue's key. transition: the status to reach, instead of transition."),
+            via: {
+                type: "array",
+                items: { type: "string" },
+                description:
+                    "transition, with to: statuses it may pass through when to is not reachable at once, tried in order " +
+                    "(at most 5). It never enters any other status, and never one the issue has already been in.",
+            },
             linkType: text('Link type: a name or phrase from link_types, such as "Blocks" or "is blocked by"'),
             fields: {
                 type: "object",
                 additionalProperties: true,
                 description: 'Fields to set, by name or id: {"labels": ["a"], "priority": "High", "assignee": "<id>"}',
+            },
+            update: {
+                type: "object",
+                additionalProperties: true,
+                description:
+                    'update: add or remove one value of a field that holds a list, leaving the others: {"labels": [{"add": "a"}, {"remove": "b"}]}. ' +
+                    "Adding a value that is there changes nothing.",
             },
             commented: {
                 type: "object",

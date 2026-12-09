@@ -81,6 +81,25 @@ How a yes is checked:
   writes approves by itself, so the workbench does not share the known limit of "Look in browser" below.
 - What runs is checked against the preview, as with the form ([fingerprints](#fingerprints)).
 
+## Calls a workflow makes
+
+A workflow stage may list `onStart` calls ([workflow](../connectors/workflow/README.md#calls-on-entering-a-stage-onstart)).
+Jig judges each one exactly as it judges an agent's call: the same floor, rules, gates, question, fingerprint check, result
+cleaning and record. Three things differ:
+
+- **Its origin is `workflow`.** Jig sets it from the tool that is making the call; nothing in a call's arguments can
+  name it. Records carry it (`origin`) with the id of the call that made it (`parentToolCallId`).
+- **Who asks.** With no rule, a write to `external` or a test environment asks, as for the agent: the person sees the
+  same form, marked "Run by a workflow, not by the agent". A rule with `"origin": "workflow"` ([rules](configuration.md#rules))
+  can allow the call without a question; the same call from the agent still asks. A rule for `agent` does not cover it.
+- **"Allow for this session" is kept apart.** A yes to a workflow's call covers only workflow calls of that tool, action
+  and environment, and a yes to the agent's covers only the agent's.
+
+Nothing else is loosened. A write to production is denied whoever makes it, and a call that cannot be asked about
+(no screen) is refused. The gateway has no screen of its own between two calls inside one tool call, so there a workflow's
+call that would ask is refused as `no-screen` and shows as `refused` in the reply: allow it with an `origin` rule, or
+use a host that asks in the session, such as Pi. A refused, declined or failed call never undoes the stage's move.
+
 ## Look in browser
 
 The page is served by a small web server on this machine:

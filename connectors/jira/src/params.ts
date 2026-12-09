@@ -3,6 +3,8 @@
 // cannot drift apart.
 import { convertField, MAX_TEXT } from "./fields.ts";
 import { unknownAction } from "./messages.ts";
+import { transitionParams, updateOps } from "./params-write.ts";
+import type { FieldOps, TransitionTarget } from "./params-write.ts";
 import { PROJECT_KEY } from "./settings.ts";
 import { InputError } from "./values.ts";
 import { checkedDay } from "./window.ts";
@@ -18,6 +20,8 @@ export type Param =
     | "commentId"
     | "text"
     | "transition"
+    | "via"
+    | "update"
     | "project"
     | "type"
     | "summary"
@@ -47,8 +51,8 @@ export const ACTIONS = {
     comment: { kind: "write", required: ["key", "text"], optional: [] },
     edit_comment: { kind: "write", required: ["key", "commentId", "text"], optional: [] },
     delete_comment: { kind: "write", required: ["key", "commentId"], optional: [] },
-    transition: { kind: "write", required: ["key", "transition"], optional: [] },
-    update: { kind: "write", required: ["key", "fields"], optional: [] },
+    transition: { kind: "write", required: ["key"], optional: ["transition", "to", "via"] },
+    update: { kind: "write", required: ["key"], optional: ["fields", "update"] },
     link: { kind: "write", required: ["key", "to", "linkType"], optional: [] },
     unlink: { kind: "write", required: ["key", "to"], optional: ["linkType"] },
 } as const satisfies Record<string, ActionSpec>;
@@ -106,8 +110,8 @@ export type Call =
     | { action: "comment"; key: string; text: string }
     | { action: "edit_comment"; key: string; commentId: string; text: string }
     | { action: "delete_comment"; key: string; commentId: string }
-    | { action: "transition"; key: string; transition: string }
-    | { action: "update"; key: string; fields: Fields }
+    | { action: "transition"; key: string; transition: string | undefined; target: TransitionTarget | undefined }
+    | { action: "update"; key: string; fields: Fields; ops: FieldOps }
     | { action: "link_types" }
     | { action: "link"; key: string; to: string; linkType: string }
     | { action: "unlink"; key: string; to: string; linkType: string | undefined };
@@ -305,9 +309,15 @@ export function parseCall(input: Readonly<Record<string, unknown>>, options: Par
         case "delete_comment":
             return { action, key: issueKey(), commentId: commentId() };
         case "transition":
-            return { action, key: issueKey(), transition: words("transition", 100) };
-        case "update":
-            return { action, key: issueKey(), fields: fieldValues() };
+            return { action, key: issueKey(), ...transitionParams(input, usage(action)) };
+        case "update": {
+            const fields = present(input.fields) ? fieldValues() : {};
+            const ops = present(input.update) ? updateOps(input.update) : {};
+            if (Object.keys(fields).length + Object.keys(ops).length === 0) {
+                return fail(`needs fields, update or both. ${usage(action)}`);
+            }
+            return { action, key: issueKey(), fields, ops };
+        }
         case "link_types":
             return { action };
         case "link":

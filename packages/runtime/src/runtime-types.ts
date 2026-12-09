@@ -2,6 +2,7 @@
 import type { Classification, LoadedPolicyConfig, Redactor, ResolvedConfigFile } from "@clawdbuilder/jig-policy";
 import type {
     ApprovalKind,
+    CallOriginName,
     ConnectorModule,
     Decision,
     EnforcedBy,
@@ -29,6 +30,8 @@ export interface ApprovalRequest {
     kind: ApprovalKind;
     /** Whether "Allow for this session" would be remembered. */
     allowSession: boolean;
+    /** Who made the call: the agent, or a workflow that runs it when a ticket enters a stage. */
+    origin: CallOriginName;
 }
 
 export interface RuntimeOptions {

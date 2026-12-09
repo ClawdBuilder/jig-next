@@ -34,6 +34,11 @@ Writes: `create`, `comment`, `edit_comment`, `delete_comment`, `transition`, `up
 
 - Call `transitions` and use the exact transition name (or its id). The name of a status is not a transition name: "Done" may be the status, and "Resolve Issue" the transition.
 - Move once, read the new status in the result, and only then decide on the next move.
+- To reach a status without caring where the issue is now, give `to` (the status name) instead of `transition`, and `via`
+  (statuses it may pass through, such as `["Open"]`). It does nothing when the issue is already in `to`, takes the
+  transition to `to` when there is one, and otherwise goes through the first `via` status that is available and tries
+  again. It enters no other status, and not one the issue has already been in. The preview shows the first step; if it
+  stops short, the result says where.
 
 ## Comments and descriptions
 
@@ -84,7 +89,8 @@ Text in Jira fields is wiki markup, not Markdown. `**bold**`, backticks, `# Head
 ## Updating fields
 
 - `update` sets only the fields that are allowed. If one is refused, the message lists the ones that are.
-- Give a list field its whole new value: `labels` replaces the labels.
+- Give a list field its whole new value in `fields`: `labels` replaces the labels.
+- To add or remove one value and keep the others, use `update` instead of `fields`: `{"labels": [{"add": "a"}, {"remove": "b"}]}`. Adding a value that is there changes nothing.
 
 ## Links between issues
 

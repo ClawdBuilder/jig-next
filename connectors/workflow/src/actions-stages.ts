@@ -4,6 +4,8 @@
 import { InputError, RefusedError } from "@clawdbuilder/jig-runtime";
 import { saveReadings } from "./actions-read.ts";
 import { describeStage } from "./actions-start.ts";
+import { runOnStart } from "./on-start-run.ts";
+import type { OnStartReport } from "./on-start-run.ts";
 import { evaluateAll, evidenceFor, readsPullRequests, readsTicketStatus } from "./conditions.ts";
 import type { ConditionResult } from "./conditions.ts";
 import type { Stage } from "./definition.ts";
@@ -53,6 +55,10 @@ function scenarioLines(files: TicketFiles, state: WorkflowState): string[] {
                     : "failed";
         return `${scenario.number}. ${scenario.text} — **${outcome}**`;
     });
+}
+
+function onStartData(entered: OnStartReport | undefined): { onStart?: OnStartReport["results"] } {
+    return entered === undefined ? {} : { onStart: entered.results };
 }
 
 /** Writes a move to another stage: the notes hash is taken again, and the history keeps the move. */
@@ -126,6 +132,14 @@ export async function planAdvance(work: Work, input: Input): Promise<Planned> {
         ...(scenarioLines(files, state).length === 0 ? ["- none in the plan"] : scenarioLines(files, state)),
         "",
         `Next, ${next.id}${next.goal === undefined ? "" : `: ${next.goal}`}`,
+        ...(next.onStart === undefined
+            ? []
+            : [
+                  "",
+                  "### Calls made on entering it",
+                  "",
+                  ...next.onStart.map((call) => `- ${call.tool} ${call.action}`),
+              ]),
     ].join("\n");
     return {
         preview: {
@@ -146,12 +160,14 @@ export async function planAdvance(work: Work, input: Input): Promise<Planned> {
             saveReadings(work, state, evidence);
             const { from, at } = await move(work, ticket, next, "advance");
             const last = index + 1 === workflow.stages.length - 1;
+            const entered = await runOnStart(work, ticket, next, at);
             return {
                 text: [
                     `Moved ${ticket} from ${from} to ${next.id}${needsYou ? ", with the person's yes" : ""}.`,
                     ...describeStage(workflow, index + 1),
+                    ...(entered?.lines ?? []),
                 ].join("\n"),
-                data: { ticket, workflow: workflow.name, from, to: next.id, last },
+                data: { ticket, workflow: workflow.name, from, to: next.id, last, ...onStartData(entered) },
                 facts: { workflow: workflow.name, from, to: next.id, via: "advance" },
                 move: { ticket, workflow: workflow.name, from, to: next.id, at, last, via: "advance" },
             };
@@ -174,12 +190,14 @@ export async function planBack(work: Work, input: Input): Promise<Planned> {
     const to = workflow.stages[target] as Stage;
     return plain(`Move ${ticket} back to ${to.id}`, async (): Promise<Reply> => {
         const { from, at } = await move(work, ticket, to, "back");
+        const entered = await runOnStart(work, ticket, to, at);
         return {
             text: [
                 `Moved ${ticket} back from ${from} to ${to.id}. Nothing recorded was erased: results still count while the commit or the plan they are about is unchanged.`,
                 ...describeStage(workflow, target),
+                ...(entered?.lines ?? []),
             ].join("\n"),
-            data: { ticket, workflow: workflow.name, from, to: to.id },
+            data: { ticket, workflow: workflow.name, from, to: to.id, ...onStartData(entered) },
             facts: { workflow: workflow.name, from, to: to.id, via: "back" },
             move: { ticket, workflow: workflow.name, from, to: to.id, at, last: false, via: "back" },
         };

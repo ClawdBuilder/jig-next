@@ -2,6 +2,8 @@
 // The conditions come from the closed list below and the connector decides each one itself, so a file never runs code.
 // A file that does not pass is rejected whole, with the key at fault, and never half-read.
 import { isObject } from "@clawdbuilder/jig-runtime";
+import { parseOnStart } from "./on-start.ts";
+import type { OnStartCall } from "./on-start.ts";
 import { quoted } from "./values.ts";
 
 /** The conditions a workflow can name. Each is decided by the connector (conditions.ts). */
@@ -44,6 +46,8 @@ export interface Stage {
     scenarios?: number[];
     /** Tools this stage works with, shown as guidance. */
     tools?: string[];
+    /** Calls the workflow makes when a ticket enters the stage, in order. */
+    onStart?: OnStartCall[];
 }
 
 export interface Hold {
@@ -66,7 +70,7 @@ export interface Workflow {
 export type Parsed = { workflow: Workflow } | { errors: string[] };
 
 const FILE_FIELDS = ["name", "description", "match", "branch", "stages", "holds"];
-const STAGE_FIELDS = ["id", "goal", "exit", "scenarios", "tools"];
+const STAGE_FIELDS = ["id", "goal", "exit", "scenarios", "tools", "onStart"];
 const HOLD_FIELDS = ["until", "calls"];
 
 export const WORKFLOW_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
@@ -165,12 +169,14 @@ function parseStage(entry: unknown, at: string, seen: Set<string>, errors: strin
     }
     const tools =
         entry.tools === undefined ? undefined : list(entry.tools, `${at}.tools`, errors, isToolName, "a tool");
+    const onStart = entry.onStart === undefined ? undefined : parseOnStart(entry.onStart, `${at}.onStart`, errors);
     return {
         id,
         ...(goal === undefined ? {} : { goal }),
         exit,
         ...(scenarios === undefined ? {} : { scenarios }),
         ...(tools === undefined ? {} : { tools }),
+        ...(onStart === undefined || onStart.length === 0 ? {} : { onStart }),
     };
 }
 

@@ -1,7 +1,7 @@
 // Whether a call may run: the policy engine's judgement, then the gates, which can only make it stricter.
 import { evaluateOperation } from "@clawdbuilder/jig-policy";
 import type { PolicyEvaluation } from "@clawdbuilder/jig-policy";
-import type { Decision, DecisionSource, ErrorKind, Operation } from "@clawdbuilder/jig-protocol";
+import type { CallOriginName, Decision, DecisionSource, ErrorKind, Operation } from "@clawdbuilder/jig-protocol";
 import { frozenCall } from "./gates.ts";
 import type { GateOutcome } from "./gates.ts";
 import { sandboxActive } from "./state.ts";
@@ -27,6 +27,7 @@ export async function judge(
     cwd: string,
     callId: string,
     hasUI: boolean,
+    origin: CallOriginName,
 ): Promise<Judgement> {
     const config = state.config();
     const evaluation = evaluateOperation(operation, {
@@ -39,6 +40,7 @@ export async function judge(
         declarations: state.declarations,
         sessionAllows: state.sessionAllows,
         hasUI,
+        origin,
         sandboxActive: sandboxActive(state.sandbox),
         ...(state.agentName === undefined ? {} : { agentName: state.agentName }),
     });

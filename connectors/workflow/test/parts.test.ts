@@ -378,6 +378,44 @@ describe("the state file's read contract", () => {
         assert.equal(partial.state.stage, "plan");
     });
 
+    test("what onStart did is kept, an entry that is not whole is dropped, and a file without it reads as before", () => {
+        const stateDir = folder();
+        const base = newState({
+            ticket: "ORDERS-12",
+            workflow: "feature",
+            stage: "plan",
+            notes: null,
+            now: new Date(0),
+        });
+        const run = {
+            stage: "plan",
+            at: "2026-03-04T05:06:07.000Z",
+            results: [
+                { tool: "jira", action: "transition", outcome: "ran" as const, text: "moved" },
+                { tool: "jira", action: "update", outcome: "skipped" as const, text: "there is no value" },
+            ],
+        };
+        writeState(stateDir, { ...base, onStart: run });
+        const file = statePath(stateDir, "ORDERS-12");
+        const kept = (readState(stateDir, "ORDERS-12") as { state: WorkflowState }).state;
+        assert.deepEqual(kept.onStart, run);
+        assert.deepEqual(asContract(kept).onStart, run);
+
+        const written = JSON.parse(readFileSync(file, "utf8"));
+        const damaged = (onStart: unknown) => {
+            writeFileSync(file, JSON.stringify({ ...written, onStart }));
+            return (readState(stateDir, "ORDERS-12") as { state: WorkflowState }).state;
+        };
+        const partial = damaged({
+            ...run,
+            results: [...run.results, { tool: "jira", action: "x", outcome: "won", text: "" }, 7],
+        });
+        assert.deepEqual(partial.onStart?.results, run.results, "an outcome Jig does not write is dropped");
+        assert.equal(damaged({ stage: "plan" }).onStart, undefined);
+        assert.equal(damaged("ran").onStart, undefined);
+        assert.equal(damaged(undefined).stage, "plan", "the rest of the file is kept");
+    });
+
     test("what the connector writes is a WorkflowStateFile", () => {
         const stateDir = folder();
         const state = newState({

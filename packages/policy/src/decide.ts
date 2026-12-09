@@ -12,6 +12,7 @@
 //      call that needs a screen when there is none, and a file tool aimed at a protected path.
 import type {
     ApprovalKind,
+    CallOriginName,
     Decision,
     DecisionSource,
     Effect,
@@ -39,6 +40,8 @@ export interface DecidedCall {
     approval?: ApprovalKind;
     /** The `command` the call carries, for the rules that match on one. */
     command?: string;
+    /** Who made the call, for the rules that name an origin. Default: the agent. */
+    origin?: CallOriginName;
     /** True when nothing classified the call, so the unknown default applies. */
     unknown: boolean;
 }
@@ -95,10 +98,14 @@ export function isOutside(call: Pick<DecidedCall, "tool" | "opKind" | "action">)
 
 /** The key under which "Allow for this session" is remembered. It includes the environment, so approving a deploy to
  *  one test environment does not approve a deploy to another. A command run outside the sandbox is remembered by its
- *  exact text, so approving one command approves no other. */
-export function sessionKey(call: Pick<DecidedCall, "tool" | "opKind" | "action" | "environment" | "command">): string {
+ *  exact text, so approving one command approves no other. A call a workflow made is remembered apart from the agent's:
+ *  a yes to the workflow's call does not let the agent make the same call unasked, nor the other way round. */
+export function sessionKey(
+    call: Pick<DecidedCall, "tool" | "opKind" | "action" | "environment" | "command" | "origin">,
+): string {
     const exact = isOutside(call) ? [call.command ?? null] : [];
-    return JSON.stringify([call.tool, call.action ?? null, call.environment, ...exact]);
+    const by = call.origin === undefined || call.origin === "agent" ? [] : [{ origin: call.origin }];
+    return JSON.stringify([call.tool, call.action ?? null, call.environment, ...exact, ...by]);
 }
 
 /**
@@ -120,14 +127,16 @@ export function namesNothing(pattern: string): boolean {
     return pattern.replace(/[*\s]/g, "") === "";
 }
 
-/** Whether a rule applies to a call. A rule that leaves out `action`, `environment` or `effect` applies to any. A rule
- *  for `bash` applies to every shell command. */
+/** Whether a rule applies to a call. A rule that leaves out `action`, `environment`, `effect` or `origin` applies to any. A
+ *  rule that names an origin applies only to calls of that origin, and a call that says none is the agent's. A rule for
+ *  `bash` applies to every shell command. */
 export function ruleMatches(rule: Rule, call: DecidedCall): boolean {
     const alias = rule.tool === "bash" && call.opKind === "shell.exec";
     if (!alias && !matchesName(rule.tool, call.tool)) return false;
     if (rule.action !== undefined && canonicalAction(call.tool, rule.action) !== call.action) return false;
     if (rule.environment !== undefined && rule.environment !== call.environment) return false;
     if (rule.effect !== undefined && rule.effect !== call.effect) return false;
+    if (rule.origin !== undefined && rule.origin !== (call.origin ?? "agent")) return false;
     if (rule.command !== undefined && (call.command === undefined || !commandMatches(rule.command, call.command))) {
         return false;
     }

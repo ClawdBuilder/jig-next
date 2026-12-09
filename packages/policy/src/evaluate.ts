@@ -4,6 +4,7 @@
 // decision can only make it stricter. It keeps nothing between calls and writes nothing; `records.ts` writes what a caller
 // wants kept.
 import type {
+    CallOriginName,
     Decision,
     DecisionSource,
     GateCall,
@@ -57,6 +58,8 @@ export interface PolicyEvalContext {
     agentName?: string;
     /** See `DecideInput.rulesHint`. */
     rulesHint?: string;
+    /** Who made the call. The host that runs it says; nothing in the operation does. Default: the agent. */
+    origin?: CallOriginName;
 }
 
 export interface PolicyEvaluation {
@@ -235,6 +238,7 @@ function judge(op: Operation, ctx: PolicyEvalContext): PolicyEvaluation {
         ...(classification.always === undefined ? {} : { always: classification.always }),
         ...(classification.approval === undefined ? {} : { approval: classification.approval }),
         ...(command === undefined ? {} : { command }),
+        ...(ctx.origin === undefined ? {} : { origin: ctx.origin }),
         unknown: classification.source === "unknown",
     };
     const hasUI = ctx.hasUI === true;

@@ -2,7 +2,7 @@
 // Whatever is not a clear yes is a no.
 import { sessionKey } from "@clawdbuilder/jig-policy";
 import type { Classification } from "@clawdbuilder/jig-policy";
-import type { Preview, ToolDeclaration } from "@clawdbuilder/jig-protocol";
+import type { CallOriginName, Preview, ToolDeclaration } from "@clawdbuilder/jig-protocol";
 import { createHash } from "node:crypto";
 import type { ApprovalDecision } from "./preview-server.ts";
 import { buildPreview, defaultSummary, describeCall, isInvalidInput } from "./preview.ts";
@@ -20,6 +20,8 @@ export interface Question {
     declaration: ToolDeclaration | undefined;
     /** Set when a gate is why the call asks, or asks too. */
     gate: GateOutcome | undefined;
+    /** Who made the call. A yes to one origin's call is never a yes to another's. */
+    origin: CallOriginName;
     signal: AbortSignal;
 }
 
@@ -48,9 +50,10 @@ function sessionAllowed({ gate, classification }: Question): boolean {
 }
 
 /** The key to remember for an answer "for this session". */
-function rememberKey({ tool, input, classification }: Question): string {
+function rememberKey({ tool, input, classification, origin }: Question): string {
     return sessionKey({
         tool,
+        origin,
         ...(classification.action === undefined ? {} : { action: classification.action }),
         environment: classification.environment,
         ...(typeof input.command === "string" ? { command: input.command } : {}),
@@ -67,9 +70,11 @@ function ordered(value: unknown): string {
 }
 
 /** A digest of what a question is about. The preview is not in it: what the person saw is carried with the answer. */
-export function questionDigest({ tool, input, cwd, classification, gate }: Question): string {
+export function questionDigest({ tool, input, cwd, classification, gate, origin }: Question): string {
     const { action, environment, effect, always } = classification;
+    // The agent's question is as it was before origins; another origin's is a different question.
     const asked = [tool, input, cwd, action ?? null, environment, effect, always ?? null];
+    if (origin !== "agent") asked.push({ origin });
     const held = gate === undefined ? null : [gate.gate, gate.reason];
     return createHash("sha256")
         .update(ordered([...asked, held]))
@@ -120,6 +125,7 @@ export async function prepareQuestion(
     const allowSession = sessionAllowed(question);
     const shown = structuredClone(preview);
     if (gate !== undefined) shown.summary = `${shown.summary}\nAsked by ${gate.gate}: ${gate.reason}`;
+    if (question.origin !== "agent") shown.summary = `${shown.summary}\nRun by a ${question.origin}, not by the agent.`;
     const request: ApprovalRequest = {
         callId: question.callId,
         tool,
@@ -129,6 +135,7 @@ export async function prepareQuestion(
         input: structuredClone(input),
         kind,
         allowSession,
+        origin: question.origin,
     };
     return { preview, request };
 }

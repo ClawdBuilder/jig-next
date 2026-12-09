@@ -41,7 +41,9 @@ first problem.
   `values.ts` (reading answers).
 - Reads: `reads.ts`, `commented.ts`, `jql.ts`, `window.ts`, `field-hint.ts`, `format.ts`.
 - Writes: `plans.ts` with `plan-comment.ts`, `plan-create.ts` (and `create-meta.ts`, `plan-fields.ts`), `plan-issue.ts`
-  and `plan-link.ts`; `plan.ts` (the fingerprint); `writes.ts` (sends once).
+  (a transition by name or id), `plan-path.ts` and `plan-hop.ts` (a transition by `to` and `via`), `plan-update.ts` with
+  `plan-ops.ts` (`update`'s add and remove) and `plan-link.ts`; `params-write.ts` (reading `to`, `via` and `update`);
+  `plan.ts` (the fingerprint); `writes.ts` (sends once).
 - Previews: `shown.ts` (the facts and the plain body), `page.ts` (the page's markup), `wiki.ts` and `wiki-inline.ts`
   (wiki markup to HTML), `pointers.ts` (local paths and private names in outgoing text).
 
@@ -56,6 +58,10 @@ first problem.
   its fingerprint (the request, and what the person relied on, such as the old text or status) with
   `call.seen.fingerprint`; a difference is a refusal, "changed since the preview", and nothing is sent. When the preview
   could not be built there is no fingerprint to compare, and the person decided knowing it was unavailable.
+- **A transition by status never enters a status it was not given.** With `to` and `via`, a hop's target is `to` or a `via`
+  status that the issue has not been in (read from its changelog; a truncated one refuses the `via` hops), at most
+  `via.length + 1` hops, and the preview and the fingerprint cover the first one. Each later hop is planned again from
+  the status the issue is then in. The call stops at the first step it cannot take and says what was done.
 - **A write is never sent twice.** After a lost reply the issue is read once, and the result says what that read shows.
 - **A mistake in a call is not asked about.** It is an `InputError` from `preview`. Any other `TypeError` there is
   rethrown as an ordinary error, so a bug never reads as invalid input.

@@ -53,6 +53,24 @@ render it. In Claude Code the tool is `mcp__plugin_jig_gateway__jira`.
 Every token is a secret reference. A token written into the section is refused and never repeated. A person's `auth`
 replaces a company's whole, and `privateNames` add up.
 
+## Moving to a status: `transition` with `to` and `via`
+
+`transition` takes either `transition` (a transition's name or id, from `transitions`) or `to`, the name of a status.
+With `to`, the tool reads the issue's status and its available transitions, and:
+
+- does nothing, and says so, when the issue is already in `to`;
+- takes the transition that leads to `to`, when there is one (when several lead there, it asks you to name one);
+- otherwise, when `via` lists statuses (at most 5), takes the first one of them that is available, and tries again, at
+  most `via.length + 1` moves in all.
+
+It never enters a status that is not `to` or in `via`, and never one in `via` that the issue has been in before (read
+from the issue's changelog; a history too long to read is refused), so a ticket that is past "Open" is not moved back to
+it. The question lists the path it expects, and the call stops, with what it did, at the first step it cannot take.
+
+`update` takes `fields` (the whole new value of a field) and/or `update` (`{"labels": [{"add": "a"}, {"remove": "b"}]}`:
+add or remove one value of a list field and keep the others; adding a value that is already there changes nothing).
+The same field cannot be in both, and both obey `updateFields`.
+
 ## Writes and previews
 
 - **Rendered previews.** The question shows the facts (issue, action, fields) and the plain text. "Look in browser"

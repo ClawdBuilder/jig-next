@@ -50,22 +50,19 @@ function flagNote(plan: Plan): string {
     return `\nNote: the text pointed at things its readers may not be able to open (${first}).`;
 }
 
-export async function runWrite(env: Env, call: Call, context: WriteCall): Promise<Written> {
-    const plan = await buildPlan(env, call, false);
-
-    // The plan was built again just now, so this compares what would be sent with what the person read.
-    const approved = context.seen?.fingerprint;
-    if (approved !== undefined && approved !== fingerprintOf(plan)) {
-        throw new RefusedError(previewChanged(where(call, plan)));
-    }
-
+/** Sends one plan, once, and says how it went. */
+async function sendPlan(env: Env, call: Call, plan: Plan, context: WriteCall): Promise<Written> {
     // A thrown error gives no result to carry facts, so they go to the call's record here.
     const add = (facts: Facts): void => {
         if (Object.keys(facts).length > 0) context.jig.addFacts(context.callId, facts);
     };
     const record = (key: string | undefined): void => add(key === undefined ? {} : { issue: key });
     try {
-        const reply = await env.http.request({ method: plan.send.method, path: plan.send.path, body: plan.send.body });
+        // Nothing to send: the issue is already where the call wants it.
+        const reply =
+            plan.send === undefined
+                ? undefined
+                : await env.http.request({ method: plan.send.method, path: plan.send.path, body: plan.send.body });
         const done = plan.done(reply);
         record(done.key);
         return { text: done.text + flagNote(plan), key: done.key };
@@ -95,4 +92,42 @@ export async function runWrite(env: Env, call: Call, context: WriteCall): Promis
                 : `${lead} A read afterwards could not settle it: ${finding.text}. Check the issue before trying again.`,
         );
     }
+}
+
+/** What a call that stopped part of the way did, and why it stopped. */
+function stoppedAfter(done: readonly string[], error: unknown): Error {
+    const why = errorMessage(error).replace(/[.\s]+$/, "");
+    return new Error(`${done.join(" ")} It then stopped: ${why}.`);
+}
+
+export async function runWrite(env: Env, call: Call, context: WriteCall): Promise<Written> {
+    const first = await buildPlan(env, call, false);
+
+    // The plan was built again just now, so this compares what would be sent with what the person read. Only the first
+    // step is compared: a later one can only lead to a status the call named, which is what the person read.
+    const approved = context.seen?.fingerprint;
+    if (approved !== undefined && approved !== fingerprintOf(first)) {
+        throw new RefusedError(previewChanged(where(call, first)));
+    }
+
+    // Most writes are one step. A transition by status may be several, each planned from where the issue is by then.
+    const done: string[] = [];
+    let key = first.key;
+    let plan: Plan | undefined = first;
+    while (plan !== undefined) {
+        let written: Written;
+        try {
+            written = await sendPlan(env, call, plan, context);
+        } catch (error) {
+            throw done.length === 0 ? error : stoppedAfter(done, error);
+        }
+        done.push(written.text);
+        key = written.key ?? key;
+        try {
+            plan = await plan.after?.();
+        } catch (error) {
+            throw stoppedAfter(done, error);
+        }
+    }
+    return { text: done.join("\n"), key };
 }

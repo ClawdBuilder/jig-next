@@ -27,7 +27,8 @@ export interface Finding {
 
 export interface Plan {
     shown: Shown;
-    send: Send;
+    /** Nothing to send when the issue is already where the call wants it. */
+    send: Send | undefined;
     /** What the person relied on besides the request, such as the text that is being replaced. It joins the fingerprint. */
     basis: unknown;
     /** The issue the write is about. A new issue has none until Jira answers. */
@@ -36,6 +37,10 @@ export interface Plan {
     check(): Promise<Finding>;
     /** The tool's answer for a write that went through, and the key to record. */
     done(reply: unknown): { text: string; key: string };
+    /** For a call that may take more than one step (a transition by status): the plan for the step after this one,
+     *  made from the issue as it is by then, or undefined when nothing is left to do. Only the first step is shown to
+     *  the person; the others can only lead to statuses the call named. */
+    after?(): Promise<Plan | undefined>;
 }
 
 export type CallOf<A extends Call["action"]> = Extract<Call, { action: A }>;

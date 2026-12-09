@@ -20,6 +20,12 @@ One entry point, `src/index.ts`, which names every export.
   `masker`, `previews`, `registerConnector`, `assess`, `executeCall` and `stop`.
 - **One call**: `executeCall` (`execute.ts`) is look up, judge (`judge.ts`: policy, then gates), ask (`approval.ts`), run,
   clean (`results.ts`: redact, mask, cap) and record (`call-record.ts`).
+- **A call a tool makes** (`nested.ts`): `withCalls(api, state, parent, run)` gives the API a running tool is handed a
+  `calls.run({ tool, input }, signal)`, which takes the call through `executeCall` as a call of its own (a new id, the
+  parent's `parentToolCallId`, the same folder) and answers with a `NestedCallResult` and never throws for a refusal. Its
+  `origin` is derived from the parent tool's name (`ORIGIN_OF_TOOL`), carried by an internal link that `ExecuteRequest`
+  cannot hold; the tool's input is never read for it. The same tool as one up the chain, or a chain over 3 deep, is
+  refused. The runtime's own `api` has no `calls`.
 - **A host that asks between two calls** (the gateway): `assess` judges and, for `ask`, builds the question and its
   digest; it runs and records nothing. `executeCall` then takes `hasUI`, `answered` (the digest, the preview shown, the
   decision) or `refusal` (the host's own reason, recorded like any other).
@@ -54,6 +60,9 @@ One entry point, `src/index.ts`, which names every export.
   rendered (`preview-server.test.ts` checks both).
 - **Fail closed.** A call that cannot be judged or asked about does not run. A result that cannot be redacted or masked is
   withheld. A record holds no arguments or output; its error line is redacted and always masked.
+- **The origin cannot be forged.** Only `nested.ts` sets one, from the tool that is running; the request type, a tool's
+  input and a nested request's extra fields cannot. A session allow and the question's digest are kept apart by origin.
+  A nested call that would ask goes to `askApproval` as the workflow's, and with no screen is refused `no-screen`.
 - **The tool runs on what was judged**: the input is cloned before judging, and the asker gets copies.
 - **An `answered` yes runs only the same question** (tool, input, folder, classification, gate reason); anything but a
   yes never runs, even when the call would no longer ask. `refusal` never runs. Neither lifts a deny.

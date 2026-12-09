@@ -18,11 +18,17 @@ import type { Work } from "./work.ts";
 
 export function describeWorkflow(workflow: Workflow): string[] {
     const holds = workflow.holds.map((hold) => `${hold.calls.join(", ")} until ${hold.until}`);
+    const entering = workflow.stages.flatMap((stage) =>
+        stage.onStart === undefined
+            ? []
+            : [`${stage.id}: ${stage.onStart.map((call) => `${call.tool} ${call.action}`).join(", ")}`],
+    );
     return [
         `${workflow.name}${workflow.description === undefined ? "" : `: ${workflow.description}`}`,
         `  stages: ${workflow.stages.map((stage) => (stage.exit.length === 0 ? stage.id : `${stage.id} [${stage.exit.join(", ")}]`)).join(" → ")}`,
         ...(workflow.match === undefined ? [] : [`  matches tickets: ${workflow.match}`]),
         ...(holds.length === 0 ? [] : [`  holds: ${holds.join("; ")}`]),
+        ...(entering.length === 0 ? [] : [`  calls on entering a stage: ${entering.join("; ")}`]),
         `  branch: ${workflow.branch}`,
     ];
 }
