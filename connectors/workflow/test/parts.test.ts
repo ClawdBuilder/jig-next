@@ -1,7 +1,7 @@
 // The connector's pure parts: workflow files, the `workflow` section, plan.md, the test command of a repository, and the
 // JDK a Gradle build is given. Nothing here starts a program.
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
 import {
@@ -12,7 +12,7 @@ import {
     validateWorkflowSection,
 } from "@clawdbuilder/jig-workflow";
 import type { WorkflowStateFile } from "@clawdbuilder/jig-protocol";
-import { newState, readState, writeState } from "../src/store.ts";
+import { newState, readState, statePath, writeState } from "../src/store.ts";
 import type { WorkflowState } from "../src/store.ts";
 import { detectCommand, planTest, withEnvironment } from "../src/tests.ts";
 import { FEATURE, folder, PLAN } from "./support.ts";
@@ -41,7 +41,7 @@ describe("workflow files", () => {
         );
         assert.deepEqual(errors({ name: "feature", stages: [] }), ["stages: must be a list of 1 to 30 stages"]);
         assert.deepEqual(errors({ name: "feature", stages: [{ id: "a", exit: ["coffee"] }] }), [
-            'stages[0].exit[0]: "coffee" is not a condition (notes-updated, plan-approved, tests-pass-at-head, review-done, pull-request-open, checks-pass, scenarios-pass, you-approve)',
+            'stages[0].exit[0]: "coffee" is not a condition (notes-updated, plan-approved, tests-pass-at-head, review-done, pull-request-open, checks-pass, pull-request-merged, ticket-closed, scenarios-pass, you-approve)',
         ]);
         assert.deepEqual(errors({ name: "feature", stages: [{ id: "a" }, { id: "a" }] }), [
             'stages[1].id: "a" is used by an earlier stage',
@@ -70,7 +70,7 @@ describe("workflow files", () => {
                 holds: [{ until: "lunch", calls: ["git push --force"] }],
             }),
             [
-                'holds[0].until: "lunch" is not a condition (notes-updated, plan-approved, tests-pass-at-head, review-done, pull-request-open, checks-pass, scenarios-pass, you-approve)',
+                'holds[0].until: "lunch" is not a condition (notes-updated, plan-approved, tests-pass-at-head, review-done, pull-request-open, checks-pass, pull-request-merged, ticket-closed, scenarios-pass, you-approve)',
                 'holds[0].calls[0]: "git push --force" is not a call such as "git push" or "write"',
             ],
         );
@@ -321,6 +321,62 @@ describe("the state file's read contract", () => {
     // Readers outside the connector, such as `jig ui`, read workflow.json as the protocol's `WorkflowStateFile`. This
     // assignment is checked by `tsc` in `npm run check`: a field changed here without the protocol fails there.
     const asContract = (state: WorkflowState): WorkflowStateFile => state;
+
+    test("a file written before ticketStatus and mergedAt is read, and a ticket status with them is kept", () => {
+        const stateDir = folder();
+        const base = newState({
+            ticket: "ORDERS-12",
+            workflow: "feature",
+            stage: "plan",
+            notes: null,
+            now: new Date(0),
+        });
+        writeState(stateDir, base);
+        const file = statePath(stateDir, "ORDERS-12");
+        const old = JSON.parse(readFileSync(file, "utf8"));
+        assert.equal("ticketStatus" in old, false);
+        const read = readState(stateDir, "ORDERS-12");
+        assert.equal(read.kind, "state");
+        assert.equal((read as { state: WorkflowState }).state.ticketStatus, undefined);
+
+        const status = {
+            at: "2026-03-04T05:06:07.000Z",
+            name: "In Progress",
+            category: "indeterminate",
+            error: "Jira said 503",
+        };
+        const pr = {
+            number: 7,
+            state: "MERGED",
+            isDraft: false,
+            url: "https://example.com/pull/7",
+            headRefOid: "a".repeat(40),
+        };
+        writeState(stateDir, {
+            ...base,
+            ticketStatus: status,
+            pullRequests: {
+                "/work/orders-api": {
+                    at: status.at,
+                    branch: "feature/ORDERS-12",
+                    head: "b".repeat(40),
+                    pr: { ...pr, mergedAt: status.at },
+                },
+            },
+        });
+        const kept = (readState(stateDir, "ORDERS-12") as { state: WorkflowState }).state;
+        assert.deepEqual(kept.ticketStatus, status);
+        assert.equal(kept.pullRequests["/work/orders-api"]?.pr?.mergedAt, status.at);
+
+        // A status that is not whole is dropped, not guessed at; the rest of the file is kept.
+        writeFileSync(
+            file,
+            JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), ticketStatus: { at: status.at, name: "x" } }),
+        );
+        const partial = readState(stateDir, "ORDERS-12") as { state: WorkflowState };
+        assert.equal(partial.state.ticketStatus, undefined);
+        assert.equal(partial.state.stage, "plan");
+    });
 
     test("what the connector writes is a WorkflowStateFile", () => {
         const stateDir = folder();

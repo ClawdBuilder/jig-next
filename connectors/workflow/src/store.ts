@@ -55,9 +55,21 @@ export interface PullRequestReading {
     branch: string;
     /** The local HEAD when it was read. */
     head: string;
-    pr?: { number: number; state: string; isDraft: boolean; url: string; headRefOid: string };
+    pr?: { number: number; state: string; isDraft: boolean; url: string; headRefOid: string; mergedAt?: string };
     checks?: { pass: number; fail: number; pending: number; total: number };
     /** Why there is no reading, when there is none. */
+    error?: string;
+}
+
+/**
+ * The ticket's status as the issue tracker last said it. `name` and `category` are from the last read that worked, `at` is
+ * when; a read that fails keeps them and sets `error`, so the workbench can still show them with their age. The category's
+ * key is what a condition compares: status names differ by site, categories do not.
+ */
+export interface TicketStatusReading {
+    at: string;
+    name: string;
+    category: string;
     error?: string;
 }
 
@@ -84,6 +96,8 @@ export interface WorkflowState {
     reviews: Record<string, ReviewRecord>;
     scenarios: Record<string, ScenarioRecord>;
     pullRequests: Record<string, PullRequestReading>;
+    /** Absent until a read has worked, and in files written before this field. */
+    ticketStatus?: TicketStatusReading;
     history: Move[];
 }
 
@@ -184,6 +198,21 @@ function countsOf(raw: unknown): PullRequestReading["checks"] {
     return numbers ? ({ pass, fail, pending, total } as NonNullable<PullRequestReading["checks"]>) : undefined;
 }
 
+/** What a tracker's text field may hold: it reaches the workbench and a message, so it is one short line. */
+const MAX_STATUS_TEXT = 200;
+const shortText = (value: unknown): value is string =>
+    str(value) && value !== "" && value.length <= MAX_STATUS_TEXT && !/[\u0000-\u001f\u007f]/.test(value);
+
+function ticketStatusOf(raw: unknown): TicketStatusReading | undefined {
+    if (!isObject(raw) || !str(raw.at) || !shortText(raw.name) || !shortText(raw.category)) return undefined;
+    return {
+        at: raw.at,
+        name: raw.name,
+        category: raw.category,
+        ...(shortText(raw.error) ? { error: raw.error } : {}),
+    };
+}
+
 function readingOf(raw: Record<string, unknown>): PullRequestReading | undefined {
     if (!str(raw.at) || !str(raw.branch) || !str(raw.head)) return undefined;
     const { pr } = raw;
@@ -200,6 +229,7 @@ function readingOf(raw: Record<string, unknown>): PullRequestReading | undefined
                       isDraft: pr.isDraft === true,
                       url: pr.url,
                       headRefOid: pr.headRefOid,
+                      ...(str(pr.mergedAt) ? { mergedAt: pr.mergedAt } : {}),
                   },
               }
             : {}),
@@ -217,6 +247,7 @@ function normalize(raw: unknown, ticket: string): WorkflowState | string {
     }
     if (raw.ticket !== ticket) return `it is the state of ${JSON.stringify(raw.ticket)}, not ${ticket}`;
     const plan = raw.planApproved;
+    const status = ticketStatusOf(raw.ticketStatus);
     return {
         version: 1,
         ticket,
@@ -233,6 +264,7 @@ function normalize(raw: unknown, ticket: string): WorkflowState | string {
         reviews: entries(raw.reviews, reviewOf),
         scenarios: entries(raw.scenarios, scenarioOf),
         pullRequests: entries(raw.pullRequests, readingOf),
+        ...(status === undefined ? {} : { ticketStatus: status }),
         history: Array.isArray(raw.history)
             ? raw.history.flatMap((move): Move[] =>
                   isObject(move) &&

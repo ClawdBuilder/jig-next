@@ -12,6 +12,7 @@ import {
   commandIn,
   fingerprint,
   inboxOf,
+  mismatchOf,
   newQuestions,
   orderFiles,
   pageTitle,
@@ -23,6 +24,7 @@ import {
   rowStatus,
   scenarioCells,
   stagesOf,
+  statusBoxOf,
   tickParts,
   upcomingStages,
   waitingQuestions,
@@ -169,6 +171,66 @@ describe("the board", () => {
     });
     expect(repoStateOf({ ...repo, pullRequest: { number: 12, isDraft: true } })).toEqual({ text: "#12 draft", tone: "quiet" });
     expect(repoStateOf({ root: "/work/web", name: "web" })).toEqual({ text: "no tests yet", tone: "quiet" });
+  });
+});
+
+describe("the tracker's status on a card", () => {
+  const NOW = Date.parse("2026-03-04T15:00:00Z");
+  const status = (name: string, category: string, extra: object = {}) => ({ name, category, at: "2026-03-04T14:55:00Z", ...extra });
+  const withPr = (state: string): UiTicket["repos"] => [{ root: "/work/orders-api", name: "orders-api", pullRequest: { number: 12, state } }];
+  const lastStage = (patch: Partial<UiTicket> = {}): UiTicket => {
+    const base = ticket();
+    if (base.workflow === undefined) throw new Error("the fixture has a workflow");
+    return ticket({ workflow: { ...base.workflow, stage: "qa" }, ...patch });
+  };
+
+  test("shows the status name with its age in the title, and nothing before a read has worked", () => {
+    expect(statusBoxOf(ticket(), NOW)).toBeUndefined();
+    expect(statusBoxOf(ticket({ ticketStatus: status("In Progress", "indeterminate") }), NOW)).toEqual({
+      text: "In Progress",
+      title: "Status in the issue tracker, read 5 min ago",
+    });
+    expect(statusBoxOf(ticket({ ticketStatus: status("Closed", "done", { error: "Jira said 503" }) }), NOW)?.title).toBe(
+      "Status in the issue tracker, read 5 min ago. The latest read failed: Jira said 503",
+    );
+  });
+
+  test("marks a merged pull request or the last stage while the ticket is not closed", () => {
+    const open = status("In Progress", "indeterminate");
+    expect(mismatchOf(ticket({ ticketStatus: open, repos: withPr("MERGED") }))).toBe("PR merged, ticket not closed");
+    expect(mismatchOf(ticket({ ticketStatus: open, repos: withPr("merged") }))).toBe("PR merged, ticket not closed");
+    expect(mismatchOf(lastStage({ ticketStatus: open }))).toBe("Last stage reached, ticket not closed");
+    expect(mismatchOf(lastStage({ ticketStatus: open, repos: withPr("MERGED") }))).toBe(
+      "PR merged and last stage reached, ticket not closed",
+    );
+    // Any status of a category other than done counts as not closed.
+    expect(mismatchOf(ticket({ ticketStatus: status("To Do", "new"), repos: withPr("MERGED") }))).toBe("PR merged, ticket not closed");
+  });
+
+  test("marks a closed ticket whose workflow has not reached its last stage", () => {
+    expect(mismatchOf(ticket({ ticketStatus: status("Closed", "done") }))).toBe("Ticket closed, work not at its last stage");
+    // The category decides, not the name.
+    expect(mismatchOf(ticket({ ticketStatus: status("Resolved", "DONE") }))).toBe("Ticket closed, work not at its last stage");
+  });
+
+  test("says nothing when they agree, when the tracker was not read, or when the last stage is not known", () => {
+    expect(mismatchOf(ticket({ repos: withPr("MERGED") }))).toBeUndefined();
+    expect(mismatchOf(lastStage())).toBeUndefined();
+    expect(mismatchOf(ticket({ ticketStatus: status("In Progress", "indeterminate"), repos: withPr("OPEN") }))).toBeUndefined();
+    expect(mismatchOf(lastStage({ ticketStatus: status("Closed", "done"), repos: withPr("MERGED") }))).toBeUndefined();
+    expect(mismatchOf(ticket({ workflow: undefined, ticketStatus: status("Closed", "done") }))).toBeUndefined();
+    const base = ticket();
+    if (base.workflow === undefined) throw new Error("the fixture has a workflow");
+    const unknown = ticket({ workflow: { ...base.workflow, stages: [] }, repos: withPr("MERGED") });
+    expect(mismatchOf({ ...unknown, ticketStatus: status("Closed", "done") })).toBeUndefined();
+    expect(mismatchOf({ ...unknown, ticketStatus: status("In Progress", "indeterminate") })).toBe("PR merged, ticket not closed");
+  });
+
+  test("a changed status is a change a person would notice, an older reading of the same one is not", () => {
+    const before = ticket({ ticketStatus: status("In Progress", "indeterminate") });
+    expect(fingerprint(ticket({ ticketStatus: status("In Progress", "indeterminate", { at: "2026-03-04T14:59:00Z" }) }))).toBe(fingerprint(before));
+    expect(fingerprint(ticket({ ticketStatus: status("Closed", "done") }))).not.toBe(fingerprint(before));
+    expect(fingerprint(ticket())).not.toBe(fingerprint(before));
   });
 });
 

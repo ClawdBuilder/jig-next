@@ -13,9 +13,11 @@ One entry point, `src/index.ts`, which names every export:
 - **`policy.ts`**: environments, `Effect`, `Decision`, `DecisionSource`, `CallClass`, `Preview`, `ToolDeclaration`, rules, gates,
   `DecisionEvent`, `StageDoneEvent`, `ReviewApprovedEvent`, `JIG_EVENTS` (`decision`, `watchDone`, `stageDone`,
   `reviewApproved`). `WorkflowStateFile` (with `WorkflowTestResult`, `WorkflowReviewResult`, `WorkflowScenarioResult`,
-  `WorkflowPullRequestReading`, `WorkflowMove`): the read contract of the workflow connector's
-  `<stateDir>/workflows/<KEY>/workflow.json`, version 1, for readers such as `jig ui`. The connector's own `WorkflowState`
-  is held to it by a type check in `connectors/workflow/test/parts.test.ts`.
+  `WorkflowPullRequestReading`, `WorkflowTicketStatus`, `WorkflowMove`): the read contract of the workflow connector's
+  `<stateDir>/workflows/<KEY>/workflow.json`, version 1, for readers such as `jig ui`. A pull request reading carries
+  `mergedAt` for a merged one, and the file's `ticketStatus` (`at`, `name`, `category`, `error?`) is what the issue
+  tracker last said about the ticket; both are optional, so a file written before them is still read. The connector's own
+  `WorkflowState` is held to the contract by a type check in `connectors/workflow/test/parts.test.ts`.
 - **`network.ts`**: sign-in, transport, tunnel, HTTP and `exec.run` shapes. **`sandbox.ts`**: `SandboxProvider` and
   `SandboxRunOptions` (`cwd`, `timeoutMs`, `signal`, `maxOutputBytes`, and `writableRoots`: more absolute folders a command
   may write, held by the provider to the same floor as its own roots). **`watch.ts`** (with `WatchDoneEvent`).

@@ -23,7 +23,9 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   sent, an aborted prompt as cancelled).
 - **`src/markdown.tsx`**: `Markdown`, `PlainText`, `renderMarkdown`, `safeHref`.
 - **`src/model.ts`**: pure functions over the server's answers: `orderFiles`, `stagesOf`, `pastEvents`,
-  `upcomingStages`, `checksOf`, `repoStateOf`, `boardOf` (the board's rows and columns, from each workflow's stages),
+  `upcomingStages`, `checksOf`, `repoStateOf`, `statusBoxOf` (the card's box with the tracker's status name, its age in the title),
+  `mismatchOf` (the card's "!": a merged pull request or the last stage while the ticket is not closed, or a closed ticket
+  before the last stage; the words it gives are the tooltip), `boardOf` (the board's rows and columns, from each workflow's stages),
   `scenarioCells`, `fingerprint`, `changedKeys`, `activityPresetOf`, `inboxOf`, and for approvals `waitingQuestions`,
   `questionsInside` (a plain path-prefix match of a question's folder against a ticket's repositories), `closesIn`,
   `questionLine`, `rowStatus`, `approvalsPlace`, `pageTitle` ("(n) Jig workbench"), `newQuestions`, `announcementOf`
@@ -36,7 +38,8 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   question waits, otherwise last with its dashed empty place; problems, holds, blocked calls), `ApprovalRow` (a row per
   question: the details toggle with the preview, "Go ahead", "Allow for this session" when offered, "Don't", and a status
   line), `BoardView` (a column per
-  stage of each workflow, a card per ticket, empty stages narrow and dashed), `ActivityView` (one-line
+  stage of each workflow, a card per ticket with the tracker's status beside its key and a warning "!" where the ticket and
+  the work disagree, empty stages narrow and dashed), `ActivityView` (one-line
   filters, counts, the records table with keyboard-openable rows, record detail), `PluginsView` (one row per plugin with
   a right-hand slot for state and command), `StatusBar` (live state, today's counts, theme), `Icon` (Lucide outlines, and `MarkIcon` with company logos from Simple Icons),
   `ui.tsx` (`Chip`, `CopyButton`, `CopyCommand`, `Empty`, `ErrorNote`, `Loading`).

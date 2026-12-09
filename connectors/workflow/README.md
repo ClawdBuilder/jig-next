@@ -44,8 +44,28 @@ key at fault, and `workflow list` reports it; the other files still load. `name`
 | `review-done` | the person approved each bound repository at its HEAD: with `workflow review`, or with their passkey in the review page (the [`review`](../review/README.md) tool's branch review) |
 | `pull-request-open` | each bound repository's branch has an open pull request (`gh pr view`) |
 | `checks-pass` | that pull request is at HEAD and all its checks passed |
+| `pull-request-merged` | each bound repository's pull request for the branch is merged (`gh` says MERGED). A new commit does not undo it, and a merge read earlier stands when the repository is back on `main` |
+| `ticket-closed` | the issue tracker says the ticket is done: Jira's status category is `done`, whatever the status is called (Closed, Done, Resolved). Needs the `jira` section; without one it is never met, and says so |
 | `scenarios-pass` | each scenario in scope (`stage.scenarios`, else all) passed with evidence, or was waived |
 | `you-approve` | the person said yes to `workflow advance` out of this stage |
+
+## The ticket's status
+
+`workflow status` (and `advance`, from a stage that lists `ticket-closed`) asks Jira for the ticket's status and keeps the
+last answer in the ticket's state, `ticketStatus: { at, name, category, error? }`, which `jig ui` shows on the ticket's
+card (the name, and a `!` when the ticket and the work disagree). It is one `GET /rest/api/2/issue/<KEY>?fields=status`
+that ends after 10 seconds and never asks the person anything.
+
+The connector does not use the `jira` connector, and it never holds a credential. It reads the `jira` section of
+`jig.json` as data (`site` and `auth`, which name a secret reference, a sign-in service or a transport, never a
+secret), and Jig's HTTP reads the credential and sends the request. Without a `jira` section nothing is sent:
+`ticket-closed` is not met and says Jira is not set up.
+
+- `name` and `category` are from the last read that worked, and `at` is when. A read that fails keeps them and sets
+  `error`; the next one that works clears it. A first read that fails stores nothing, and the reply says why.
+- The condition is met only by a read that worked, now or the stored one: when the latest attempt failed it is not met,
+  whatever the earlier reading said.
+- A hold `until` `ticket-closed` is decided from the stored reading, so `workflow status` is what lifts it.
 
 ## Holds
 
@@ -89,8 +109,9 @@ refused: `jig.json` must not hold one in clear.
 ## Files
 
 - `<ticketsDir>/<KEY>/notes.md`, `plan.md`: the agent's, made on `start` when missing and never overwritten.
-- `<stateDir>/workflows/<KEY>/workflow.json`: the state, mode 0600 in a 0700 folder, written through a temporary file
-  and a rename. `start` with `replace: true` keeps the old one in `workflow-history/`.
+- `<stateDir>/workflows/<KEY>/workflow.json`: the state, with the last pull request readings and the ticket's status,
+  mode 0600 in a 0700 folder, written through a temporary file and a rename. `start` with `replace: true` keeps the
+  old one in `workflow-history/`.
 - `<stateDir>/workflow-holds.json`: the holds in force, mode 0600.
 
 Jig guards the state, the holds file and the workflow folders from the agent's file tools.

@@ -91,6 +91,8 @@ const NEXT_STEP: Readonly<Record<string, string>> = {
     "review-done": "workflow review",
     "pull-request-open": "push the branch and open the pull request with pr create",
     "checks-pass": "push, then let the checks finish",
+    "pull-request-merged": "get the pull request merged, then workflow status",
+    "ticket-closed": "close the ticket in the issue tracker, then workflow status",
     "scenarios-pass": "workflow scenario, or workflow waive",
     "you-approve": "workflow advance, which asks the person",
 };

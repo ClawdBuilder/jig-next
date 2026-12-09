@@ -1,4 +1,6 @@
-// The pull request of a repository's branch, as `gh` shows it, for `pull-request-open` and `checks-pass`. `gh` runs
+// The pull request of a repository's branch, as `gh` shows it, for `pull-request-open`, `checks-pass` and
+// `pull-request-merged`. `gh pr view <branch>` finds a pull request in any state, an open one first, so a merged one
+// comes back with state MERGED (and `mergedAt`) after its branch is deleted too. `gh` runs
 // through Jig's `exec.run`, which attaches the token of the account `git.accounts` names for origin, so this connector
 // never sees a credential. An SSH alias in origin (such as `github.com-work`) is resolved to its real host before
 // talking to `gh`, matching `connectors/git-forge`.
@@ -12,7 +14,7 @@ const GITHUB_COM = "github.com";
 const GH_TIMEOUT_MS = 30_000;
 const SSH_G_TIMEOUT_MS = 3_000;
 const HOST = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-const FIELDS = "state,url,number,headRefOid,isDraft,statusCheckRollup";
+const FIELDS = "state,url,number,headRefOid,isDraft,statusCheckRollup,mergedAt";
 const NO_PR = /no (?:open )?pull requests? found|could not find any pull requests?/i;
 const SIGN_IN = /gh auth login|not logged in|HTTP 401|bad credentials|authentication required/i;
 const PASSED = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);
@@ -84,6 +86,11 @@ async function resolveOriginHost(
     return { host, accountCandidates: [...new Set([host, real, alias])] };
 }
 
+/** `mergedAt` as `gh` prints it: a time. Anything else (null, an empty or zero time) says nothing. */
+function isMoment(value: unknown): value is string {
+    return typeof value === "string" && !value.startsWith("0001-") && !Number.isNaN(Date.parse(value));
+}
+
 /** The checks of a roll-up, counted: a check run by its conclusion, a commit status by its state. */
 export function countChecks(rollup: unknown): NonNullable<PullRequestReading["checks"]> {
     const counts = { pass: 0, fail: 0, pending: 0, total: 0 };
@@ -151,14 +158,16 @@ export async function readPullRequest(
     if (!isObject(pr) || typeof pr.number !== "number" || typeof pr.state !== "string") {
         return { ...reading, error: "gh pr view printed no pull request" };
     }
+    const state = pr.state.toUpperCase();
     return {
         ...reading,
         pr: {
             number: pr.number,
-            state: pr.state.toUpperCase(),
+            state,
             isDraft: pr.isDraft === true,
             url: typeof pr.url === "string" ? pr.url : "",
             headRefOid: typeof pr.headRefOid === "string" ? pr.headRefOid : "",
+            ...(state === "MERGED" && isMoment(pr.mergedAt) ? { mergedAt: pr.mergedAt } : {}),
         },
         checks: countChecks(pr.statusCheckRollup),
     };

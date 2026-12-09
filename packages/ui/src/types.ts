@@ -85,6 +85,12 @@ export interface UiTicket {
     };
     /** Why the workflow state could not be read, when it could not. */
     problem?: string;
+    /**
+     * What the issue tracker last said about the ticket, as the workflow connector stored it. `category` is the tracker's
+     * status category key (`new`, `indeterminate` or `done`); `at` is when `name` and `category` were read, and `error`
+     * why the latest read failed (they are then from an earlier one). Absent until a read has worked, and without Jira.
+     */
+    ticketStatus?: { name: string; category: string; at: string; error?: string };
     holds: UiHold[];
     repos: UiRepoStatus[];
     scenarios: UiScenario[];

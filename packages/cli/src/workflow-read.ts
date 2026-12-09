@@ -11,6 +11,7 @@ import type {
     WorkflowScenarioResult,
     WorkflowStateFile,
     WorkflowTestResult,
+    WorkflowTicketStatus,
 } from "@clawdbuilder/jig-protocol";
 import { isRecord } from "./settings.ts";
 
@@ -18,6 +19,7 @@ export const WORKFLOWS_DIR = "workflows";
 export const STATE_FILE = "workflow.json";
 const MAX_STATE_BYTES = 1024 * 1024;
 const MAX_DEFINITION_BYTES = 64 * 1024;
+const MAX_LINE = 200;
 const WORKFLOW_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const STAGE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
@@ -66,6 +68,15 @@ function checksOf(raw: unknown): WorkflowPullRequestReading["checks"] {
     return counts ? ({ pass, fail, pending, total } as NonNullable<WorkflowPullRequestReading["checks"]>) : undefined;
 }
 
+/** A line of text a tracker gave: short, one line, not empty. It reaches the page, so what is not that is dropped. */
+const lineOf = (value: unknown): value is string =>
+    str(value) && value !== "" && value.length <= MAX_LINE && !/[\u0000-\u001f\u007f]/.test(value);
+
+const ticketStatusOf = (raw: unknown): WorkflowTicketStatus | undefined =>
+    isRecord(raw) && str(raw.at) && lineOf(raw.name) && lineOf(raw.category)
+        ? { at: raw.at, name: raw.name, category: raw.category, ...(lineOf(raw.error) ? { error: raw.error } : {}) }
+        : undefined;
+
 function readingOf(raw: Record<string, unknown>): WorkflowPullRequestReading | undefined {
     if (!str(raw.at) || !str(raw.branch) || !str(raw.head)) return undefined;
     const { pr } = raw;
@@ -83,6 +94,7 @@ function readingOf(raw: Record<string, unknown>): WorkflowPullRequestReading | u
                       isDraft: pr.isDraft === true,
                       url: pr.url as string,
                       headRefOid: pr.headRefOid as string,
+                      ...(str(pr.mergedAt) ? { mergedAt: pr.mergedAt } : {}),
                   },
               }
             : {}),
@@ -105,6 +117,7 @@ export function parseWorkflowState(raw: unknown, ticket: string): WorkflowStateF
     }
     if (raw.ticket !== ticket) return "it names another ticket";
     const plan = raw.planApproved;
+    const ticketStatus = ticketStatusOf(raw.ticketStatus);
     return {
         version: 1,
         ticket,
@@ -121,6 +134,7 @@ export function parseWorkflowState(raw: unknown, ticket: string): WorkflowStateF
         reviews: entries(raw.reviews, reviewOf),
         scenarios: entries(raw.scenarios, scenarioOf),
         pullRequests: entries(raw.pullRequests, readingOf),
+        ...(ticketStatus === undefined ? {} : { ticketStatus }),
         history: Array.isArray(raw.history) ? raw.history.flatMap(moveOf) : [],
     };
 }

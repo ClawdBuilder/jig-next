@@ -31,7 +31,9 @@ written correctly, no agent could be chosen, or setup had no terminal and no `--
 The rest: `args.ts` (the parser; each command's flags are declared there), `help.ts`, `run.ts`, `context.ts` (everything a
 command is given, all injectable through `CliOptions`), `adapters.ts`, `settings.ts` and `pin-files.ts` (light readers),
 `output.ts`. `workflow-read.ts` reads the workflow connector's `workflow.json` (the protocol's `WorkflowStateFile`) and the
-stage ids of a workflow definition, without loading the connector. `ui-source.ts` builds the `UiSource` from these readers,
+stage ids of a workflow definition, without loading the connector. A `ticketStatus` that is not whole (a name or a
+category that is not one short line) is dropped, and a file without one is read as before. `ui-source.ts` builds the
+`UiSource` from these readers (a ticket's `ticketStatus` is passed on as stored: the page does the judging),
 `collectDoctor` (`commands/doctor.ts`) and `skillsInEffect` (`commands/skills.ts`). `built-ins.ts` is the table of the
 built-in connectors (`BUILT_INS`: name, package, description, when its skill is on) and finds each one's skill folder
 through the package's `./skills/*` export (`builtInSkillDir`), resolving and never loading it. `CliOptions.resolvePackageFile`

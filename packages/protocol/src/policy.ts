@@ -257,6 +257,9 @@ export interface WorkflowStateFile {
     scenarios: Readonly<Record<string, WorkflowScenarioResult>>;
     /** By repository root. */
     pullRequests: Readonly<Record<string, WorkflowPullRequestReading>>;
+    /** What the issue tracker last said about the ticket. Absent until a read has worked, and in files an older connector
+     *  wrote. */
+    ticketStatus?: WorkflowTicketStatus;
     history: readonly WorkflowMove[];
 }
 
@@ -296,8 +299,29 @@ export interface WorkflowPullRequestReading {
     at: string;
     branch: string;
     head: string;
-    pr?: { number: number; state: string; isDraft: boolean; url: string; headRefOid: string };
+    pr?: {
+        number: number;
+        /** `OPEN`, `CLOSED` or `MERGED`, as `gh` says it. */
+        state: string;
+        isDraft: boolean;
+        url: string;
+        headRefOid: string;
+        /** When it was merged, for a `MERGED` pull request. */
+        mergedAt?: string;
+    };
     checks?: { pass: number; fail: number; pending: number; total: number };
+    error?: string;
+}
+
+/** The ticket's status as the issue tracker last said it, kept in the workflow state. */
+export interface WorkflowTicketStatus {
+    /** When `name` and `category` were read: the last read that worked. */
+    at: string;
+    /** The status as the tracker names it, such as `In Progress` or `Closed`. Names differ by site. */
+    name: string;
+    /** The status category's key: `new`, `indeterminate` or `done`. What a condition compares, since names differ. */
+    category: string;
+    /** Why the latest read failed. `name` and `category` are then from an earlier read; the next read that works clears it. */
     error?: string;
 }
 

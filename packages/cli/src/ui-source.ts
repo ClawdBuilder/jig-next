@@ -204,6 +204,7 @@ export function createUiSource(ctx: CliContext, readers: UiReaders): UiSource {
                           },
                       }),
                 ...(reading !== undefined && "problem" in reading ? { problem: reading.problem } : {}),
+                ...(state?.ticketStatus === undefined ? {} : { ticketStatus: { ...state.ticketStatus } }),
                 holds: held.holds.filter((hold) => hold.ticket === key),
                 repos: state === undefined ? [] : reposOf(state),
                 scenarios: Object.entries(state?.scenarios ?? {})
