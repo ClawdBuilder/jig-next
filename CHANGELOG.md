@@ -78,8 +78,25 @@ Every change that matters to someone using Jig is written here. Versions follow 
   Pi's agent folder is named as an unused v1 file once `jig-pi` is listed.
 - `npm run build:pi` and `npm run check:pi`.
 
+### Workflow
+
+- `pull-request-merged`: a condition that is met when, in every bound repository, the pull request of the ticket's branch
+  is merged. A new commit does not undo it, and a merge read earlier stands when the repository is back on `main`.
+  `gh`'s `mergedAt` is kept on the pull request reading.
+- `ticket-closed`: a condition that is met when Jira says the ticket is done, by the status category and not the name, so
+  Closed, Done and Resolved all count. The workflow connector reads the `jira` section of `jig.json` and sends one read
+  through Jig's HTTP, which reads the credential: the connector imports no other connector and never holds a credential.
+  With no `jira` section it is not met and says so.
+- The ticket's state keeps the last status read, `ticketStatus` (`at`, `name`, `category`, `error`): refreshed by
+  `workflow status` and when `ticket-closed` is decided, bounded to 10 seconds, never asking the person. A failed read
+  keeps the earlier name and category and records the error. Files written before it are read as before.
+- `WorkflowStateFile` in `@clawdbuilder/jig-protocol` gains `ticketStatus` and the pull request's `mergedAt`, both optional.
+
 ### Workbench
 
+- The board's cards show the ticket's status in the issue tracker beside the key (its age in the tooltip), and a warning
+  "!" where the ticket and the work disagree: a pull request is merged or the workflow is at its last stage while the
+  ticket is not closed, or the ticket is closed and the workflow is not at its last stage. Show only, with no action.
 - Each ticket links to its Jira issue when `jig.json` (or a file it extends) has a `jira.site`: a small Jira mark in the
   corner of its board card and beside its key on the ticket page opens `<site>/browse/<key>` in a new tab.
   `/api/tickets` gives the site as `jiraSite`.

@@ -71,6 +71,7 @@ function workspace(): Machine & { tickets: string; repo: string } {
             "2": { status: "fail", hash: "h", at: "2026-03-03T00:00:00.000Z" },
         },
         pullRequests: {},
+        ticketStatus: { at: "2026-03-03T01:00:00.000Z", name: "In Progress", category: "indeterminate" },
         history: [
             { at: "2026-03-01T00:00:00.000Z", via: "start", from: null, to: "plan" },
             { at: "2026-03-02T00:00:00.000Z", via: "advance", from: "plan", to: "build" },
@@ -283,7 +284,13 @@ describe("jig ui", () => {
                 orders.files.map((one: any) => one.name),
                 ["notes.md", "plan.md"],
             );
+            assert.deepEqual(orders.ticketStatus, {
+                at: "2026-03-03T01:00:00.000Z",
+                name: "In Progress",
+                category: "indeterminate",
+            });
             assert.equal(spike.workflow, undefined);
+            assert.equal(spike.ticketStatus, undefined);
             assert.deepEqual(
                 spike.files.map((one: any) => one.name),
                 ["notes.txt"],
@@ -559,6 +566,37 @@ describe("pieces", () => {
         );
         assert.ok(typeof state !== "string");
         assert.deepEqual([state.repos, state.tests, state.history], [["/abs"], {}, []]);
+        // A file from before the ticket's status was kept has none.
+        assert.equal(state.ticketStatus, undefined);
+    });
+
+    test("the ticket's status and a pull request's merge time are read when whole, and dropped when not", () => {
+        const base = { version: 1, ticket: "A-1", workflow: "f", startedAt: "x", stage: "s", stageSince: "x" };
+        const status = { at: "2026-03-03T01:00:00.000Z", name: "Closed", category: "done", error: "Jira said 503" };
+        const pr = { number: 7, state: "MERGED", url: "u", headRefOid: "h", mergedAt: "2026-03-02T00:00:00.000Z" };
+        const read = parseWorkflowState(
+            { ...base, ticketStatus: status, pullRequests: { "/abs": { at: "x", branch: "b", head: "h", pr } } },
+            "A-1",
+        );
+        assert.ok(typeof read !== "string");
+        assert.deepEqual(read.ticketStatus, status);
+        assert.equal(read.pullRequests["/abs"]?.pr?.mergedAt, "2026-03-02T00:00:00.000Z");
+        for (const broken of [
+            { at: status.at, name: "Closed" },
+            { ...status, name: "" },
+            { ...status, category: "x".repeat(300) },
+            { ...status, name: "two\nlines" },
+            "Closed",
+        ]) {
+            const dropped = parseWorkflowState({ ...base, ticketStatus: broken }, "A-1");
+            assert.ok(typeof dropped !== "string");
+            assert.equal(dropped.ticketStatus, undefined, JSON.stringify(broken));
+        }
+        // A bad error is left out; the name and category stay.
+        const noisy = parseWorkflowState({ ...base, ticketStatus: { ...status, error: "a\nb" } }, "A-1");
+        assert.ok(typeof noisy !== "string");
+        assert.equal(noisy.ticketStatus?.error, undefined);
+        assert.equal(noisy.ticketStatus?.name, "Closed");
     });
 
     test("percentiles by nearest rank, and shell words", () => {

@@ -4,7 +4,7 @@
 import { InputError, RefusedError } from "@clawdbuilder/jig-runtime";
 import { saveReadings } from "./actions-read.ts";
 import { describeStage } from "./actions-start.ts";
-import { evaluateAll, evidenceFor, readsPullRequests } from "./conditions.ts";
+import { evaluateAll, evidenceFor, readsPullRequests, readsTicketStatus } from "./conditions.ts";
 import type { ConditionResult } from "./conditions.ts";
 import type { Stage } from "./definition.ts";
 import { syncHolds } from "./holds.ts";
@@ -95,7 +95,7 @@ export async function planAdvance(work: Work, input: Input): Promise<Planned> {
         settings: work.settings,
         state,
         stage,
-        live: readsPullRequests(others),
+        live: readsPullRequests(others) || readsTicketStatus(others),
         now: work.now,
         ...(work.signal === undefined ? {} : { signal: work.signal }),
     });
@@ -143,7 +143,7 @@ export async function planAdvance(work: Work, input: Input): Promise<Planned> {
         },
         needsApproval: needsYou,
         run: async (): Promise<Reply> => {
-            saveReadings(work, state, evidence.fresh);
+            saveReadings(work, state, evidence);
             const { from, at } = await move(work, ticket, next, "advance");
             const last = index + 1 === workflow.stages.length - 1;
             return {

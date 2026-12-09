@@ -147,6 +147,11 @@ Because the hook reads the same file, a hold stops a shell `git push` as surely 
   for example because it is built from a variable, the call is held.
 - For a condition about a commit (`tests-pass-at-head`, `review-done`, `checks-pass`), `metAt` lifts the hold while
   HEAD is still the commit it was met at. Once HEAD moves, the hold is back.
+- Conditions about the outside world (the pull request and its checks, whether it is merged, whether the ticket is
+  closed) are read when `workflow status` or `advance` runs and stored in the ticket's state. The holds file is written
+  from the stored readings, so it never waits on the network. `pull-request-merged` is not about a commit: a merge
+  stays. `ticket-closed` reads Jira's status category through Jig's HTTP, using the `jira` section's own sign-in, so the
+  workflow connector holds no credential and uses no other connector.
 - Reads are never held. When the file exists but cannot be read, every call that is not a read is denied until
   `workflow status` writes it again. The `workflow` tool itself is never held, so it can always mend the file.
 - Workflow definitions are JSON files in `workflows/` beside `jig.json`, plus any `workflow.folders`. Those folders

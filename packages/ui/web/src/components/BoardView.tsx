@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import type { UiTicket, UiTickets } from "../../../src/types.ts";
 import { formatSince } from "../format.ts";
 import type { Loaded } from "../hooks.ts";
-import { boardOf, jiraLink, repoStateOf, scenarioCells } from "../model.ts";
+import { boardOf, jiraLink, mismatchOf, repoStateOf, scenarioCells, statusBoxOf } from "../model.ts";
 import type { BoardColumn } from "../model.ts";
 import { Empty, ErrorNote, JiraLink, Loading } from "./ui.tsx";
 
@@ -16,6 +16,8 @@ function Card(props: { ticket: UiTicket; changed: boolean; now: number; linked: 
   const { ticket, changed, now, onOpen } = props;
   const scenarios = scenarioCells(ticket);
   const total = Math.max(scenarios.planned, scenarios.cells.length);
+  const box = statusBoxOf(ticket, now);
+  const mismatch = mismatchOf(ticket);
   return (
     <button
       type="button"
@@ -25,7 +27,19 @@ function Card(props: { ticket: UiTicket; changed: boolean; now: number; linked: 
       onClick={onOpen}
     >
       <span className="card-row">
-        <span className="card-key mono">{ticket.key}</span>
+        <span className="card-id">
+          <span className="card-key mono">{ticket.key}</span>
+          {box === undefined ? null : (
+            <span className="card-status" title={box.title}>
+              {box.text}
+            </span>
+          )}
+          {mismatch === undefined ? null : (
+            <span className="card-warn text-ask" role="img" aria-label={mismatch} title={mismatch}>
+              !
+            </span>
+          )}
+        </span>
         {changed ? <span className="tk-changed">changed</span> : null}
       </span>
       <span className="card-sub">

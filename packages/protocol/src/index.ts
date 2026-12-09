@@ -79,6 +79,7 @@ export type {
     WorkflowScenarioResult,
     WorkflowStateFile,
     WorkflowTestResult,
+    WorkflowTicketStatus,
 } from "./policy.ts";
 export type {
     Answer,

@@ -1,7 +1,7 @@
-// The eight conditions, decided. None is taken from what the agent says: each is read from a result this connector made
+// The ten conditions, decided. None is taken from what the agent says: each is read from a result this connector made
 // (a test run, an approval) and compared with the repository or the plan as it is now, so a new commit or an edited plan
-// ends a result without anyone having to notice. `status` and `advance` read pull requests now (`live`); the holds file
-// is written from the last reading, so it never waits on the network.
+// ends a result without anyone having to notice. `status` and `advance` read pull requests and the ticket's status now
+// (`live`); the holds file is written from the last readings, so it never waits on the network.
 import type { JigApi } from "@clawdbuilder/jig-protocol";
 import type { WorkflowSettings } from "./config.ts";
 import type { Condition, Stage } from "./definition.ts";
@@ -9,10 +9,11 @@ import { readPullRequest } from "./forge.ts";
 import { fingerprintOf, parsePlan } from "./plan.ts";
 import { inspect } from "./repos.ts";
 import type { RepoView } from "./repos.ts";
-import type { PullRequestReading, WorkflowState } from "./store.ts";
+import type { PullRequestReading, TicketStatusReading, WorkflowState } from "./store.ts";
 import { readText, ticketFiles } from "./ticket.ts";
 import type { TicketFiles } from "./ticket.ts";
-import { count, sha256, short } from "./values.ts";
+import { mergeTicketStatus, readTicketStatus } from "./ticket-status.ts";
+import { ago, count, sha256, short } from "./values.ts";
 
 export interface EvidenceInit {
     jig: JigApi;
@@ -20,7 +21,7 @@ export interface EvidenceInit {
     state: WorkflowState;
     /** The stage whose `scenarios` limit `scenarios-pass`. */
     stage?: Stage;
-    /** Read pull requests now, rather than use the last reading. */
+    /** Read pull requests and the ticket's status now, rather than use the last readings. */
     live: boolean;
     now: () => Date;
     /** The person said yes to the question `advance` asked. */
@@ -46,7 +47,20 @@ export interface ConditionResult {
     repos?: RepoResult[];
 }
 
-/** What the conditions are checked against, each read once: the repositories, the pull requests, the plan and notes. */
+/** The ticket's status as a condition sees it: the reading to go by, and why the latest attempt did not work. */
+export interface TicketStatusView {
+    /** The last reading, with a read made now laid over it. Absent when none has ever worked. */
+    reading?: TicketStatusReading;
+    /** Why the latest attempt failed, or why none could be made. */
+    error?: string;
+    /** The person has no `jira` section. */
+    notSetUp?: boolean;
+    /** The attempt was made in this call. */
+    live: boolean;
+}
+
+/** What the conditions are checked against, each read once: the repositories, the pull requests, the ticket's status, the
+ *  plan and notes. */
 export interface Evidence {
     readonly init: EvidenceInit;
     readonly files: TicketFiles;
@@ -55,12 +69,18 @@ export interface Evidence {
     reading(root: string): Promise<PullRequestReading | undefined>;
     /** The readings made now, by repository, for the caller to save. */
     readonly fresh: Map<string, PullRequestReading>;
+    /** The ticket's status in the issue tracker: read now when live, else the stored reading. */
+    ticketStatus(): Promise<TicketStatusView>;
+    /** The reading made now, for the caller to save: undefined when none was made or there is nothing to keep. */
+    freshTicketStatus(): TicketStatusReading | undefined;
 }
 
 export function evidenceFor(init: EvidenceInit): Evidence {
     const views = new Map<string, Promise<RepoView>>();
     const readings = new Map<string, Promise<PullRequestReading | undefined>>();
     const fresh = new Map<string, PullRequestReading>();
+    let status: Promise<TicketStatusView> | undefined;
+    let freshStatus: TicketStatusReading | undefined;
     const evidence: Evidence = {
         init,
         files: ticketFiles(init.settings.ticketsDir, init.state.ticket),
@@ -87,9 +107,33 @@ export function evidenceFor(init: EvidenceInit): Evidence {
             }
             return reading;
         },
+        ticketStatus() {
+            status ??= (async (): Promise<TicketStatusView> => {
+                const stored = init.state.ticketStatus;
+                if (!init.live) {
+                    return { ...(stored === undefined ? {} : { reading: stored }), live: false, ...errorOf(stored) };
+                }
+                const outcome = await readTicketStatus(init.jig, init.state.ticket, init.signal);
+                const reading = mergeTicketStatus(stored, outcome, init.now());
+                freshStatus = reading;
+                return {
+                    ...(reading === undefined ? {} : { reading }),
+                    live: true,
+                    ...(outcome.ok
+                        ? {}
+                        : { error: outcome.error, ...(outcome.notSetUp === true ? { notSetUp: true } : {}) }),
+                };
+            })();
+            return status;
+        },
+        freshTicketStatus: () => freshStatus,
     };
     return evidence;
 }
+
+/** The failure a stored reading carries, as a view's `error`. */
+const errorOf = (stored: TicketStatusReading | undefined): { error?: string } =>
+    stored?.error === undefined ? {} : { error: stored.error };
 
 const result = (condition: Condition, ok: boolean, lines: string[], repos?: RepoResult[]): ConditionResult => ({
     condition,
@@ -201,6 +245,39 @@ const pullRequestOpen: RepoCheck = async (view, ev) => {
     return { ok: true, line: `pull request #${seen.pr.number} is open${seen.pr.isDraft ? " (a draft)" : ""}` };
 };
 
+/**
+ * The pull request of the branch is merged. Not a condition about HEAD: a new commit does not undo a merge. After a
+ * merge the person often leaves the branch, or deletes it, and `gh` finds nothing for the branch they are on now; a merge
+ * this connector read earlier, for another branch, then stands.
+ */
+const pullRequestMerged: RepoCheck = async (view, ev) => {
+    const seen = await ev.reading(view.root);
+    const earlier = ev.init.state.pullRequests[view.root];
+    const left = earlier?.pr?.state === "MERGED" && earlier.branch !== view.branch ? earlier : undefined;
+    const reading = seen?.pr?.state === "MERGED" || left === undefined ? seen : left;
+    if (reading === undefined || (!ev.init.live && left === undefined && reading.branch !== view.branch)) {
+        return { ok: false, line: "the pull request has not been looked up: run workflow status" };
+    }
+    if (reading.error !== undefined) return { ok: false, line: `cannot read the pull request (${reading.error})` };
+    if (reading.pr === undefined) {
+        return {
+            ok: false,
+            line: `no pull request for ${reading.branch}: push the branch and open one with pr create`,
+        };
+    }
+    const { number, state, mergedAt } = reading.pr;
+    if (state === "MERGED") {
+        const when = mergedAt === undefined ? "" : ` on ${mergedAt.slice(0, 10)}`;
+        const elsewhere =
+            reading === left ? ` (${reading.branch}; the repository is on ${view.branch ?? "no branch"} now)` : "";
+        return { ok: true, line: `pull request #${number} was merged${when}${elsewhere}` };
+    }
+    return {
+        ok: false,
+        line: `pull request #${number} is ${state === "CLOSED" ? "closed without a merge" : state.toLowerCase()}, not merged`,
+    };
+};
+
 const checksPass: RepoCheck = async (view, ev) => {
     const seen = await ev.reading(view.root);
     const head = view.head as string;
@@ -229,6 +306,29 @@ const checksPass: RepoCheck = async (view, ev) => {
     }
     return { ok: true, line: `all ${checks.total} checks passed at ${short(head)}` };
 };
+
+/**
+ * The ticket's tracker says it is done. Only a read that worked counts: when the latest attempt failed (now, or the one
+ * the stored reading records), the condition is not met, whatever the earlier reading said. The status category's key is
+ * compared, not its name, so Closed, Done and Resolved all count.
+ */
+async function ticketClosed(ev: Evidence): Promise<ConditionResult> {
+    const { ticket } = ev.init.state;
+    const now = ev.init.now();
+    const view = await ev.ticketStatus();
+    const { reading } = view;
+    if (view.error !== undefined) {
+        const last = reading === undefined ? "" : ` (the last read, ${ago(reading.at, now)}, said ${reading.name})`;
+        return result("ticket-closed", false, [`cannot read the status of ${ticket}: ${view.error}${last}`]);
+    }
+    if (reading === undefined) {
+        return result("ticket-closed", false, [`the status of ${ticket} has not been read: run workflow status`]);
+    }
+    const how = `${reading.name}, read ${ago(reading.at, now)}`;
+    return reading.category === "done"
+        ? result("ticket-closed", true, [`${ticket} is done in the issue tracker (${how})`])
+        : result("ticket-closed", false, [`${ticket} is not done in the issue tracker (${how}): close it there`]);
+}
 
 function scenariosPass(ev: Evidence): ConditionResult {
     if (!planApproved(ev).ok) {
@@ -277,6 +377,10 @@ export function evaluate(condition: Condition, ev: Evidence): Promise<ConditionR
             return eachRepository(condition, ev, pullRequestOpen);
         case "checks-pass":
             return eachRepository(condition, ev, checksPass);
+        case "pull-request-merged":
+            return eachRepository(condition, ev, pullRequestMerged);
+        case "ticket-closed":
+            return ticketClosed(ev);
         case "scenarios-pass":
             return Promise.resolve(scenariosPass(ev));
         case "you-approve":
@@ -298,5 +402,13 @@ export async function evaluateAll(
 
 /** Whether deciding these conditions reads a pull request. */
 export function readsPullRequests(conditions: readonly Condition[]): boolean {
-    return conditions.some((condition) => condition === "pull-request-open" || condition === "checks-pass");
+    return conditions.some(
+        (condition) =>
+            condition === "pull-request-open" || condition === "checks-pass" || condition === "pull-request-merged",
+    );
+}
+
+/** Whether deciding these conditions reads the ticket's status from the issue tracker. */
+export function readsTicketStatus(conditions: readonly Condition[]): boolean {
+    return conditions.includes("ticket-closed");
 }

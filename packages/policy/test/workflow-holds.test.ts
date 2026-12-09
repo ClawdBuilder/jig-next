@@ -263,6 +263,19 @@ describe("tool calls", () => {
         assert.equal(check(tool("jira", { action: "create" }), state), undefined);
     });
 
+    test("a hold on a merge or a closed ticket names its next step", () => {
+        const merged = stateWith([hold({ until: "pull-request-merged", calls: ["release"] })]);
+        assert.match(
+            check(tool("release", { action: "create" }), merged)?.reason ?? "",
+            /waits for pull-request-merged, which is not met yet\. Next: get the pull request merged, then workflow status\./,
+        );
+        const closed = stateWith([hold({ until: "ticket-closed", calls: ["release"] })]);
+        assert.match(
+            check(tool("release", { action: "create" }), closed)?.reason ?? "",
+            /waits for ticket-closed, which is not met yet\. Next: close the ticket in the issue tracker, then workflow status\./,
+        );
+    });
+
     test("the folder is the call's dir, else its working folder; repo names one too", () => {
         assert.equal(check(tool("pr", { action: "create", dir: repo }, root), state)?.decision, "deny");
         assert.equal(check(tool("pr", { action: "create", dir: other }, root), state), undefined);

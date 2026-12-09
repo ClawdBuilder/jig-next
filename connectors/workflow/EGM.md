@@ -19,9 +19,14 @@ Parent: [root](../../EGM.md).
 - `recordReviewApproval(jig, payload)`: a branch approval from the review page with exact commits in `covered` is
   recorded as `state.reviews[root] = { head, at, summary }` in every workflow that binds a covered repository (only the
   event's ticket, when it names one), then the holds file is written again. Any other payload changes nothing.
+- **Conditions** (`CONDITIONS`, a closed list): `notes-updated`, `plan-approved`, `tests-pass-at-head`, `review-done`,
+  `pull-request-open`, `checks-pass`, `pull-request-merged`, `ticket-closed`, `scenarios-pass`, `you-approve`. Repository
+  conditions are decided for each bound repository (`REPOSITORY_CONDITIONS`: the tests, review, pull request and checks
+  ones, and `pull-request-merged`); of those, `tests-pass-at-head`, `review-done` and `checks-pass` belong to one commit
+  (`HEAD_CONDITIONS`, written with `metAt`). `ticket-closed` is about the ticket.
 - `WORKFLOW_VERSION`, `recordReviewApproval`, `validateWorkflowSection`, `settingsFrom`, `parseWorkflow`, `CONDITIONS`, `parsePlan`,
   `chooseJava`, `ACTION_NAMES`, `TOOL_NAME`, `GATE_NAME`, and their types.
-- **Actions** (`usesFolder: true`, so the gateway adds `dir`; `sequential`): `list`, `status` (local reads); `start`
+- **Actions** (`usesFolder: true`, so the gateway adds `dir`; `sequential`): `list`, `status` (reads: files and git, `gh` for pull requests, one GET for the ticket's status); `start`
   (`always: "ask"` with `replace`), `bind`, `submit_plan` and `review` (`always: "ask"`, review screen), `test`
   (`atLeast: "ask"` when no sandbox can run it or a `tests` entry is `outside`, so session allow and user rules apply), `scenario`, `waive` (`always: "ask"`),
   `advance` (`always: "ask"` when the stage lists `you-approve`), `back`. All local writes.
@@ -33,12 +38,25 @@ Parent: [root](../../EGM.md).
   scenario, waive), `actions-checks.ts` (test, review), `actions-stages.ts` (advance, back).
 - Decisions: `definition.ts`, `load.ts`, `plan.ts`, `conditions.ts`, `holds.ts`, `gate.ts`.
 - Facts: `store.ts` (state files), `ticket.ts` (the ticket folder), `repos.ts` (git), `forge.ts` (`gh pr view`),
-  `tests.ts` and `java.ts` (test commands and the JDK for Gradle), `config.ts`, `work.ts`, `values.ts`.
+  `ticket-status.ts` (the ticket's status from the issue tracker), `tests.ts` and `java.ts` (test commands and the JDK
+  for Gradle), `config.ts`, `work.ts`, `values.ts`.
 
 ## Invariants
 
 - **Imports**: its own files, `@clawdbuilder/jig-{protocol,policy,runtime}` and `node:` modules. No Pi, no MCP, no other
   connector. The hook bundle never takes this package on.
+- **The ticket's status is read through Jig's HTTP, from another connector's section, without importing it.**
+  `ticket-status.ts` reads `jig.config.section("jira")` as data, as `forge.ts` reads `git`'s, and sends one GET with
+  `jig.http.request`, naming where the credential comes from (a secret reference, a sign-in service or a transport from the
+  section's `auth`). Jig reads the credential and sends the request: this connector never holds a value, and refuses a
+  section whose `auth` is not a reference, a name or a transport. It is a read, bounded to 10 s (a locked secret store
+  included), and never asks the person. It copies the section's few auth shapes (the jira connector's `http.ts`): change
+  both together. With no `jira` section nothing is sent and `ticket-closed` is not met.
+- **`ticket-closed` is met only by a read that worked.** The stored `ticketStatus` keeps the last `name` and `category`
+  with the time they were read; a failed read adds `error` and keeps them for the workbench, but the condition is not met
+  while the latest attempt failed. The category's key is compared, never the name.
+- **A merge stands.** `pull-request-merged` is not a condition about HEAD. A merge read for the ticket's branch is not
+  replaced by a reading of another branch with no merge (the person went back to `main`).
 - **No claim of the agent's counts.** Every condition is decided from a record this connector made (a test run, an
   approval through Jig's question) compared with the repository or the plan as it is now: a test or review result
   belongs to a full commit, a plan approval to a SHA-256 fingerprint, a scenario result to the hash of its text.
@@ -58,7 +76,8 @@ Parent: [root](../../EGM.md).
 ## Side effects
 
 Writes the ticket folder (on `start`), the state files and the holds file; runs git, `gh` and test commands; may add a
-worktree (`bind` with `worktree`). Emits `JIG_EVENTS.stageDone` on `jig.events` for each start, advance and back, and
+worktree (`bind` with `worktree`). `status` (and `advance`, from a stage that needs `ticket-closed`) sends one HTTPS GET
+to the `jira` section's site through `jig.http.request`. Emits `JIG_EVENTS.stageDone` on `jig.events` for each start, advance and back, and
 sets the session's ticket (`setTicket`). Listens for `JIG_EVENTS.reviewApproved` and writes the state and holds files
 when it covers a bound repository.
 
@@ -66,4 +85,5 @@ when it covers a bound repository.
 
 - Run: `node --test connectors/workflow/test/*.test.ts` (real git; `gh` and the sandbox are made up)
 - Run: `npm run check`
-- Not run by any test of this folder: a real `gh` against GitHub, or a real sandbox.
+- Not run by any test of this folder: a real `gh` against GitHub, a real Jira (its answer is made up, and so is Jig's
+  HTTP), or a real sandbox.

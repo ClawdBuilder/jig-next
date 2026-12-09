@@ -97,6 +97,32 @@ export function repoStateOf(repo: UiRepoStatus): { text: string; tone: Tone } {
   return { text: "no tests yet", tone: "quiet" };
 }
 
+/** The ticket's status in the issue tracker for a card: its name, and when it was read for the tooltip. Nothing until a read has worked. */
+export function statusBoxOf(ticket: UiTicket, now: number = Date.now()): { text: string; title: string } | undefined {
+  const status = ticket.ticketStatus;
+  if (status === undefined) return undefined;
+  const failed = status.error === undefined ? "" : `. The latest read failed: ${status.error}`;
+  return { text: status.name, title: `Status in the issue tracker, read ${formatAgo(status.at, now)}${failed}` };
+}
+
+/**
+ * Where the ticket and the work disagree, in plain words, for the card's "!": a pull request is merged or the workflow is at
+ * its last stage but the tracker's category is not done, or the category is done but the workflow is not at its last stage.
+ * Nothing when they agree, when the tracker was never read, or when the workflow's stages are not known (the last one cannot
+ * be told from the history alone).
+ */
+export function mismatchOf(ticket: UiTicket): string | undefined {
+  const status = ticket.ticketStatus;
+  const workflow = ticket.workflow;
+  if (status === undefined || workflow === undefined) return undefined;
+  const last = workflow.stages.length === 0 ? undefined : workflow.stages[workflow.stages.length - 1] === workflow.stage;
+  const merged = ticket.repos.some((repo) => repo.pullRequest?.state?.toUpperCase() === "MERGED");
+  if (status.category.toLowerCase() === "done") return last === false ? "Ticket closed, work not at its last stage" : undefined;
+  if (merged && last === true) return "PR merged and last stage reached, ticket not closed";
+  if (merged) return "PR merged, ticket not closed";
+  return last === true ? "Last stage reached, ticket not closed" : undefined;
+}
+
 /** One column of the board: the tickets in one stage. `gone` marks a stage the workflow no longer has. */
 export interface BoardColumn {
   stage: string;
@@ -168,6 +194,8 @@ export function fingerprint(ticket: UiTicket): string {
     workflow?.history.length,
     workflow?.planApproved?.at,
     ticket.problem,
+    ticket.ticketStatus?.name,
+    ticket.ticketStatus?.category,
     ticket.holds.map((hold) => [hold.until, ...hold.calls]),
     ticket.repos.map((repo) => [
       repo.tests?.head,

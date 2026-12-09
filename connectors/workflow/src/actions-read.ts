@@ -1,15 +1,18 @@
 // The actions that read: `list`, the workflows that loaded and the files that did not; and `status`, where a ticket's
-// work is and what is missing, or every active workflow. `status` also reads pull requests when a condition needs them,
-// saves what it read, and writes the holds again, so a moved HEAD or a new pull request counts at once.
+// work is and what is missing, or every active workflow. `status` also reads pull requests when a condition needs them
+// and the ticket's status from the issue tracker, saves what it read, and writes the holds again, so a moved HEAD, a new
+// pull request or a closed ticket counts at once.
 import type { ActiveWorkflowHold } from "@clawdbuilder/jig-policy";
-import { evaluateAll, evidenceFor, readsPullRequests } from "./conditions.ts";
+import { evaluateAll, evidenceFor } from "./conditions.ts";
+import type { Evidence, TicketStatusView } from "./conditions.ts";
 import type { Condition, Workflow } from "./definition.ts";
 import { syncHolds } from "./holds.ts";
 import type { Reply } from "./planned.ts";
 import { readState, tickets, writeState } from "./store.ts";
-import type { WorkflowState } from "./store.ts";
+import type { PullRequestReading, WorkflowState } from "./store.ts";
 import { ticketKey } from "./ticket.ts";
-import { indented, short } from "./values.ts";
+import { worthSaving } from "./ticket-status.ts";
+import { ago, indented, short } from "./values.ts";
 import { started, suggestion } from "./work.ts";
 import type { Work } from "./work.ts";
 
@@ -76,23 +79,39 @@ function holdLines(holds: readonly ActiveWorkflowHold[], ticket: string): string
         });
 }
 
-/** Saves the pull requests a status or an advance read, when they changed. */
-export function saveReadings(
-    work: Work,
-    state: WorkflowState,
-    fresh: ReadonlyMap<string, WorkflowState["pullRequests"][string]>,
-): void {
-    if (fresh.size === 0) return;
-    const same = [...fresh].every(([root, reading]) => {
+/** A merge stays: a reading of another branch with no merge in it (the person went back to main) does not replace it. */
+function keptMerge(was: PullRequestReading | undefined, now: PullRequestReading): boolean {
+    return was?.pr?.state === "MERGED" && was.branch !== now.branch && now.pr?.state !== "MERGED";
+}
+
+/** Saves what a status or an advance read, the pull requests and the ticket's status, when it changed. */
+export function saveReadings(work: Work, state: WorkflowState, evidence: Evidence): void {
+    const { fresh } = evidence;
+    const pulls = [...fresh].filter(([root, reading]) => !keptMerge(state.pullRequests[root], reading));
+    const same = pulls.every(([root, reading]) => {
         const { at: _a, ...now } = reading;
         const { at: _b, ...was } = state.pullRequests[root] ?? { at: "" };
         return JSON.stringify(now) === JSON.stringify(was);
     });
-    if (same) return;
+    const status = evidence.freshTicketStatus();
+    const statusChanged = status !== undefined && worthSaving(state.ticketStatus, status);
+    if (same && !statusChanged) return;
     writeState(work.places.stateDir, {
         ...state,
-        pullRequests: { ...state.pullRequests, ...Object.fromEntries(fresh) },
+        pullRequests: same ? state.pullRequests : { ...state.pullRequests, ...Object.fromEntries(pulls) },
+        ...(statusChanged ? { ticketStatus: status } : {}),
     });
+}
+
+/** The ticket's status for `status`: what the tracker said and how long ago, or why it could not be read. Nothing when
+ *  there is no `jira` section: the person did not ask for the tracker. */
+function statusLines(view: TicketStatusView, now: Date): string[] {
+    const { reading } = view;
+    if (reading === undefined) {
+        return view.error === undefined || view.notSetUp === true ? [] : [`Ticket status: not read (${view.error})`];
+    }
+    const said = `${reading.name}${reading.category === "done" ? " (done)" : ""}, read ${ago(reading.at, now)}`;
+    return [`Ticket status: ${said}${view.error === undefined ? "" : `; the latest read failed: ${view.error}`}`];
 }
 
 async function ticketStatus(work: Work, ticket: string): Promise<Reply> {
@@ -113,12 +132,16 @@ async function ticketStatus(work: Work, ticket: string): Promise<Reply> {
         settings: work.settings,
         state,
         stage,
-        live: readsPullRequests(wanted),
+        // Reads are lazy: only a condition that needs the forge reads it, but the ticket's status is always refreshed.
+        live: true,
         now: work.now,
         ...(work.signal === undefined ? {} : { signal: work.signal }),
     });
-    const results = await evaluateAll([...stage.exit, ...wanted], evidence);
-    saveReadings(work, state, evidence.fresh);
+    const [results, tracker] = await Promise.all([
+        evaluateAll([...stage.exit, ...wanted], evidence),
+        evidence.ticketStatus(),
+    ]);
+    saveReadings(work, state, evidence);
     const holds = await syncHolds(work);
 
     const last = index === workflow.stages.length - 1;
@@ -126,6 +149,7 @@ async function ticketStatus(work: Work, ticket: string): Promise<Reply> {
         `${ticket} · ${workflow.name} · stage ${index + 1} of ${workflow.stages.length}: ${stage.id}`,
         ...(stage.goal === undefined ? [] : [`Goal: ${stage.goal}`]),
         `Ticket folder: ${files.dir} (notes.md, plan.md)`,
+        ...statusLines(tracker, work.now()),
         ...(stage.tools === undefined ? [] : [`Tools for this stage: ${stage.tools.join(", ")}`]),
     ];
     const missing: Condition[] = [];
@@ -144,7 +168,9 @@ async function ticketStatus(work: Work, ticket: string): Promise<Reply> {
     lines.push(state.repos.length === 0 ? "No repository is bound: workflow bind adds one." : "Repositories:");
     for (const view of repos) {
         const tree = view.clean === undefined ? "tree unknown" : view.clean ? "tree clean" : "uncommitted changes";
-        const pr = (evidence.fresh.get(view.root) ?? state.pullRequests[view.root])?.pr;
+        const stored = state.pullRequests[view.root];
+        const fresh = evidence.fresh.get(view.root);
+        const pr = (fresh === undefined || keptMerge(stored, fresh) ? stored : fresh)?.pr;
         lines.push(
             `  ${view.name} (${view.root}) ${view.branch === undefined ? "detached" : `on ${view.branch}`} at ${short(view.head)}, ${tree}` +
                 (pr === undefined ? "" : `, pull request #${pr.number} ${pr.state.toLowerCase()}`),
@@ -159,6 +185,7 @@ async function ticketStatus(work: Work, ticket: string): Promise<Reply> {
             missing,
             holds: holds.filter((hold) => hold.ticket === ticket),
             repos: repos.map((view) => ({ root: view.root, branch: view.branch, head: view.head, clean: view.clean })),
+            ...(tracker.reading === undefined ? {} : { ticketStatus: tracker.reading }),
         },
         facts: { missing: missing.length, held: held.length },
     };

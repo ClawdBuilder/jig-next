@@ -12,6 +12,8 @@ export const CONDITIONS = [
     "review-done",
     "pull-request-open",
     "checks-pass",
+    "pull-request-merged",
+    "ticket-closed",
     "scenarios-pass",
     "you-approve",
 ] as const;
@@ -24,9 +26,10 @@ export const REPOSITORY_CONDITIONS: ReadonlySet<Condition> = new Set([
     "review-done",
     "pull-request-open",
     "checks-pass",
+    "pull-request-merged",
 ]);
 
-/** Repository conditions that hold for one commit: a new commit ends them. */
+/** Repository conditions that hold for one commit: a new commit ends them. A merge is not one: it stays merged. */
 export const HEAD_CONDITIONS: ReadonlySet<Condition> = new Set(["tests-pass-at-head", "review-done", "checks-pass"]);
 
 export function isCondition(value: unknown): value is Condition {

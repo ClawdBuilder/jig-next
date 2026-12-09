@@ -34,6 +34,8 @@ branch and binds that; change the code there. Holds, tests and reviews apply onl
 | `review-done` | committing, then `review` (or the `review` tool's browser review, approved with the person's passkey) | the person's approval of the change at those commits |
 | `pull-request-open` | pushing, then opening it with `pr create` | the open pull request of the branch, read with `gh` |
 | `checks-pass` | pushing, then waiting for CI; `status` reads the checks | every check passed at HEAD |
+| `pull-request-merged` | the pull request being merged (usually the person's step); `status` reads it | `gh` says the branch's pull request is MERGED; a later commit does not undo it |
+| `ticket-closed` | the ticket being closed in Jira (the person's step); `status` reads it | Jira's status category is done, whatever the status is called; with no `jira` section it cannot be met |
 | `scenarios-pass` | running each scenario, then `scenario` (or `waive`) | each pass with what you observed, or the person's waiver |
 | `you-approve` | `advance` | the person's yes to moving on, with the evidence in view |
 
