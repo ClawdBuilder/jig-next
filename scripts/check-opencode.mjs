@@ -6,7 +6,8 @@
 //      code and imports only a few Node built-ins, and the gateway names no OpenCode;
 //   3. `dist/jig-sandbox-proxy.mjs` starts on its own and says where it listens;
 //   4. `dist/jig-gateway.mjs` speaks MCP over stdio with the arguments setup writes: `initialize`, then `tools/list` gives
-//      jig, jira, logs, pr, release and workflow, and review too when the OS sandbox works here, and `jig status` answers;
+//      api, ci, deploy, jig, jira, logs, mongo, pr, release, runtime and workflow, and review too when the OS sandbox
+//      works here, and `jig status` answers;
 //   5. a fresh Node with an isolated home imports `dist/jig-plugin.js`, hands its default export a fake OpenCode `ctx`,
 //      and checks the pinned MCP server, `execute.before` (protected paths, codemode `execute`, a V4A patch that reaches
 //      out, a workflow hold, a workspace read), `create.before` (credentials stripped, the command left as it was, the
@@ -70,7 +71,7 @@ const NOT_IN_PLUGIN = [
 /** The only modules the plugin may import: Node built-ins with no network in them. */
 const PLUGIN_IMPORTS = new Set(["node:child_process", "node:crypto", "node:fs", "node:os", "node:path", "node:url"]);
 const NOT_IN_GATEWAY = ["@opencode", "@earendil-works", "typebox"];
-const TOOLS = ["api", "jig", "jira", "logs", "mongo", "pr", "release", "workflow"];
+const TOOLS = ["api", "ci", "deploy", "jig", "jira", "logs", "mongo", "pr", "release", "runtime", "workflow"];
 const requireSandbox = process.env.JIG_REQUIRE_SANDBOX === "1";
 const keep = process.argv.includes("--keep");
 
@@ -257,6 +258,11 @@ async function checkGateway(gatewayFile, { env, cwd, configDir }) {
         const api = await request(5, "tools/call", { name: "api", arguments: { action: "list" } });
         if (api.result?.isError === true || !JSON.stringify(api.result).includes("listCheckItems")) {
             throw new Error(`api did not list the YAML collection: ${JSON.stringify(api)}`);
+        }
+        // ops loads with no CLI in the way, and with no section it says what to set up.
+        const ops = await request(6, "tools/call", { name: "ci", arguments: { action: "services" } });
+        if (ops.result?.isError !== true || !JSON.stringify(ops.result).includes('\\"ops\\" section')) {
+            throw new Error(`ops with no section did not name its section: ${JSON.stringify(ops)}`);
         }
     } finally {
         child.stdin.end();

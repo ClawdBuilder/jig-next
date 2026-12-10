@@ -22,6 +22,7 @@
         "@clawdbuilder/jig-logs": "0.1.2",
         "@clawdbuilder/jig-mongo": "0.1.2",
         "@clawdbuilder/jig-opencode": "0.1.2",
+        "@clawdbuilder/jig-ops": "0.1.2",
         "@clawdbuilder/jig-pi": "0.1.2",
         "@clawdbuilder/jig-policy": "0.1.2",
         "@clawdbuilder/jig-protocol": "0.1.2",

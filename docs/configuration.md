@@ -44,7 +44,7 @@ entry is left out and the valid ones are kept. **While there is any problem, onl
 
 Top-level keys the policy engine knows: `extends`, `environments`, `rules`, `classify`, `protectedPaths`,
 `maskFields`, `secrets`, `sections` and `$schema`. **Every other key is a section**, read by the part of Jig it
-names (`git`, `logs`, `jira`, `workflow`, `review`, `mongo`, `api`, `transports`, `upstreams`, `connectors`, `skills`). Sections can
+names (`git`, `logs`, `jira`, `workflow`, `review`, `mongo`, `api`, `ops`, `transports`, `upstreams`, `connectors`, `skills`). Sections can
 also be nested under `"sections": { … }`. Because any key may be a section, a misspelt policy key is not reported as
 one: check `jig status`.
 
@@ -306,7 +306,7 @@ Loading a connector runs its code. One that fails to load becomes a line in `jig
 ## `skills`
 
 What `jig skills sync` copies into each agent. The skills of Jig's built-in connectors come without a line here:
-`git-forge`, `workflow` and `review` always, and `jira`, `logs`, `mongo` and `api` while `jig.json` or a file it extends has
+`git-forge`, `workflow` and `review` always, and `jira`, `logs`, `mongo`, `api` and `ops` while `jig.json` or a file it extends has
 that section. The `skills` section adds
 to them:
 
@@ -348,5 +348,6 @@ tools that differ a little from what its skills say, until both are updated.
 | `review` | `review` | [connectors/review](../connectors/review/README.md) |
 | `mongo` | `mongo` | [connectors/mongo](../connectors/mongo/README.md) |
 | `api` | `api` | [connectors/api](../connectors/api/README.md) |
+| `ops` | `ci`, `deploy`, `runtime` | [connectors/ops](../connectors/ops/README.md) |
 
 An invalid section is not used at all: the tool says what is wrong instead of running half configured.

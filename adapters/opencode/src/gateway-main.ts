@@ -13,6 +13,7 @@ import { createJiraConnector } from "@clawdbuilder/jig-jira";
 import { createLogsConnector } from "@clawdbuilder/jig-logs";
 import { runGatewayMain } from "@clawdbuilder/jig-gateway";
 import { createMongoConnector } from "@clawdbuilder/jig-mongo";
+import { createOpsConnector } from "@clawdbuilder/jig-ops";
 import { loadPolicyConfig, readRolePolicy, resolveConfigFile, stateDir } from "@clawdbuilder/jig-policy";
 import type { ConnectorModule } from "@clawdbuilder/jig-protocol";
 import { createReviewConnector } from "@clawdbuilder/jig-review";
@@ -29,6 +30,7 @@ const connectors = [
     createWorkflowConnector(),
     createMongoConnector(),
     createApiConnector(),
+    createOpsConnector(),
 ];
 
 /** Starts the OS sandbox for the session's folder, and says whether `review` may run beside it. */

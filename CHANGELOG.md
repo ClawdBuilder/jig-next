@@ -4,6 +4,33 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
+### CI, deploys and runtime
+
+- `@clawdbuilder/jig-ops`: the `ci`, `deploy` and `runtime` tools, built into the Claude Code, OpenCode and Pi gateways, over
+  a service catalog in the `ops` section of `jig.json`. A call names a service and an environment; the catalog gives the
+  cluster, the project, the release and the address. `ci` reads GitHub Actions, GitLab CI, Jenkins and Concourse (`services`,
+  `status`, `runs`, `run`, `log`) and asks before a `rerun` or a `trigger`. `deploy` plans, deploys with Helm or
+  `kubectl set image`, reads version pins in a control repository, and rolls back, in test environments only, after a preview
+  with the exact command. `runtime` reads pods, rollouts, logs, events and health.
+- Nothing is deployed to production. A deploy, rollback, rerun or trigger in production is refused before anyone is asked
+  and again when it runs, and so is a deploy whose context and namespace, or Helm release, a production environment also
+  uses. A rerun or trigger of a service whose CI names no `ci.environment` is judged in the most restricted environment of
+  the service, so a pipeline that may deploy production meets the floor instead of an "ask".
+- `ci status` takes `waitFor: "finished"` and `timeoutSec` (at most 300) to wait for a run to end, and `runtime rollout`
+  takes `waitFor`. There is no `watch` action and no background watch yet; the `ops-ci` and `ops-rollout` watch kinds are
+  registered for the day Jig runs them. `ops.watch` and `ops.artifacts` are checked and not used.
+- A Helm chart is `oci://` or `repo/name` with a `chartVersion`, or an absolute path outside every folder the agent can
+  write; so is a values file. Its bytes are part of the preview. A kubeconfig is `runtime.kubernetes.kubeconfig` or an
+  absolute `KUBECONFIG` that the agent cannot write, and `ops.passEnv` names the variables a cloud sign-in needs.
+- `ci.trigger.parameters` is an allowlist of parameter names, each with an anchored pattern; nothing is allowed by
+  default, and names that change how a pipeline runs are refused even when listed. A preview shows each parameter in full.
+- `gh`, `kubectl` and `helm` run in the filesystem root with Jig's short environment, not in the agent's folder.
+- CI logs, check and job names, pod logs, events, health answers and the output of helm and kubectl come between marker
+  lines tagged with a random word, with a warning that they are data, and are cut to a budget. A health check in a pod
+  asks first and runs only in local and test environments.
+- The `ops` skill (with references for `ci`, `deploy`, `runtime` and the catalog) is synced while `jig.json` has an `ops`
+  section.
+
 ### Saved API requests
 
 - `@clawdbuilder/jig-api`: the `api` tool, built into the Claude Code, OpenCode and Pi gateways. It runs the saved requests

@@ -257,6 +257,11 @@ export interface JigApi {
         /** Runs a shell command in the sandbox, as `bash` would. Rejects when `canRun` is false, so a plugin never runs a
          *  command outside the sandbox by asking for the sandbox. */
         run(command: string, options: SandboxRunOptions): Promise<SandboxRunResult>;
+        /** Whether a command in the sandbox can write this real path (absolute, links followed), as `exec.run` asks before
+         *  it runs a program: false when no sandbox is active, true when the sandbox cannot answer. A connector asks it
+         *  before it hands a file to a program that reads it as code or configuration (a Helm chart, a kubeconfig).
+         *  Always present in a Jig runtime; optional here only so that a test's stand-in need not have it. */
+        canWrite?(real: string): boolean;
     };
 
     /** Checks other plugins add to every call. See `Gate`. */

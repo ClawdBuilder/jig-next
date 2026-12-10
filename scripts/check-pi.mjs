@@ -5,7 +5,8 @@
 //      (`dist/review-web/index.html`) is beside it, no `test/` or `EGM.md` slipped in, and the bundle names no Pi
 //      (`@earendil-works`), no `typebox` and no MCP SDK;
 //   3. a fresh Node with an isolated home imports the bundle, hands it a fake Pi `ExtensionAPI`, and runs
-//      `session_start`, the `jig` status tool, `api list` over a YAML collection, a `tool_call` to a protected path (blocked), a workspace `read` (allowed),
+//      `session_start`, the `jig` status tool, `api list` over a YAML collection, `ci services` with no `ops` section, a
+//      `tool_call` to a protected path (blocked), a workspace `read` (allowed),
 //      a `tool_call` of Jig's `bash` (judged and frozen, never left to the runtime), one `bash` command (run in the OS
 //      sandbox with `structuredContent`, or refused with the fix where this machine has no sandbox), a `tool_result` with a
 //      secret in it (redacted), a `turn_end` and `session_shutdown`;
@@ -38,8 +39,22 @@ const REQUIRED_FILES = [
     "src/extension-main.ts",
 ];
 const FORBIDDEN_TOKENS = ["@earendil-works", "typebox", "@modelcontextprotocol/"];
-// Jig's eight tools, and its `bash` in place of Pi's.
-const TOOLS = ["api", "bash", "jig", "jira", "logs", "mongo", "pr", "release", "review", "workflow"];
+// Jig's twelve tools, and its `bash` in place of Pi's.
+const TOOLS = [
+    "api",
+    "bash",
+    "ci",
+    "deploy",
+    "jig",
+    "jira",
+    "logs",
+    "mongo",
+    "pr",
+    "release",
+    "review",
+    "runtime",
+    "workflow",
+];
 const keep = process.argv.includes("--keep");
 
 function run(file, args, options = {}) {
@@ -137,6 +152,7 @@ await emit("session_start", { reason: "startup" });
 const status = await tools.get("jig").execute("t1", { action: "status" }, undefined, undefined, ctx);
 const mongo = await tools.get("mongo").execute("t8", { action: "access", environment: "staging" }, undefined, undefined, ctx);
 const apiList = await tools.get("api").execute("t9", { action: "list" }, undefined, undefined, ctx);
+const opsList = await tools.get("ci").execute("t10", { action: "services" }, undefined, undefined, ctx);
 const secretRead = await emit("tool_call", {
     toolName: "read",
     toolCallId: "t2",
@@ -178,6 +194,7 @@ console.log(JSON.stringify({
     late,
     mongo,
     apiList,
+    opsList,
     statuses,
     leaked: JSON.stringify(cleaned).includes(token),
 }));
@@ -212,6 +229,9 @@ function checkLifecycle(bundle, { env, cwd, home, stateDir }) {
     const apiText = seen.apiList?.content?.[0]?.text ?? "";
     if (seen.apiList?.isError === true || !apiText.includes("listCheckItems"))
         fail("api did not list the YAML collection");
+    const opsText = seen.opsList?.content?.[0]?.text ?? "";
+    if (seen.opsList?.isError !== true || !opsText.includes('"ops" section'))
+        fail("ops with no section did not name it");
     const day = new Date().toISOString().slice(0, 10);
     const file = path.join(stateDir, "records", `${day}.jsonl`);
     if (!existsSync(file)) throw new Error(`no records file at ${file}`);

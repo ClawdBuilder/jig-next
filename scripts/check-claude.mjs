@@ -8,9 +8,9 @@
 //      workflow holds another process wrote to the state folder: a write and `git push` in a held folder are denied
 //      while a read there still goes;
 //   4. `dist/jig-gateway.mjs` starts over stdio MCP with no `node_modules`, lists `jig`, `jira`, `logs`, `mongo`, `api`,
-//      `pr`, `release`, `review` and `workflow`, answers `jig status` cleanly, says `mongo` needs its section, lists an
-//      OpenAPI collection written as YAML through `api`, and exits 0 when stdin closes; the review page it serves
-//      (`dist/review-web`) is in the tarball, and `socks` and `yaml` are bundled.
+//      `ci`, `deploy`, `runtime`, `pr`, `release`, `review` and `workflow`, answers `jig status` cleanly, says `mongo` and
+//      `ops` need their sections, lists an OpenAPI collection written as YAML through `api`, and exits 0 when stdin closes;
+//      the review page it serves (`dist/review-web`) is in the tarball, and `socks` and `yaml` are bundled.
 //   node scripts/check-claude.mjs [--keep]
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -56,6 +56,8 @@ const FORBIDDEN_HOOK_TOKENS = [
     "createMongoConnector",
     "jig-api",
     "createApiConnector",
+    "jig-ops",
+    "createOpsConnector",
     // esbuild names each bundled source file in a comment, so this finds any connector's code.
     "connectors/",
 ];
@@ -259,7 +261,20 @@ async function checkGateway(gatewayFile, { env, cwd, configDir }) {
         const listed = await request(2, "tools/list", {});
         if (listed.error !== undefined) throw new Error(`tools/list failed: ${JSON.stringify(listed.error)}`);
         names = (listed.result?.tools ?? []).map((tool) => tool.name).sort();
-        for (const required of ["api", "jig", "jira", "logs", "mongo", "pr", "release", "review", "workflow"]) {
+        for (const required of [
+            "api",
+            "ci",
+            "deploy",
+            "jig",
+            "jira",
+            "logs",
+            "mongo",
+            "pr",
+            "release",
+            "review",
+            "runtime",
+            "workflow",
+        ]) {
             if (!names.includes(required)) {
                 throw new Error(`gateway did not list ${required}; listed: ${names.join(", ")}`);
             }
@@ -281,6 +296,11 @@ async function checkGateway(gatewayFile, { env, cwd, configDir }) {
         const api = await request(5, "tools/call", { name: "api", arguments: { action: "list" } });
         if (api.result?.isError === true || !JSON.stringify(api.result).includes("listCheckItems")) {
             throw new Error(`api did not list the YAML collection: ${JSON.stringify(api)}`);
+        }
+        // ops loads with no CLI in the way, and with no section it says what to set up.
+        const ops = await request(6, "tools/call", { name: "ci", arguments: { action: "services" } });
+        if (ops.result?.isError !== true || !JSON.stringify(ops.result).includes('\\"ops\\" section')) {
+            throw new Error(`ops with no section did not name its section: ${JSON.stringify(ops)}`);
         }
     } finally {
         child.stdin.end();

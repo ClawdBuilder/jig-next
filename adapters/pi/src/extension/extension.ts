@@ -8,6 +8,7 @@ import { createGitForgeConnector } from "@clawdbuilder/jig-git-forge";
 import { createJiraConnector } from "@clawdbuilder/jig-jira";
 import { createLogsConnector } from "@clawdbuilder/jig-logs";
 import { createMongoConnector } from "@clawdbuilder/jig-mongo";
+import { createOpsConnector } from "@clawdbuilder/jig-ops";
 import type { ConnectorModule } from "@clawdbuilder/jig-protocol";
 import { createReviewConnector } from "@clawdbuilder/jig-review";
 import type { ManagedSandbox } from "@clawdbuilder/jig-sandbox";
@@ -29,7 +30,7 @@ export interface JigPiOptions {
     now?: () => Date;
     /** The file Pi loaded the extension from. Default: this module's own file. Tests name the file they pretend to be. */
     selfSource?: string;
-    /** Makes the connectors of one session. Default: `git-forge`, `logs`, `jira`, `workflow`, `review`, `mongo` and `api`. */
+    /** Makes the connectors of one session. Default: `git-forge`, `logs`, `jira`, `workflow`, `review`, `mongo`, `api` and `ops`. */
     connectors?: () => ConnectorModule[];
     /** Makes the OS sandbox of one session. Default: jig-sandbox. Tests give one that needs no bwrap. */
     sandbox?: (input: PiSandboxInput) => ManagedSandbox;
@@ -49,6 +50,7 @@ export const builtInConnectors = (): ConnectorModule[] => [
     createReviewConnector(),
     createMongoConnector(),
     createApiConnector(),
+    createOpsConnector(),
 ];
 
 function realOf(file: string): string {
