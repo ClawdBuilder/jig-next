@@ -61,7 +61,7 @@ describe("arguments", () => {
 
 describe("version and help", () => {
     test("--version is the package's version, as text or JSON", async () => {
-        assert.match(CLI_VERSION, /^\d+\.\d+\.\d+$/);
+        assert.match(CLI_VERSION, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
         for (const argv of [["--version"], ["-v"], ["doctor", "--version"]]) {
             const result = await run(argv);
             assert.deepEqual([result.code, result.stdout], [0, `jig ${CLI_VERSION}\n`]);

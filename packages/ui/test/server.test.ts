@@ -398,7 +398,7 @@ describe("the API", () => {
         assert.equal((await ask(port, { path: "/api/nope", headers: bearer(token) })).status, 404);
         assert.match(
             (await ask(port, { path: "/api/meta", headers: bearer(token) })).json().version,
-            /^\d+\.\d+\.\d+$/,
+            /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/,
         );
     });
 

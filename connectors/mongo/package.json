@@ -1,6 +1,6 @@
 {
     "name": "@clawdbuilder/jig-mongo",
-    "version": "0.1.2",
+    "version": "0.2.0-beta.1",
     "private": true,
     "description": "MongoDB connector for Jig: reads behind access lists and an index check, writes to test environments after a preview.",
     "type": "module",
@@ -13,8 +13,8 @@
         "./skills/*": "./skills/*"
     },
     "dependencies": {
-        "@clawdbuilder/jig-protocol": "0.1.2",
-        "@clawdbuilder/jig-runtime": "0.1.2",
+        "@clawdbuilder/jig-protocol": "0.2.0-beta.1",
+        "@clawdbuilder/jig-runtime": "0.2.0-beta.1",
         "mongodb": "7.8.0",
         "socks": "2.8.10"
     },

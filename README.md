@@ -5,9 +5,10 @@ and writes, shell commands and MCP tools. Reads go on. Writes that matter ask a 
 A floor holds whatever the settings say: production writes, credential files and Jig's own configuration.
 
 Jig is plain configuration (`jig.json`) plus a small engine that any agent can host. It ships with adapters for
-**Claude Code**, **Pi** and **OpenCode**, and with connectors for **GitHub and GitLab**, **log stores** and **Jira**.
+**Claude Code**, **Pi** and **OpenCode**, and with connectors for **GitHub and GitLab**, **log stores**, **Jira**,
+**ticket workflows**, **code review**, **MongoDB**, **saved API requests**, and **CI, deploys and Kubernetes**.
 
-`v0.1.0` · MIT · Node.js 22.19 or newer
+`v0.2.0-beta.1` (beta) · MIT · Node.js 22.19 or newer
 
 ## Why Jig
 
@@ -66,7 +67,41 @@ flowchart LR
 
 ## Quickstart
 
-From a checkout (the `@clawdbuilder/jig-cli` package installs the same command as `jig-v2`):
+### Install from npm (beta)
+
+```bash
+npm install -g @clawdbuilder/jig-cli@beta   # one package, nothing else to install
+alias jig=jig-v2                            # the beta's command is jig-v2, which leaves Jig v1's jig alone
+jig --version && jig doctor
+```
+
+Claude Code. Setup writes the settings; Claude Code installs the plugin from its npm package, which is also its
+marketplace:
+
+```bash
+jig setup claude-code --yes --allow-gateway-tools
+npm install -g @clawdbuilder/jig-claude-code@beta
+claude plugin marketplace add "$(npm root -g)/@clawdbuilder/jig-claude-code"
+claude plugin install jig@clawdbuilder
+```
+
+Pi. Setup lists Jig for Pi at the CLI's own version, last among Pi's packages:
+
+```bash
+jig setup pi --yes
+pi install npm:@clawdbuilder/jig-pi@0.2.0-beta.1   # installs it now; the version is the one jig --version prints
+```
+
+OpenCode. Setup points OpenCode at the plugin and gateway inside the installed CLI, so install the CLI globally
+rather than run it through `npx`:
+
+```bash
+jig setup opencode --yes
+```
+
+Then `jig doctor` checks every agent, and `jig ui` opens the read-only workbench.
+
+### From a checkout
 
 ```bash
 git clone https://github.com/ClawdBuilder/jig-next.git && cd jig-next
@@ -74,7 +109,7 @@ npm ci --ignore-scripts
 alias jig="node $PWD/packages/cli/src/main.ts"
 ```
 
-### Claude Code
+#### Claude Code
 
 ```bash
 npm run build:claude                                 # bundles the hook and the gateway into adapters/claude-code/dist
@@ -85,7 +120,7 @@ jig doctor && jig status
 jig ui                                               # the read-only workbench in your browser; Ctrl+C stops it
 ```
 
-### Pi
+#### Pi
 
 ```bash
 jig setup pi --dry-run
@@ -94,7 +129,7 @@ pi install npm:@clawdbuilder/jig-pi                  # installs it now
 jig doctor                # says whether Jig's OS sandbox works here (Linux: sudo apt install bubblewrap)
 ```
 
-### OpenCode
+#### OpenCode
 
 ```bash
 npm run build:opencode                               # the plugin, gateway, sandbox shim and proxy bundles, from a checkout

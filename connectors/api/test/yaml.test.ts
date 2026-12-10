@@ -93,7 +93,7 @@ describe("the dependency", () => {
             "yaml",
         ]);
         for (const [name, version] of Object.entries(manifest.dependencies)) {
-            assert.match(version, /^\d+\.\d+\.\d+$/, `${name} is pinned to an exact version`);
+            assert.match(version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/, `${name} is pinned to an exact version`);
         }
     });
 });

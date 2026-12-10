@@ -10,6 +10,21 @@ This page sets Jig up in Claude Code, Pi or OpenCode, checks it, and takes it ou
 
 ## Get the `jig` command
 
+### From npm (beta)
+
+```bash
+npm install -g @clawdbuilder/jig-cli@beta
+alias jig=jig-v2
+jig --version
+```
+
+The package is one bundle: it installs nothing else, and holds Jig for OpenCode, the built-in skills and the
+workbench page. During the beta its command is `jig-v2`, so that it does not take over the `jig` of Jig v1. Install it
+globally: `jig setup opencode` points OpenCode at files inside the installed package, and refuses to run from `npx`,
+whose cache npm clears.
+
+### From a checkout
+
 ```bash
 git clone https://github.com/ClawdBuilder/jig-next.git
 cd jig-next
@@ -18,12 +33,27 @@ alias jig="node $PWD/packages/cli/src/main.ts"
 jig --version
 ```
 
-The `@clawdbuilder/jig-cli` package installs the same command as `jig-v2`. Every command takes `--config-dir <dir>`
-(the folder of `jig.json`) and `--json`. `jig help <command>` explains each one.
+Either way, every command takes `--config-dir <dir>` (the folder of `jig.json`) and `--json`. `jig help <command>`
+explains each one.
 
 ## Claude Code
 
-### 1. Build the plugin
+### 1. Get the plugin
+
+From npm, the plugin is the package `@clawdbuilder/jig-claude-code`, which is also its own marketplace:
+
+```bash
+npm install -g @clawdbuilder/jig-claude-code@beta
+claude plugin marketplace add "$(npm root -g)/@clawdbuilder/jig-claude-code"
+claude plugin install jig@clawdbuilder
+```
+
+Inside Claude Code, the last two are `/plugin marketplace add <folder>`, with the folder that `npm root -g` prints
+followed by `/@clawdbuilder/jig-claude-code`, and `/plugin install jig@clawdbuilder`. `jig setup claude-code` ends
+by printing these commands for its own version, and `jig doctor` gives them as the fix while the plugin is missing.
+Skip step 3 then.
+
+From a checkout, build it:
 
 ```bash
 npm run build:claude
@@ -68,7 +98,7 @@ jig setup claude-code --yes --allow-gateway-tools --allow-domain github.com
 
 Without a terminal to answer at, setup changes nothing unless you pass `--yes`.
 
-### 3. Start Claude Code with the plugin
+### 3. Start Claude Code with the plugin (from a checkout)
 
 For one session:
 
@@ -110,9 +140,11 @@ jig setup pi --yes
 jig doctor
 ```
 
-Setup adds `npm:@clawdbuilder/jig-pi`, the Jig for Pi extension, to the end of the `packages` of Pi's
-`settings.json` (`$PI_CODING_AGENT_DIR`, else `~/.pi/agent`). It creates `jig.json` if there is none. It runs no
-`pi install` and reaches no network. To install the package at once, run `pi install npm:@clawdbuilder/jig-pi`.
+Setup adds `npm:@clawdbuilder/jig-pi@<version>`, the Jig for Pi extension at the CLI's own version, to the end of the
+`packages` of Pi's `settings.json` (`$PI_CODING_AGENT_DIR`, else `~/.pi/agent`). It creates `jig.json` if there is
+none. It runs no `pi install` and reaches no network. To install the package at once, run
+`pi install npm:@clawdbuilder/jig-pi@<version>` with the version `jig --version` prints. The extension and the CLI read
+the same files and are released together, so `jig doctor` warns when Pi lists another version, or none.
 
 Inside Pi, the extension reads the same `jig.json` as every other Jig command, with its `extends`. It judges every
 call of Pi's file tools, shell and other extensions' tools before it runs, asks in Pi's terminal when a call needs a
@@ -139,7 +171,7 @@ the sandbox is active and its network is not `open`.
 ## OpenCode
 
 ```bash
-npm run build:opencode      # from a checkout: adapters/opencode/dist/
+npm run build:opencode      # only from a checkout: adapters/opencode/dist/. The npm package has them already
 jig setup opencode --dry-run
 jig setup opencode --yes
 jig doctor

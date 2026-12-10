@@ -4,6 +4,28 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
+## 0.2.0-beta.1 — 2026-12-10
+
+The first beta on npm: `npm install -g @clawdbuilder/jig-cli@beta`.
+
+### Packaging
+
+- Three packages are published, at one version and under the `beta` dist-tag: `@clawdbuilder/jig-cli` (the
+  `jig-v2` command, with Jig for OpenCode inside it), `@clawdbuilder/jig-pi` and `@clawdbuilder/jig-claude-code`.
+  Each is a bundle with no dependencies to install, the root `LICENSE`, and a `THIRD-PARTY-NOTICES.txt` made from
+  what the bundle holds. Every other package of the repository is private.
+- The CLI is split so that a command loads only its own code: `jig status` starts in about 50 ms and never loads the
+  UI, the gateway, the runtime or MCP. It finds the workbench page, the skills and the OpenCode bundles beside itself.
+- `jig setup pi` pins Jig for Pi to the CLI's version, and `jig doctor` warns when Pi lists another version or
+  none. `jig setup claude-code` ends with the commands that install the plugin from npm, which `jig doctor` also gives
+  while it is missing. `jig setup opencode` refuses to run from `npx`'s cache.
+- Releases come from a `v*` tag (`.github/workflows/release.yml`, [RELEASING.md](RELEASING.md)). Each package is
+  packed once, its tarball is installed and run in an empty home (`npm run check:cli` and the other `check:*`
+  scripts with `--tarball`), and those very files are published with npm provenance.
+- `scripts/set-version.mjs` changes the version everywhere at once, and `npm run check` fails when any place disagrees.
+- [Company extensions](docs/company-extensions.md#the-connector-contract-in-the-beta) states what a connector outside
+  this repository may rely on in the beta.
+
 ### Workflow
 
 - A stage may list `onStart`: up to 10 ordinary Jig tool calls that run when a ticket enters the stage (`start`,

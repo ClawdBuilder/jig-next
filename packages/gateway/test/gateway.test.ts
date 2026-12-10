@@ -41,7 +41,7 @@ describe("the jig tool", () => {
         await run(gateway, "orders", { action: "list", env: "staging" });
         await run(gateway, "orders", write("ORD-77", "live-eu"));
         const text = await status(gateway);
-        assert.match(text, /^Jig gateway \d+\.\d+\.\d+\nTools: jig, orders\n/);
+        assert.match(text, /^Jig gateway \d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\nTools: jig, orders\n/);
         assert.match(text, /orders · update · live-eu: deny, blocked \(denied\): Blocked by Jig: .*production/i);
         assert.match(text, /orders · list · staging: allow, ok/);
         assert.ok(text.indexOf("update · live-eu") < text.indexOf("list · staging"), "newest first");

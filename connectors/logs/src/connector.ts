@@ -7,7 +7,7 @@ import { LOGS_METHODS, LOGS_SETUP } from "./onboarding.ts";
 import { createLogsTool } from "./tool.ts";
 import { validateLogsSection } from "./validate.ts";
 
-export const LOGS_VERSION = "0.1.2";
+export const LOGS_VERSION = "0.2.0-beta.1";
 
 /** A person's `backend.auth` replaces a company's whole, and `auth` and `transport` drop each other. */
 const logsSection: ConnectorSectionSpec = {

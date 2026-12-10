@@ -1,6 +1,6 @@
 {
     "name": "@clawdbuilder/jig-policy",
-    "version": "0.1.2",
+    "version": "0.2.0-beta.1",
     "private": true,
     "description": "Pure, stateless Jig policy engine: config/extends loading, Operation classification, protected paths, decisions, shipped shell rules, role policy, redaction, and records.",
     "type": "module",
@@ -12,7 +12,7 @@
         ".": "./src/index.ts"
     },
     "dependencies": {
-        "@clawdbuilder/jig-protocol": "0.1.2"
+        "@clawdbuilder/jig-protocol": "0.2.0-beta.1"
     },
     "files": [
         "src/**",

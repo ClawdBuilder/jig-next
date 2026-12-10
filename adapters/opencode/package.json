@@ -1,6 +1,6 @@
 {
     "name": "@clawdbuilder/jig-opencode",
-    "version": "0.1.2",
+    "version": "0.2.0-beta.1",
     "private": true,
     "description": "Jig for OpenCode: a plugin that judges every tool call with Jig's policy engine, the Jig MCP gateway, and the adapter that detects OpenCode, sets it up and syncs skills.",
     "type": "module",
@@ -16,18 +16,18 @@
         "prepack": "npm run build"
     },
     "dependencies": {
-        "@clawdbuilder/jig-api": "0.1.2",
-        "@clawdbuilder/jig-gateway": "0.1.2",
-        "@clawdbuilder/jig-git-forge": "0.1.2",
-        "@clawdbuilder/jig-jira": "0.1.2",
-        "@clawdbuilder/jig-logs": "0.1.2",
-        "@clawdbuilder/jig-mongo": "0.1.2",
-        "@clawdbuilder/jig-ops": "0.1.2",
-        "@clawdbuilder/jig-policy": "0.1.2",
-        "@clawdbuilder/jig-protocol": "0.1.2",
-        "@clawdbuilder/jig-review": "0.1.2",
-        "@clawdbuilder/jig-sandbox": "0.1.2",
-        "@clawdbuilder/jig-workflow": "0.1.2"
+        "@clawdbuilder/jig-api": "0.2.0-beta.1",
+        "@clawdbuilder/jig-gateway": "0.2.0-beta.1",
+        "@clawdbuilder/jig-git-forge": "0.2.0-beta.1",
+        "@clawdbuilder/jig-jira": "0.2.0-beta.1",
+        "@clawdbuilder/jig-logs": "0.2.0-beta.1",
+        "@clawdbuilder/jig-mongo": "0.2.0-beta.1",
+        "@clawdbuilder/jig-ops": "0.2.0-beta.1",
+        "@clawdbuilder/jig-policy": "0.2.0-beta.1",
+        "@clawdbuilder/jig-protocol": "0.2.0-beta.1",
+        "@clawdbuilder/jig-review": "0.2.0-beta.1",
+        "@clawdbuilder/jig-sandbox": "0.2.0-beta.1",
+        "@clawdbuilder/jig-workflow": "0.2.0-beta.1"
     },
     "files": [
         "dist/**",

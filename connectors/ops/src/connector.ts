@@ -13,7 +13,7 @@ import { OPS_METHODS, OPS_SETUP } from "./onboarding.ts";
 import { createRuntimeTool } from "./runtime/tool.ts";
 import { registerRolloutWatch } from "./watch.ts";
 
-export const OPS_VERSION = "0.1.2";
+export const OPS_VERSION = "0.2.0-beta.1";
 
 /** Where a person's object replaces a company's whole: each is one choice among several (see catalog.ts). */
 const opsSection: ConnectorSectionSpec = {

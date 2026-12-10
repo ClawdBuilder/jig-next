@@ -1,6 +1,6 @@
 {
     "name": "@clawdbuilder/jig-review",
-    "version": "0.1.2",
+    "version": "0.2.0-beta.1",
     "private": true,
     "description": "Interactive code review for Jig: the agent's change in a local browser page, line comments handed back round by round, and approval only by the person's passkey.",
     "type": "module",
@@ -13,12 +13,12 @@
         "./skills/*": "./skills/*"
     },
     "dependencies": {
-        "@clawdbuilder/jig-policy": "0.1.2",
-        "@clawdbuilder/jig-protocol": "0.1.2",
-        "@clawdbuilder/jig-runtime": "0.1.2"
+        "@clawdbuilder/jig-policy": "0.2.0-beta.1",
+        "@clawdbuilder/jig-protocol": "0.2.0-beta.1",
+        "@clawdbuilder/jig-runtime": "0.2.0-beta.1"
     },
     "devDependencies": {
-        "@clawdbuilder/jig-workflow": "0.1.2"
+        "@clawdbuilder/jig-workflow": "0.2.0-beta.1"
     },
     "files": [
         "src/**",

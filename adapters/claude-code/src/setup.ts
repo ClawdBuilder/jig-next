@@ -14,7 +14,7 @@ import { mergeSettings, unmergeSettings } from "./settings.ts";
 import type { SettingsRecord } from "./settings.ts";
 
 export const AGENT_NAME = "claude-code";
-export const ADAPTER_VERSION = "0.1.2";
+export const ADAPTER_VERSION = "0.2.0-beta.1";
 const LIST_NAME = "setup-list.json";
 const NEW_CONFIG = "{}\n";
 

@@ -8,7 +8,7 @@ import { API_METHODS, API_SETUP } from "./onboarding.ts";
 import { createApiTool } from "./tool.ts";
 import type { ApiOptions } from "./tool.ts";
 
-export const API_VERSION = "0.1.2";
+export const API_VERSION = "0.2.0-beta.1";
 
 const apiSection: ConnectorSectionSpec = {
     name: "api",
