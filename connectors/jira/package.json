@@ -1,6 +1,7 @@
 {
     "name": "@clawdbuilder/jig-jira",
     "version": "0.1.2",
+    "private": true,
     "description": "Jira Data Center and Cloud connector for Jig with rendered wiki write previews, fingerprint checks, and corporate transport/auth support.",
     "type": "module",
     "license": "MIT",

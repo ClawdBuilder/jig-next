@@ -1,6 +1,7 @@
 {
     "name": "@clawdbuilder/jig-git-forge",
     "version": "0.1.2",
+    "private": true,
     "description": "GitHub and GitLab pull/merge request and release connector for Jig (`pr` and `release`).",
     "type": "module",
     "license": "MIT",

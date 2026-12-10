@@ -15,7 +15,8 @@
 //      where there is no OS sandbox), `execute.after` and `permission.evaluate`;
 //   6. today's `records/YYYY-MM-DD.jsonl` holds the plugin's decisions, with `enforcedBy: "hook"` and `agent: "opencode"`.
 // With JIG_REQUIRE_SANDBOX=1 a machine with no working OS sandbox fails the check instead of taking the refusal path.
-//   node scripts/check-opencode.mjs [--keep]
+// Jig for OpenCode is private: it is published inside the CLI (scripts/check-cli.mjs), and this checks it on its own.
+//   node scripts/check-opencode.mjs [--tarball <file>] [--keep]
 import { spawn, spawnSync } from "node:child_process";
 import {
     existsSync,
@@ -30,6 +31,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { EXACT } from "./check-pinned-deps.mjs";
+import { checkArguments, tarballOf } from "./published.mjs";
 
 const REPO = path.resolve(import.meta.dirname, "..");
 const PLUGIN = "dist/jig-plugin.js";
@@ -74,7 +77,7 @@ const PLUGIN_IMPORTS = new Set(["node:child_process", "node:crypto", "node:fs", 
 const NOT_IN_GATEWAY = ["@opencode", "@earendil-works", "typebox"];
 const TOOLS = ["api", "ci", "deploy", "jig", "jira", "logs", "mongo", "pr", "release", "runtime", "workflow"];
 const requireSandbox = process.env.JIG_REQUIRE_SANDBOX === "1";
-const keep = process.argv.includes("--keep");
+const { tarball: given, keep } = checkArguments();
 
 function run(file, args, options = {}) {
     const result = spawnSync(file, args, { encoding: "utf8", timeout: 120_000, ...options });
@@ -100,8 +103,14 @@ function checkPackage(pkgDir, tarEntries) {
         }
     }
     const manifest = JSON.parse(readFileSync(path.join(pkgDir, "package.json"), "utf8"));
+    if (manifest.private !== true) problems.push("package.json is not private: Jig for OpenCode ships inside the CLI");
+    for (const entry of tarEntries) {
+        if (/\.(?:[cm]?ts|tsx)$/.test(entry) && !entry.startsWith("package/src/")) {
+            problems.push(`TypeScript is packed outside src/: ${entry}`);
+        }
+    }
     for (const [name, version] of Object.entries(manifest.dependencies ?? {})) {
-        if (!/^\d+\.\d+\.\d+$/.test(String(version))) problems.push(`${name} is not pinned exactly: ${version}`);
+        if (!EXACT.test(String(version))) problems.push(`${name} is not pinned exactly: ${version}`);
     }
     const pluginFile = path.join(pkgDir, PLUGIN);
     if (existsSync(pluginFile)) {
@@ -506,10 +515,7 @@ async function main() {
     };
     let failed = false;
     try {
-        run("npm", ["pack", "--workspace=@clawdbuilder/jig-opencode", "--pack-destination", packDir], { cwd: REPO });
-        const filename = readdirSync(packDir).find((entry) => entry.endsWith(".tgz"));
-        if (filename === undefined) throw new Error("npm pack did not write a tarball");
-        const tarball = path.join(packDir, filename);
+        const tarball = tarballOf("@clawdbuilder/jig-opencode", { tarball: given, packDir });
         const tarEntries = run("tar", ["-tzf", tarball]).split("\n").filter(Boolean);
         run("tar", ["-xzf", tarball, "-C", unpackDir]);
         const pkgDir = path.join(unpackDir, "package");

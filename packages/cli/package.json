@@ -4,8 +4,31 @@
     "description": "Cross-agent CLI for Jig: doctor, setup, status, lens (including OpenTelemetry JSON export), skills sync, upstream MCP pin management, and the read-only browser workbench (ui).",
     "type": "module",
     "license": "MIT",
+    "keywords": [
+        "jig",
+        "coding-agent",
+        "ai-agent",
+        "mcp",
+        "policy",
+        "cli",
+        "claude-code",
+        "opencode",
+        "pi"
+    ],
+    "homepage": "https://github.com/ClawdBuilder/jig-next/tree/main/packages/cli#readme",
+    "bugs": {
+        "url": "https://github.com/ClawdBuilder/jig-next/issues"
+    },
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/ClawdBuilder/jig-next.git",
+        "directory": "packages/cli"
+    },
     "engines": {
         "node": ">=22.19.0"
+    },
+    "exports": {
+        "./package.json": "./package.json"
     },
     "bin": {
         "jig-v2": "./dist/jig.mjs"
@@ -15,8 +38,8 @@
         "prepack": "npm run build"
     },
     "devDependencies": {
-        "@clawdbuilder/jig-claude-code": "0.1.2",
         "@clawdbuilder/jig-api": "0.1.2",
+        "@clawdbuilder/jig-claude-code": "0.1.2",
         "@clawdbuilder/jig-gateway": "0.1.2",
         "@clawdbuilder/jig-git-forge": "0.1.2",
         "@clawdbuilder/jig-jira": "0.1.2",
@@ -36,5 +59,9 @@
         "dist/**",
         "README.md",
         "LICENSE"
-    ]
+    ],
+    "publishConfig": {
+        "access": "public",
+        "provenance": true
+    }
 }

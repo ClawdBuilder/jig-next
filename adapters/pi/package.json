@@ -5,13 +5,31 @@
     "type": "module",
     "license": "MIT",
     "keywords": [
-        "pi-package"
+        "pi-package",
+        "jig",
+        "pi",
+        "pi-extension",
+        "coding-agent",
+        "ai-agent",
+        "mcp",
+        "policy",
+        "sandbox"
     ],
+    "homepage": "https://github.com/ClawdBuilder/jig-next/tree/main/adapters/pi#readme",
+    "bugs": {
+        "url": "https://github.com/ClawdBuilder/jig-next/issues"
+    },
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/ClawdBuilder/jig-next.git",
+        "directory": "adapters/pi"
+    },
     "engines": {
         "node": ">=22.19.0"
     },
     "exports": {
-        ".": "./src/index.ts"
+        ".": "./src/index.ts",
+        "./package.json": "./package.json"
     },
     "pi": {
         "extensions": [
@@ -22,7 +40,7 @@
         "build": "node ../../scripts/build-pi-extension.mjs",
         "prepack": "npm run build"
     },
-    "dependencies": {
+    "devDependencies": {
         "@clawdbuilder/jig-api": "0.1.2",
         "@clawdbuilder/jig-gateway": "0.1.2",
         "@clawdbuilder/jig-git-forge": "0.1.2",
@@ -39,7 +57,11 @@
     },
     "files": [
         "dist/**",
-        "src/**",
-        "README.md"
-    ]
+        "README.md",
+        "LICENSE"
+    ],
+    "publishConfig": {
+        "access": "public",
+        "provenance": true
+    }
 }

@@ -4,17 +4,37 @@
     "description": "Jig for Claude Code: a plugin whose hooks judge every tool call with Jig's policy engine, the Jig MCP gateway, and the adapter that sets it up.",
     "type": "module",
     "license": "MIT",
+    "keywords": [
+        "jig",
+        "claude-code",
+        "claude-code-plugin",
+        "coding-agent",
+        "ai-agent",
+        "mcp",
+        "policy",
+        "hooks"
+    ],
+    "homepage": "https://github.com/ClawdBuilder/jig-next/tree/main/adapters/claude-code#readme",
+    "bugs": {
+        "url": "https://github.com/ClawdBuilder/jig-next/issues"
+    },
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/ClawdBuilder/jig-next.git",
+        "directory": "adapters/claude-code"
+    },
     "engines": {
         "node": ">=22.19.0"
     },
     "exports": {
-        ".": "./src/index.ts"
+        ".": "./src/index.ts",
+        "./package.json": "./package.json"
     },
     "scripts": {
         "build": "node ../../scripts/build-claude-plugin.mjs",
         "prepack": "npm run build"
     },
-    "dependencies": {
+    "devDependencies": {
         "@clawdbuilder/jig-api": "0.1.2",
         "@clawdbuilder/jig-gateway": "0.1.2",
         "@clawdbuilder/jig-git-forge": "0.1.2",
@@ -32,7 +52,11 @@
         "hooks/**",
         "skills/**",
         "dist/**",
-        "src/**",
-        "README.md"
-    ]
+        "README.md",
+        "LICENSE"
+    ],
+    "publishConfig": {
+        "access": "public",
+        "provenance": true
+    }
 }

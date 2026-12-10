@@ -1,6 +1,7 @@
 {
     "name": "@clawdbuilder/jig-review",
     "version": "0.1.2",
+    "private": true,
     "description": "Interactive code review for Jig: the agent's change in a local browser page, line comments handed back round by round, and approval only by the person's passkey.",
     "type": "module",
     "license": "MIT",

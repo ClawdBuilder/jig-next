@@ -1,6 +1,7 @@
 {
     "name": "@clawdbuilder/jig-policy",
     "version": "0.1.2",
+    "private": true,
     "description": "Pure, stateless Jig policy engine: config/extends loading, Operation classification, protected paths, decisions, shipped shell rules, role policy, redaction, and records.",
     "type": "module",
     "license": "MIT",

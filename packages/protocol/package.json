@@ -1,6 +1,7 @@
 {
     "name": "@clawdbuilder/jig-protocol",
     "version": "0.1.2",
+    "private": true,
     "description": "Shared types and contracts for Jig packages, connectors, and agent adapters.",
     "type": "module",
     "license": "MIT",

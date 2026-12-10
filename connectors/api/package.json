@@ -1,6 +1,7 @@
 {
     "name": "@clawdbuilder/jig-api",
     "version": "0.1.2",
+    "private": true,
     "description": "Saved API requests for Jig: Postman, Bruno, OpenAPI and .http collections, sent by name with pinned hosts, a preview for writes and read-only production.",
     "type": "module",
     "license": "MIT",

@@ -1,6 +1,7 @@
 {
     "name": "@clawdbuilder/jig-logs",
     "version": "0.1.2",
+    "private": true,
     "description": "Read-only Elasticsearch, OpenSearch, Dashboards proxy, and Loki log search connector for Jig.",
     "type": "module",
     "license": "MIT",

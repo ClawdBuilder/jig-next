@@ -1,6 +1,7 @@
 {
     "name": "@clawdbuilder/jig-ops",
     "version": "0.1.2",
+    "private": true,
     "description": "CI, deploy and runtime connector for Jig (`ci`, `deploy` and `runtime`) over a service catalog.",
     "type": "module",
     "license": "MIT",

@@ -33,7 +33,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { parseArgs } from "node:util";
+import { checkArguments, tarballOf, tarballProblems } from "./published.mjs";
 
 const REPO = path.resolve(import.meta.dirname, "..");
 const NAME = "@clawdbuilder/jig-cli";
@@ -105,18 +105,6 @@ function npmFree(env) {
     return clean;
 }
 
-function pack(root) {
-    const packDir = path.join(root, "pack");
-    mkdirSync(packDir);
-    run("npm", ["pack", `--workspace=${NAME}`, "--pack-destination", packDir, "--silent"], {
-        cwd: REPO,
-        env: npmFree(process.env),
-    });
-    const filename = readdirSync(packDir).find((entry) => entry.endsWith(".tgz"));
-    if (filename === undefined) fail("npm pack did not write a tarball");
-    return path.join(packDir, filename);
-}
-
 function checkTarball(tarball, root, version) {
     const entries = run("tar", ["-tzf", tarball])
         .split("\n")
@@ -128,25 +116,20 @@ function checkTarball(tarball, root, version) {
     const pkg = path.join(unpacked, "package");
     const problems = [];
     for (const file of REQUIRED_FILES) if (!entries.includes(file)) problems.push(`missing: ${file}`);
-    for (const entry of entries) {
-        if (/\.[cm]?ts$/.test(entry) || entry.endsWith(".tsx")) problems.push(`TypeScript is packed: ${entry}`);
-        if (/(?:^|\/)(?:test|src)\//.test(entry) || entry.endsWith("EGM.md")) problems.push(`not for users: ${entry}`);
-        if (entry.endsWith(".map")) problems.push(`a source map is packed: ${entry}`);
-    }
+    // The rules of every published package: the root LICENSE, the notices, no TypeScript, no dependencies, the manifest.
+    problems.push(...tarballProblems(pkg, entries, "packages/cli"));
+    for (const entry of entries) if (entry.endsWith(".map")) problems.push(`a source map is packed: ${entry}`);
     const manifest = JSON.parse(readFileSync(path.join(pkg, "package.json"), "utf8"));
     if (manifest.version !== version) problems.push(`version ${manifest.version}, not ${version}`);
-    for (const section of ["dependencies", "optionalDependencies", "peerDependencies", "bundleDependencies"]) {
-        if (Object.keys(manifest[section] ?? {}).length > 0)
-            problems.push(`package.json has ${section}: the bundle needs none`);
+    if (
+        JSON.stringify(manifest.exports) !== JSON.stringify({ "./package.json": "./package.json" }) ||
+        manifest.main !== undefined
+    ) {
+        problems.push("package.json names a module to import: the CLI is a command");
     }
-    if (manifest.exports !== undefined || manifest.main !== undefined)
-        problems.push("package.json names a module to import");
     const bin = String(manifest.bin?.["jig-v2"] ?? "").replace(/^\.\//, "");
     if (bin !== "dist/jig.mjs" || Object.keys(manifest.bin ?? {}).length !== 1) {
         problems.push(`bin is ${JSON.stringify(manifest.bin)}, not { "jig-v2": "./dist/jig.mjs" }`);
-    }
-    if (!readFileSync(path.join(pkg, "LICENSE")).equals(readFileSync(path.join(REPO, "LICENSE")))) {
-        problems.push("LICENSE is not the repository's");
     }
     const notices = readFileSync(path.join(pkg, "dist/THIRD-PARTY-NOTICES.txt"), "utf8");
     for (const part of ["the review page (review-web)", "the workbench page (ui-web)", "SIL OPEN FONT LICENSE"]) {
@@ -504,12 +487,14 @@ async function checkUi(m, { bin, installed }, version) {
 }
 
 async function main() {
-    const { values } = parseArgs({ options: { tarball: { type: "string" }, keep: { type: "boolean" } } });
+    const values = checkArguments();
     const version = JSON.parse(readFileSync(path.join(REPO, "package.json"), "utf8")).version;
     const root = realpathSync(mkdtempSync(path.join(tmpdir(), "jig-cli-check-")));
     let failed = false;
     try {
-        const tarball = values.tarball === undefined ? pack(root) : path.resolve(values.tarball);
+        const packDir = path.join(root, "pack");
+        mkdirSync(packDir);
+        const tarball = tarballOf(NAME, { tarball: values.tarball, packDir });
         const packed = checkTarball(tarball, root, version);
         const installation = install(tarball, root);
         const m = machine(root);

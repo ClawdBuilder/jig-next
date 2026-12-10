@@ -77,6 +77,8 @@ describe("the bundles", () => {
     test("are what the package ships, with no tests, and the review connector and sandbox pinned", () => {
         const manifest = JSON.parse(readFileSync(path.join(PACKAGE, "package.json"), "utf8"));
         assert.equal(manifest.name, "@clawdbuilder/jig-opencode");
+        // Never published on its own: the CLI ships these bundles beside its own.
+        assert.equal(manifest.private, true);
         assert.deepEqual(manifest.files, ["dist/**", "src/**", "README.md"]);
         assert.equal(manifest.dependencies["@clawdbuilder/jig-review"], manifest.version);
         assert.equal(manifest.dependencies["@clawdbuilder/jig-sandbox"], manifest.version);

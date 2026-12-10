@@ -11,7 +11,9 @@
 //      `ci`, `deploy`, `runtime`, `pr`, `release`, `review` and `workflow`, answers `jig status` cleanly, says `mongo` and
 //      `ops` need their sections, lists an OpenAPI collection written as YAML through `api`, and exits 0 when stdin closes;
 //      the review page it serves (`dist/review-web`) is in the tarball, and `socks` and `yaml` are bundled.
-//   node scripts/check-claude.mjs [--keep]
+// The package is published, so the tarball also passes `tarballProblems` (scripts/published.mjs): the root LICENSE, the
+// notices, no TypeScript, no dependencies, and the manifest npm needs.
+//   node scripts/check-claude.mjs [--tarball <file>] [--keep]
 import { spawn, spawnSync } from "node:child_process";
 import {
     existsSync,
@@ -26,6 +28,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { checkArguments, tarballOf, tarballProblems } from "./published.mjs";
 
 const REPO = path.resolve(import.meta.dirname, "..");
 const MAX_HOOK_BYTES = 128 * 1024;
@@ -38,6 +41,7 @@ const REQUIRED_FILES = [
     "dist/jig-gateway.mjs",
     "dist/review-web/index.html",
     "dist/THIRD-PARTY-NOTICES.txt",
+    "LICENSE",
 ];
 const FORBIDDEN_HOOK_TOKENS = [
     "@earendil-works/pi-",
@@ -62,7 +66,7 @@ const FORBIDDEN_HOOK_TOKENS = [
     // esbuild names each bundled source file in a comment, so this finds any connector's code.
     "connectors/",
 ];
-const keep = process.argv.includes("--keep");
+const { tarball: given, keep } = checkArguments();
 
 function run(file, args, options = {}) {
     const result = spawnSync(file, args, { encoding: "utf8", timeout: 120_000, ...options });
@@ -77,7 +81,11 @@ function run(file, args, options = {}) {
 
 /** Checks tarball membership and hook bundle purity. */
 function checkPackageContents(pkgDir, tarEntries) {
-    const problems = [];
+    const problems = tarballProblems(
+        pkgDir,
+        tarEntries.map((entry) => entry.replace(/^package\//, "")),
+        "adapters/claude-code",
+    );
     for (const rel of REQUIRED_FILES) {
         if (!existsSync(path.join(pkgDir, rel))) problems.push(`missing required file in tarball: ${rel}`);
     }
@@ -367,12 +375,7 @@ async function main() {
 
     let failed = false;
     try {
-        run("npm", ["pack", "--workspace=@clawdbuilder/jig-claude-code", "--pack-destination", packDir], {
-            cwd: REPO,
-        });
-        const filename = readdirSync(packDir).find((entry) => entry.endsWith(".tgz"));
-        if (filename === undefined) throw new Error("npm pack did not write a tarball");
-        const tarball = path.join(packDir, filename);
+        const tarball = tarballOf("@clawdbuilder/jig-claude-code", { tarball: given, packDir });
         const tarEntries = run("tar", ["-tzf", tarball]).split("\n").filter(Boolean);
         run("tar", ["-xzf", tarball, "-C", unpackDir]);
 

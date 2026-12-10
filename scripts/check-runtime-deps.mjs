@@ -12,7 +12,7 @@
 // package.json, so a bare import in it must name its own `dependencies` or `peerDependencies`, a Node built-in, or the
 // package itself. What only the root declares does not count: the package would not have it on its own.
 //
-// A package in BUNDLED ships a bundle that holds its imports (its build fails if one is missing), so its sources import
+// A package in BUNDLED (each one Jig publishes) ships bundles that hold its imports (its build fails if one is missing), so its sources import
 // its devDependencies, and it has no `dependencies` at all: an install of it brings nothing else.
 //   node scripts/check-runtime-deps.mjs [--root <folder>]
 import { builtinModules } from "node:module";
@@ -20,6 +20,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { importsOf } from "./imports.mjs";
+import { PUBLISHED } from "./published.mjs";
 
 // The folders whose every entry is runtime code. One that does not exist yet is skipped. Pi's are held to the root
 // package.json; a workspace's entry is held to its own.
@@ -28,8 +29,8 @@ const WORKSPACE_GROUPS = ["packages", "connectors", "adapters", "harness"];
 // The folders of a plugin that Pi does not run: tests, the review page (its own package, built to dist/), docs, build scripts.
 const NOT_RUNTIME = new Set(["test", "web", "docs", "scripts", "dist", "skills", "themes"]);
 const CODE = /\.(?:ts|mts|cts|js|mjs|cjs)$/;
-/** The workspace packages published as a bundle: the CLI (scripts/build-cli.mjs). */
-export const BUNDLED = new Set(["@clawdbuilder/jig-cli"]);
+/** The workspace packages published as a bundle: every one Jig publishes (scripts/published.mjs). */
+export const BUNDLED = new Set(PUBLISHED.map((one) => one.name));
 
 /** Every runtime source file under a plugin or example folder, relative to the root. */
 function runtimeFiles(root, folder, top = true) {

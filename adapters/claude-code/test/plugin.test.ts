@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { buildClaudePlugin } from "../../../scripts/build-claude-plugin.mjs";
+import { manifestProblems } from "../../../scripts/published.mjs";
 import { ADAPTER_VERSION } from "../src/index.ts";
 
 const PLUGIN = path.resolve(import.meta.dirname, "..");
@@ -53,6 +54,20 @@ describe("the plugin's files", () => {
         assert.equal(plugin.hooks, "./hooks/hooks.json");
     });
 
+    test("package.json is what npm publishes: the plugin's files, no dependencies, no sources", () => {
+        const manifest = json("package.json");
+        assert.deepEqual(manifest.files, [
+            ".claude-plugin/**",
+            "hooks/**",
+            "skills/**",
+            "dist/**",
+            "README.md",
+            "LICENSE",
+        ]);
+        assert.equal(manifest.dependencies, undefined);
+        assert.deepEqual(manifestProblems(manifest, "adapters/claude-code"), []);
+    });
+
     test("one version everywhere, and the marketplace lists the plugin", () => {
         const market = json(".claude-plugin/marketplace.json");
         assert.equal(market.name, "clawdbuilder");
@@ -62,7 +77,7 @@ describe("the plugin's files", () => {
             json(".claude-plugin/plugin.json").version,
             market.plugins[0].version,
             ADAPTER_VERSION,
-            ...Object.values(manifest.dependencies),
+            ...Object.values(manifest.devDependencies),
             JSON.parse(readFileSync(path.join(PLUGIN, "../../package.json"), "utf8")).version,
         ];
         assert.deepEqual([...new Set(versions)], [manifest.version]);

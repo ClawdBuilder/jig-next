@@ -1,6 +1,7 @@
 {
     "name": "@clawdbuilder/jig-gateway",
     "version": "0.1.2",
+    "private": true,
     "description": "Zero-trust MCP governance gateway for Jig: native ConnectorModules, upstream vendor MCP proxy with tool pinning and vault credentials, and Native MCP Form + Browser Look approvals.",
     "type": "module",
     "license": "MIT",

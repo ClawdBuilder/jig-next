@@ -1,6 +1,7 @@
 {
     "name": "@clawdbuilder/jig-opencode",
     "version": "0.1.2",
+    "private": true,
     "description": "Jig for OpenCode: a plugin that judges every tool call with Jig's policy engine, the Jig MCP gateway, and the adapter that detects OpenCode, sets it up and syncs skills.",
     "type": "module",
     "license": "MIT",

@@ -1,6 +1,7 @@
 {
     "name": "@clawdbuilder/jig-mongo",
     "version": "0.1.2",
+    "private": true,
     "description": "MongoDB connector for Jig: reads behind access lists and an index check, writes to test environments after a preview.",
     "type": "module",
     "license": "MIT",

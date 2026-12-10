@@ -12,7 +12,9 @@
 //      secret in it (redacted), a `turn_end` and `session_shutdown`;
 //   4. today's `records/YYYY-MM-DD.jsonl` holds the decisions and the turn, with `enforcedBy: "pi"` and `agent: "pi"`.
 // With JIG_REQUIRE_SANDBOX=1 a machine with no working OS sandbox fails the check instead of taking the refusal path.
-//   node scripts/check-pi.mjs [--keep]
+// The package is published, so the tarball also passes `tarballProblems` (scripts/published.mjs): the root LICENSE, the
+// notices, no TypeScript, no dependencies, and the manifest npm needs.
+//   node scripts/check-pi.mjs [--tarball <file>] [--keep]
 import { spawnSync } from "node:child_process";
 import {
     existsSync,
@@ -27,6 +29,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { checkArguments, tarballOf, tarballProblems } from "./published.mjs";
 
 const REPO = path.resolve(import.meta.dirname, "..");
 const BUNDLE = "dist/jig-pi.mjs";
@@ -36,8 +39,7 @@ const REQUIRED_FILES = [
     BUNDLE,
     "dist/review-web/index.html",
     "dist/THIRD-PARTY-NOTICES.txt",
-    "src/index.ts",
-    "src/extension-main.ts",
+    "LICENSE",
 ];
 const FORBIDDEN_TOKENS = ["@earendil-works", "typebox", "@modelcontextprotocol/"];
 // Jig's twelve tools, and its `bash` in place of Pi's.
@@ -56,7 +58,7 @@ const TOOLS = [
     "runtime",
     "workflow",
 ];
-const keep = process.argv.includes("--keep");
+const { tarball: given, keep } = checkArguments();
 
 function run(file, args, options = {}) {
     const result = spawnSync(file, args, { encoding: "utf8", timeout: 120_000, ...options });
@@ -70,7 +72,11 @@ function run(file, args, options = {}) {
 }
 
 function checkPackage(pkgDir, tarEntries) {
-    const problems = [];
+    const problems = tarballProblems(
+        pkgDir,
+        tarEntries.map((entry) => entry.replace(/^package\//, "")),
+        "adapters/pi",
+    );
     for (const rel of REQUIRED_FILES) {
         if (!existsSync(path.join(pkgDir, rel))) problems.push(`missing required file in tarball: ${rel}`);
     }
@@ -304,10 +310,7 @@ function main() {
     };
     let failed = false;
     try {
-        run("npm", ["pack", "--workspace=@clawdbuilder/jig-pi", "--pack-destination", packDir], { cwd: REPO });
-        const filename = readdirSync(packDir).find((entry) => entry.endsWith(".tgz"));
-        if (filename === undefined) throw new Error("npm pack did not write a tarball");
-        const tarball = path.join(packDir, filename);
+        const tarball = tarballOf("@clawdbuilder/jig-pi", { tarball: given, packDir });
         const tarEntries = run("tar", ["-tzf", tarball]).split("\n").filter(Boolean);
         run("tar", ["-xzf", tarball, "-C", unpackDir]);
         const pkgDir = path.join(unpackDir, "package");

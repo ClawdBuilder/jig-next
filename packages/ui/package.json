@@ -1,6 +1,7 @@
 {
     "name": "@clawdbuilder/jig-ui",
     "version": "0.1.2",
+    "private": true,
     "description": "Jig's local, read-only browser workbench: tickets and their notes, the records, and the plugins, upstreams and agents, served on 127.0.0.1 for one person.",
     "type": "module",
     "license": "MIT",

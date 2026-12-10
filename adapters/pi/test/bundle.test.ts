@@ -8,6 +8,7 @@ import { describe, test } from "node:test";
 import { buildPiExtension } from "../../../scripts/build-pi-extension.mjs";
 import { EXACT } from "../../../scripts/check-pinned-deps.mjs";
 import { bundledPackages } from "../../../scripts/notices.mjs";
+import { manifestProblems } from "../../../scripts/published.mjs";
 import { temporary } from "./support.ts";
 
 const PACKAGE = path.resolve(import.meta.dirname, "..");
@@ -42,13 +43,16 @@ describe("the bundle", () => {
     test("is what the package names, and the package ships no tests", () => {
         const manifest = JSON.parse(readFileSync(path.join(PACKAGE, "package.json"), "utf8"));
         assert.equal(manifest.name, "@clawdbuilder/jig-pi");
-        assert.deepEqual(manifest.keywords, ["pi-package"]);
+        // Pi lists a package as one by this keyword.
+        assert.equal(manifest.keywords[0], "pi-package");
         assert.deepEqual(manifest.pi, { extensions: ["./dist/jig-pi.mjs"] });
-        assert.deepEqual(manifest.files, ["dist/**", "src/**", "README.md"]);
-        // The review page and the OS sandbox it needs come with Jig for Pi.
-        assert.equal(manifest.dependencies["@clawdbuilder/jig-review"], manifest.version);
-        assert.equal(manifest.dependencies["@clawdbuilder/jig-sandbox"], manifest.version);
-        for (const version of Object.values(manifest.dependencies)) assert.match(String(version), EXACT);
+        assert.deepEqual(manifest.files, ["dist/**", "README.md", "LICENSE"]);
+        // The bundle holds every Jig package, so `pi install` installs nothing else; they are what it is built from.
+        assert.equal(manifest.dependencies, undefined);
+        assert.equal(manifest.devDependencies["@clawdbuilder/jig-review"], manifest.version);
+        assert.equal(manifest.devDependencies["@clawdbuilder/jig-sandbox"], manifest.version);
+        for (const version of Object.values(manifest.devDependencies)) assert.match(String(version), EXACT);
+        assert.deepEqual(manifestProblems(manifest, "adapters/pi"), []);
     });
 
     test("src/index.ts reaches none of the extension", () => {
