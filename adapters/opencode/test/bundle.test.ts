@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { buildOpenCode } from "../../../scripts/build-opencode.mjs";
+import { EXACT } from "../../../scripts/check-pinned-deps.mjs";
 import { temporary } from "./support.ts";
 
 const PACKAGE = path.resolve(import.meta.dirname, "..");
@@ -70,10 +71,10 @@ describe("the bundles", () => {
         const manifest = JSON.parse(readFileSync(path.join(PACKAGE, "package.json"), "utf8"));
         assert.equal(manifest.name, "@clawdbuilder/jig-opencode");
         assert.deepEqual(manifest.files, ["dist/**", "src/**", "README.md"]);
-        assert.equal(manifest.dependencies["@clawdbuilder/jig-review"], "0.1.2");
-        assert.equal(manifest.dependencies["@clawdbuilder/jig-sandbox"], "0.1.2");
+        assert.equal(manifest.dependencies["@clawdbuilder/jig-review"], manifest.version);
+        assert.equal(manifest.dependencies["@clawdbuilder/jig-sandbox"], manifest.version);
         assert.equal(manifest.dependencies["@clawdbuilder/jig-runtime"], undefined);
-        for (const version of Object.values(manifest.dependencies)) assert.match(String(version), /^\d+\.\d+\.\d+$/);
+        for (const version of Object.values(manifest.dependencies)) assert.match(String(version), EXACT);
     });
 
     test("src/index.ts reaches none of the plugin or the gateway", () => {

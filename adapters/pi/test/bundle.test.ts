@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { buildPiExtension } from "../../../scripts/build-pi-extension.mjs";
+import { EXACT } from "../../../scripts/check-pinned-deps.mjs";
 import { temporary } from "./support.ts";
 
 const PACKAGE = path.resolve(import.meta.dirname, "..");
@@ -39,9 +40,9 @@ describe("the bundle", () => {
         assert.deepEqual(manifest.pi, { extensions: ["./dist/jig-pi.mjs"] });
         assert.deepEqual(manifest.files, ["dist/**", "src/**", "README.md"]);
         // The review page and the OS sandbox it needs come with Jig for Pi.
-        assert.equal(manifest.dependencies["@clawdbuilder/jig-review"], "0.1.2");
-        assert.equal(manifest.dependencies["@clawdbuilder/jig-sandbox"], "0.1.2");
-        for (const version of Object.values(manifest.dependencies)) assert.match(String(version), /^\d+\.\d+\.\d+$/);
+        assert.equal(manifest.dependencies["@clawdbuilder/jig-review"], manifest.version);
+        assert.equal(manifest.dependencies["@clawdbuilder/jig-sandbox"], manifest.version);
+        for (const version of Object.values(manifest.dependencies)) assert.match(String(version), EXACT);
     });
 
     test("src/index.ts reaches none of the extension", () => {

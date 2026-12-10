@@ -14,8 +14,8 @@
         "node": ">=22.19.0"
     },
     "scripts": {
-        "test": "node --test --test-timeout=600000 \"packages/*/test/*.test.ts\" \"adapters/*/test/*.test.ts\" \"connectors/*/test/*.test.ts\"",
-        "check": "node scripts/check-pinned-deps.mjs && node scripts/check-runtime-deps.mjs && tsc -p tsconfig.json && biome ci .",
+        "test": "node --test --test-timeout=600000 \"packages/*/test/*.test.ts\" \"adapters/*/test/*.test.ts\" \"connectors/*/test/*.test.ts\" \"scripts/test/*.test.ts\"",
+        "check": "node scripts/check-pinned-deps.mjs && node scripts/check-runtime-deps.mjs && node scripts/check-versions.mjs && tsc -p tsconfig.json && biome ci .",
         "format": "biome format --write .",
         "lint": "biome lint .",
         "build:claude": "node scripts/build-claude-plugin.mjs",
@@ -24,7 +24,8 @@
         "check:pi": "node scripts/check-pi.mjs",
         "build:opencode": "node scripts/build-opencode.mjs",
         "check:opencode": "node scripts/check-opencode.mjs",
-        "check:emails": "node scripts/check-commit-emails.mjs"
+        "check:emails": "node scripts/check-commit-emails.mjs",
+        "set-version": "node scripts/set-version.mjs"
     },
     "devDependencies": {
         "@biomejs/biome": "2.6.6",

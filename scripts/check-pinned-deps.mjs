@@ -1,13 +1,14 @@
-// `npm run check`: every dependency version in every package.json is exact, such as "4.13.14", never "^4.13.14", "~4.13", "*" or
-// "latest". Dependabot proposes the updates (AGENTS.md, "Dependencies"). `peerDependencies` are the exception: a range is how a
-// package says which host it runs in, and Pi's packages are "*".
+// `npm run check`: every dependency version in every package.json is exact, such as "4.13.14" or "0.2.0-beta.1", never
+// "^4.13.14", "~4.13", "*" or "latest". Dependabot proposes the updates (AGENTS.md, "Dependencies"). `peerDependencies` are
+// the exception: a range is how a package says which host it runs in, and Pi's packages are "*".
 //   node scripts/check-pinned-deps.mjs [--root <folder>]
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SECTIONS = ["dependencies", "devDependencies", "optionalDependencies"];
-const EXACT = /^\d+\.\d+\.\d+$/;
+/** An exact version: `1.2.3`, or a prerelease of one such as `0.2.0-beta.1`. No range, tag or build metadata. */
+export const EXACT = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 const SKIPPED = new Set(["node_modules", ".git", "dist"]);
 
 /** Every package.json under a folder, as a path relative to it. */
