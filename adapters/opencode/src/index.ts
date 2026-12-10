@@ -41,5 +41,5 @@ export type {
     OpenCodeMergeInput,
     PermissionRule,
 } from "./settings.ts";
-export { GATEWAY_BUNDLE, PLUGIN_BUNDLE, readOpenCodeSetupManifest } from "./setup.ts";
+export { GATEWAY_BUNDLE, isNpxCache, PLUGIN_BUNDLE, readOpenCodeSetupManifest } from "./setup.ts";
 export { SKILL_MARKER } from "./skills.ts";

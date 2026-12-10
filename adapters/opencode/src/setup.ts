@@ -93,7 +93,18 @@ function namedConfigDir(ctx: AgentSetupContext, home: string): string | undefine
     return dir === join(base, "jig") ? undefined : dir;
 }
 
+/** npx runs a package from its cache (`~/.npm/_npx/<hash>/node_modules`), which npm empties when it likes. Setup points
+ *  OpenCode at the bundles by their path, so bundles there would vanish from under it. */
+export function isNpxCache(dir: string): boolean {
+    return resolve(dir).split(/[\\/]/).includes("_npx");
+}
+
 export async function planSetup(ctx: AgentSetupContext, options: SetupOptions): Promise<SetupChange[]> {
+    if (isNpxCache(options.bundleDir)) {
+        throw new OpenCodeSettingsError(
+            `Jig's bundles are in npx's cache (${options.bundleDir}), which npm clears: OpenCode would lose its plugin and gateway. Install the CLI with \`npm install -g @clawdbuilder/jig-cli\` and run \`jig-v2 setup opencode\` from it instead of through npx`,
+        );
+    }
     const jig = loadPolicyConfig({ file: configFile(ctx.configDir) });
     const opencodeDir = opencodeConfigDir(ctx.env, options.home);
     const pluginFile = join(opencodeDir, "plugins", PLUGIN_FILE_NAME);

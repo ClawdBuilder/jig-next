@@ -99,6 +99,32 @@ function installLine({ program, folder, version, configDir }: PiFinding): Doctor
     return { status: "ok", label, detail: version };
 }
 
+/** The version an npm source names (`npm:@clawdbuilder/jig-pi@0.2.0` names 0.2.0), null when it names none, and undefined
+ *  for a source that is not Jig for Pi from npm (a path or a git repository, whose version is the person's business). */
+export function npmVersionOf(source: string): string | null | undefined {
+    const spec = source.trim();
+    const prefix = `npm:${JIG_PI_PACKAGE}`;
+    if (spec === prefix) return null;
+    return spec.startsWith(`${prefix}@`) ? spec.slice(prefix.length + 1) : undefined;
+}
+
+/**
+ * Whether the Jig for Pi that Pi installs is the one this Jig sets up (`packageSpec` names the version when the CLI made
+ * the adapter): the extension and the CLI read the same files and are released together, so one of another version, or
+ * one with no version (Pi then installs whatever is newest), is a warning. Nothing to say when either names no version.
+ */
+function versionLine(source: string, packageSpec: string, file: string): DoctorLine | undefined {
+    const wanted = npmVersionOf(packageSpec);
+    const listed = npmVersionOf(source);
+    if (typeof wanted !== "string" || listed === undefined || listed === wanted) return undefined;
+    const detail =
+        listed === null
+            ? `${file} lists ${source} with no version, so Pi installs whatever is newest; this Jig is ${wanted}`
+            : `${file} lists Jig for Pi ${listed}; this Jig is ${wanted}`;
+    const fix = `Run \`pi install ${packageSpec}\`, then remove ${source} from packages in ${file}`;
+    return { status: "warn", label: "Pi package version", detail, fix };
+}
+
 /** What Pi's packages say about Jig: whether Jig for Pi is listed, beside the older package or not, and last. */
 function settingsLines(location: PiLocation, packageSpec: string): { lines: DoctorLine[]; jigPiListed: boolean } {
     const label = "Pi settings";
@@ -140,6 +166,8 @@ function settingsLines(location: PiLocation, packageSpec: string): { lines: Doct
         return { lines: [{ status: "error", label, detail, fix: takeOut }], jigPiListed: true };
     }
     const lines: DoctorLine[] = [{ status: "ok", label, detail: `${file} lists Jig as ${source}` }];
+    const version = versionLine(source, packageSpec, file);
+    if (version !== undefined) lines.push(version);
     if (!isJigLastInPackages(text, location)) {
         lines.push({
             status: "warn",

@@ -8,6 +8,7 @@ import {
     createPiAdapter,
     meetsMinimum,
     MINIMUM_PI,
+    npmVersionOf,
     piAgentDir,
     piProtectedPaths,
     SKILL_MARKER,
@@ -169,6 +170,53 @@ describe("doctor", () => {
         assert.equal(line?.status, "error");
         assert.match(line?.detail ?? "", /lists both npm:@clawdbuilder\/jig-pi and the older @clawdbuilder\/jig/);
         assert.match(line?.fix ?? "", /^Remove npm:@clawdbuilder\/jig from packages in /);
+    });
+
+    test("with this Jig's version, names it in the install fix and warns of another one, or none, in Pi's packages", async () => {
+        const spec = "npm:@clawdbuilder/jig-pi@0.2.0-beta.1";
+        const { adapter, ctx, files } = machine({ packageSpec: spec });
+        const fresh = await adapter.doctor(ctx);
+        assert.equal(fresh.at(-1)?.fix, `Run \`jig setup pi\` or \`pi install ${spec}\``);
+        const versionLine = async () => (await adapter.doctor(ctx)).find((line) => line.label === "Pi package version");
+
+        put(files.settings, '{ "packages": ["npm:@clawdbuilder/jig-pi@0.1.2"] }');
+        let line = await versionLine();
+        assert.equal(line?.status, "warn");
+        assert.match(line?.detail ?? "", /lists Jig for Pi 0\.1\.2; this Jig is 0\.2\.0-beta\.1$/);
+        assert.equal(
+            line?.fix,
+            `Run \`pi install ${spec}\`, then remove npm:@clawdbuilder/jig-pi@0.1.2 from packages in ${files.settings}`,
+        );
+
+        put(files.settings, '{ "packages": ["npm:@clawdbuilder/jig-pi"] }');
+        line = await versionLine();
+        assert.equal(line?.status, "warn");
+        assert.match(
+            line?.detail ?? "",
+            /with no version, so Pi installs whatever is newest; this Jig is 0\.2\.0-beta\.1$/,
+        );
+
+        for (const listed of [spec, "git:github.com/ClawdBuilder/jig-pi"]) {
+            put(files.settings, JSON.stringify({ packages: [listed] }));
+            assert.equal(await versionLine(), undefined, listed);
+        }
+    });
+
+    test("without a version of its own, says nothing of the version Pi's packages name", async () => {
+        const { adapter, ctx, files } = machine();
+        put(files.settings, '{ "packages": ["npm:@clawdbuilder/jig-pi@0.1.0"] }');
+        const lines = await adapter.doctor(ctx);
+        assert.equal(
+            lines.some((line) => line.label === "Pi package version"),
+            false,
+        );
+    });
+
+    test("reads the version an npm source names", () => {
+        assert.equal(npmVersionOf("npm:@clawdbuilder/jig-pi@1.2.3-rc.1"), "1.2.3-rc.1");
+        assert.equal(npmVersionOf(" npm:@clawdbuilder/jig-pi "), null);
+        assert.equal(npmVersionOf("npm:@clawdbuilder/jig-pi-other@1.0.0"), undefined);
+        assert.equal(npmVersionOf("../jig-pi"), undefined);
     });
 
     test("warns when Jig for Pi is not the last of Pi's packages", async () => {

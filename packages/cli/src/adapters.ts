@@ -1,7 +1,7 @@
 // The agents this CLI can set up. An `AgentAdapter` says how to set Jig up in one agent; what the command line needs
 // beyond that contract (reading what setup applied, and options an agent has of its own) is wrapped around it here, so
 // that no command names an agent.
-import { createClaudeCodeAdapter, readSetupManifest } from "@clawdbuilder/jig-claude-code";
+import { createClaudeCodeAdapter, pluginInstallSteps, readSetupManifest } from "@clawdbuilder/jig-claude-code";
 import type { ClaudeCodeAdapterOptions } from "@clawdbuilder/jig-claude-code";
 import { createOpenCodeAdapter, readOpenCodeSetupManifest } from "@clawdbuilder/jig-opencode";
 import type { SandboxProber } from "@clawdbuilder/jig-opencode";
@@ -37,6 +37,18 @@ export interface RegisteredAdapter {
     readManifest?(stateDir: string): SetupManifest | undefined;
     /** The adapter made again with setup options. Without it, those options are refused. */
     createWithOptions?(options: AdapterSetupOptions): AgentAdapter;
+    /** What the person still does by hand after setup, which `setup` prints: Claude Code installs its plugin itself. */
+    nextSteps?(): NextSteps;
+}
+
+/** Commands for the person to run after setup, with what they are for. */
+export interface NextSteps {
+    /** One line saying what the commands do. */
+    about: string;
+    /** Shell commands, in order. */
+    commands: string[];
+    /** Another way to the same, as lines. */
+    alternatives?: string[];
 }
 
 /** What `defaultAdapters` takes. All of them get `env`, `home`, `now` and `runProgram`, which runs the program it is
@@ -73,6 +85,14 @@ export function defaultAdapters(options: DefaultAdapterOptions = {}): Registered
             adapter: createClaudeCodeAdapter(claude),
             readManifest: readSetupManifest,
             createWithOptions: (setup) => createClaudeCodeAdapter({ ...claude, ...setup }),
+            nextSteps: () => {
+                const steps = pluginInstallSteps(CLI_VERSION);
+                return {
+                    about: "Claude Code installs Jig's plugin itself. To install it from npm:",
+                    commands: steps.commands,
+                    alternatives: ["Inside Claude Code, the last two are:", ...steps.inClaudeCode],
+                };
+            },
         },
         { adapter: createPiAdapter({ ...shared, packageSpec: PI_PACKAGE_SPEC }), readManifest: readPiSetupManifest },
         {

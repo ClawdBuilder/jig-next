@@ -1,0 +1,236 @@
+name: Release
+
+# A tag v<version> publishes the three packages to npm: @clawdbuilder/jig-pi, then @clawdbuilder/jig-claude-code, then
+# @clawdbuilder/jig-cli, which pins Jig for Pi's version. The build job packs each one once and checks those very
+# tarballs; the publish job publishes the same files, after their SHA-256 sums; the verify job installs them from npm
+# with no checkout in reach. Run by hand (workflow_dispatch), it is always a dry run: build and check, publish nothing.
+# RELEASING.md says how to cut a release.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "The branch or tag to rehearse a release of (a dry run: nothing is published)"
+        required: true
+        default: main
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Pack and check the tarballs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      dist_tag: ${{ steps.meta.outputs.dist_tag }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.ref }}
+          # All history and branches, so that the release can tell the tag's commit is on main.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install bubblewrap
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap
+
+      # As in CI: bwrap alone gets an AppArmor profile that lets it create user namespaces.
+      - name: Let bubblewrap create user namespaces under AppArmor
+        run: |
+          if [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" = "1" ]; then
+            printf '%s\n' 'abi <abi/4.0>,' 'include <tunables/global>' \
+              'profile bwrap /usr/bin/bwrap flags=(unconfined) {' '  userns,' '}' \
+              | sudo tee /etc/apparmor.d/bwrap > /dev/null
+            sudo apparmor_parser -r /etc/apparmor.d/bwrap
+          fi
+          bwrap --ro-bind / / --unshare-user --unshare-pid --unshare-net --dev /dev --proc /proc true
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: The version, its dist-tag, and the commit on main
+        id: meta
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # A tag must be on main; a dry run may rehearse a branch that is not merged yet.
+          if [ "$EVENT" = "push" ]; then
+            node scripts/release-meta.mjs --tag "$TAG" --branch origin/main --github-output "$GITHUB_OUTPUT"
+          else
+            tag="v$(node -p 'require("./package.json").version')"
+            node scripts/release-meta.mjs --tag "$tag" --github-output "$GITHUB_OUTPUT"
+          fi
+
+      - name: Types, Biome, and dependency checks
+        run: npm run check
+
+      - name: Tests
+        run: npm test
+        env:
+          JIG_REQUIRE_SANDBOX: "1"
+
+      - name: Pack each package once
+        env:
+          OUT: ${{ runner.temp }}/release
+        run: |
+          mkdir -p "$OUT"
+          for name in @clawdbuilder/jig-pi @clawdbuilder/jig-claude-code @clawdbuilder/jig-cli; do
+            npm pack --workspace="$name" --pack-destination "$OUT"
+          done
+
+      - name: Check those tarballs
+        env:
+          OUT: ${{ runner.temp }}/release
+          VERSION: ${{ steps.meta.outputs.version }}
+          JIG_REQUIRE_SANDBOX: "1"
+        run: |
+          node scripts/check-pi.mjs --tarball "$OUT/clawdbuilder-jig-pi-$VERSION.tgz"
+          node scripts/check-claude.mjs --tarball "$OUT/clawdbuilder-jig-claude-code-$VERSION.tgz"
+          node scripts/check-cli.mjs --tarball "$OUT/clawdbuilder-jig-cli-$VERSION.tgz"
+
+      - name: What each tarball holds, and its SHA-256
+        working-directory: ${{ runner.temp }}/release
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          REPO: ${{ github.workspace }}
+        run: |
+          for tarball in *.tgz; do npm pack --dry-run --json "./$tarball" > "$tarball.json"; done
+          sha256sum *.tgz > SHA256SUMS
+          node "$REPO/scripts/release-meta.mjs" --summarize . --version "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: The working tree is clean
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::error::The release build left files in the working tree:"
+            git status --porcelain
+            exit 1
+          fi
+
+      - name: Keep the tarballs for the publish job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-tarballs
+          path: |
+            ${{ runner.temp }}/release/*.tgz
+            ${{ runner.temp }}/release/*.tgz.json
+            ${{ runner.temp }}/release/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish to npm
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # The environment's protection rules (its reviewers, and the tags it allows) decide whether this runs at all.
+    environment: npm-publish
+    permissions:
+      contents: read
+      # npm's trusted publishing and provenance: a token from GitHub that says which workflow published.
+      id-token: write
+    steps:
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      # Trusted publishing needs npm 11.5.1 or later.
+      - name: Use a pinned npm
+        run: npm install -g npm@11.20.0 && npm --version
+
+      - name: Get the tarballs the build checked
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-tarballs
+          path: release
+
+      - name: They are the files the build checked
+        working-directory: release
+        run: sha256sum --check --strict SHA256SUMS
+
+      - name: Publish, each package once
+        working-directory: release
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          DIST_TAG: ${{ needs.build.outputs.dist_tag }}
+          # Only for the first publish of a package, before npm knows this workflow: see RELEASING.md. Empty once
+          # trusted publishing is set up, and then npm takes the workflow's OIDC token instead.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          for package in jig-pi jig-claude-code jig-cli; do
+            name="@clawdbuilder/$package"
+            tarball="./clawdbuilder-$package-$VERSION.tgz"
+            if npm view "$name@$VERSION" version > /dev/null 2>&1; then
+              echo "$name@$VERSION is on npm already: not published again"
+              continue
+            fi
+            npm publish "$tarball" --tag "$DIST_TAG" --access public --provenance
+          done
+
+  verify:
+    name: Install from npm
+    needs: [build, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      # No checkout: what is checked is what npm serves, in a folder with no package.json and no node_modules.
+      - name: The dist-tag names this version
+        working-directory: ${{ runner.temp }}
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          DIST_TAG: ${{ needs.build.outputs.dist_tag }}
+        run: |
+          for package in jig-pi jig-claude-code jig-cli; do
+            name="@clawdbuilder/$package"
+            for attempt in 1 2 3 4 5 6 7 8 9 10; do
+              tagged="$(npm view "$name" "dist-tags.$DIST_TAG" 2>/dev/null || true)"
+              [ "$tagged" = "$VERSION" ] && break
+              echo "$name $DIST_TAG is '$tagged', waiting for $VERSION ($attempt)"
+              sleep 30
+            done
+            npm dist-tag ls "$name"
+            [ "$tagged" = "$VERSION" ] || { echo "::error::$name $DIST_TAG is not $VERSION"; exit 1; }
+          done
+
+      - name: A clean global install runs
+        working-directory: ${{ runner.temp }}
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          DIST_TAG: ${{ needs.build.outputs.dist_tag }}
+        run: |
+          mkdir -p empty-home global
+          npm install --global --prefix "$PWD/global" --no-audit --no-fund "@clawdbuilder/jig-cli@$DIST_TAG"
+          said="$(HOME="$PWD/empty-home" "$PWD/global/bin/jig-v2" --version)"
+          [ "$said" = "jig $VERSION" ] || { echo "::error::jig-v2 --version said '$said', not 'jig $VERSION'"; exit 1; }
+          HOME="$PWD/empty-home" "$PWD/global/bin/jig-v2" doctor --json > /dev/null
+          HOME="$PWD/empty-home" "$PWD/global/bin/jig-v2" setup pi --dry-run --json | grep -F "npm:@clawdbuilder/jig-pi@$VERSION"
+          npm install --global --prefix "$PWD/global" --no-audit --no-fund "@clawdbuilder/jig-pi@$VERSION" "@clawdbuilder/jig-claude-code@$VERSION"
+          root="$PWD/global/lib/node_modules/@clawdbuilder"
+          for file in jig-pi/dist/jig-pi.mjs jig-claude-code/.claude-plugin/marketplace.json jig-claude-code/dist/jig-gateway.mjs; do
+            [ -f "$root/$file" ] || { echo "::error::$file is not in the installed package"; exit 1; }
+          done
+          echo "Installed @clawdbuilder/jig-cli, jig-pi and jig-claude-code $VERSION from npm" >> "$GITHUB_STEP_SUMMARY"

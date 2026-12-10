@@ -2,11 +2,19 @@
 // adding to the surface is a line in this file.
 export { createClaudeCodeAdapter } from "./adapter.ts";
 export type { ClaudeCodeAdapterOptions } from "./adapter.ts";
-export { MINIMUM_CLAUDE_CODE, PLUGIN_ID } from "./doctor.ts";
+export { MINIMUM_CLAUDE_CODE } from "./doctor.ts";
 export { handleHook } from "./hook-runtime.ts";
 export type { HookOptions, HookResult } from "./hook-runtime.ts";
 export type { ProgramRunner } from "./install.ts";
 export { buildClaudePlan, GATEWAY_ALLOW_RULE } from "./plan.ts";
+export {
+    MARKETPLACE_NAME,
+    PLUGIN_ID,
+    PLUGIN_PACKAGE,
+    pluginInstallHint,
+    pluginInstallSteps,
+} from "./plugin-install.ts";
+export type { PluginInstallSteps } from "./plugin-install.ts";
 export type { ClaudePlan, ClaudePlanInput, ClaudeWants } from "./plan.ts";
 export { claudeCodeProtectedPaths, claudeConfigDir, folderOption } from "./protected.ts";
 export type { ClaudeProtectedInput } from "./protected.ts";

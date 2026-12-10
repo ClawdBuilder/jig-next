@@ -8,6 +8,7 @@ import { createPiAdapter, readPiSetupManifest } from "@clawdbuilder/jig-pi";
 import {
     AUTO_APPROVE,
     isJigShim,
+    isNpxCache,
     loaderBundle,
     NO_SANDBOX,
     OpenCodeSettingsError,
@@ -362,5 +363,37 @@ describe("syncSkills", () => {
             adapter.syncSkills([{ name: "mine", path: path.dirname(source) }], []),
             /Jig did not write/,
         );
+    });
+});
+
+describe("setup from npx", () => {
+    test("is refused: npm clears npx's cache, and OpenCode would lose the bundles it points at", async () => {
+        const probe = machine();
+        const bundleDir = path.join(
+            probe.home,
+            ".npm",
+            "_npx",
+            "0a1b2c",
+            "node_modules",
+            "@clawdbuilder",
+            "jig-cli",
+            "dist",
+        );
+        const { adapter, ctx, files } = machine({ bundleDir });
+        await assert.rejects(adapter.planSetup(ctx), (error: Error) => {
+            assert.ok(error instanceof OpenCodeSettingsError);
+            assert.match(error.message, /in npx's cache/);
+            assert.match(error.message, /npm install -g @clawdbuilder\/jig-cli/);
+            assert.match(error.message, /jig-v2 setup opencode/);
+            return true;
+        });
+        assert.equal(existsSync(files.settings), false);
+    });
+
+    test("is told by a folder named _npx, and only that", () => {
+        assert.equal(isNpxCache("/home/a/.npm/_npx/0a1b2c/node_modules/@clawdbuilder/jig-cli/dist"), true);
+        assert.equal(isNpxCache("C:\\Users\\a\\AppData\\Local\\npm-cache\\_npx\\0a1b\\node_modules"), true);
+        assert.equal(isNpxCache("/usr/lib/node_modules/@clawdbuilder/jig-cli/dist"), false);
+        assert.equal(isNpxCache("/home/a/my_npx_tools/dist"), false);
     });
 });

@@ -6,16 +6,15 @@ import { readTextIfAny } from "./files.ts";
 import { detectClaudeCode } from "./install.ts";
 import type { ProgramRunner } from "./install.ts";
 import { claudeConfigDir, folderOption } from "./protected.ts";
+import { PLUGIN_ID, pluginInstallHint } from "./plugin-install.ts";
 import { mergeSettings, parseSettings } from "./settings.ts";
 import { planFor } from "./setup.ts";
 import type { Planned } from "./setup.ts";
 
 /** The first version whose hooks can say that a hook that fails blocks the call (`onFailure`). */
 export const MINIMUM_CLAUDE_CODE = "2.1.295";
-export const PLUGIN_ID = "jig@clawdbuilder";
 const SETUP = "Run Jig's setup for Claude Code";
-const INSTALL =
-    "In Claude Code, add the folder of this plugin with /plugin marketplace add, then run /plugin install jig@clawdbuilder";
+const INSTALL = pluginInstallHint();
 
 type Json = Record<string, unknown>;
 

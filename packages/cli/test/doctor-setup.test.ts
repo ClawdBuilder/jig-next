@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
-import { GATEWAY_ALLOW_RULE } from "@clawdbuilder/jig-claude-code";
+import { GATEWAY_ALLOW_RULE, pluginInstallSteps } from "@clawdbuilder/jig-claude-code";
+import { CLI_VERSION } from "../src/version.ts";
 import { pinFilePath, savePin } from "@clawdbuilder/jig-gateway";
 import type { AgentAdapter, DoctorLine } from "@clawdbuilder/jig-protocol";
 import type { RegisteredAdapter } from "../src/index.ts";
@@ -211,6 +212,23 @@ describe("setup", () => {
         const json = (await m.run(["setup", "--dry-run", "--json"])).json();
         assert.deepEqual([json.action, json.dryRun, json.applied, json.changes.length], ["install", true, false, 3]);
         assert.deepEqual(Object.keys(json.changes[0]), ["kind", "target", "summary"]);
+        // Claude Code installs its plugin itself: setup says how, from npm, at this version.
+        assert.deepEqual(json.nextSteps.commands, pluginInstallSteps(CLI_VERSION).commands);
+    });
+
+    test("for Claude Code ends with the commands that install its plugin from npm", async () => {
+        const m = machine();
+        const result = await m.run(["setup", "claude-code", "--yes"]);
+        assert.equal(result.code, 0, result.stderr);
+        const tail = result.stdout.slice(result.stdout.indexOf("Done."));
+        assert.match(tail, /Claude Code installs Jig's plugin itself\. To install it from npm:/);
+        for (const command of pluginInstallSteps(CLI_VERSION).commands)
+            assert.ok(tail.includes(`  ${command}\n`), command);
+        assert.match(tail, /\/plugin install jig@clawdbuilder/);
+        const again = await m.run(["setup", "claude-code", "--yes"]);
+        assert.match(again.stdout, /already set up[\s\S]*npm install -g @clawdbuilder\/jig-claude-code@/);
+        const removed = await m.run(["setup", "claude-code", "--remove", "--yes", "--json"]);
+        assert.equal(removed.json().nextSteps, undefined, "removal has nothing left to install");
     });
 
     test("with no terminal and no --yes refuses with exit 2", async () => {

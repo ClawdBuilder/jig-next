@@ -2,6 +2,7 @@
 // Every public name is listed here; there is no `export *`, so adding to the surface is a line in this file.
 export { createPiAdapter } from "./adapter.ts";
 export type { PiAdapterOptions } from "./adapter.ts";
+export { npmVersionOf } from "./doctor.ts";
 export type { SandboxProber } from "./doctor.ts";
 export { compareVersions, detectPi, meetsMinimum, MINIMUM_PI, PI_AGENT_NAME } from "./install.ts";
 export type { PiProgramRunner } from "./install.ts";

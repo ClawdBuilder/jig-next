@@ -3,7 +3,7 @@
 import { loadPolicyConfig } from "@clawdbuilder/jig-policy";
 import type { AgentSetupContext, SetupChange } from "@clawdbuilder/jig-protocol";
 import { adapterNamed, adapterNames, detectAll } from "../adapters.ts";
-import type { RegisteredAdapter } from "../adapters.ts";
+import type { NextSteps, RegisteredAdapter } from "../adapters.ts";
 import { booleanFlag, listFlag } from "../args.ts";
 import type { ParsedArgs } from "../args.ts";
 import type { CliContext } from "../context.ts";
@@ -16,6 +16,8 @@ interface Request {
     dryRun: boolean;
     yes: boolean;
     json: boolean;
+    /** What the agent's install leaves to the person, said at the end. */
+    nextSteps?: NextSteps;
 }
 
 function one(found: RegisteredAdapter[], none: string): RegisteredAdapter {
@@ -36,7 +38,7 @@ async function detectedOne(ctx: CliContext): Promise<RegisteredAdapter> {
     );
 }
 
-/** The result as JSON, or the closing line for a person. */
+/** The result as JSON, or the closing line for a person, then what is left to do by hand after an install. */
 function finish(
     ctx: CliContext,
     request: Request,
@@ -44,13 +46,29 @@ function finish(
     applied: boolean,
     line: string,
 ): void {
+    const next = request.action === "install" ? request.nextSteps : undefined;
     if (!request.json) {
         say(ctx.io, line);
+        if (next !== undefined) {
+            say(ctx.io, "");
+            say(ctx.io, next.about);
+            for (const command of next.commands) say(ctx.io, `  ${command}`);
+            for (const alternative of next.alternatives ?? [])
+                say(ctx.io, alternative.startsWith("/") ? `  ${alternative}` : alternative);
+        }
         return;
     }
     const { action, agent, dryRun } = request;
     const listed = changes.map(({ kind, target, summary }) => ({ kind, target, summary }));
-    writeJson(ctx.io, { schema: 1, agent, action, dryRun, applied, changes: listed });
+    writeJson(ctx.io, {
+        schema: 1,
+        agent,
+        action,
+        dryRun,
+        applied,
+        changes: listed,
+        ...(next === undefined ? {} : { nextSteps: next }),
+    });
 }
 
 /** Shows the changes, gets the yes and applies. In JSON mode the list goes to standard error, for the one who is asked. */
@@ -161,7 +179,8 @@ async function install(
     if (loadPolicyConfig({ file: configFile.file }).problems.length > 0) {
         warn(ctx.io, "warning: jig.json has problems; only its valid entries are in this plan. Run `jig doctor`.");
     }
-    const request = { ...flags, agent };
+    const nextSteps = registered.nextSteps?.();
+    const request = { ...flags, agent, ...(nextSteps === undefined ? {} : { nextSteps }) };
     if (changes.length === 0) {
         finish(ctx, request, changes, false, `Jig is already set up for ${agent}. Nothing to change.`);
         return 0;

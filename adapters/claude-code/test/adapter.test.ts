@@ -7,9 +7,12 @@ import path from "node:path";
 import { after, describe, test } from "node:test";
 import type { AgentSetupContext, DoctorLine, SetupChange } from "@clawdbuilder/jig-protocol";
 import {
+    ADAPTER_VERSION,
     createClaudeCodeAdapter,
     GATEWAY_ALLOW_RULE,
     PLUGIN_ID,
+    pluginInstallHint,
+    pluginInstallSteps,
     readSetupManifest,
     SettingsError,
     SKILL_MARKER,
@@ -382,5 +385,36 @@ describe("syncSkills", () => {
             read(path.join(target, "acme-jira", "SKILL.md")),
             "---\nname: acme-jira\ndescription: Generic Jira helper. Includes Acme rules.\n---\n\n# Jira\n\n## Acme rules\n\nUse ACME-123 keys.\n",
         );
+    });
+});
+
+describe("installing the plugin from npm", () => {
+    test("is the package at this exact version, its folder added as a marketplace, then the plugin", () => {
+        assert.deepEqual(pluginInstallSteps("0.2.0-beta.1"), {
+            commands: [
+                "npm install -g @clawdbuilder/jig-claude-code@0.2.0-beta.1",
+                'claude plugin marketplace add "$(npm root -g)/@clawdbuilder/jig-claude-code"',
+                "claude plugin install jig@clawdbuilder",
+            ],
+            inClaudeCode: [
+                "/plugin marketplace add <the folder that npm root -g prints>/@clawdbuilder/jig-claude-code",
+                "/plugin install jig@clawdbuilder",
+            ],
+        });
+        assert.equal(PLUGIN_ID, "jig@clawdbuilder");
+        const market = JSON.parse(read(path.join(import.meta.dirname, "../.claude-plugin/marketplace.json")));
+        assert.equal(`${market.plugins[0].name}@${market.name}`, PLUGIN_ID);
+        assert.deepEqual(
+            pluginInstallSteps().commands[0],
+            `npm install -g @clawdbuilder/jig-claude-code@${ADAPTER_VERSION}`,
+        );
+    });
+
+    test("is doctor's fix when the plugin is not installed", async () => {
+        const { adapter, ctx } = machine();
+        const line = (await adapter.doctor(ctx)).find((one) => one.label === "Jig plugin");
+        assert.equal(line?.status, "warn");
+        assert.equal(line?.fix, pluginInstallHint());
+        for (const command of pluginInstallSteps().commands) assert.ok(line?.fix?.includes(`\`${command}\``), command);
     });
 });

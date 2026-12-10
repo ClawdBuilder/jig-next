@@ -229,3 +229,30 @@ Only to reach a system no connector covers. A connector is a package that export
 
 Loading it runs its code, so treat it like any dependency you install. Everything else on this page is configuration.
 [CONTRIBUTING.md](../CONTRIBUTING.md#add-a-connector) says how to write one.
+
+### The connector contract in the beta
+
+The packages on npm (`@clawdbuilder/jig-cli`, `@clawdbuilder/jig-pi`, `@clawdbuilder/jig-claude-code`) are bundles. The
+packages inside them, such as `@clawdbuilder/jig-protocol` and `@clawdbuilder/jig-runtime`, are not published, so
+there is nothing of Jig's for a connector to import when it runs. The contract for a connector outside this
+repository is:
+
+- **Types only from Jig.** Write `import type { ConnectorModule, EngineTool, JigApi } from "@clawdbuilder/jig-protocol"`
+  and nothing else from `@clawdbuilder/*`. `import type` is erased when the connector is compiled, so no Jig package
+  has to be there when it loads. For the types, point a devDependency at a checkout of Jig at the same version, as in
+  `"@clawdbuilder/jig-protocol": "file:../jig-next/packages/protocol"`.
+- **Everything at run time through `JigApi`.** The runtime hands each tool call its `jig`, and `register(api)` gets
+  the same API: `jig.http.request` and `jig.exec` for the network and programs (they resolve secret references and
+  clean what comes back), `addFacts`, `events`, `stateDir` and `configDir`. A capability the API does not have is
+  one the connector does not have.
+- **A refusal is an error named `RefusedError`.** Jig tells it by its name (`isRefusal`), not by its class, so define
+  your own: `class RefusedError extends Error { override name = "RefusedError" }`.
+- **JavaScript, with its dependencies.** Ship ES module JavaScript, compiled or bundled. Node does not strip types from
+  a `.ts` file under `node_modules`, so a package that ships TypeScript fails to load. Bundle what the connector
+  needs, or list it in the connector's own `dependencies`.
+- **Installed beside `jig.json`.** A package name in `connectors` is looked for from the folder of `jig.json`, so
+  install it there (`npm install --prefix ~/.config/jig @acme/jig-billing`) or name a file by its path. The CLI and
+  the agents' bundles have no `node_modules` of their own to find it in.
+
+`jig status` and the gateway's `jig` tool (`status`) say when a connector does not load, and why. This contract may change
+before 1.0: `JigApi.version` says which one a runtime has.
