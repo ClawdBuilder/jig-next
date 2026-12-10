@@ -1,7 +1,8 @@
-// `git.accounts`: which `gh` account a repository's remote is used with. The map is ordered, a key is a remote pattern
-// (`github.com:acme/*`), and the first match wins. The pattern is matched against the real remote after ssh aliases are
-// resolved. It is configuration only: a call cannot choose an account.
-import { isObject } from "@clawdbuilder/jig-runtime";
+// An accounts map (`git.accounts`, for one): which CLI account (`gh`, `glab`) a repository's remote is used with. The
+// map is ordered, a key is a remote pattern (`github.com:acme/*`), and the first match wins. A connector matches the
+// pattern against the real remote, after ssh aliases are resolved. It is configuration only: a call cannot choose an
+// account. Keys and accounts are checked strictly, because both are put in a command.
+import { isObject } from "./text.ts";
 
 export type AccountMap = Readonly<Record<string, string>>;
 
@@ -19,22 +20,20 @@ function validPattern(pattern: string): boolean {
     return HOST.test(host) && host.length <= 100 && PATH.test(path) && path.includes("/") && path.length <= 300;
 }
 
-/** Why a value is not a `git.accounts` map, one message each; empty when it is one. */
-export function validateAccounts(value: unknown): string[] {
+/** Why a value is not an accounts map, one message each, naming it `setting` (`git.accounts`); empty when it is one. */
+export function validateAccounts(value: unknown, setting: string): string[] {
     if (!isObject(value)) {
-        return [
-            'git.accounts must map remote patterns to gh account names, such as { "github.com:acme/*": "acme-work" }',
-        ];
+        return [`${setting} must map remote patterns to account names, such as { "github.com:acme/*": "acme-work" }`];
     }
     const errors: string[] = [];
     const entries = Object.entries(value);
-    if (entries.length > 100) errors.push("git.accounts must have at most 100 entries");
+    if (entries.length > 100) errors.push(`${setting} must have at most 100 entries`);
     for (const [pattern, account] of entries) {
-        const key = `git.accounts["${pattern.slice(0, 80)}"]`;
+        const key = `${setting}["${pattern.slice(0, 80)}"]`;
         if (!validPattern(pattern)) {
             errors.push(`${key} must be a remote pattern of "host:owner/name" or "host:owner/*"`);
         } else if (typeof account !== "string" || !ACCOUNT.test(account)) {
-            errors.push(`${key} must be a gh account name, such as "acme-work"`);
+            errors.push(`${key} must be an account name, such as "acme-work"`);
         }
     }
     return errors;

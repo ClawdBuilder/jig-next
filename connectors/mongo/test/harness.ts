@@ -9,6 +9,7 @@ import { createMongoConnector } from "../src/index.ts";
 import type { MongoOptions } from "../src/index.ts";
 import type { SessionDeps } from "../src/session.ts";
 import { fakeBackend } from "./fake-backend.ts";
+import { TEST_TAG } from "./frame.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import { installFakeJig } from "./fake-jig.ts";
 import type { FakeJig } from "./fake-jig.ts";
@@ -81,7 +82,7 @@ export function setupHarness(options: MongoOptions = {}): Harness {
         connects.push(target);
         return backend;
     };
-    const jig = installFakeJig(() => [createMongoConnector({ connect, ...loadOptions })]);
+    const jig = installFakeJig(() => [createMongoConnector({ connect, tag: () => TEST_TAG, ...loadOptions })]);
     let counter = 0;
 
     async function direct(id: string, input: Record<string, unknown>, callOptions: CallOptions, cls?: CallClass) {

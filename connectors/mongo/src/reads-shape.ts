@@ -1,4 +1,5 @@
 // The reads that describe a query or a collection, and the aggregation that reads: explain, schema and aggregate.
+import { plainLine } from "@clawdbuilder/jig-runtime";
 import { projectionFor, stripCredentials } from "./access.ts";
 import type { Access, Ns } from "./access.ts";
 import type { Backend } from "./backend.ts";
@@ -122,7 +123,7 @@ export function planSchema(call: Call, access: Access, options?: PlanOptions): R
     const check = filteredCheck(options, access, call, ns, filter, pipeline);
     return {
         label,
-        async run(backend, signal) {
+        async run(backend, signal, tag) {
             if (check !== undefined) await enforceIndex(backend, access, check, signal);
             const docs = (
                 await backend.aggregate({ ...ns, pipeline, typed: true }, { maxTimeMS: call.maxTimeMS, signal })
@@ -135,14 +136,15 @@ export function planSchema(call: Call, access: Access, options?: PlanOptions): R
                     .sort((a, b) => b[1] - a[1])
                     .map(([type]) => type)
                     .join("|");
-                return `${path}: ${types} (in ${item.documents} of ${docs.length})`;
+                // A field name is the database's: on one line, so it cannot start a line, or a marker, of its own.
+                return `${plainLine(path)}: ${types} (in ${item.documents} of ${docs.length})`;
             });
             const more = paths.length > rows.length ? [`...and ${paths.length - rows.length} more fields`] : [];
             return {
                 text: [
                     `${label}: ${plural(paths.length, "field")} in a sample of ${plural(docs.length, "document")}`,
                     // A field's name is the database's content too.
-                    ...framed(rows, "field paths"),
+                    ...framed(rows, "field paths", tag),
                     ...more,
                 ].join("\n"),
                 details: { fields: paths.length, sampled: docs.length },
@@ -169,13 +171,13 @@ export function planAggregateRead(
     const check = checkOf(options, access, call, ns, { ...ns, pipeline });
     return {
         label,
-        async run(backend, signal) {
+        async run(backend, signal, tag) {
             if (check !== undefined) await enforceIndex(backend, access, check, signal);
             const rows = await backend.aggregate({ ...ns, pipeline }, { maxTimeMS: call.maxTimeMS, signal });
             // With an allow list the stages were limited to listed fields, and the output has the names the pipeline gave it.
             const docs = access.mode === "deny" ? rows.map((row) => view.strip(row)) : rows.map(stripCredentials);
             return {
-                text: renderDocs(label, ["document", "documents"], docs, { limit }),
+                text: renderDocs(label, ["document", "documents"], docs, { limit, tag }),
                 details: { count: docs.length, partial: docs.length >= limit },
                 facts: { returned: docs.length },
             };

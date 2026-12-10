@@ -4,7 +4,7 @@ export { CAP_CHARS, capResult, cleanupSpills, HEAD_CHARS, textOf } from "./cap.t
 export type { Capped, CapOptions, ContentBlock } from "./cap.ts";
 export { errorMessage, InputError, NotConfiguredError, RefusedError } from "./errors.ts";
 export { execGit, execRun, TIMEOUT_CODE } from "./exec.ts";
-export { ExecError, GIT_FIXED_FLAGS, resolveProgram } from "./exec-resolve.ts";
+export { ExecError, GIT_FIXED_FLAGS, resolveProgram, writableFolders } from "./exec-resolve.ts";
 export type { ExecContext, ExecGuard } from "./exec-resolve.ts";
 export { createHttp } from "./http.ts";
 export type { HttpDeps } from "./http-auth.ts";
@@ -65,3 +65,6 @@ export { relayOf, TRANSPORTS_SECTION, validateTransportsSection } from "./transp
 export type { RelayTransportConfig } from "./transports-section.ts";
 export { createTunnels } from "./tunnels.ts";
 export type { Tunnels } from "./tunnels.ts";
+export { fitted, framed, newTag, plainLine, untrustedLines } from "./untrusted.ts";
+export { accountFor, validateAccounts } from "./accounts.ts";
+export type { AccountMap } from "./accounts.ts";

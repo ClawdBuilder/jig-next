@@ -78,12 +78,12 @@ export function planFind(call: Call, access: Access, options?: PlanOptions): Rea
     });
     return {
         label,
-        async run(backend, signal) {
+        async run(backend, signal, tag) {
             if (check !== undefined) await enforceIndex(backend, access, check, signal);
             const docs = await backend.find(query, { maxTimeMS: call.maxTimeMS, signal });
             const kept = docs.map((doc) => view.strip(doc));
             return {
-                text: renderDocs(label, ["document", "documents"], kept, { limit }),
+                text: renderDocs(label, ["document", "documents"], kept, { limit, tag }),
                 details: { count: kept.length, partial: kept.length >= limit },
                 facts: { returned: kept.length },
             };
@@ -115,12 +115,12 @@ export function planDistinct(call: Call, access: Access, options?: PlanOptions):
     const check = checkOf(options, access, call, ns, { ...ns, pipeline });
     return {
         label,
-        async run(backend, signal) {
+        async run(backend, signal, tag) {
             if (check !== undefined) await enforceIndex(backend, access, check, signal);
             const rows = await backend.aggregate({ ...ns, pipeline }, { maxTimeMS: call.maxTimeMS, signal });
             const values = rows.map((row) => view.strip(isObject(row) ? row._id : row, path));
             return {
-                text: renderDocs(`${label}.${field}`, ["value", "values"], values, { limit, untrusted: "values" }),
+                text: renderDocs(`${label}.${field}`, ["value", "values"], values, { limit, untrusted: "values", tag }),
                 details: { count: values.length, partial: values.length >= limit },
                 facts: { returned: values.length },
             };
@@ -145,13 +145,13 @@ export function planSample(call: Call, access: Access, options?: PlanOptions): R
     const check = filteredCheck(options, access, call, ns, filter, pipeline);
     return {
         label,
-        async run(backend, signal) {
+        async run(backend, signal, tag) {
             if (check !== undefined) await enforceIndex(backend, access, check, signal);
             const docs = (await backend.aggregate({ ...ns, pipeline }, { maxTimeMS: call.maxTimeMS, signal })).map(
                 (doc) => view.strip(doc),
             );
             return {
-                text: renderDocs(label, ["document sampled", "documents sampled"], docs),
+                text: renderDocs(label, ["document sampled", "documents sampled"], docs, { tag }),
                 details: { count: docs.length },
                 facts: { returned: docs.length },
             };

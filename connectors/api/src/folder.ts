@@ -2,7 +2,8 @@
 // or a sequence that depends on its order, so nothing runs after a failure, and nothing is ever sent twice.
 import type { Http, Sent } from "./engine/http.ts";
 import type { Plan } from "./engine/plan.ts";
-import { MAX_TEXT, plainLine, renderResult, statusLine } from "./engine/render.ts";
+import { plainLine } from "@clawdbuilder/jig-runtime";
+import { MAX_TEXT, renderResult, statusLine } from "./engine/render.ts";
 import { describeFailure } from "./errors.ts";
 import type { Prepared } from "./prepare.ts";
 

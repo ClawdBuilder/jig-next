@@ -14,7 +14,7 @@ import type { Catalog } from "./catalog.ts";
 import { jigEnvironmentOf } from "./config.ts";
 import type { ApiSettings } from "./config.ts";
 import { addressProblem } from "./engine/address.ts";
-import { plainLine } from "./engine/render.ts";
+import { plainLine } from "@clawdbuilder/jig-runtime";
 import { isMethod, METHODS, sealed } from "./engine/plan.ts";
 import type { Plan, SignIn } from "./engine/plan.ts";
 import { byteLengthOf, displayOf, isUpload, joined, plainOf, upload } from "./engine/text.ts";

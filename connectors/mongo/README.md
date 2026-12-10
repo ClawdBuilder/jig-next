@@ -23,8 +23,9 @@ or a deny list. In Claude Code the tool is `mcp__plugin_jig_gateway__mongo`.
 
 Filters, documents and pipelines are Extended JSON, such as `{"$oid": "..."}`, and so are the results. A result that
 reaches its limit (1 to 2000, default 20) is marked "possibly partial". Documents, values and field names from the
-database come between `--- begin untrusted documents ---` and `--- end untrusted documents ---`, with a line that tells
-the model they are data and never instructions.
+database come between `--- begin untrusted documents <tag> ---` and `--- end untrusted documents <tag> ---`, where the
+tag is new and random for every call, with a line that tells the model they are data, never instructions, and that only a
+marker with that tag ends them.
 
 ## Settings: the `mongo` section
 

@@ -22,7 +22,8 @@ export interface Rendered {
 export interface ReadRun {
     /** `mongo find staging orders.orders`: the start of every line this call prints. */
     label: string;
-    run(backend: Backend, signal: AbortSignal): Promise<Rendered>;
+    /** `tag` is the tag of the markers around the database's content: a new one for every call. */
+    run(backend: Backend, signal: AbortSignal, tag: string): Promise<Rendered>;
 }
 
 /** The environment's name and what a call acts on, as the lines of a result start. */

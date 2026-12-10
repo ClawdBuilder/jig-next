@@ -14,7 +14,7 @@ import type { Rendered } from "../src/reads.ts";
 import { InputError } from "../src/values.ts";
 import { fakeBackend } from "./fake-backend.ts";
 import type { FakeBackend } from "./fake-backend.ts";
-import { between, framedText } from "./frame.ts";
+import { between, framedText, TEST_TAG } from "./frame.ts";
 
 const OID = "65f1f1f1f1f1f1f1f1f1f1f1";
 
@@ -50,9 +50,10 @@ async function run(input: Record<string, unknown>, access: Access = staging()): 
         return planAggregateRead(call, ns, checkPipeline(call.pipeline, ns, access), access).run(
             backend,
             new AbortController().signal,
+            TEST_TAG,
         );
     }
-    return planRead(call, access).run(backend, new AbortController().signal);
+    return planRead(call, access).run(backend, new AbortController().signal, TEST_TAG);
 }
 
 const lines = (rendered: Rendered): string[] => rendered.text.split("\n");

@@ -158,7 +158,7 @@ describe("the skill", () => {
     });
 
     test("says what the tool says: the markers, the index hint, and the words of the always-denied names", () => {
-        assert.match(skill, /--- begin untrusted documents ---/);
+        assert.match(skill, /--- begin untrusted documents <tag> ---/);
         assert.match(read("skills", "mongo", "references", "query-optimization.md"), /equality, sort, range order/);
         assert.match(
             read("skills", "mongo", "references", "access.md"),

@@ -13,6 +13,7 @@ import type {
     Preview,
     ToolResult,
 } from "@clawdbuilder/jig-protocol";
+import { newTag } from "@clawdbuilder/jig-runtime";
 import type { Access } from "./access.ts";
 import type { Backend, Connect, Req } from "./backend.ts";
 import { accessFor, CLUSTER_NAME, connectionKey, environmentsOf, settingsOf } from "./config.ts";
@@ -39,6 +40,8 @@ export interface MongoOptions {
     session?: Partial<SessionDeps>;
     /** How long one call may take in all, connecting included. */
     deadlineMs?: number;
+    /** For tests: the tag of the markers around the database's content. Default: a new random one for every call. */
+    tag?: () => string;
 }
 
 const DEFAULT_DEADLINE_MS = 90_000;
@@ -199,6 +202,7 @@ export function createMongoTool(registered: () => JigApi, options: MongoOptions 
     const connect = options.connect ?? connectDriver;
     const session = new Session({ ...systemSessionDeps(connect, registered), ...options.session });
     const deadlineMs = options.deadlineMs ?? DEFAULT_DEADLINE_MS;
+    const tagOf = options.tag ?? newTag;
     /** What each preview counted, by fingerprint, so "changed since the preview" can say what it was. */
     const counted = new Map<string, string>();
 
@@ -303,13 +307,15 @@ export function createMongoTool(registered: () => JigApi, options: MongoOptions 
     async function runRead(c: Checked, run: Extract<Planned, { effect: "read" }>["run"], until: AbortSignal) {
         if (c.call.action === "access") {
             // The rules come from jig.json: this read opens no connection, so it works with Mongo down.
-            return raceAbort(run.run(undefined as never, until), until);
+            return raceAbort(run.run(undefined as never, until, tagOf()), until);
         }
-        return withBackend(c, until, (backend) => raceAbort(run.run(backend, until), until)).catch((error: unknown) => {
-            throw error instanceof InputError
-                ? error
-                : new Error(`${run.label}: ${describeFailure(error, contextOf(c, until)).message}`);
-        });
+        return withBackend(c, until, (backend) => raceAbort(run.run(backend, until, tagOf()), until)).catch(
+            (error: unknown) => {
+                throw error instanceof InputError
+                    ? error
+                    : new Error(`${run.label}: ${describeFailure(error, contextOf(c, until)).message}`);
+            },
+        );
     }
 
     const result = (c: Checked, outcome: { text: string; details: Doc; facts: Facts }): ToolResult => ({
