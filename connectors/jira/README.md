@@ -18,7 +18,7 @@ render it. In Claude Code the tool is `mcp__plugin_jig_gateway__jira`.
   "auth": { "token": "pass:work/jira-token" },
   "projects": ["ABC", "OPS"],
   "updateFields": ["summary", "description", "labels", "priority", "assignee", "Story Points"],
-  "fields": { "customfield_10016": "Story Points" },
+  "fields": { "Story Points": "customfield_10016" },
   "createDefaults": { "labels": ["from-agent"] },
   "privateNames": ["build-host-01", "internal-share"],
   "environment": "external"
@@ -31,7 +31,7 @@ render it. In Claude Code the tool is `mcp__plugin_jig_gateway__jira`.
 | `auth` | How to sign in (below) |
 | `projects` | Project keys. A `search` without JQL looks in them, and `create`, `link` and `unlink` accept only them |
 | `updateFields` | The fields `update` may set, by name or id. Default: `summary`, `description`, `labels`, `priority`, `assignee` |
-| `fields` | Friendly names for field ids |
+| `fields` | Friendly name → field id, such as `"Story Points": "customfield_10016"`. a call's `fields` and `updateFields` can then use the name |
 | `createDefaults` | Values `create` gives a field the call does not set |
 | `privateNames` | Folder or host names that must not leave in text. The preview flags them, as it flags local paths |
 | `environment` | The Jig environment for every call. Default `external` (reads run, writes ask). Never `local` |

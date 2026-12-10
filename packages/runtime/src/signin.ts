@@ -1,10 +1,14 @@
 // Sign-in services: how a company plugin signs requests in to its own systems, such as a single sign-on gateway.
 //
 // A tool that talks to such a system asks for the headers of one request by the service's name. The values are
-// credentials, so they are registered with the redactor before they are returned, exactly as a resolved secret is.
-// Every tool result after that is cleaned of them, and an error from here never repeats one.
+// credentials, so each one of at least MIN_SCRUB_LENGTH (8) characters is registered with the redactor before it is
+// returned, exactly as a resolved secret is, and so is the token inside `Authorization: <scheme> <token>` when it is that
+// long. Every tool result after that is cleaned of them, and an error from here never repeats one. A shorter value, such
+// as `X-Region: us`, is not a credential worth the cost: registering it would blank that word, and its encodings, in
+// every result for the rest of the session.
 import type { SignInRequest, SignInService } from "@clawdbuilder/jig-protocol";
 import { errorMessage } from "./errors.ts";
+import { MIN_SCRUB_LENGTH } from "./http-auth.ts";
 import { printable } from "./text.ts";
 import type { Redactor } from "@clawdbuilder/jig-policy";
 
@@ -67,12 +71,12 @@ export function createSignIn(options: SignInOptions): SignIn {
     }
 
     function hide(header: string, value: string): void {
-        // An empty value protects nothing, and a blank one would blank every space in every result.
-        if (value.trim() === "") return;
+        // A short value would blank a common word everywhere (and a blank one every space), and protects next to nothing.
+        if (value.trim().length < MIN_SCRUB_LENGTH) return;
         options.redactor.register(value);
         // A server may echo the token without the scheme word before it, so the token is hidden on its own too.
         const token = SCHEME_HEADER.test(header) ? /^\S+\s+(\S.*)$/.exec(value)?.[1] : undefined;
-        if (token !== undefined) options.redactor.register(token);
+        if (token !== undefined && token.length >= MIN_SCRUB_LENGTH) options.redactor.register(token);
     }
 
     return {
