@@ -11,11 +11,84 @@ import { BUILT_IN_CONNECTORS, jiraSiteOf, shellWord } from "../src/ui-source.ts"
 import { percentile } from "../src/ui-trace.ts";
 import { HEAVY_MODULES, loadedBy } from "./module-audit.ts";
 import { machine, NOW, run } from "./support.ts";
-import type { Machine } from "./support.ts";
+import type { Machine, RunOptions } from "./support.ts";
 import type { UiStatus } from "@clawdbuilder/jig-ui";
 
 const REPOSITORY = path.resolve(import.meta.dirname, "../../..");
 const COMMIT = "a".repeat(40);
+
+/** `promise`, or a failure naming `what` once `ms` have passed. */
+async function within<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error(`waited ${ms} ms for ${what}`)), ms);
+    });
+    try {
+        return await Promise.race([promise, late]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+const STOP_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+type StopSignal = (typeof STOP_SIGNALS)[number];
+
+/** The listeners of each stop signal now, to tell the command's own from those of the test runner. */
+function signalListeners(): Record<StopSignal, unknown[]> {
+    return {
+        SIGINT: process.listeners("SIGINT"),
+        SIGTERM: process.listeners("SIGTERM"),
+        SIGHUP: process.listeners("SIGHUP"),
+    };
+}
+
+/** Calls the listener the command added for `name`, as a signal would, without sending one to this process. */
+function deliver(before: Record<StopSignal, unknown[]>, name: StopSignal): void {
+    const added = process.listeners(name).filter((listener) => !before[name].includes(listener));
+    assert.equal(added.length, 1, `the command listens for ${name}`);
+    added[0]?.(name);
+}
+
+/** A stand-in for the workbench package: `startUi` is the test's, and the server counts its closes. */
+function fakeUi(hooks: {
+    load?: () => void;
+    start?: () => void;
+    opened?: () => Promise<boolean>;
+    close?: () => void;
+}): { loadUi: NonNullable<RunOptions["loadUi"]>; closed: () => number } {
+    let closes = 0;
+    const server = {
+        url: "http://localhost:4321/#t=fake",
+        origin: "http://localhost:4321",
+        port: 4321,
+        bootUrl: () => "http://localhost:4321/#t=again",
+        listeners: () => 0,
+        polling: () => false,
+        close: async () => {
+            closes++;
+            hooks.close?.();
+        },
+    };
+    const module = {
+        readConfinedTextFile: () => undefined,
+        listTicketFiles: () => [],
+        isTicketKey: () => false,
+        openBrowserUrl: async () => false,
+        startUi: async () => {
+            hooks.start?.();
+            // Made now, so a hook that waits a turn first runs while the command waits for the browser.
+            const opened = hooks.opened?.() ?? Promise.resolve(false);
+            return { ...server, opened };
+        },
+    };
+    return {
+        loadUi: async () => {
+            hooks.load?.();
+            return module as unknown as Awaited<ReturnType<NonNullable<RunOptions["loadUi"]>>>;
+        },
+        closed: () => closes,
+    };
+}
 
 /** A workspace with one ticket in a workflow, a hold, notes, records, an upstream with a pin and a configured connector. */
 function workspace(): Machine & { tickets: string; repo: string } {
@@ -412,7 +485,8 @@ describe("jig ui", () => {
             const file = path.join(m.stateDir, "approvals", "workbench.json");
             assert.equal(JSON.parse(readFileSync(file, "utf8")).pid, child.pid);
             child.kill("SIGINT");
-            assert.equal(await exited, 0, stderr);
+            // Bounded, so a process that never exits fails here with what it said, not as a test-runner timeout.
+            assert.equal(await within(exited, 15_000, "the process to exit after SIGINT"), 0, stderr);
             assert.equal(existsSync(file), false, "the note is gone");
         } finally {
             child.kill("SIGKILL");
@@ -474,6 +548,68 @@ describe("jig ui", () => {
         assert.notEqual(third.trace, second.trace);
         m.put(path.join(m.stateDir, "connector-pins", "orders.json"), "{}");
         assert.notEqual((await source.revision()).status, third.status);
+    });
+});
+
+describe("jig ui stops cleanly whenever the stop comes", () => {
+    for (const when of ["load", "start"] as const) {
+        test(`a Ctrl+C while the workbench ${when === "load" ? "loads" : "starts"} closes it once it is up, and exits 0`, async () => {
+            const m = machine();
+            const before = signalListeners();
+            const ui = fakeUi({ [when]: () => deliver(before, "SIGINT") });
+            const result = await within(
+                run(["ui", "--no-open"], { env: m.env, cwd: m.cwd, adapters: m.adapters(), loadUi: ui.loadUi }),
+                10_000,
+                "jig ui to stop",
+            );
+            assert.equal(result.code, 0, result.stderr);
+            assert.equal(ui.closed(), 1, "the server is closed once");
+            assert.deepEqual(signalListeners(), before, "no listener is left behind");
+        });
+    }
+
+    test("--json: a stop while the browser opens still prints the address, closes the server and exits 0", async () => {
+        const m = machine();
+        const before = signalListeners();
+        const ui = fakeUi({
+            opened: async () => {
+                // One turn later `jig ui` has the server and waits for `opened`.
+                await new Promise((resolve) => setImmediate(resolve));
+                deliver(before, "SIGTERM");
+                return false;
+            },
+        });
+        const result = await within(
+            run(["ui", "--json"], { env: m.env, cwd: m.cwd, adapters: m.adapters(), loadUi: ui.loadUi }),
+            10_000,
+            "jig ui to stop",
+        );
+        assert.equal(result.code, 0, result.stderr);
+        assert.deepEqual(result.json(), { schema: 1, url: "http://localhost:4321/#t=fake", port: 4321, opened: false });
+        assert.equal(ui.closed(), 1);
+        assert.deepEqual(signalListeners(), before);
+    });
+
+    test("a second Ctrl+C while the server closes is taken in, not left to Node to kill the process", async () => {
+        const m = machine();
+        const before = signalListeners();
+        let second = false;
+        const ui = fakeUi({
+            start: () => deliver(before, "SIGINT"),
+            close: () => {
+                deliver(before, "SIGINT");
+                second = true;
+            },
+        });
+        const result = await within(
+            run(["ui", "--no-open"], { env: m.env, cwd: m.cwd, adapters: m.adapters(), loadUi: ui.loadUi }),
+            10_000,
+            "jig ui to stop",
+        );
+        assert.equal(result.code, 0, result.stderr);
+        assert.ok(second, "the command still listened while it closed");
+        assert.equal(ui.closed(), 1);
+        assert.deepEqual(signalListeners(), before);
     });
 });
 

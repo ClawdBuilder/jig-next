@@ -93,4 +93,8 @@ export interface ConnectorModule {
     readonly overlaysDir?: string;
     /** For what the fields above cannot say, such as a kind of watch. */
     register?(api: JigApi): void;
+    /** Ends what the connector holds open, such as database connections and the programs that route them. The runtime
+     *  calls it once, from `stop()`, for a connector it registered. It should not throw, and should end within a few
+     *  seconds: the runtime stops waiting for it after a grace period. */
+    close?(): void | Promise<void>;
 }

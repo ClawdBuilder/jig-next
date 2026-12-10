@@ -77,13 +77,20 @@ function forget(): void {
 
 const authorization = (): Record<string, string> => (session === undefined ? {} : { Authorization: `Bearer ${session}` });
 
-/** GETs an API path as JSON. A 401 forgets the session: the server was restarted, or it was never good. */
+/**
+ * GETs an API path as JSON. A 401 forgets the session: the server was restarted, or it was never good. A good answer
+ * whose body is not a JSON object (cut short, say) is an error too, never an empty object the views would read as data.
+ */
 export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, { headers: authorization(), credentials: "omit", cache: "no-store", signal });
-  const body = (await response.json().catch(() => ({}))) as { error?: unknown };
+  const body: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
     if (response.status === 401) forget();
-    throw new ApiError(response.status, typeof body.error === "string" ? body.error : `The server answered ${response.status}.`);
+    const error = typeof body === "object" && body !== null ? (body as { error?: unknown }).error : undefined;
+    throw new ApiError(response.status, typeof error === "string" ? error : `The server answered ${response.status}.`);
+  }
+  if (typeof body !== "object" || body === null) {
+    throw new ApiError(response.status, "The server's answer could not be read. Reload the page to try again.");
   }
   return body as T;
 }

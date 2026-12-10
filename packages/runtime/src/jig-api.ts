@@ -97,6 +97,14 @@ function sandboxOf(state: RuntimeState): JigApi["sandbox"] {
         get canRun() {
             return canRun();
         },
+        canWrite(real) {
+            try {
+                return state.sandbox?.active === true && state.sandbox.canWrite(real);
+            } catch {
+                // A sandbox that cannot answer counts as one that lets the shell write, as exec.run counts it.
+                return true;
+            }
+        },
         // Checked here and not left to the provider: a caller that asks for the sandbox never gets a command run elsewhere.
         async run(command, options) {
             const run = state.sandbox?.run;

@@ -31,10 +31,78 @@ Every change that matters to someone using Jig is written here. Versions follow 
   and again, never a status that is not `to` or in `via` and never one the issue has been in.
 - `update` takes `update`: add or remove one value of a list field (`{"labels": [{"add": "a"}]}`) and keep the others.
 
+### CI, deploys and runtime
+
+- `@clawdbuilder/jig-ops`: the `ci`, `deploy` and `runtime` tools, built into the Claude Code, OpenCode and Pi gateways, over
+  a service catalog in the `ops` section of `jig.json`. A call names a service and an environment; the catalog gives the
+  cluster, the project, the release and the address. `ci` reads GitHub Actions, GitLab CI, Jenkins and Concourse (`services`,
+  `status`, `runs`, `run`, `log`) and asks before a `rerun` or a `trigger`. `deploy` plans, deploys with Helm or
+  `kubectl set image`, reads version pins in a control repository, and rolls back, in test environments only, after a preview
+  with the exact command. `runtime` reads pods, rollouts, logs, events and health.
+- Nothing is deployed to production. A deploy, rollback, rerun or trigger in production is refused before anyone is asked
+  and again when it runs, and so is a deploy whose context and namespace, or Helm release, a production environment also
+  uses. A rerun or trigger of a service whose CI names no `ci.environment` is judged in the most restricted environment of
+  the service, so a pipeline that may deploy production meets the floor instead of an "ask".
+- `ci status` takes `waitFor: "finished"` and `timeoutSec` (at most 300) to wait for a run to end, and `runtime rollout`
+  takes `waitFor`. There is no `watch` action and no background watch yet; the `ops-ci` and `ops-rollout` watch kinds are
+  registered for the day Jig runs them. `ops.watch` and `ops.artifacts` are checked and not used.
+- A Helm chart is `oci://` or `repo/name` with a `chartVersion`, or an absolute path outside every folder the agent can
+  write; so is a values file. Its bytes are part of the preview. A kubeconfig is `runtime.kubernetes.kubeconfig` or an
+  absolute `KUBECONFIG` that the agent cannot write, and `ops.passEnv` names the variables a cloud sign-in needs.
+- `ci.trigger.parameters` is an allowlist of parameter names, each with an anchored pattern; nothing is allowed by
+  default, and names that change how a pipeline runs are refused even when listed. A preview shows each parameter in full.
+- `gh`, `kubectl` and `helm` run in the filesystem root with Jig's short environment, not in the agent's folder.
+- CI logs, check and job names, pod logs, events, health answers and the output of helm and kubectl come between marker
+  lines tagged with a random word, with a warning that they are data, and are cut to a budget. A health check in a pod
+  asks first and runs only in local and test environments.
+- The `ops` skill (with references for `ci`, `deploy`, `runtime` and the catalog) is synced while `jig.json` has an `ops`
+  section.
+
+### Saved API requests
+
+- `@clawdbuilder/jig-api`: the `api` tool, built into the Claude Code, OpenCode and Pi gateways. It runs the saved requests
+  of Postman (an exported file or a copy fetched from the Postman API), Bruno, OpenAPI and `.http` collections by name
+  (`run`, `run_folder`), makes ad-hoc calls where the section allows them (`call`), and describes collections (`list`,
+  `show`, `postman_environments`). A write asks with the exact request as its preview, and is not sent if anything
+  that would be sent changed after the person saw it; production is read-only.
+- Every environment pins the hosts its requests may reach in `api.environments.<name>.hosts`; a collection's own
+  variables never choose where a request or its credential goes. A host name is looked up before sending, and one that
+  points at a cloud metadata service, a link-local address or this machine is refused.
+- `allowPlainLocal` lists the ports of this machine that may be called (one to five); `true` is not accepted.
+- `api.reads` names each read that uses a writing method as `"<METHOD> <collection>:<path>"`.
+- `api refresh` fetches the Postman cloud copies again, after a preview that names the collection, the host and the key's
+  reference. Copies are kept in Jig's state folder.
+- Answers, collection text and refresh reports come between marker lines tagged with a random word, with a warning that
+  they are data. A result keeps to 40,000 characters; the whole answer is in its structured data.
+- The `api` skill is synced while `jig.json` has an `api` section.
+
+### MongoDB
+
+- `@clawdbuilder/jig-mongo`: the `mongo` tool, built into the Claude Code, OpenCode and Pi gateways. It reads databases,
+  collections, schemas, statistics, indexes, plans and documents (`count`, `find`, `distinct`, `sample`, `aggregate`)
+  through allow or deny lists, and writes (`insert`, `update`, `replace`, `delete`, `bulk`, index changes,
+  `$out` and `$merge`) only to test environments, after a preview with a count read again before the write. Production
+  writes are refused, production needs an allow list and runs no server-side JavaScript, and a production read whose plan
+  scans a whole collection is refused, with the index fields to filter on.
+- `mongo access` lists what the agent may read in an environment and whether the index check is on, without connecting.
+- Documents, values and field paths from the database come between marker lines with a warning that they are data.
+- `explain` names a scan, a sort in memory and the documents examined for each returned, and suggests an index in
+  equality, sort, range order from the caller's own filter and sort.
+- A direct connection to a production host that is not on this machine must use TLS. The `tls` and `ssl` options of a
+  connection string are refused (TLS is set by the connection's `tls`), and so are sign-in mechanisms and compressors
+  the bundled driver cannot load (`GSSAPI`, `MONGODB-AWS`, `MONGODB-OIDC`, `snappy`, `zstd`).
+- The driver is loaded only when a connection is opened. The `mongo` skill is synced while `jig.json` has a `mongo`
+  section.
+
+### Runtime
+
+- `ConnectorModule.close()`: the runtime's `stop()` calls each connector's close, with a grace period, and a second
+  `stop()` does nothing more.
+
 ### Skills
 
 - `jig skills sync` copies the built-in connectors' skills with no `skills.sources` line: `git-forge`, `workflow` and
-  `review` always, `jira` and `logs` while `jig.json` (or a file it extends) has their section. They are found in
+  `review` always, `jira`, `logs` and `mongo` while `jig.json` (or a file it extends) has their section. They are found in
   Jig's install, so a company config no longer needs paths into a clone of Jig. An overlay for one needs no source.
 - `skills.sources` takes `{ "name", "builtIn" }`, a built-in skill under another name, in place of the built-in one.
   `skills.builtIns` turns each built-in skill on or off (`false` turns them all off).
@@ -128,6 +196,10 @@ Every change that matters to someone using Jig is written here. Versions follow 
   corner of its board card and beside its key on the ticket page opens `<site>/browse/<key>` in a new tab.
   `/api/tickets` gives the site as `jiraSite`.
 - OpenCode's tile on Plugins and in Activity shows its own logo instead of the letters "OP".
+- Board cards show the ticket key in lime (olive on the light theme), on one line: a long Jira status beside it is cut
+  short instead of breaking the key in two. The Jira link turns lime on hover.
+- The workbench no longer goes blank when an answer from its server cannot be read (cut short, say): the view shows the
+  error instead of reading an empty object as data.
 - Approvals in the workbench: an agent's question waits in the Inbox under "Approvals and reviews", with its whole
   preview. "Go ahead" and "Allow for this session" need your passkey; "Don't" needs none. `jig ui` passes the answer to
   the gateway through private files in `<state>/approvals/` and has one write route, `POST /api/approvals/answer`,

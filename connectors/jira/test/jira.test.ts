@@ -124,6 +124,15 @@ describe("the connector", () => {
 describe("the jira section", () => {
     const withAuth = (auth: unknown) => ({ site: SITE, auth });
 
+    test("the README's example is a valid section, with its friendly field name mapped to the field id", () => {
+        const readme = readFileSync(path.join(import.meta.dirname, "../README.md"), "utf8");
+        const block = /^```json\n([\s\S]*?)^```$/m.exec(readme)?.[1] ?? assert.fail("the README has no json block");
+        // The block is the "jira" entry of jig.json, so it is read inside braces.
+        const section = JSON.parse(`{${block}}`).jira;
+        assert.deepEqual(validateJiraSection(section), []);
+        assert.deepEqual(parseJiraConfig(section)?.fields, { "Story Points": "customfield_10016" });
+    });
+
     test("accepts Data Center and Cloud, and every way to sign in", () => {
         for (const good of [
             DATA_CENTER,

@@ -5,7 +5,8 @@
 //      (`dist/review-web/index.html`) is beside it, no `test/` or `EGM.md` slipped in, and the bundle names no Pi
 //      (`@earendil-works`), no `typebox` and no MCP SDK;
 //   3. a fresh Node with an isolated home imports the bundle, hands it a fake Pi `ExtensionAPI`, and runs
-//      `session_start`, the `jig` status tool, a `tool_call` to a protected path (blocked), a workspace `read` (allowed),
+//      `session_start`, the `jig` status tool, `api list` over a YAML collection, `ci services` with no `ops` section, a
+//      `tool_call` to a protected path (blocked), a workspace `read` (allowed),
 //      a `tool_call` of Jig's `bash` (judged and frozen, never left to the runtime), one `bash` command (run in the OS
 //      sandbox with `structuredContent`, or refused with the fix where this machine has no sandbox), a `tool_result` with a
 //      secret in it (redacted), a `turn_end` and `session_shutdown`;
@@ -13,7 +14,17 @@
 // With JIG_REQUIRE_SANDBOX=1 a machine with no working OS sandbox fails the check instead of taking the refusal path.
 //   node scripts/check-pi.mjs [--keep]
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+    statSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -28,8 +39,22 @@ const REQUIRED_FILES = [
     "src/extension-main.ts",
 ];
 const FORBIDDEN_TOKENS = ["@earendil-works", "typebox", "@modelcontextprotocol/"];
-// Jig's seven tools, and its `bash` in place of Pi's.
-const TOOLS = ["bash", "jig", "jira", "logs", "pr", "release", "review", "workflow"];
+// Jig's twelve tools, and its `bash` in place of Pi's.
+const TOOLS = [
+    "api",
+    "bash",
+    "ci",
+    "deploy",
+    "jig",
+    "jira",
+    "logs",
+    "mongo",
+    "pr",
+    "release",
+    "review",
+    "runtime",
+    "workflow",
+];
 const keep = process.argv.includes("--keep");
 
 function run(file, args, options = {}) {
@@ -65,6 +90,12 @@ function checkPackage(pkgDir, tarEntries) {
         for (const token of FORBIDDEN_TOKENS) {
             if (source.includes(token)) problems.push(`${BUNDLE} must not hold ${token}`);
         }
+        // esbuild inlines socks when it can find it; a require left behind means a SOCKS tunnel to MongoDB would fail.
+        if (/require\(\s*["']socks["']\s*\)/.test(source))
+            problems.push(`${BUNDLE} still requires socks: it was not bundled`);
+        // yaml is CommonJS: the bundle must hold it, with no require left that the unpacked package could not meet.
+        if (/require\(\s*["']yaml["']\s*\)/.test(source))
+            problems.push(`${BUNDLE} still requires yaml: it was not bundled`);
     }
     return problems;
 }
@@ -119,6 +150,9 @@ const registered = [...tools.keys()].sort();
 const early = await tools.get("jig").execute("t0", { action: "status" }, undefined, undefined, ctx);
 await emit("session_start", { reason: "startup" });
 const status = await tools.get("jig").execute("t1", { action: "status" }, undefined, undefined, ctx);
+const mongo = await tools.get("mongo").execute("t8", { action: "access", environment: "staging" }, undefined, undefined, ctx);
+const apiList = await tools.get("api").execute("t9", { action: "list" }, undefined, undefined, ctx);
+const opsList = await tools.get("ci").execute("t10", { action: "services" }, undefined, undefined, ctx);
 const secretRead = await emit("tool_call", {
     toolName: "read",
     toolCallId: "t2",
@@ -158,6 +192,9 @@ console.log(JSON.stringify({
     bashSchema: tools.get("bash").outputSchema !== undefined,
     cleaned,
     late,
+    mongo,
+    apiList,
+    opsList,
     statuses,
     leaked: JSON.stringify(cleaned).includes(token),
 }));
@@ -186,6 +223,15 @@ function checkLifecycle(bundle, { env, cwd, home, stateDir }) {
     if (!ranInside && process.env.JIG_REQUIRE_SANDBOX === "1") fail("JIG_REQUIRE_SANDBOX=1, but Jig's bash refused");
     if (seen.leaked || seen.cleaned?.structuredContent === undefined) fail("tool_result did not redact the secret");
     if (seen.late?.isError !== true) fail("a tool call after session_shutdown was not refused");
+    const mongoText = seen.mongo?.content?.[0]?.text ?? "";
+    if (seen.mongo?.isError !== true || !mongoText.includes('"mongo" section'))
+        fail("mongo with no section did not name it");
+    const apiText = seen.apiList?.content?.[0]?.text ?? "";
+    if (seen.apiList?.isError === true || !apiText.includes("listCheckItems"))
+        fail("api did not list the YAML collection");
+    const opsText = seen.opsList?.content?.[0]?.text ?? "";
+    if (seen.opsList?.isError !== true || !opsText.includes('"ops" section'))
+        fail("ops with no section did not name it");
     const day = new Date().toISOString().slice(0, 10);
     const file = path.join(stateDir, "records", `${day}.jsonl`);
     if (!existsSync(file)) throw new Error(`no records file at ${file}`);
@@ -208,6 +254,34 @@ function checkLifecycle(bundle, { env, cwd, home, stateDir }) {
     return lines.length;
 }
 
+/** An `api` section with one OpenAPI collection written as YAML, so that the bundled `yaml` parser is exercised. */
+const API_SPEC = [
+    "openapi: 3.0.3",
+    "info:",
+    "  title: Check",
+    '  version: "1"',
+    "paths:",
+    "  /items:",
+    "    get:",
+    "      operationId: listCheckItems",
+    "      responses:",
+    '        "200":',
+    "          description: ok",
+    "",
+].join("\n");
+
+function writeApiSection(configDir, folder) {
+    const spec = path.join(folder, "check.openapi.yaml");
+    writeFileSync(spec, API_SPEC);
+    const section = {
+        collections: {
+            check: { openapi: spec, environments: ["Staging"], servers: { Staging: "https://api.example.test/v1" } },
+        },
+        environments: { Staging: { environment: "staging", hosts: ["api.example.test"] } },
+    };
+    writeFileSync(path.join(configDir, "jig.json"), `${JSON.stringify({ api: section }, null, 4)}\n`);
+}
+
 function main() {
     const root = realpathSync(mkdtempSync(path.join(tmpdir(), "jig-pi-check-")));
     const packDir = path.join(root, "pack");
@@ -219,6 +293,7 @@ function main() {
     for (const folder of [packDir, unpackDir, home, path.join(xdgConfig, "jig"), stateDir, cwd]) {
         mkdirSync(folder, { recursive: true });
     }
+    writeApiSection(path.join(xdgConfig, "jig"), root);
     const env = {
         PATH: process.env.PATH,
         HOME: home,

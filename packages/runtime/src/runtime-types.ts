@@ -54,6 +54,8 @@ export interface RuntimeOptions {
     hasUI?: boolean;
     /** The sandbox around the agent's shell, when there is one. */
     sandbox?: SandboxProvider;
+    /** How long `stop()` waits for the connectors to close. Default: `CLOSE_GRACE_MS` (5 seconds). */
+    closeGraceMs?: number;
     /** Asks the person. Anything but `allow` or `allow-session` refuses the call. A preview page's `waitForAnswer` fits. */
     askApproval?(request: ApprovalRequest, signal: AbortSignal): Promise<ApprovalDecision | PreviewAnswer>;
 }
@@ -136,5 +138,7 @@ export interface Runtime {
     assess(request: ExecuteRequest): Promise<Assessment>;
     /** Judges, asks about, runs, cleans and records one call. Never rejects for what a tool or a rule does. */
     executeCall(request: ExecuteRequest): Promise<ExecuteResult>;
+    /** Closes the preview pages and every registered connector (`ConnectorModule.close`), waiting for them at most
+     *  `closeGraceMs`. Only the first call does it; a later one gives the same promise. */
     stop(): Promise<void>;
 }

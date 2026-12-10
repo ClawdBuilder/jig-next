@@ -7,9 +7,10 @@
 //      denies a secret path read and a `gh pr merge` command while allowing a normal workspace read, and enforces the
 //      workflow holds another process wrote to the state folder: a write and `git push` in a held folder are denied
 //      while a read there still goes;
-//   4. `dist/jig-gateway.mjs` starts over stdio MCP with no `node_modules`, lists `jig`, `jira`, `logs`, `pr`,
-//      `release`, `review` and `workflow`, answers `jig status` cleanly, and exits 0 when stdin closes; the review page
-//      it serves (`dist/review-web`) is in the tarball.
+//   4. `dist/jig-gateway.mjs` starts over stdio MCP with no `node_modules`, lists `jig`, `jira`, `logs`, `mongo`, `api`,
+//      `ci`, `deploy`, `runtime`, `pr`, `release`, `review` and `workflow`, answers `jig status` cleanly, says `mongo` and
+//      `ops` need their sections, lists an OpenAPI collection written as YAML through `api`, and exits 0 when stdin closes;
+//      the review page it serves (`dist/review-web`) is in the tarball, and `socks` and `yaml` are bundled.
 //   node scripts/check-claude.mjs [--keep]
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -51,6 +52,12 @@ const FORBIDDEN_HOOK_TOKENS = [
     "createWorkflowConnector",
     "jig-review",
     "createReviewConnector",
+    "jig-mongo",
+    "createMongoConnector",
+    "jig-api",
+    "createApiConnector",
+    "jig-ops",
+    "createOpsConnector",
     // esbuild names each bundled source file in a comment, so this finds any connector's code.
     "connectors/",
 ];
@@ -93,6 +100,16 @@ function checkPackageContents(pkgDir, tarEntries) {
         for (const token of FORBIDDEN_HOOK_TOKENS) {
             if (source.includes(token)) problems.push(`dist/jig-hook.mjs must not bundle ${token}`);
         }
+    }
+    const gatewayFile = path.join(pkgDir, "dist/jig-gateway.mjs");
+    // esbuild inlines socks when it can find it; a require left behind means it was not installed, and a SOCKS tunnel
+    // to MongoDB would fail at run time.
+    if (existsSync(gatewayFile) && /require\(\s*["']socks["']\s*\)/.test(readFileSync(gatewayFile, "utf8"))) {
+        problems.push("dist/jig-gateway.mjs still requires socks: it was not bundled");
+    }
+    // yaml is CommonJS: the bundle must hold it, with no require left that the unpacked package could not meet.
+    if (existsSync(gatewayFile) && /require\(\s*["']yaml["']\s*\)/.test(readFileSync(gatewayFile, "utf8"))) {
+        problems.push("dist/jig-gateway.mjs still requires yaml: it was not bundled");
     }
     return problems;
 }
@@ -244,7 +261,20 @@ async function checkGateway(gatewayFile, { env, cwd, configDir }) {
         const listed = await request(2, "tools/list", {});
         if (listed.error !== undefined) throw new Error(`tools/list failed: ${JSON.stringify(listed.error)}`);
         names = (listed.result?.tools ?? []).map((tool) => tool.name).sort();
-        for (const required of ["jig", "jira", "logs", "pr", "release", "review", "workflow"]) {
+        for (const required of [
+            "api",
+            "ci",
+            "deploy",
+            "jig",
+            "jira",
+            "logs",
+            "mongo",
+            "pr",
+            "release",
+            "review",
+            "runtime",
+            "workflow",
+        ]) {
             if (!names.includes(required)) {
                 throw new Error(`gateway did not list ${required}; listed: ${names.join(", ")}`);
             }
@@ -253,6 +283,24 @@ async function checkGateway(gatewayFile, { env, cwd, configDir }) {
         const status = await request(3, "tools/call", { name: "jig", arguments: { action: "status" } });
         if (status.error !== undefined || status.result?.isError === true) {
             throw new Error(`jig status failed: ${JSON.stringify(status)}`);
+        }
+        // mongo loads with no driver, and with no section it says what to set up.
+        const mongo = await request(4, "tools/call", {
+            name: "mongo",
+            arguments: { action: "access", environment: "staging" },
+        });
+        if (mongo.result?.isError !== true || !JSON.stringify(mongo.result).includes('\\"mongo\\" section')) {
+            throw new Error(`mongo with no section did not name its section: ${JSON.stringify(mongo)}`);
+        }
+        // api reads its YAML collection with the bundled parser, and lists its one request.
+        const api = await request(5, "tools/call", { name: "api", arguments: { action: "list" } });
+        if (api.result?.isError === true || !JSON.stringify(api.result).includes("listCheckItems")) {
+            throw new Error(`api did not list the YAML collection: ${JSON.stringify(api)}`);
+        }
+        // ops loads with no CLI in the way, and with no section it says what to set up.
+        const ops = await request(6, "tools/call", { name: "ci", arguments: { action: "services" } });
+        if (ops.result?.isError !== true || !JSON.stringify(ops.result).includes('\\"ops\\" section')) {
+            throw new Error(`ops with no section did not name its section: ${JSON.stringify(ops)}`);
         }
     } finally {
         child.stdin.end();
@@ -264,6 +312,34 @@ async function checkGateway(gatewayFile, { env, cwd, configDir }) {
         throw new Error(`jig-gateway exited with code ${exitCode} after stdin closed\nstderr:\n${stderr.trim()}`);
     }
     return names;
+}
+
+/** An `api` section with one OpenAPI collection written as YAML, so that the bundled `yaml` parser is exercised. */
+const API_SPEC = [
+    "openapi: 3.0.3",
+    "info:",
+    "  title: Check",
+    '  version: "1"',
+    "paths:",
+    "  /items:",
+    "    get:",
+    "      operationId: listCheckItems",
+    "      responses:",
+    '        "200":',
+    "          description: ok",
+    "",
+].join("\n");
+
+function writeApiSection(configDir, folder) {
+    const spec = path.join(folder, "check.openapi.yaml");
+    writeFileSync(spec, API_SPEC);
+    const section = {
+        collections: {
+            check: { openapi: spec, environments: ["Staging"], servers: { Staging: "https://api.example.test/v1" } },
+        },
+        environments: { Staging: { environment: "staging", hosts: ["api.example.test"] } },
+    };
+    writeFileSync(path.join(configDir, "jig.json"), `${JSON.stringify({ api: section }, null, 4)}\n`);
 }
 
 async function main() {
@@ -279,6 +355,7 @@ async function main() {
     for (const folder of [packDir, unpackDir, home, configDir, stateDir, claudeDir, cwd]) {
         mkdirSync(folder, { recursive: true });
     }
+    writeApiSection(configDir, root);
     const env = {
         PATH: process.env.PATH,
         HOME: home,

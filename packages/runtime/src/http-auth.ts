@@ -52,8 +52,9 @@ export function credentialsOf(headers: Readonly<Record<string, string>>): string
     });
 }
 
-/** A shorter value is left alone: removing it would blank common words, and the redactor still hides what it knows. */
-const MIN_SCRUB_LENGTH = 8;
+/** The shortest credential that is taken out of output. A shorter value is left alone: removing it would blank common
+ *  words. Sign-in services' header values use the same floor (signin.ts). */
+export const MIN_SCRUB_LENGTH = 8;
 
 /** The forms in which a server may repeat a credential: as it is, inside JSON text, and URL-encoded. */
 function formsOf(secret: string): string[] {

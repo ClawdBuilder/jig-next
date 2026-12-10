@@ -10,6 +10,9 @@ import type { RegisteredAdapter } from "./adapters.ts";
 import { resolvePackageFile } from "./built-ins.ts";
 import type { ResolvePackageFile } from "./built-ins.ts";
 
+/** The workbench package, as `jig ui` loads it. A type only: naming it loads nothing. */
+export type UiModule = typeof import("@clawdbuilder/jig-ui");
+
 export interface CliIo {
     stdout(text: string): void;
     stderr(text: string): void;
@@ -33,6 +36,8 @@ export interface CliOptions {
     signal?: AbortSignal;
     /** How a built-in connector's skill is found. Default: Node's resolver, from the CLI's own folder. */
     resolvePackageFile?: ResolvePackageFile;
+    /** How `ui` loads the workbench. Default: `import("@clawdbuilder/jig-ui")`. For tests. */
+    loadUi?: () => Promise<UiModule>;
 }
 
 export interface CliContext {
@@ -49,6 +54,7 @@ export interface CliContext {
     readonly connectUpstream: ConnectUpstream | undefined;
     readonly signal: AbortSignal | undefined;
     readonly resolvePackageFile: ResolvePackageFile;
+    readonly loadUi: (() => Promise<UiModule>) | undefined;
 }
 
 /** Questions go to standard error, so that standard output stays what the command reports. */
@@ -101,5 +107,6 @@ export function createContext(options: CliOptions, configDirFlag: string | undef
         connectUpstream: options.connectUpstream,
         signal: options.signal,
         resolvePackageFile: options.resolvePackageFile ?? resolvePackageFile,
+        loadUi: options.loadUi,
     };
 }

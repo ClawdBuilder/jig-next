@@ -7,9 +7,8 @@
 // - a host named in `git.forges` is what the setting says, which is how a self-hosted GitLab is told apart;
 // - an origin with no host at all (a local path, or no origin) is GitHub: gh then reads the repository's own remotes;
 // - any other host is refused with the line that fixes it, because guessing would send a request to the wrong service.
-import { InputError } from "@clawdbuilder/jig-runtime";
+import { accountFor, InputError } from "@clawdbuilder/jig-runtime";
 import type { Call } from "./call.ts";
-import { accountFor } from "./accounts.ts";
 import { accountHosts, GITLAB_COM, githubHostOf, isGithubOrigin, originHost } from "./origin-host.ts";
 import { originUrl, parseRemote, parseRemotePath } from "./repo.ts";
 import type { Remote, Repo } from "./repo.ts";

@@ -2,9 +2,8 @@
 // shared with other Jig git tooling, so every key it may hold is accepted here, also those these two tools do not read.
 // With errors Jig hands out no section, and the tools run on the defaults, so a typo never leaves one half configured.
 import type { JigApi } from "@clawdbuilder/jig-protocol";
-import { isObject } from "@clawdbuilder/jig-runtime";
-import { validateAccounts } from "./accounts.ts";
-import type { AccountMap } from "./accounts.ts";
+import { isObject, validateAccounts } from "@clawdbuilder/jig-runtime";
+import type { AccountMap } from "@clawdbuilder/jig-runtime";
 import { unknownField } from "./kit.ts";
 import { checkBranch } from "./names.ts";
 
@@ -112,7 +111,7 @@ export function validateGitSection(raw: unknown): string[] {
     if (raw.watchBots !== undefined && typeof raw.watchBots !== "boolean") {
         errors.push("git.watchBots must be true or false");
     }
-    if (raw.accounts !== undefined) errors.push(...validateAccounts(raw.accounts));
+    if (raw.accounts !== undefined) errors.push(...validateAccounts(raw.accounts, "git.accounts"));
     if (raw.forges !== undefined && !validForges(raw.forges)) {
         errors.push(
             'git.forges must map host names to "github" or "gitlab", such as { "gitlab.example.com": "gitlab" }, ' +

@@ -16,8 +16,10 @@ One entry point, `src/index.ts`, which names every export.
 
 - **The container**: `createRuntime(options)` (`runtime.ts`; shapes in `runtime-types.ts`). Options: `cwd` (required),
   `configDir`, `fallbackConfigDirs`, `stateDir`, `env`, `home`, `connectors`, `agentName`, `sessionId`, `now`, `hasUI`,
-  `sandbox`, `askApproval`. It gives `api`, `config`, `configFile`, `stateDir`, `sessionId`, `tools`, `redactor`,
-  `masker`, `previews`, `registerConnector`, `assess`, `executeCall` and `stop`.
+  `sandbox`, `askApproval`, `closeGraceMs`. It gives `api`, `config`, `configFile`, `stateDir`, `sessionId`, `tools`,
+  `redactor`, `masker`, `previews`, `registerConnector`, `assess`, `executeCall` and `stop`. `stop()` runs once (a second
+  call gives the same promise): it closes the preview pages and calls `close()` of every connector that registered whole,
+  waiting for them at most `CLOSE_GRACE_MS` (5 s); a `close` that throws or never ends stops nothing else.
 - **One call**: `executeCall` (`execute.ts`) is look up, judge (`judge.ts`: policy, then gates), ask (`approval.ts`), run,
   clean (`results.ts`: redact, mask, cap) and record (`call-record.ts`).
 - **A call a tool makes** (`nested.ts`): `withCalls(api, state, parent, run)` gives the API a running tool is handed a
