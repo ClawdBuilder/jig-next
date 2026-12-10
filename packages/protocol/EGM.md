@@ -16,16 +16,19 @@ One entry point, `src/index.ts`, which names every export:
   `WorkflowPullRequestReading`, `WorkflowTicketStatus`, `WorkflowMove`): the read contract of the workflow connector's
   `<stateDir>/workflows/<KEY>/workflow.json`, version 1, for readers such as `jig ui`. A pull request reading carries
   `mergedAt` for a merged one, and the file's `ticketStatus` (`at`, `name`, `category`, `error?`) is what the issue
-  tracker last said about the ticket; both are optional, so a file written before them is still read. The connector's own
-  `WorkflowState` is held to the contract by a type check in `connectors/workflow/test/parts.test.ts`.
+  tracker last said about the ticket; both are optional, so a file written before them is still read. Its optional
+  `onStart` (`WorkflowOnStartRun`, `WorkflowOnStartResult`) is what the last run of a stage's calls came to. The connector's
+  own `WorkflowState` is held to the contract by a type check in `connectors/workflow/test/parts.test.ts`. `CallOriginName`
+  (`agent`, `workflow`) is the origin a rule may name.
 - **`network.ts`**: sign-in, transport, tunnel, HTTP and `exec.run` shapes. **`sandbox.ts`**: `SandboxProvider` and
   `SandboxRunOptions` (`cwd`, `timeoutMs`, `signal`, `maxOutputBytes`, and `writableRoots`: more absolute folders a command
   may write, held by the provider to the same floor as its own roots). **`watch.ts`** (with `WatchDoneEvent`).
 - **`onboarding.ts`**: setup and sign-in method types, `DETECTS`, `DetectName`.
-- **`api.ts`**: `JigApi`, `ProfileRegistration`, `ProfileSelection`.
+- **`api.ts`**: `JigApi`, `ProfileRegistration`, `ProfileSelection`, `NestedCall` and `NestedCallResult`. `JigApi.calls` is
+  optional: a tool is handed one with `run` only by a runtime, for a call it is running, and the request has no origin.
 - **`tool.ts`**: `EngineTool`, `CallContext`, `ToolResult`, `JsonSchema`, `isRefusal`, `ConnectorModule` (with an optional
   `close()` the runtime calls once from `stop()`), `ConnectorSectionSpec`.
-- **`records.ts`**: record line shapes (`CallRecord`, `DecisionRecord`, `TurnRecord`). `jig-core`'s `records.ts` builds and writes
+- **`records.ts`**: record line shapes (`CallRecord` with its optional `origin`, `DecisionRecord`, `TurnRecord`). `jig-core`'s `records.ts` builds and writes
   Pi's lines; its `callRecord` does not write `opKind`, `enforcedBy` or `agent`. [`packages/policy`](../policy/EGM.md) writes them
   when given and builds `DecisionRecord` lines; nothing in a plugin writes one.
 - **`adapter.ts`**: `AgentAdapter` and what it is given and returns.

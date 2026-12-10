@@ -1,6 +1,13 @@
 // What one runtime holds. Nothing here is shared between two runtimes, and nothing is kept on `globalThis`.
 import type { LoadedPolicyConfig, Redactor } from "@clawdbuilder/jig-policy";
-import type { Facts, JigApi, Preview, SandboxProvider, ToolDeclaration } from "@clawdbuilder/jig-protocol";
+import type {
+    CallOriginName,
+    Facts,
+    JigApi,
+    Preview,
+    SandboxProvider,
+    ToolDeclaration,
+} from "@clawdbuilder/jig-protocol";
 import type { ExecContext } from "./exec-resolve.ts";
 import type { Gates } from "./gates.ts";
 import type { Masker } from "./mask/index.ts";
@@ -15,6 +22,14 @@ export interface OpenCall {
     approvedPreview?: Preview;
     facts: Record<string, Facts[string]>;
     refused: boolean;
+    /** The tool the call runs, for the calls it may make in turn. */
+    tool: string;
+    /** The call's working folder, which a call it makes starts in. */
+    cwd: string;
+    /** Who made it. Set by the runtime from where the call came from, never from its input. */
+    origin: CallOriginName;
+    /** The open call that made this one, for a call made through `calls.run`. */
+    parent?: string;
 }
 
 export interface RuntimeState {

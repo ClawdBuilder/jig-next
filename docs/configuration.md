@@ -99,6 +99,7 @@ An ordered list. The first rule that matches a call decides it, above the floor.
 | `environment` | | The environment's name |
 | `effect` | | `read` or `write` |
 | `command` | | A shell command pattern. `*` matches anything except `;`, `&`, `\|`, `<`, `>`, backquotes, `$(` and line breaks |
+| `origin` | | Who made the call: `agent` (a call the agent makes, which is every call unless said otherwise) or `workflow` (a call a workflow's `onStart` makes). A rule with an origin matches only that origin; one without matches both |
 | `decision` | yes | `allow`, `ask` or `deny` |
 | `approval` | | The screen a question uses: `dialog`, `review` or `form` |
 
@@ -109,6 +110,18 @@ A rule that would lower the floor is rejected when the file is read:
   outside its sandbox.
 
 And for every call, a wildcard `tool` never allows an unknown tool. Only a rule that names it exactly can.
+
+`origin` lets you allow what a workflow does for you without allowing the agent the same call. This lets every
+`transition` that a workflow's `onStart` makes run without a question, while the agent's own `transition` still asks:
+
+```json
+"rules": [{ "tool": "jira", "action": "transition", "origin": "workflow", "decision": "allow" }]
+```
+
+The origin is set by Jig from the tool that is making the call, never read from a call's arguments, so neither the agent
+nor a workflow file can claim one. The floor holds for every origin: a write to production is denied, and a wildcard
+never allows an unknown tool. A rule for `workflow` covers the calls of every workflow file, so allow only what you
+would allow from any of them. See [Approvals](approvals.md#calls-a-workflow-makes).
 
 ## `classify`
 

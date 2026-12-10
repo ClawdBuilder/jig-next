@@ -7,6 +7,7 @@ import { isObject } from "@clawdbuilder/jig-runtime";
 import { homedir } from "node:os";
 import path from "node:path";
 import { WORKFLOW_NAME } from "./definition.ts";
+import { VALUE_NAME } from "./on-start.ts";
 
 export interface TestRule {
     /** A repository's folder name, or the name origin gives it. */
@@ -27,6 +28,8 @@ export interface WorkflowSettings {
     ticketsDir: string;
     tests: TestRule[];
     testTimeoutSeconds: number;
+    /** The person's own values for the `{values.NAME}` placeholders of a workflow's `onStart` calls. */
+    values: Record<string, string>;
 }
 
 /** Where the connector's files are, from the runtime it is registered with. */
@@ -39,7 +42,9 @@ export interface Places {
 export const SECTION = "workflow";
 export const DEFAULT_TEST_TIMEOUT_SECONDS = 900;
 export const MAX_TEST_TIMEOUT_SECONDS = 7200;
-const FIELDS = ["folders", "disabled", "ticketsDir", "tests", "testTimeoutSeconds"];
+const FIELDS = ["folders", "disabled", "ticketsDir", "tests", "testTimeoutSeconds", "values"];
+const MAX_VALUES = 50;
+const MAX_VALUE_CHARS = 200;
 const TEST_FIELDS = ["command", "env", "outside"];
 const MAX_COMMAND = 1000;
 const MAX_ITEMS = 100;
@@ -94,6 +99,22 @@ function checkTests(raw: unknown, errors: string[]): void {
     }
 }
 
+function checkValues(raw: unknown, errors: string[]): void {
+    if (!isObject(raw) || Object.keys(raw).length > MAX_VALUES) {
+        errors.push(`workflow.values: must be an object of at most ${MAX_VALUES} names and short texts`);
+        return;
+    }
+    for (const [name, value] of Object.entries(raw)) {
+        if (!VALUE_NAME.test(name)) {
+            errors.push(
+                `workflow.values.${name.slice(0, 40)}: is not a name (letters, digits, _ and -, starting with a letter)`,
+            );
+        } else if (!isLine(value, MAX_VALUE_CHARS)) {
+            errors.push(`workflow.values.${name}: must be one line of text of at most ${MAX_VALUE_CHARS} characters`);
+        }
+    }
+}
+
 function checkPaths(raw: unknown, at: string, errors: string[]): void {
     if (!Array.isArray(raw) || raw.length > MAX_ITEMS) {
         errors.push(`${at}: must be a list of at most ${MAX_ITEMS} folders`);
@@ -126,6 +147,7 @@ export function validateWorkflowSection(raw: unknown): string[] {
         errors.push("workflow.ticketsDir: must be a folder: absolute, ~/..., or from jig.json's folder");
     }
     if (raw.tests !== undefined) checkTests(raw.tests, errors);
+    if (raw.values !== undefined) checkValues(raw.values, errors);
     const timeout = raw.testTimeoutSeconds;
     if (
         timeout !== undefined &&
@@ -190,6 +212,9 @@ export function settingsFrom(raw: unknown, places: Places, env: NodeJS.ProcessEn
         tests: testRules(section.tests, places),
         testTimeoutSeconds:
             typeof section.testTimeoutSeconds === "number" ? section.testTimeoutSeconds : DEFAULT_TEST_TIMEOUT_SECONDS,
+        values: isObject(section.values)
+            ? (Object.fromEntries(Object.entries(section.values)) as Record<string, string>)
+            : {},
     };
 }
 

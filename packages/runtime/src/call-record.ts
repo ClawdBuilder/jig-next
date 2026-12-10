@@ -23,6 +23,8 @@ export type CallDraft = Partial<
         | "spill"
         | "enforcedBy"
         | "agent"
+        | "origin"
+        | "parentToolCallId"
     >
 > & { tool: string; toolCallId: string };
 

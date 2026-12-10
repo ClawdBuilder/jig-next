@@ -73,6 +73,21 @@ export interface TicketStatusReading {
     error?: string;
 }
 
+/** One call a stage's `onStart` made, and how it ended. `text` is one short line the runtime had already cleaned. */
+export interface OnStartResult {
+    tool: string;
+    action: string;
+    outcome: "ran" | "refused" | "declined" | "failed" | "skipped";
+    text: string;
+}
+
+/** What the calls of a stage's `onStart` came to, the last time a ticket entered it. */
+export interface OnStartRun {
+    stage: string;
+    at: string;
+    results: OnStartResult[];
+}
+
 export interface Move {
     at: string;
     via: "start" | "advance" | "back";
@@ -98,6 +113,8 @@ export interface WorkflowState {
     pullRequests: Record<string, PullRequestReading>;
     /** Absent until a read has worked, and in files written before this field. */
     ticketStatus?: TicketStatusReading;
+    /** Absent until a stage with `onStart` calls has been entered, and in files written before this field. */
+    onStart?: OnStartRun;
     history: Move[];
 }
 
@@ -213,6 +230,30 @@ function ticketStatusOf(raw: unknown): TicketStatusReading | undefined {
     };
 }
 
+const OUTCOMES: readonly string[] = ["ran", "refused", "declined", "failed", "skipped"];
+
+function onStartOf(raw: unknown): OnStartRun | undefined {
+    if (!isObject(raw) || !shortText(raw.stage) || !str(raw.at) || !Array.isArray(raw.results)) return undefined;
+    const results = raw.results.flatMap((entry): OnStartResult[] =>
+        isObject(entry) &&
+        shortText(entry.tool) &&
+        shortText(entry.action) &&
+        OUTCOMES.includes(String(entry.outcome)) &&
+        str(entry.text) &&
+        entry.text.length <= MAX_STATUS_TEXT
+            ? [
+                  {
+                      tool: entry.tool,
+                      action: entry.action,
+                      outcome: entry.outcome as OnStartResult["outcome"],
+                      text: entry.text,
+                  },
+              ]
+            : [],
+    );
+    return { stage: raw.stage, at: raw.at, results };
+}
+
 function readingOf(raw: Record<string, unknown>): PullRequestReading | undefined {
     if (!str(raw.at) || !str(raw.branch) || !str(raw.head)) return undefined;
     const { pr } = raw;
@@ -248,6 +289,7 @@ function normalize(raw: unknown, ticket: string): WorkflowState | string {
     if (raw.ticket !== ticket) return `it is the state of ${JSON.stringify(raw.ticket)}, not ${ticket}`;
     const plan = raw.planApproved;
     const status = ticketStatusOf(raw.ticketStatus);
+    const onStart = onStartOf(raw.onStart);
     return {
         version: 1,
         ticket,
@@ -265,6 +307,7 @@ function normalize(raw: unknown, ticket: string): WorkflowState | string {
         scenarios: entries(raw.scenarios, scenarioOf),
         pullRequests: entries(raw.pullRequests, readingOf),
         ...(status === undefined ? {} : { ticketStatus: status }),
+        ...(onStart === undefined ? {} : { onStart }),
         history: Array.isArray(raw.history)
             ? raw.history.flatMap((move): Move[] =>
                   isObject(move) &&

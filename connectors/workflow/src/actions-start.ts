@@ -5,6 +5,7 @@ import type { Stage, Workflow } from "./definition.ts";
 import { syncHolds } from "./holds.ts";
 import { matching } from "./load.ts";
 import type { Loaded } from "./load.ts";
+import { runOnStart } from "./on-start-run.ts";
 import type { Planned, Reply } from "./planned.ts";
 import { plain } from "./planned.ts";
 import { namedFolder, toplevel, worktreeFor } from "./repos.ts";
@@ -101,9 +102,12 @@ export async function planStart(work: Work, input: Input): Promise<Planned> {
             });
             writeState(work.places.stateDir, state);
             const holds = (await syncHolds(work)).filter((hold) => hold.ticket === ticket);
+            // After the state is written: a call that does not run leaves the ticket where it started.
+            const entered = await runOnStart(work, ticket, first, state.startedAt);
             const lines = [
                 `Started ${workflow.name} on ${ticket}.`,
                 ...describeStage(workflow, 0),
+                ...(entered?.lines ?? []),
                 `Ticket folder: ${files.dir}${made.length === 0 ? "" : ` (made ${made.join(" and ")})`}`,
                 ...(archived === undefined ? [] : [`The earlier state is kept in ${archived}.`]),
                 ...(workflow.holds.length === 0
@@ -115,7 +119,14 @@ export async function planStart(work: Work, input: Input): Promise<Planned> {
             ];
             return {
                 text: lines.join("\n"),
-                data: { ticket, workflow: workflow.name, stage: first.id, ticketFolder: files.dir, holds },
+                data: {
+                    ticket,
+                    workflow: workflow.name,
+                    stage: first.id,
+                    ticketFolder: files.dir,
+                    holds,
+                    ...(entered === undefined ? {} : { onStart: entered.results }),
+                },
                 facts: { workflow: workflow.name, to: first.id, via: "start" },
                 move: {
                     ticket,

@@ -34,6 +34,45 @@ Put `<name>.json` in the `workflows` folder beside `jig.json` (or in a folder `w
 A file is checked strictly: an unknown field, condition or stage, or a duplicate stage id, rejects that file with the
 key at fault, and `workflow list` reports it; the other files still load. `name` must match the file's name.
 
+## Calls on entering a stage: `onStart`
+
+A stage may list `onStart`: up to 10 ordinary Jig tool calls that run, in order, when a ticket enters the stage by
+`start`, `advance` or `back`. They run after the new stage is written, so a call that fails, is refused or is
+declined never undoes the move, and never stops the calls after it.
+
+```json
+{
+    "id": "build",
+    "exit": ["tests-pass-at-head"],
+    "onStart": [
+        { "tool": "jira", "action": "transition", "input": { "key": "{ticket}", "to": "In Progress", "via": ["Open"] } },
+        { "tool": "jira", "action": "update", "input": { "key": "{ticket}", "update": { "labels": [{ "add": "{values.releaseLabel}" }] } } }
+    ]
+}
+```
+
+```json
+{ "workflow": { "values": { "releaseLabel": "acme-release-1" } } }
+```
+
+- Each entry has a `tool` and an `action` (non-empty names) and an `input`, a JSON object (default `{}`) that holds the
+  call's other arguments. `action` is not repeated in `input`. `tool: "workflow"` is refused, and so is a call to the
+  tool that is running the stage's calls.
+- Strings in `input`, at any depth, may hold `{ticket}` (the ticket's key) and `{values.NAME}` (a short text of your
+  own, from `workflow.values` in `jig.json`: an object of up to 50 one-line texts of at most 200 characters). `{{` and
+  `}}` write a brace. Any other brace is refused when the file is read. A value you have not set skips that call and says
+  so; the others run.
+- **The calls go through Jig's usual path**: judged, asked about if the rules say so, run, cleaned and recorded, as an
+  agent's call is, and not by this connector. Their origin is `workflow`, so a rule with `"origin": "workflow"` can
+  allow them without allowing the agent the same call ([rules](../../docs/configuration.md#rules),
+  [approvals](../../docs/approvals.md#calls-a-workflow-makes)). Production writes stay denied.
+- The reply lists each call on one line: `ran`, `refused`, `declined`, `failed` or `skipped`, with the first line of
+  what came back. The state keeps the last run: `onStart: { stage, at, results: [{ tool, action, outcome, text }] }`.
+- Where nobody can be asked (a host with no screen), a call that would ask is refused, and says so.
+
+For the Jira calls above, `transition` with `to` and `via` moves the ticket to a status whatever its starting point
+(see the [jira connector](../jira/README.md)), and `update` with `add` adds a label and leaves the others.
+
 ## The conditions
 
 | Condition | Met when |
@@ -92,6 +131,7 @@ cannot be read blocks every call that is not a read until `workflow status` writ
 | `ticketsDir` | `$XDG_DATA_HOME/jig/tickets` | Where `<KEY>/notes.md` and `<KEY>/plan.md` are; the agent writes there |
 | `tests` | by build file | A test command per repository (folder name or origin's name): a string, or `{ command, env, outside }` |
 | `testTimeoutSeconds` | `900` | How long one test run may take, at most 7200 |
+| `values` | none | Texts for the `{values.NAME}` placeholders of `onStart` calls: names of letters, digits, `_` and `-`, each a line of at most 200 characters. A company's and yours add up, yours winning |
 
 ```json
 { "workflow": { "tests": {
@@ -109,7 +149,8 @@ refused: `jig.json` must not hold one in clear.
 ## Files
 
 - `<ticketsDir>/<KEY>/notes.md`, `plan.md`: the agent's, made on `start` when missing and never overwritten.
-- `<stateDir>/workflows/<KEY>/workflow.json`: the state, with the last pull request readings and the ticket's status,
+- `<stateDir>/workflows/<KEY>/workflow.json`: the state, with the last pull request readings, the ticket's status and what
+  the last `onStart` run did,
   mode 0600 in a 0700 folder, written through a temporary file and a rename. `start` with `replace: true` keeps the
   old one in `workflow-history/`.
 - `<stateDir>/workflow-holds.json`: the holds in force, mode 0600.

@@ -24,7 +24,9 @@ One entry point, `src/index.ts`, which names every export.
   `LoadedPolicyConfig.sandbox` (`enabled`, `required`, `allowWrite`, `denyRead`, `denyWrite`, `network`, `env.keep`,
   `programs`); `normalizeDomain`, `domainMatches`, `SANDBOX_NETWORK_ORDER`, `programProblem` and
   `collectSecretReferences` (the `env:` names a sandboxed shell must not see) are what jig-sandbox builds on.
-- **Judging**: `classify`, `classifyOperation` (`classify.ts`); `decide` (`decide.ts`); `matchShipped`, `SHIPPED_RULES`
+- **Judging**: `classify`, `classifyOperation` (`classify.ts`); `decide` (`decide.ts`; a `Rule` may name an `origin`, and
+  `PolicyEvalContext.origin` is who made the call, default `agent`: a rule with an origin matches only that one, and
+  `sessionKey` keeps a session yes apart for each non-agent origin); `matchShipped`, `SHIPPED_RULES`
   (`shipped-match.ts`, `shipped-rules.ts`); `buildEnvironments` (`environments.ts`).
 - **Paths**: `defaultProtectedPaths`, `stateFolderPaths` (`protected-defaults.ts`); `checkOperationPath`, `mergeProtected`
   (`protected-paths.ts`; path reading in `path-forms.ts`); `RUNS_LATER` (`runs-later.ts`). The state folder's guarded names
@@ -60,6 +62,8 @@ One entry point, `src/index.ts`, which names every export.
 - **What your file can override**: `rules` and `classify` are first match wins with yours first, so yours can loosen an
   extended one above the floor (a classification rule of yours can move a call out of an environment a company one put it
   in). Secret settings, other than turning a backend off in an extended file, and sections are defaults.
+- **The origin is the caller's, not the call's.** `evaluateOperation` takes it from its context, never from an operation's
+  input. It only picks which rules match, so no rule with an origin lowers the floor: the same checks run for every origin.
 - **A key the engine does not know is a section**, never a problem, so that a connector may have one. A misspelled policy
   key is therefore not reported here.
 - **The shipped rules are a pointer, not a sandbox**: a script file, an alias or a command built from variables is not seen.

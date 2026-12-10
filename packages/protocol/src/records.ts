@@ -5,6 +5,7 @@
 import type { OperationKind } from "./operation.ts";
 import type {
     ApprovalKind,
+    CallOriginName,
     Decision,
     DecisionEvent,
     DecisionSource,
@@ -78,6 +79,8 @@ export interface CallRecord extends Line {
     enforcedBy?: EnforcedBy;
     /** The agent that made the call, when its adapter names it. */
     agent?: string;
+    /** Who made the call: left out in a line the hook wrote, which is the agent's. A runtime writes it for every call. */
+    origin?: CallOriginName;
 }
 
 /** One decision on a call, as a line of its own: what was decided, not how the call went. */

@@ -4,6 +4,33 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
+### Workflow
+
+- A stage may list `onStart`: up to 10 ordinary Jig tool calls that run when a ticket enters the stage (`start`,
+  `advance`, `back`), after the move is written. Each goes through the usual judge, ask, run, clean and record path, as
+  `JigApi.calls.run` (implemented by the runtime), so a refused, declined or failed call never undoes the move. Inputs
+  may hold `{ticket}` and `{values.NAME}` (the new `workflow.values` of `jig.json`), checked when the file is read; a
+  value that is not set skips that call. The reply lists each call's outcome, and `workflow.json` keeps the last run in
+  `onStart` (older files still read). `tool: "workflow"` and a call to the tool that is running the call are refused.
+- `workflow list` names a stage's calls, and the question before `advance` says what moving on will make.
+
+### Policy and records
+
+- A rule may name an `origin`: `agent` (default for every call) or `workflow`. A rule with an origin matches only
+  that origin, so `{ "tool": "jira", "action": "transition", "origin": "workflow", "decision": "allow" }` lets a workflow's
+  call run unasked while the agent's same call still asks. The origin comes from the runtime, never from a call's
+  arguments. The floor is unchanged for every origin.
+- A session allow is kept apart by origin. Records carry `origin` and, for a call a tool made, `parentToolCallId`.
+- Protocol: `NestedCall`, `NestedCallResult`, `CallOriginName`, `JigApi.calls` (absent from a base API), and
+  `WorkflowOnStartRun` in `WorkflowStateFile`.
+
+### Jira
+
+- `transition` takes `to` (a status name) instead of `transition`, with `via` (statuses it may pass through): nothing
+  when the issue is already there, the transition to `to` when it is available, else the first available `via` status
+  and again, never a status that is not `to` or in `via` and never one the issue has been in.
+- `update` takes `update`: add or remove one value of a list field (`{"labels": [{"add": "a"}]}`) and keep the others.
+
 ### CI, deploys and runtime
 
 - `@clawdbuilder/jig-ops`: the `ci`, `deploy` and `runtime` tools, built into the Claude Code, OpenCode and Pi gateways, over

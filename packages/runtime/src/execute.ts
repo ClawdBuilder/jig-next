@@ -10,6 +10,7 @@ import { classifyOperation, InvalidInputError } from "@clawdbuilder/jig-policy";
 import { isRefusal } from "@clawdbuilder/jig-protocol";
 import type {
     CallContext,
+    CallOriginName,
     Decision,
     EngineTool,
     ErrorKind,
@@ -23,6 +24,8 @@ import { cleanedFacts, record } from "./call-record.ts";
 import type { CallDraft } from "./call-record.ts";
 import { errorMessage } from "./errors.ts";
 import { judge } from "./judge.ts";
+import { nestingProblem, withCalls } from "./nested.ts";
+import type { Link } from "./nested.ts";
 import { cleanOutput } from "./results.ts";
 import type { Assessment, ExecuteRequest, ExecuteResult, RuntimeOptions } from "./runtime-types.ts";
 import type { OpenCall, RuntimeState } from "./state.ts";
@@ -118,7 +121,12 @@ function invalidInput(draft: CallDraft, name: string, message: string): Stop {
 }
 
 /** Looks the tool up and judges the call, and fills in the draft with what it found. */
-async function weigh(host: Host, request: ExecuteRequest, draft: CallDraft): Promise<{ stop: Stop } | Weighed> {
+async function weigh(
+    host: Host,
+    request: ExecuteRequest,
+    draft: CallDraft,
+    origin: CallOriginName,
+): Promise<{ stop: Stop } | Weighed> {
     const { state } = host;
     const name = request.tool;
     const tool = host.tools.get(name);
@@ -152,7 +160,7 @@ async function weigh(host: Host, request: ExecuteRequest, draft: CallDraft): Pro
     }
 
     const hasUI = request.hasUI ?? host.hasUI;
-    const judged = await judge(state, operation, cwd, request.callId, hasUI);
+    const judged = await judge(state, operation, cwd, request.callId, hasUI, origin);
     const { classification } = judged.evaluation;
     const config = state.config();
     Object.assign(draft, {
@@ -179,6 +187,7 @@ async function weigh(host: Host, request: ExecuteRequest, draft: CallDraft): Pro
         approval: judged.evaluation.verdict.approval,
         declaration: state.declarations.get(name),
         gate: judged.gate,
+        origin,
         signal,
     };
     const masked = config.environments.masks(classification.environment);
@@ -188,7 +197,7 @@ async function weigh(host: Host, request: ExecuteRequest, draft: CallDraft): Pro
 export async function assessCall(host: Host, request: ExecuteRequest): Promise<Assessment> {
     try {
         const draft: CallDraft = { tool: String(request.tool), toolCallId: String(request.callId) };
-        const weighed = await weigh(host, request, draft);
+        const weighed = await weigh(host, request, draft, "agent");
         if ("stop" in weighed || request.refusal !== undefined) return { decision: "deny" };
         if (weighed.decision === "allow") return { decision: "allow" };
         const prepared = await prepareQuestion(weighed.question);
@@ -202,7 +211,7 @@ export async function assessCall(host: Host, request: ExecuteRequest): Promise<A
 
 async function pipeline(host: Host, request: ExecuteRequest, call: OpenCall, draft: CallDraft): Promise<ExecuteResult> {
     const { state } = host;
-    const weighed = await weigh(host, request, draft);
+    const weighed = await weigh(host, request, draft, call.origin);
     if ("stop" in weighed) {
         const { errorKind, reason, line } = weighed.stop;
         return refuse(state, draft, errorKind, reason, line);
@@ -264,7 +273,8 @@ async function pipeline(host: Host, request: ExecuteRequest, call: OpenCall, dra
         signal,
         ...(seen === undefined ? {} : { seen: structuredClone(seen) }),
         ...progressOf(state, request.progress, masked),
-        jig: host.api,
+        // This call's own view of the API: `calls.run` acts for it, with the origin its tool carries.
+        jig: withCalls(host.api, state, request.callId, (nested, link) => executeCall(host, nested, link)),
     };
     const started = Date.now();
     const result = await runTool(tool, input, context, call);
@@ -310,14 +320,22 @@ function finish(
     };
 }
 
-export async function executeCall(host: Host, request: ExecuteRequest): Promise<ExecuteResult> {
+/**
+ * Runs one call. A call a host brings is the agent's. `link` is for the runtime's own `calls.run`: it says which open call
+ * made this one and with what origin, and it is not part of `ExecuteRequest`, so nothing a host or an agent sends can
+ * set it.
+ */
+export async function executeCall(host: Host, request: ExecuteRequest, link?: Link): Promise<ExecuteResult> {
     const { state } = host;
     const { callId } = request;
     const agent = request.agent ?? state.agentName;
+    const origin = link?.origin ?? "agent";
     const draft: CallDraft = {
         tool: String(request.tool),
         toolCallId: String(callId),
         decision: "deny",
+        origin,
+        ...(link === undefined ? {} : { parentToolCallId: link.parent }),
         ...(request.enforcedBy === undefined ? {} : { enforcedBy: request.enforcedBy }),
         ...(agent === undefined ? {} : { agent }),
     };
@@ -325,7 +343,16 @@ export async function executeCall(host: Host, request: ExecuteRequest): Promise<
     if (typeof callId !== "string" || callId === "" || state.calls.has(callId)) {
         return refuse(state, draft, "internal", "the call needs an id that no open call has");
     }
-    const call: OpenCall = { facts: {}, refused: false };
+    const stopped = link === undefined ? undefined : nestingProblem(state, link, String(request.tool));
+    if (stopped !== undefined) return refuse(state, draft, "denied", stopped);
+    const call: OpenCall = {
+        facts: {},
+        refused: false,
+        tool: String(request.tool),
+        cwd: request.cwd ?? state.cwd,
+        origin,
+        ...(link === undefined ? {} : { parent: link.parent }),
+    };
     state.calls.set(callId, call);
     try {
         return await pipeline(host, request, call, draft);

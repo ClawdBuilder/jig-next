@@ -101,6 +101,7 @@ export function callRecord(input: CallInput, now: Date, env: NodeJS.ProcessEnv =
         ...(input.opKind === undefined ? {} : { opKind: input.opKind }),
         ...(input.enforcedBy === undefined ? {} : { enforcedBy: input.enforcedBy }),
         ...(input.agent === undefined ? {} : { agent: input.agent }),
+        ...(input.origin === undefined ? {} : { origin: input.origin }),
     };
 }
 

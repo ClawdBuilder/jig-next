@@ -28,6 +28,10 @@ export type Effect = "read" | "write";
 
 export type Decision = "allow" | "ask" | "deny";
 
+/** Who made a call: the agent (the default for every call) or a workflow that runs it when a ticket enters a stage. The
+ *  runtime sets it from where the call came from; a call's input never says, so an agent cannot claim to be a workflow. */
+export type CallOriginName = "agent" | "workflow";
+
 /** Where a decision came from. */
 export type DecisionSource = "floor" | "rule" | "session" | "tool" | "table" | "unknown" | "gate";
 
@@ -108,6 +112,9 @@ export interface Rule {
      *  holds no `;`, `&`, `|`, `<`, `>`, backquote, `$(` or line break, so an allowed command cannot carry another. A call
      *  with no `command` never matches a rule that has one. */
     command?: string;
+    /** Applies only to calls made by this origin. Left out, a rule applies to every call, as it always did; a rule
+     *  with `"workflow"` lets a person allow what a workflow runs without allowing the agent the same tool. */
+    origin?: CallOriginName;
     decision: Decision;
     approval?: ApprovalKind;
 }
@@ -260,7 +267,27 @@ export interface WorkflowStateFile {
     /** What the issue tracker last said about the ticket. Absent until a read has worked, and in files an older connector
      *  wrote. */
     ticketStatus?: WorkflowTicketStatus;
+    /** The calls the stage ran when the ticket last entered it. Absent until a stage has some, and in files an older
+     *  connector wrote. */
+    onStart?: WorkflowOnStartRun;
     history: readonly WorkflowMove[];
+}
+
+/** What a stage's `onStart` calls came to, the last time a ticket entered it. */
+export interface WorkflowOnStartRun {
+    stage: string;
+    at: string;
+    results: readonly WorkflowOnStartResult[];
+}
+
+/** One `onStart` call and how it ended: `ran`; `refused` (a rule, the floor or a gate said no); `declined` (the person
+ *  did not say yes); `failed` (the tool ran and failed); `skipped` (it was not made, such as a value the person has not
+ *  set). `text` is one short line. */
+export interface WorkflowOnStartResult {
+    tool: string;
+    action: string;
+    outcome: "ran" | "refused" | "declined" | "failed" | "skipped";
+    text: string;
 }
 
 /** A test run of one repository, at the commit HEAD was at when it began. */

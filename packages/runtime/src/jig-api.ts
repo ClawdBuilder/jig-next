@@ -289,6 +289,12 @@ export function buildJigApi(state: RuntimeState): JigApi {
         protectedPaths: { list: () => protectedPathsOf(state) },
         sandbox: sandboxOf(state),
         gates: { register: (gate) => state.gates.register(gate) },
+        // The API a connector keeps from `register` has no call to act for. A tool's own `call.jig` has one (nested.ts).
+        calls: {
+            run() {
+                return Promise.reject(new Error("calls.run: use the API your tool is handed with its call"));
+            },
+        },
         approvals: { inTurn },
         exec: {
             run: (file, args, options) => execRun(file, args, { cwd: state.cwd, ...options }, state.exec),

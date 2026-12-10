@@ -11,7 +11,7 @@ export type {
     SkillOverlay,
     SkillSource,
 } from "./adapter.ts";
-export type { JigApi, ProfileRegistration, ProfileSelection } from "./api.ts";
+export type { JigApi, NestedCall, NestedCallResult, ProfileRegistration, ProfileSelection } from "./api.ts";
 export type {
     HttpAuth,
     HttpErrorInfo,
@@ -54,6 +54,7 @@ export { JIG_EVENTS } from "./policy.ts";
 export type {
     ApprovalKind,
     CallClass,
+    CallOriginName,
     ClassifyRule,
     Decision,
     DecisionEvent,
@@ -74,6 +75,8 @@ export type {
     StageDoneEvent,
     ToolDeclaration,
     WorkflowMove,
+    WorkflowOnStartResult,
+    WorkflowOnStartRun,
     WorkflowPullRequestReading,
     WorkflowReviewResult,
     WorkflowScenarioResult,

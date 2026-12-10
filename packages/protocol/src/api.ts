@@ -15,6 +15,7 @@ import type {
 import type { OnboardingEntry, OnboardingMethod, OnboardingSetup } from "./onboarding.ts";
 import type {
     ClassifyRule,
+    Decision,
     EnvironmentConfig,
     EnvironmentInfo,
     EnvironmentKind,
@@ -26,8 +27,29 @@ import type {
     Rule,
     ToolDeclaration,
 } from "./policy.ts";
+import type { ErrorKind, Outcome } from "./records.ts";
 import type { SandboxProvider, SandboxRunOptions, SandboxRunResult } from "./sandbox.ts";
 import type { StartWatch, WatchInfo, WatchKind } from "./watch.ts";
+
+/** Another tool's call, which a running tool asks Jig to make (`calls.run`). */
+export interface NestedCall {
+    /** A tool Jig hosts, such as `jira`. */
+    tool: string;
+    /** Its input, as an agent would give it. */
+    input: Record<string, unknown>;
+}
+
+/** How a call made through `calls.run` ended: what the runtime's own result says, cleaned the same way. A call that was
+ *  refused or declined is a result with `isError`, not a rejection. */
+export interface NestedCallResult {
+    /** What the model would read: redacted, masked where needed and capped. */
+    text: string;
+    data?: unknown;
+    isError: boolean;
+    decision: Decision;
+    outcome: Outcome;
+    errorKind?: ErrorKind;
+}
 
 /** jig-core's run-time API, reached through `jig()` in jig-core's `client.ts`. */
 export interface JigApi {
@@ -87,6 +109,19 @@ export interface JigApi {
         emit(name: string, payload: unknown): void;
         /** Returns the function that stops listening. */
         on(name: string, listener: (payload: unknown) => void): () => void;
+    };
+
+    /** Makes other tool calls for the call that is running. Only the `call.jig` a tool is handed has a call to act for:
+     *  the API a connector keeps from `register` rejects. Optional here only so that a test's stand-in need not have it. */
+    readonly calls?: {
+        /**
+         * Runs one call through the path an agent's call takes: judged by the rules, asked about when they say ask, run,
+         * cleaned and recorded, under a new call id with the running call as its parent. Its origin is the running tool's
+         * (a workflow's calls are `"workflow"`); the runtime sets it and nothing in `request` can. A call to a tool that is
+         * already running up the chain is refused, and the chain is short. Refused and declined calls come back as a
+         * result with `isError`; the promise rejects only when there is no call to act for.
+         */
+        run(request: NestedCall, signal?: AbortSignal): Promise<NestedCallResult>;
     };
 
     readonly secrets: {

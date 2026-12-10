@@ -1,7 +1,15 @@
 // The checks of the policy part of a `jig.json`. Every problem names its file and key. An entry that is wrong is left out
 // and every valid one is kept, so a mistake in one rule never takes the protected paths or the other rules with it.
 // (A caller fails closed while there is any problem.)
-import type { ApprovalKind, ClassifyRule, Decision, Effect, EnvironmentConfig, Rule } from "@clawdbuilder/jig-protocol";
+import type {
+    ApprovalKind,
+    CallOriginName,
+    ClassifyRule,
+    Decision,
+    Effect,
+    EnvironmentConfig,
+    Rule,
+} from "@clawdbuilder/jig-protocol";
 import { homedir } from "node:os";
 import { matchesName } from "./classify.ts";
 import { namesOutsideCommand } from "./decide.ts";
@@ -18,6 +26,7 @@ export const SECRET_BACKENDS: readonly string[] = ["pass", "env", "keychain", "o
 const DECISIONS: readonly Decision[] = ["allow", "ask", "deny"];
 const EFFECTS: readonly Effect[] = ["read", "write"];
 const APPROVALS: readonly ApprovalKind[] = ["dialog", "review", "form"];
+const ORIGINS: readonly CallOriginName[] = ["agent", "workflow"];
 const MAX_PROTECTED_ENTRIES = 200;
 const MAX_PATH_CHARS = 1024;
 const COMMAND_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -131,7 +140,7 @@ function parseList<T>(
     return out;
 }
 
-const RULE_FIELDS = ["tool", "action", "environment", "effect", "command", "decision", "approval"];
+const RULE_FIELDS = ["tool", "action", "environment", "effect", "command", "origin", "decision", "approval"];
 
 export function parseRules(raw: unknown, fail: Fail): Listed<Rule>[] {
     return parseList<Rule>(raw, "rules", "rules", RULE_FIELDS, fail, (value, here, bad) => {
@@ -143,6 +152,7 @@ export function parseRules(raw: unknown, fail: Fail): Listed<Rule>[] {
             environment: read.text("environment"),
             effect: read.choice("effect", EFFECTS),
             command: read.text("command"),
+            origin: read.choice("origin", ORIGINS),
             approval: read.choice("approval", APPROVALS),
         };
         if (tool === undefined || decision === undefined) return undefined;

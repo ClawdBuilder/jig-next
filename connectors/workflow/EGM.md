@@ -37,6 +37,8 @@ Parent: [root](../../EGM.md).
 - Actions: `actions-read.ts` (list, status), `actions-start.ts` (start, bind), `actions-plan.ts` (submit_plan,
   scenario, waive), `actions-checks.ts` (test, review), `actions-stages.ts` (advance, back).
 - Decisions: `definition.ts`, `load.ts`, `plan.ts`, `conditions.ts`, `holds.ts`, `gate.ts`.
+- `onStart`: `on-start.ts` (parsing a stage's calls, the placeholders and filling them) and `on-start-run.ts` (making the
+  calls and writing what they came to).
 - Facts: `store.ts` (state files), `ticket.ts` (the ticket folder), `repos.ts` (git), `forge.ts` (`gh pr view`),
   `ticket-status.ts` (the ticket's status from the issue tracker), `tests.ts` and `java.ts` (test commands and the JDK
   for Gradle), `config.ts`, `work.ts`, `values.ts`.
@@ -55,6 +57,11 @@ Parent: [root](../../EGM.md).
 - **`ticket-closed` is met only by a read that worked.** The stored `ticketStatus` keeps the last `name` and `category`
   with the time they were read; a failed read adds `error` and keeps them for the workbench, but the condition is not met
   while the latest attempt failed. The category's key is compared, never the name.
+- **A stage's `onStart` calls are not made here.** `on-start-run.ts` hands each to `jig.calls.run` after the new state is
+  written, so the runtime judges, asks, runs, cleans and records them with the origin `workflow`; this connector holds no
+  credential and no rule for them. A call that is refused, declined, fails or has a missing value is reported and kept in
+  `state.onStart`; none undoes the move or stops the next call. A placeholder is `{ticket}` or `{values.NAME}`, checked
+  when the file is read; `{{` and `}}` write a brace. A file only names calls: the person's rules decide which run.
 - **A merge stands.** `pull-request-merged` is not a condition about HEAD. A merge read for the ticket's branch is not
   replaced by a reading of another branch with no merge (the person went back to `main`).
 - **No claim of the agent's counts.** Every condition is decided from a record this connector made (a test run, an
@@ -77,7 +84,7 @@ Parent: [root](../../EGM.md).
 
 Writes the ticket folder (on `start`), the state files and the holds file; runs git, `gh` and test commands; may add a
 worktree (`bind` with `worktree`). `status` (and `advance`, from a stage that needs `ticket-closed`) sends one HTTPS GET
-to the `jira` section's site through `jig.http.request`. Emits `JIG_EVENTS.stageDone` on `jig.events` for each start, advance and back, and
+to the `jira` section's site through `jig.http.request`. Makes the `onStart` calls of the stage a ticket enters, which may write anywhere the person's rules let those tools write. Emits `JIG_EVENTS.stageDone` on `jig.events` for each start, advance and back, and
 sets the session's ticket (`setTicket`). Listens for `JIG_EVENTS.reviewApproved` and writes the state and holds files
 when it covers a bound repository.
 
