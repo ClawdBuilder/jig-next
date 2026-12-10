@@ -7,7 +7,22 @@ import { createOpenCodeAdapter, readOpenCodeSetupManifest } from "@clawdbuilder/
 import type { SandboxProber } from "@clawdbuilder/jig-opencode";
 import { createPiAdapter, readPiSetupManifest } from "@clawdbuilder/jig-pi";
 import type { AgentAdapter, AgentInstallation, SetupManifest } from "@clawdbuilder/jig-protocol";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { messageOf, UsageError } from "./errors.ts";
+import { CLI_VERSION } from "./version.ts";
+
+/** What `jig setup pi` adds to Pi's packages: Jig for Pi at this CLI's own version, so that the two are released together
+ *  and one `npm install -g` of the CLI is the whole upgrade. */
+export const PI_PACKAGE_SPEC = `npm:@clawdbuilder/jig-pi@${CLI_VERSION}`;
+
+/** Where Jig for OpenCode's bundles are when this code runs from the bundled CLI: beside it, in `dist/` (the CLI's build
+ *  puts them there). Undefined from the sources, where the adapter finds its own `adapters/opencode/dist`. */
+export function bundledOpenCodeDir(from: string = import.meta.url): string | undefined {
+    const dir = path.dirname(fileURLToPath(from));
+    return existsSync(path.join(dir, "jig-plugin.js")) ? dir : undefined;
+}
 
 export interface AdapterSetupOptions {
     /** Also let the agent run Jig's gateway tools without a question of its own. The gateway still asks. */
@@ -51,15 +66,17 @@ export function defaultAdapters(options: DefaultAdapterOptions = {}): Registered
     } = options;
     // Claude Code's sandbox is its own, so the probe goes to Pi and OpenCode alone.
     const { probeSandbox: _probeSandbox, ...claude } = options;
+    const bundleDir = bundledOpenCodeDir();
+    const opencode = bundleDir === undefined ? shared : { ...shared, bundleDir };
     return [
         {
             adapter: createClaudeCodeAdapter(claude),
             readManifest: readSetupManifest,
             createWithOptions: (setup) => createClaudeCodeAdapter({ ...claude, ...setup }),
         },
-        { adapter: createPiAdapter(shared), readManifest: readPiSetupManifest },
+        { adapter: createPiAdapter({ ...shared, packageSpec: PI_PACKAGE_SPEC }), readManifest: readPiSetupManifest },
         {
-            adapter: createOpenCodeAdapter(shared),
+            adapter: createOpenCodeAdapter(opencode),
             readManifest: readOpenCodeSetupManifest,
             createWithOptions: (setup) => {
                 if (setup.allowedDomains !== undefined && setup.allowedDomains.length > 0) {
@@ -67,7 +84,7 @@ export function defaultAdapters(options: DefaultAdapterOptions = {}): Registered
                         "opencode has no --allow-domain option: list the hosts in sandbox.network.allowedDomains of jig.json",
                     );
                 }
-                return createOpenCodeAdapter({ ...shared, allowGatewayTools: setup.allowGatewayTools === true });
+                return createOpenCodeAdapter({ ...opencode, allowGatewayTools: setup.allowGatewayTools === true });
             },
         },
     ];

@@ -33,6 +33,10 @@ export function statedVersions(
 ): { stated: [string, unknown][]; problems: string[] };
 
 /** The workspace packages whose LICENSE is not the root one; those named in `required` must have one. */
+/** The workspace folders whose package.json ships a LICENSE (`files` names it). */
+export function shipsLicense(root: string): string[];
+/** The workspace folders whose package.json ships a LICENSE (`files` names it). */
+export function shipsLicense(root: string): string[];
 export function licenseProblems(root: string, required?: string[]): string[];
 
 export function check(root: string, options?: CheckOptions): { version: string; checked: number; problems: string[] };

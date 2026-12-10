@@ -374,10 +374,11 @@ describe("skills sync: the built-in connectors' skills", () => {
 });
 
 describe("the built-in skills table", () => {
-    test("each built-in is a dependency of the CLI, and exports its skills folder", () => {
+    test("each built-in is a build-time dependency of the CLI, and exports its skills folder", () => {
         const cli = readJson(path.join(REPOSITORY, "packages/cli/package.json"));
         for (const { name, packageName } of BUILT_INS) {
-            assert.equal(cli.dependencies[packageName], cli.version, packageName);
+            // The published CLI is a bundle with the skills copied in, so a connector is needed only to build it.
+            assert.equal(cli.devDependencies[packageName], cli.version, packageName);
             const manifest = readJson(path.join(REPOSITORY, "connectors", name, "package.json"));
             assert.equal(manifest.name, packageName);
             assert.equal(manifest.exports["./skills/*"], "./skills/*", packageName);

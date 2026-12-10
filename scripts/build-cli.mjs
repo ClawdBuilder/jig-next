@@ -1,0 +1,200 @@
+// Bundles Jig's command line into packages/cli/dist, the folder `npm pack` of @clawdbuilder/jig-cli ships (`prepack`):
+//   jig.mjs, chunk-*.mjs   the CLI, split so that a command loads only its own code: `jig status` never loads the UI,
+//                          the gateway, the runtime or MCP, which come in by `import()` for `ui` and `pin` alone;
+//   jig-plugin.js, jig-gateway.mjs, jig-sandbox-shim.mjs, jig-sandbox-proxy.mjs, review-web/
+//                          Jig for OpenCode, which `jig setup opencode` points OpenCode at, here beside the CLI;
+//   ui-web/                the workbench page `jig ui` serves (packages/ui/web/dist, built and committed);
+//   skills/<name>/         the built-in connectors' skills, which `jig skills sync` copies into each agent;
+//   THIRD-PARTY-NOTICES.txt  every package in the bundles with its license, then the review page's and the workbench
+//                          page's notices (the latter also in ui-web/).
+// The build fails if a bundle needs a package it does not hold, reads a package.json at run time, or if `jig.mjs` loads
+// the UI, the gateway, the runtime, a connector, MCP or an HTTP or socket module before a command asks for it.
+//   node scripts/build-cli.mjs [--out <folder>]
+import { copyFileSync, cpSync, existsSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { build } from "esbuild";
+import { buildOpenCode } from "./build-opencode.mjs";
+import {
+    assertNoRuntimePackageJsonRead,
+    assertSelfContained,
+    cleanOut,
+    confineToRepo,
+    inlinePackageVersion,
+    outputFiles,
+    REQUIRE_BANNER,
+    ROOT,
+} from "./bundle.mjs";
+import { collectNotices, noticesDrift, OVERRIDES } from "./notices.mjs";
+import { BUILT_INS } from "../packages/cli/src/built-ins.ts";
+
+const CLI = path.join(ROOT, "packages/cli");
+const OUT = path.join(CLI, "dist");
+export const ENTRY = "jig.mjs";
+export const NOTICES = "THIRD-PARTY-NOTICES.txt";
+const UI_WEB = path.join(ROOT, "packages/ui/web");
+const UI_WEB_NOTICES = path.join(OVERRIDES, "ui-web-notices.txt");
+/** What the workbench page bundles, each of which its committed notices must list at the version it is built with. */
+const UI_WEB_PACKAGES = [
+    "@fontsource-variable/bricolage-grotesque",
+    "@fontsource-variable/jetbrains-mono",
+    "marked",
+    "react",
+    "react-dom",
+    "scheduler",
+    "tailwindcss",
+    "vite",
+];
+const REVIEW_WEB_NOTICES = path.join(ROOT, "connectors/review/web/dist", NOTICES);
+
+/** What `jig.mjs` must not load until a command imports it: the heavy parts, and every network module. */
+const NOT_AT_START = [
+    /(?:^|\/)packages\/(?:ui|gateway|runtime)\//,
+    /(?:^|\/)connectors\//,
+    /node_modules\/@modelcontextprotocol\//,
+    /node_modules\/(?:mongodb|bson|socks|marked|yaml)\//,
+];
+const NOT_AT_START_BUILTINS = /^(?:node:)?(?:http|https|http2|net|tls|dns|dgram)$/;
+
+/**
+ * What `jig.mjs` loads before any command runs: the outputs it reaches through static imports, and the source files and
+ * external modules in them. A dynamic `import()` ends the walk, as it ends what Node loads.
+ */
+export function startupClosure(metafile, entry) {
+    const outputs = new Set();
+    const inputs = new Set();
+    const external = new Set();
+    const visit = (output) => {
+        if (outputs.has(output)) return;
+        outputs.add(output);
+        const meta = metafile.outputs[output];
+        if (meta === undefined) throw new Error(`no output ${output} in the metafile`);
+        for (const input of Object.keys(meta.inputs)) inputs.add(input);
+        for (const { path: imported, kind, external: isExternal } of meta.imports) {
+            if (kind !== "import-statement" && kind !== "require-call") continue;
+            if (isExternal) external.add(imported);
+            else visit(imported);
+        }
+    };
+    visit(entry);
+    return { outputs: [...outputs], inputs: [...inputs], external: [...external] };
+}
+
+/** Fails if the start-up closure of the entry holds anything `NOT_AT_START`. */
+export function assertLightStart(metafile, entry) {
+    const { inputs, external } = startupClosure(metafile, entry);
+    const heavy = [
+        ...inputs.filter((input) => NOT_AT_START.some((pattern) => pattern.test(input))),
+        ...external.filter((name) => NOT_AT_START_BUILTINS.test(name)),
+    ];
+    if (heavy.length > 0) {
+        throw new Error(
+            `${ENTRY} loads these before any command asks for them; import them with import() where they are used:\n  ${heavy.join("\n  ")}`,
+        );
+    }
+}
+
+function folderBytes(dir) {
+    let total = 0;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        total += entry.isDirectory() ? folderBytes(full) : statSync(full).size;
+    }
+    return total;
+}
+
+/** Copies each built-in connector's skill, found as the CLI finds it from its sources, to `skills/<name>/`. */
+function copySkills(target) {
+    const fromCli = createRequire(path.join(CLI, "package.json"));
+    for (const { name, packageName } of BUILT_INS) {
+        const skill = path.dirname(fromCli.resolve(`${packageName}/skills/${name}/SKILL.md`));
+        cpSync(skill, path.join(target, "skills", name), { recursive: true });
+    }
+}
+
+/** Builds the CLI into `outDir`, emptied first, with Jig for OpenCode, the two pages, the skills and the notices beside
+ *  it, and gives the size of each part and the CLI's metafile. */
+export async function buildCli({ outDir = OUT } = {}) {
+    const target = path.resolve(outDir);
+    if (!existsSync(path.join(UI_WEB, "dist", "index.html"))) {
+        throw new Error(`${path.relative(ROOT, UI_WEB)}/dist has no index.html: build the workbench page first`);
+    }
+    const drift = noticesDrift(UI_WEB_NOTICES, path.join(UI_WEB, "package-lock.json"), UI_WEB_PACKAGES);
+    if (drift.length > 0) {
+        throw new Error(
+            `${path.relative(ROOT, UI_WEB_NOTICES)} is not the page's dependencies: read their licenses again and update it:\n  ${drift.join("\n  ")}`,
+        );
+    }
+    cleanOut(target);
+    const opencode = await buildOpenCode({ outDir: target, clean: false });
+    const { metafile } = await build({
+        absWorkingDir: ROOT,
+        entryPoints: { jig: "packages/cli/src/main.ts" },
+        outdir: target,
+        entryNames: "[name]",
+        chunkNames: "chunk-[hash]",
+        outExtension: { ".js": ".mjs" },
+        splitting: true,
+        platform: "node",
+        target: "node22",
+        format: "esm",
+        bundle: true,
+        packages: "bundle",
+        plugins: [inlinePackageVersion, confineToRepo],
+        banner: { js: REQUIRE_BANNER },
+        metafile: true,
+        logLevel: "warning",
+    });
+    assertSelfContained(metafile, { label: "the CLI" });
+    assertNoRuntimePackageJsonRead(outputFiles(metafile));
+    const entry = Object.keys(metafile.outputs).find((one) => path.resolve(ROOT, one) === path.join(target, ENTRY));
+    assertLightStart(metafile, entry);
+
+    const uiWeb = path.join(target, "ui-web");
+    cpSync(path.join(UI_WEB, "dist"), uiWeb, { recursive: true });
+    copyFileSync(UI_WEB_NOTICES, path.join(uiWeb, NOTICES));
+    copySkills(target);
+    const notices = path.join(target, NOTICES);
+    writeFileSync(
+        notices,
+        collectNotices({
+            title: "Jig's command line (@clawdbuilder/jig-cli)",
+            metafiles: [metafile, ...opencode.flatMap((one) => (one.metafile === undefined ? [] : [one.metafile]))],
+            extra: [
+                { title: "the review page (review-web)", file: REVIEW_WEB_NOTICES },
+                { title: "the workbench page (ui-web)", file: UI_WEB_NOTICES },
+            ],
+        }),
+    );
+    const cliFiles = outputFiles(metafile);
+    return {
+        cli: { file: path.join(target, ENTRY), bytes: cliFiles.reduce((sum, file) => sum + statSync(file).size, 0) },
+        chunks: cliFiles.length - 1,
+        metafile,
+        opencode,
+        uiWeb: { file: uiWeb, bytes: folderBytes(uiWeb) },
+        skills: { file: path.join(target, "skills"), bytes: folderBytes(path.join(target, "skills")) },
+        notices: { file: notices, bytes: statSync(notices).size },
+    };
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+    const { values } = parseArgs({ options: { out: { type: "string" } } });
+    const built = await buildCli(values.out === undefined ? {} : { outDir: values.out });
+    const kib = (bytes) => `${(bytes / 1024).toFixed(1).padStart(8)} KiB`;
+    const where = (file) => path.relative(ROOT, file);
+    console.log(
+        `${"jig.mjs + chunks".padEnd(24)} ${kib(built.cli.bytes)}  ${where(built.cli.file)} (${built.chunks} chunks)`,
+    );
+    for (const { name, file, bytes } of built.opencode.filter((one) => one.name !== NOTICES))
+        console.log(`${name.padEnd(24)} ${kib(bytes)}  ${where(file)}`);
+    for (const [name, part] of [
+        ["ui-web/", built.uiWeb],
+        ["skills/", built.skills],
+        [NOTICES, built.notices],
+    ]) {
+        console.log(`${name.padEnd(24)} ${kib(part.bytes)}  ${where(part.file)}`);
+    }
+}

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 const REPOSITORY = path.resolve(import.meta.dirname, "../../..");
 
@@ -21,7 +22,8 @@ export function loadedBy(commands: string[][], env: NodeJS.ProcessEnv, cwd: stri
         "    loaded.push(url);",
         "    return next(url, context);",
         "} });",
-        'const { runCli } = await import("@clawdbuilder/jig-cli");',
+        // The sources, by path: the published package is a bundle and exports nothing.
+        `const { runCli } = await import(${JSON.stringify(pathToFileURL(path.join(REPOSITORY, "packages/cli/src/index.ts")).href)});`,
         "let said = '';",
         "let stop = new AbortController();",
         "const io = { stdout: (t) => { said += t; if (t.includes('http://localhost:')) stop.abort(); }, stderr: (t) => { said += t; }, isTty: false };",

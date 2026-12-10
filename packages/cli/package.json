@@ -7,13 +7,14 @@
     "engines": {
         "node": ">=22.19.0"
     },
-    "exports": {
-        ".": "./src/index.ts"
-    },
     "bin": {
-        "jig-v2": "./src/main.ts"
+        "jig-v2": "./dist/jig.mjs"
     },
-    "dependencies": {
+    "scripts": {
+        "build": "node ../../scripts/build-cli.mjs",
+        "prepack": "npm run build"
+    },
+    "devDependencies": {
         "@clawdbuilder/jig-claude-code": "0.1.2",
         "@clawdbuilder/jig-api": "0.1.2",
         "@clawdbuilder/jig-gateway": "0.1.2",
@@ -32,7 +33,8 @@
         "@clawdbuilder/jig-workflow": "0.1.2"
     },
     "files": [
-        "src/**",
-        "README.md"
+        "dist/**",
+        "README.md",
+        "LICENSE"
     ]
 }

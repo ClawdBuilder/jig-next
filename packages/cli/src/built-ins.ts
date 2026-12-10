@@ -1,8 +1,11 @@
-// The connectors Jig ships, and where each one's skill is. A skill is found through its package's `./skills/*` export,
-// from this package's own folder: the CLI lists the eight as its dependencies, so a strict install (pnpm) has them here
-// too. Resolving a file runs none of its package's code, so `jig skills sync` and `jig ui` stay free of connectors.
+// The connectors Jig ships, and where each one's skill is. The published CLI is a bundle with the eight skills copied into
+// `dist/skills/<name>/` beside it (scripts/build-cli.mjs). Run from this repository, a skill is found through its
+// package's `./skills/*` export, from this package's own folder, where the workspace links the eight connectors. Neither
+// runs any of a connector's code, so `jig skills sync` and `jig ui` stay free of connectors.
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 export type BuiltInName = "git-forge" | "logs" | "jira" | "workflow" | "review" | "mongo" | "api" | "ops";
 
@@ -83,11 +86,20 @@ export type ResolvePackageFile = (specifier: string) => string;
 const fromHere = createRequire(import.meta.url);
 export const resolvePackageFile: ResolvePackageFile = (specifier) => fromHere.resolve(specifier);
 
+/** The folder of a built-in connector's skill copied beside the bundled CLI, when this code runs from that bundle. */
+export function bundledSkillDir(name: BuiltInName, from: string = import.meta.url): string | undefined {
+    const dir = fileURLToPath(new URL(`./skills/${name}/`, from));
+    return existsSync(path.join(dir, "SKILL.md")) ? path.resolve(dir) : undefined;
+}
+
 /** The folder of a built-in connector's skill, or why it cannot be found. */
 export function builtInSkillDir(
     connector: BuiltInConnector,
     resolve: ResolvePackageFile = resolvePackageFile,
+    from: string = import.meta.url,
 ): { dir: string } | { problem: string } {
+    const bundled = bundledSkillDir(connector.name, from);
+    if (bundled !== undefined) return { dir: bundled };
     try {
         return { dir: path.dirname(resolve(`${connector.packageName}/skills/${connector.name}/SKILL.md`)) };
     } catch {

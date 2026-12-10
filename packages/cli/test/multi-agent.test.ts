@@ -4,11 +4,12 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
+import { CLI_VERSION } from "../src/version.ts";
 import { HEAVY_MODULES, loadedBy } from "./module-audit.ts";
 import { machine, read, readJson } from "./support.ts";
 import type { Machine } from "./support.ts";
 
-const JIG = "npm:@clawdbuilder/jig-pi";
+const JIG = `npm:@clawdbuilder/jig-pi@${CLI_VERSION}`;
 
 /** The three agents installed, your `jig.json` extending a company file that names a skill and its overlay. */
 function all() {

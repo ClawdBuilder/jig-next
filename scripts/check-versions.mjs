@@ -107,6 +107,14 @@ export function statedVersions(root, options = {}) {
     return { stated, problems };
 }
 
+/** The workspace folders whose package.json ships a LICENSE (`files` names it), so that one must be there. */
+export function shipsLicense(root) {
+    return workspaceFolders(root).filter((folder) => {
+        const manifest = readJson(path.join(root, folder, "package.json"));
+        return Array.isArray(manifest.files) && manifest.files.includes("LICENSE");
+    });
+}
+
 /** The workspace packages whose LICENSE is not the root one. Those named in `required` must have one. */
 export function licenseProblems(root, required = []) {
     const original = readFileSync(path.join(root, "LICENSE"));
@@ -128,7 +136,7 @@ export function check(root, options = {}) {
     for (const [where, value] of stated) {
         if (value !== version) problems.push(`${where} is ${JSON.stringify(value)}, not ${version}`);
     }
-    problems.push(...licenseProblems(root, options.licenses ?? []));
+    problems.push(...licenseProblems(root, options.licenses ?? shipsLicense(root)));
     return { version, checked: stated.length, problems };
 }
 

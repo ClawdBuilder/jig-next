@@ -1,10 +1,11 @@
 // The page the server serves: `web/dist` is the build of the committed sources (`build.json`, recomputed here without the
 // Vite toolchain), the server finds it, and neither the sources nor the bundle ever hand HTML to the browser to parse.
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { defaultWebRoot } from "../src/http.ts";
 import { hashOutputs, hashSources, readManifest } from "../web/scripts/manifest.ts";
 
@@ -47,6 +48,16 @@ test("the server finds the built page beside its sources", () => {
     // The policy allows no inline script: every script is a file of this origin.
     assert.doesNotMatch(index, /<script>(?!<\/script>)|<script(?![^>]*\bsrc=)[^>]*>[^<]/);
     assert.doesNotMatch(index, /https?:\/\//);
+});
+
+test("the bundled CLI finds the page in ui-web beside its chunks, and no page is none", (t) => {
+    const dist = mkdtempSync(path.join(tmpdir(), "jig-ui-web-"));
+    t.after(() => rmSync(dist, { recursive: true, force: true }));
+    const chunk = pathToFileURL(path.join(dist, "chunk-ABC123.mjs")).href;
+    assert.equal(defaultWebRoot(chunk), undefined);
+    mkdirSync(path.join(dist, "ui-web"));
+    writeFileSync(path.join(dist, "ui-web", "index.html"), "<!doctype html>");
+    assert.equal(defaultWebRoot(chunk), path.join(dist, "ui-web"));
 });
 
 test("no source of the page writes HTML", () => {

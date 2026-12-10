@@ -81,10 +81,13 @@ export function sameSecret(given: string | undefined, secret: string): boolean {
 
 // ---- the page's files --------------------------------------------------------------------------------------------
 
-/** Where the built page is: `../web/dist` beside the sources, when it holds an `index.html`. */
+/**
+ * Where the built page is: `../web/dist` beside the sources, or `./ui-web` beside the bundled CLI (`dist/` of
+ * @clawdbuilder/jig-cli, whose chunks all sit in that one folder), whichever holds an `index.html`.
+ */
 export function defaultWebRoot(from: string = import.meta.url): string | undefined {
-    const dir = fileURLToPath(new URL("../web/dist", from));
-    return existsSync(path.join(dir, "index.html")) ? dir : undefined;
+    const candidates = [new URL("../web/dist", from), new URL("./ui-web", from)].map((url) => fileURLToPath(url));
+    return candidates.find((dir) => existsSync(path.join(dir, "index.html")));
 }
 
 const TYPES: Readonly<Record<string, string>> = {

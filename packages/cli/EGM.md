@@ -45,6 +45,14 @@ program to run). `skillsDir`, `allowGatewayTools` and `allowedDomains` reach Cla
 and so does `setup --remove` once both are set up; `doctor`, `status` and `skills sync` take every detected one. Both
 read the one `jig.json` and record setup in the one `setup-list.json`.
 
+**The published package** is a bundle (`scripts/build-cli.mjs`, run by `prepack` and `npm run build:cli`): `dist/jig.mjs`
+and its chunks, split so that only `ui` and `pin` load the UI, the gateway, the runtime and MCP; Jig for OpenCode beside
+it, which `defaultAdapters` points `setup opencode` at when `jig-plugin.js` is there (`bundledOpenCodeDir`); the
+workbench page in `dist/ui-web` (`defaultWebRoot` of jig-ui looks there too); the eight skills in `dist/skills`, which
+`builtInSkillDir` takes before the connectors' packages; and the notices. It has no `dependencies`: the Jig packages it
+imports are devDependencies it is built from. `setup pi` adds `npm:@clawdbuilder/jig-pi@<this version>`
+(`PI_PACKAGE_SPEC`).
+
 **A new agent** is one more entry in `defaultAdapters()`. `RegisteredAdapter` adds what the `AgentAdapter` contract does not
 have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allow-gateway-tools` and `--allow-domain`). No command names an agent.
 
@@ -115,3 +123,4 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
   over stdio)
 - Run: `node --import ./test/support/host.mjs --test plugins/jig-core/test/boundaries.test.ts`
 - Run: `npm run check`
+- Run: `npm run check:cli` (the packed CLI installed globally from its tarball, then run with an empty home)

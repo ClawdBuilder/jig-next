@@ -52,6 +52,9 @@ jobs:
       - name: Packed OpenCode plugin check
         run: npm run check:opencode
 
+      - name: Packed CLI, installed globally from its tarball
+        run: npm run check:cli
+
       - name: The working tree is clean
         run: |
           if [ -n "$(git status --porcelain)" ]; then
@@ -115,6 +118,11 @@ jobs:
 
       - name: Packed OpenCode plugin check, shells in the sandbox
         run: npm run check:opencode
+        env:
+          JIG_REQUIRE_SANDBOX: "1"
+
+      - name: Packed CLI, its OpenCode gateway with review in the sandbox
+        run: npm run check:cli
         env:
           JIG_REQUIRE_SANDBOX: "1"
 

@@ -1,0 +1,533 @@
+// `npm run check:cli`: the CLI as a user gets it. Packed the way npm ships it, installed globally from the tarball into an
+// empty prefix outside this repository, and run through the `jig-v2` that install linked, with an empty home, no npm
+// variables and a PATH of only that Node and the system folders:
+//   1. `npm pack --workspace=@clawdbuilder/jig-cli` runs `prepack` (scripts/build-cli.mjs); the tarball holds the bundle,
+//      Jig for OpenCode, the two pages, the eight skills, LICENSE and the notices, no TypeScript, no tests, and states
+//      no dependencies, within a size budget;
+//   2. `npm install -g` of it, offline and with no scripts: it needs nothing from the registry;
+//   3. every command runs with a load hook that lists each module Node loads: all of them are files of the installed
+//      package or Node built-ins, none is TypeScript, and only `ui` loads the UI or an HTTP module, and nothing loads MCP
+//      before it is needed;
+//   4. `--version`, `--help`, `status --json`, `doctor --json`, and `skills sync` of all eight built-in skills;
+//   5. `setup opencode`, dry and then applied, points OpenCode at the installed bundles, and the gateway it wrote answers
+//      MCP's `initialize` and `tools/list`;
+//   6. `setup pi --dry-run` adds Jig for Pi pinned to this version;
+//   7. `ui --no-open --json` serves the page and its assets, trades the address's token for a session, answers the API,
+//      and on SIGINT exits 0 within 5 s with its presence note gone.
+// With JIG_REQUIRE_SANDBOX=1 a machine with no working OS sandbox fails, since the gateway then offers no review.
+//   node scripts/check-cli.mjs [--tarball <file>] [--keep]
+import { spawn, spawnSync } from "node:child_process";
+import {
+    existsSync,
+    lstatSync,
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+    statSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+
+const REPO = path.resolve(import.meta.dirname, "..");
+const NAME = "@clawdbuilder/jig-cli";
+const BUILT_INS = ["git-forge", "logs", "jira", "workflow", "review", "mongo", "api", "ops"];
+const REQUIRED_FILES = [
+    "package.json",
+    "README.md",
+    "LICENSE",
+    "dist/jig.mjs",
+    "dist/THIRD-PARTY-NOTICES.txt",
+    "dist/jig-plugin.js",
+    "dist/jig-gateway.mjs",
+    "dist/jig-sandbox-shim.mjs",
+    "dist/jig-sandbox-proxy.mjs",
+    "dist/review-web/index.html",
+    "dist/ui-web/index.html",
+    "dist/ui-web/THIRD-PARTY-NOTICES.txt",
+    ...BUILT_INS.map((name) => `dist/skills/${name}/SKILL.md`),
+];
+/** What the tarball may weigh: about 3 MiB packed and 11 MiB unpacked today. */
+const BUDGET = { packed: 5 * 1024 * 1024, unpacked: 16 * 1024 * 1024 };
+const TOOLS = ["api", "ci", "deploy", "jig", "jira", "logs", "mongo", "pr", "release", "runtime", "workflow"];
+/** Modules only `ui` may load. */
+const NETWORK = /^node:(?:http|https|http2|net|tls)$/;
+/** The bundles mark each module's code with a comment naming its source: these are the ones a command loads lazily. */
+const UI_CODE = "\n// packages/ui/src/";
+const LAZY_CODE = [
+    UI_CODE,
+    "\n// packages/gateway/src/",
+    "\n// packages/runtime/src/",
+    "\n// node_modules/@modelcontextprotocol/",
+];
+const requireSandbox = process.env.JIG_REQUIRE_SANDBOX === "1";
+
+const HOOK = `import { appendFileSync } from "node:fs";
+import { registerHooks } from "node:module";
+const file = process.env.JIG_CHECK_LOADS;
+registerHooks({
+    load(url, context, next) {
+        if (file) appendFileSync(file, url + "\\n");
+        return next(url, context);
+    },
+});
+`;
+
+class CheckError extends Error {}
+const fail = (message) => {
+    throw new CheckError(message);
+};
+
+function run(file, args, options = {}) {
+    const result = spawnSync(file, args, { encoding: "utf8", timeout: 300_000, ...options });
+    if (result.status !== 0) {
+        const output = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim();
+        fail(
+            `${[path.basename(file), ...args].join(" ")} failed (${result.status ?? result.error?.message}):\n${output}`,
+        );
+    }
+    return result.stdout;
+}
+
+/** The environment of a command, with nothing of this one in it but where Node is. */
+function npmFree(env) {
+    const clean = { ...env };
+    for (const key of Object.keys(clean)) {
+        if (/^npm_/i.test(key) || key === "NODE_OPTIONS" || key === "NODE_PATH" || key === "INIT_CWD")
+            delete clean[key];
+    }
+    return clean;
+}
+
+function pack(root) {
+    const packDir = path.join(root, "pack");
+    mkdirSync(packDir);
+    run("npm", ["pack", `--workspace=${NAME}`, "--pack-destination", packDir, "--silent"], {
+        cwd: REPO,
+        env: npmFree(process.env),
+    });
+    const filename = readdirSync(packDir).find((entry) => entry.endsWith(".tgz"));
+    if (filename === undefined) fail("npm pack did not write a tarball");
+    return path.join(packDir, filename);
+}
+
+function checkTarball(tarball, root, version) {
+    const entries = run("tar", ["-tzf", tarball])
+        .split("\n")
+        .filter(Boolean)
+        .map((entry) => entry.replace(/^package\//, ""));
+    const unpacked = path.join(root, "unpacked");
+    mkdirSync(unpacked);
+    run("tar", ["-xzf", tarball, "-C", unpacked]);
+    const pkg = path.join(unpacked, "package");
+    const problems = [];
+    for (const file of REQUIRED_FILES) if (!entries.includes(file)) problems.push(`missing: ${file}`);
+    for (const entry of entries) {
+        if (/\.[cm]?ts$/.test(entry) || entry.endsWith(".tsx")) problems.push(`TypeScript is packed: ${entry}`);
+        if (/(?:^|\/)(?:test|src)\//.test(entry) || entry.endsWith("EGM.md")) problems.push(`not for users: ${entry}`);
+        if (entry.endsWith(".map")) problems.push(`a source map is packed: ${entry}`);
+    }
+    const manifest = JSON.parse(readFileSync(path.join(pkg, "package.json"), "utf8"));
+    if (manifest.version !== version) problems.push(`version ${manifest.version}, not ${version}`);
+    for (const section of ["dependencies", "optionalDependencies", "peerDependencies", "bundleDependencies"]) {
+        if (Object.keys(manifest[section] ?? {}).length > 0)
+            problems.push(`package.json has ${section}: the bundle needs none`);
+    }
+    if (manifest.exports !== undefined || manifest.main !== undefined)
+        problems.push("package.json names a module to import");
+    const bin = String(manifest.bin?.["jig-v2"] ?? "").replace(/^\.\//, "");
+    if (bin !== "dist/jig.mjs" || Object.keys(manifest.bin ?? {}).length !== 1) {
+        problems.push(`bin is ${JSON.stringify(manifest.bin)}, not { "jig-v2": "./dist/jig.mjs" }`);
+    }
+    if (!readFileSync(path.join(pkg, "LICENSE")).equals(readFileSync(path.join(REPO, "LICENSE")))) {
+        problems.push("LICENSE is not the repository's");
+    }
+    const notices = readFileSync(path.join(pkg, "dist/THIRD-PARTY-NOTICES.txt"), "utf8");
+    for (const part of ["the review page (review-web)", "the workbench page (ui-web)", "SIL OPEN FONT LICENSE"]) {
+        if (!notices.includes(part)) problems.push(`THIRD-PARTY-NOTICES.txt does not hold ${part}`);
+    }
+    const packed = statSync(tarball).size;
+    const size = (dir) =>
+        readdirSync(dir, { withFileTypes: true }).reduce(
+            (sum, one) =>
+                sum + (one.isDirectory() ? size(path.join(dir, one.name)) : statSync(path.join(dir, one.name)).size),
+            0,
+        );
+    const unpackedBytes = size(pkg);
+    if (packed > BUDGET.packed) problems.push(`the tarball is ${packed} bytes, over its budget of ${BUDGET.packed}`);
+    if (unpackedBytes > BUDGET.unpacked) {
+        problems.push(`unpacked it is ${unpackedBytes} bytes, over its budget of ${BUDGET.unpacked}`);
+    }
+    if (problems.length > 0) fail(`the ${NAME} tarball failed its checks:\n  ${problems.join("\n  ")}`);
+    return { files: entries.length, packed, unpacked: unpackedBytes };
+}
+
+/** Installs the tarball as `npm install -g` would, into a prefix of its own, from a folder with no package.json. */
+function install(tarball, root) {
+    const prefix = path.join(root, "global");
+    run(
+        "npm",
+        [
+            "install",
+            "--global",
+            "--prefix",
+            prefix,
+            "--offline",
+            "--ignore-scripts",
+            "--no-audit",
+            "--no-fund",
+            "--cache",
+            path.join(root, "npm-cache"),
+            tarball,
+        ],
+        { cwd: root, env: npmFree(process.env) },
+    );
+    const bin = path.join(prefix, "bin", "jig-v2");
+    const installed = realpathSync(path.join(prefix, "lib", "node_modules", NAME));
+    if (!lstatSync(bin).isSymbolicLink() || realpathSync(bin) !== path.join(installed, "dist", "jig.mjs")) {
+        fail(`${bin} is not a link to the installed dist/jig.mjs`);
+    }
+    return { bin, installed };
+}
+
+/** A machine with nothing on it: an empty home, Jig's folders in it, and a PATH of this Node and the system's folders. */
+function machine(root) {
+    const bin = path.join(root, "bin");
+    const home = path.join(root, "home");
+    const work = path.join(home, "work");
+    const configDir = path.join(home, ".config", "jig");
+    const stateDir = path.join(root, "state");
+    for (const folder of [bin, work, configDir, stateDir]) mkdirSync(folder, { recursive: true });
+    symlinkSync(process.execPath, path.join(bin, "node"));
+    writeFileSync(path.join(work, "README.md"), "hello\n");
+    // Every built-in skill on, so that `skills sync` has all eight to copy.
+    const builtIns = Object.fromEntries(BUILT_INS.map((name) => [name, true]));
+    writeFileSync(path.join(configDir, "jig.json"), `${JSON.stringify({ skills: { builtIns } }, null, 4)}\n`);
+    const hook = path.join(root, "load-hook.mjs");
+    writeFileSync(hook, HOOK);
+    const env = {
+        PATH: [bin, "/usr/bin", "/bin"].join(path.delimiter),
+        HOME: home,
+        XDG_CONFIG_HOME: path.join(home, ".config"),
+        XDG_DATA_HOME: path.join(home, ".local", "share"),
+        XDG_STATE_HOME: path.join(home, ".local", "state"),
+        XDG_CACHE_HOME: path.join(home, ".cache"),
+        JIG_STATE_DIR: stateDir,
+        CLAUDE_CONFIG_DIR: path.join(home, ".claude"),
+        LANG: "C.UTF-8",
+        NODE_OPTIONS: `--import=${pathToFileURL(hook).href}`,
+        ...(process.env.JIG_REQUIRE_SANDBOX === undefined
+            ? {}
+            : { JIG_REQUIRE_SANDBOX: process.env.JIG_REQUIRE_SANDBOX }),
+    };
+    return { root, home, work, stateDir, env, loads: path.join(root, "loads") };
+}
+
+let runs = 0;
+
+/** The environment of one run, with its own list of loaded modules. */
+function runEnv(m) {
+    runs += 1;
+    const loads = path.join(m.loads, `${runs}.txt`);
+    mkdirSync(m.loads, { recursive: true });
+    return { env: { ...m.env, JIG_CHECK_LOADS: loads }, loads };
+}
+
+/**
+ * What a run loaded: each a file of the installed package or a Node built-in, none TypeScript, and the hook saw the entry
+ * load (a hook that saw nothing would pass every other check). Unless `lazy` is allowed, no network module and no code that
+ * a command loads with import() (the UI, the gateway, the runtime, MCP).
+ */
+function checkLoads(loads, installed, what, { ui = false } = {}) {
+    const urls = existsSync(loads) ? readFileSync(loads, "utf8").split("\n").filter(Boolean) : [];
+    const entry = pathToFileURL(path.join(installed, "dist", "jig.mjs")).href;
+    const problems = [];
+    if (!urls.includes(entry)) problems.push(`the load hook did not see ${entry}`);
+    const files = [];
+    for (const url of urls) {
+        if (url.startsWith("node:")) {
+            if (!ui && NETWORK.test(url)) problems.push(`loads ${url}`);
+            continue;
+        }
+        if (!url.startsWith("file:")) {
+            problems.push(`loads ${url}`);
+            continue;
+        }
+        const file = fileURLToPath(url);
+        if (/\.(?:[cm]?ts|tsx)$/.test(file)) problems.push(`loads TypeScript: ${file}`);
+        if (path.relative(installed, file).startsWith(".."))
+            problems.push(`loads a file outside the installed package: ${file}`);
+        if (file.startsWith(REPO + path.sep)) problems.push(`loads a file of the repository: ${file}`);
+        files.push(file);
+    }
+    const code = files.filter((file) => existsSync(file)).map((file) => readFileSync(file, "utf8"));
+    if (ui) {
+        if (!urls.some((url) => NETWORK.test(url))) problems.push("ui did not load node:http");
+        if (!code.some((text) => text.includes(UI_CODE))) problems.push("ui did not load the UI's code");
+    } else {
+        for (const marker of LAZY_CODE) {
+            if (code.some((text) => text.includes(marker))) problems.push(`loads ${marker.trim().slice(3)}`);
+        }
+    }
+    if (problems.length > 0) fail(`${what} loaded what it should not:\n  ${problems.join("\n  ")}`);
+    return urls.length;
+}
+
+/** Runs `jig-v2` the way a person would, and checks its exit code and what it loaded. */
+function jig(m, installed, bin, args, { codes = [0] } = {}) {
+    const { env, loads } = runEnv(m);
+    const result = spawnSync(bin, args, { cwd: m.work, env, encoding: "utf8", timeout: 120_000 });
+    const what = `jig-v2 ${args.join(" ")}`;
+    if (!codes.includes(result.status)) {
+        fail(`${what} exited ${result.status ?? result.error?.message}:\n${result.stdout}${result.stderr}`);
+    }
+    checkLoads(loads, installed, what);
+    return result;
+}
+
+const json = (result, what) => {
+    try {
+        return JSON.parse(result.stdout);
+    } catch {
+        return fail(`${what} did not print JSON:\n${result.stdout}${result.stderr}`);
+    }
+};
+
+function checkCommands(m, { bin, installed }, version) {
+    const said = jig(m, installed, bin, ["--version"]).stdout.trim();
+    if (said !== `jig ${version}`) fail(`--version said ${JSON.stringify(said)}, not "jig ${version}"`);
+    if (!jig(m, installed, bin, ["--help"]).stdout.includes("jig-v2")) fail("--help does not name jig-v2");
+    const status = json(jig(m, installed, bin, ["status", "--json"]), "status --json");
+    if (status.schema !== 1 || status.stateDir !== m.stateDir || status.problemCount !== 0) {
+        fail(`status --json is not this machine's: ${JSON.stringify(status)}`);
+    }
+    const doctor = json(jig(m, installed, bin, ["doctor", "--json"]), "doctor --json");
+    if (doctor.ok !== true) fail(`doctor --json is not ok: ${JSON.stringify(doctor)}`);
+    const synced = jig(m, installed, bin, ["skills", "sync", "--agent", "opencode"]).stdout;
+    const skills = path.join(m.home, ".config", "opencode", "skills");
+    for (const name of BUILT_INS) {
+        const from = path.join(installed, "dist", "skills", name);
+        if (!synced.includes(`from ${from}`)) fail(`skills sync did not take ${name} from ${from}:\n${synced}`);
+        const copied = path.join(skills, name, "SKILL.md");
+        if (!existsSync(copied) || !readFileSync(copied).equals(readFileSync(path.join(from, "SKILL.md")))) {
+            fail(`skills sync did not copy ${name} to ${copied}`);
+        }
+    }
+    return BUILT_INS.length;
+}
+
+/** Talks newline-delimited JSON-RPC to the gateway as OpenCode starts it, from the command setup wrote. */
+async function checkGateway(m, installed, command) {
+    const { env, loads } = runEnv(m);
+    const [file, ...args] = command;
+    const child = spawn(file, args, { cwd: m.work, env, stdio: ["pipe", "pipe", "pipe"] });
+    let stderr = "";
+    let buffer = "";
+    const waiting = new Map();
+    child.stderr.on("data", (chunk) => {
+        stderr += chunk;
+    });
+    child.stdout.on("data", (chunk) => {
+        buffer += chunk;
+        for (let end = buffer.indexOf("\n"); end >= 0; end = buffer.indexOf("\n")) {
+            const line = buffer.slice(0, end).trim();
+            buffer = buffer.slice(end + 1);
+            let message;
+            try {
+                message = JSON.parse(line);
+            } catch {
+                continue;
+            }
+            waiting.get(message.id)?.(message);
+        }
+    });
+    const exited = new Promise((resolve) => child.once("exit", (code) => resolve(code)));
+    const request = (id, method, params) => {
+        const reply = Promise.race([
+            new Promise((resolve) => waiting.set(id, resolve)),
+            exited.then((code) => fail(`the gateway exited (${code}) before answering ${method}:\n${stderr.trim()}`)),
+            new Promise((_, reject) =>
+                setTimeout(() => reject(new CheckError(`the gateway did not answer ${method}`)), 30_000).unref(),
+            ),
+        ]);
+        child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+        return reply;
+    };
+    let names;
+    try {
+        const init = await request(1, "initialize", {
+            protocolVersion: "2025-11-25",
+            capabilities: {},
+            clientInfo: { name: "check-cli", version: "1.0.0" },
+        });
+        if (init.error !== undefined) fail(`initialize failed: ${JSON.stringify(init.error)}`);
+        child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized", params: {} })}\n`);
+        const listed = await request(2, "tools/list", {});
+        if (listed.error !== undefined) fail(`tools/list failed: ${JSON.stringify(listed.error)}`);
+        names = (listed.result?.tools ?? []).map((tool) => tool.name).sort();
+    } finally {
+        child.stdin.end();
+        const kill = setTimeout(() => child.kill("SIGKILL"), 10_000);
+        await exited;
+        clearTimeout(kill);
+    }
+    const withReview = [...TOOLS, "review"].sort();
+    if (JSON.stringify(names) === JSON.stringify(TOOLS)) {
+        if (!stderr.includes("review is not offered"))
+            fail(`the gateway left review out without saying why:\n${stderr}`);
+        if (requireSandbox) fail(`JIG_REQUIRE_SANDBOX=1, but the gateway offers no review:\n${stderr.trim()}`);
+    } else if (JSON.stringify(names) !== JSON.stringify(withReview)) {
+        fail(`the gateway listed ${names.join(", ")}, not ${withReview.join(", ")}`);
+    }
+    // The gateway is a bundle of its own: what it loads is the installed package's and Node's, and no TypeScript.
+    const urls = readFileSync(loads, "utf8").split("\n").filter(Boolean);
+    const stray = urls.filter(
+        (url) =>
+            !url.startsWith("node:") &&
+            (!url.startsWith("file:") ||
+                path.relative(installed, fileURLToPath(url)).startsWith("..") ||
+                /\.[cm]?ts$/.test(url)),
+    );
+    if (stray.length > 0) fail(`the gateway loaded what is not in the package:\n  ${stray.join("\n  ")}`);
+    return names;
+}
+
+async function checkSetup(m, { bin, installed }, version) {
+    const dist = path.join(installed, "dist");
+    const dry = json(jig(m, installed, bin, ["setup", "opencode", "--dry-run", "--json"]), "setup opencode --dry-run");
+    const plugin = path.join(dist, "jig-plugin.js");
+    if (dry.applied !== false || !dry.changes?.some((change) => String(change.summary).includes(plugin))) {
+        fail(`setup opencode --dry-run does not install ${plugin}: ${JSON.stringify(dry)}`);
+    }
+    if (existsSync(path.join(m.home, ".config", "opencode", "opencode.json")))
+        fail("a dry run wrote OpenCode's settings");
+    const applied = json(jig(m, installed, bin, ["setup", "opencode", "--yes", "--json"]), "setup opencode --yes");
+    if (applied.applied !== true) fail(`setup opencode --yes did not apply: ${JSON.stringify(applied)}`);
+    const settings = JSON.parse(readFileSync(path.join(m.home, ".config", "opencode", "opencode.json"), "utf8"));
+    const command = settings.mcp?.servers?.jig?.command ?? [];
+    if (command[1] !== path.join(dist, "jig-gateway.mjs")) {
+        fail(`OpenCode's jig server is not the installed gateway: ${JSON.stringify(command)}`);
+    }
+    const loader = readFileSync(path.join(m.home, ".config", "opencode", "plugins", "jig.js"), "utf8");
+    if (!loader.includes(pathToFileURL(plugin).href) && !loader.includes(plugin)) {
+        fail(`OpenCode's plugin does not load ${plugin}:\n${loader}`);
+    }
+    const tools = await checkGateway(m, installed, command);
+
+    const pi = json(jig(m, installed, bin, ["setup", "pi", "--dry-run", "--json"]), "setup pi --dry-run");
+    const spec = `npm:${"@clawdbuilder/jig-pi"}@${version}`;
+    if (!pi.changes?.some((change) => String(change.summary).includes(`Add ${spec} `))) {
+        fail(`setup pi does not add ${spec}: ${JSON.stringify(pi)}`);
+    }
+    return tools;
+}
+
+const until = (promise, ms, what) =>
+    Promise.race([
+        promise,
+        new Promise((_, reject) => setTimeout(() => reject(new CheckError(`${what} took over ${ms} ms`)), ms).unref()),
+    ]);
+
+async function checkUi(m, { bin, installed }, version) {
+    const { env, loads } = runEnv(m);
+    const child = spawn(bin, ["ui", "--no-open", "--json"], { cwd: m.work, env, stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    let err = "";
+    child.stderr.on("data", (chunk) => {
+        err += chunk;
+    });
+    const exited = new Promise((resolve) => child.once("exit", (code, signal) => resolve({ code, signal })));
+    const presence = path.join(m.stateDir, "approvals", "workbench.json");
+    try {
+        const started = await until(
+            Promise.race([
+                new Promise((resolve) =>
+                    child.stdout.on("data", (chunk) => {
+                        out += chunk;
+                        try {
+                            resolve(JSON.parse(out));
+                        } catch {}
+                    }),
+                ),
+                exited.then(({ code }) => fail(`ui exited (${code}) before it said its address:\n${out}${err}`)),
+            ]),
+            30_000,
+            "ui starting",
+        );
+        const address = new URL(started.url);
+        const token = new URLSearchParams(address.hash.slice(1)).get("t");
+        const origin = `http://localhost:${started.port}`;
+        if (address.origin !== origin || !token) fail(`ui said ${started.url}, not ${origin}/#t=<token>`);
+        const get = async (pathname, headers = {}) => {
+            const response = await fetch(new URL(pathname, origin), { headers });
+            if (response.status !== 200) fail(`GET ${pathname} answered ${response.status}`);
+            return response;
+        };
+        const index = await (await get("/")).text();
+        const assets = [...index.matchAll(/(?:src|href)="(\/[^"]+)"/g)].map((match) => match[1]);
+        if (!assets.some((asset) => asset.endsWith(".js")) || !assets.some((asset) => asset.endsWith(".css"))) {
+            fail(`the page names no script or stylesheet:\n${index}`);
+        }
+        for (const asset of assets) await get(asset);
+        const session = await fetch(new URL("/api/session", origin), {
+            method: "POST",
+            headers: { origin, "content-type": "application/json" },
+            body: JSON.stringify({ token }),
+        });
+        if (session.status !== 200) fail(`POST /api/session answered ${session.status}`);
+        const bearer = (await session.json()).token;
+        if (typeof bearer !== "string" || bearer.length < 32) fail("POST /api/session gave no session token");
+        const auth = { authorization: `Bearer ${bearer}` };
+        const meta = await (await get("/api/meta", auth)).json();
+        if (meta.version !== version) fail(`/api/meta says version ${meta.version}, not ${version}`);
+        const status = await (await get("/api/status", auth)).json();
+        if (typeof status !== "object" || status === null) fail("/api/status is not JSON");
+        const refused = await fetch(new URL("/api/status", origin));
+        if (refused.status !== 401) fail(`/api/status without a session answered ${refused.status}, not 401`);
+        if (!existsSync(presence)) fail(`no presence note at ${presence} while the workbench runs`);
+    } finally {
+        child.kill("SIGINT");
+    }
+    const { code, signal } = await until(exited, 5_000, "ui stopping on SIGINT").catch((error) => {
+        child.kill("SIGKILL");
+        throw error;
+    });
+    if (code !== 0) fail(`ui exited ${code ?? signal} on SIGINT, not 0:\n${err}`);
+    if (existsSync(presence)) fail(`ui left its presence note at ${presence}`);
+    return checkLoads(loads, installed, "jig-v2 ui", { ui: true });
+}
+
+async function main() {
+    const { values } = parseArgs({ options: { tarball: { type: "string" }, keep: { type: "boolean" } } });
+    const version = JSON.parse(readFileSync(path.join(REPO, "package.json"), "utf8")).version;
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "jig-cli-check-")));
+    let failed = false;
+    try {
+        const tarball = values.tarball === undefined ? pack(root) : path.resolve(values.tarball);
+        const packed = checkTarball(tarball, root, version);
+        const installation = install(tarball, root);
+        const m = machine(root);
+        const skills = checkCommands(m, installation, version);
+        const tools = await checkSetup(m, installation, version);
+        const loaded = await checkUi(m, installation, version);
+        const mib = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
+        console.log(
+            `ok: installed ${NAME} ${version} from its tarball (${packed.files} files, ${mib(packed.packed)} packed, ${mib(packed.unpacked)} unpacked); ${runs} runs loaded only its own files; ${skills} skills synced; gateway tools: ${tools.join(", ")}; ui served the page and its API (${loaded} modules) and stopped on SIGINT`,
+        );
+    } catch (error) {
+        failed = true;
+        console.error(error instanceof CheckError ? error.message : error);
+        process.exitCode = 1;
+    } finally {
+        if (values.keep || failed) console.log(`kept: ${root}`);
+        else rmSync(root, { recursive: true, force: true });
+    }
+}
+
+await main();

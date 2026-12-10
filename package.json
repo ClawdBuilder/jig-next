@@ -24,6 +24,8 @@
         "check:pi": "node scripts/check-pi.mjs",
         "build:opencode": "node scripts/build-opencode.mjs",
         "check:opencode": "node scripts/check-opencode.mjs",
+        "build:cli": "node scripts/build-cli.mjs",
+        "check:cli": "node scripts/check-cli.mjs",
         "check:emails": "node scripts/check-commit-emails.mjs",
         "set-version": "node scripts/set-version.mjs"
     },

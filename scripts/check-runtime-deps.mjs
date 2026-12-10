@@ -11,6 +11,9 @@
 // A workspace package (a folder of `packages/`, `connectors/`, `adapters/` or `harness/`) is installed by its own
 // package.json, so a bare import in it must name its own `dependencies` or `peerDependencies`, a Node built-in, or the
 // package itself. What only the root declares does not count: the package would not have it on its own.
+//
+// A package in BUNDLED ships a bundle that holds its imports (its build fails if one is missing), so its sources import
+// its devDependencies, and it has no `dependencies` at all: an install of it brings nothing else.
 //   node scripts/check-runtime-deps.mjs [--root <folder>]
 import { builtinModules } from "node:module";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -25,6 +28,8 @@ const WORKSPACE_GROUPS = ["packages", "connectors", "adapters", "harness"];
 // The folders of a plugin that Pi does not run: tests, the review page (its own package, built to dist/), docs, build scripts.
 const NOT_RUNTIME = new Set(["test", "web", "docs", "scripts", "dist", "skills", "themes"]);
 const CODE = /\.(?:ts|mts|cts|js|mjs|cjs)$/;
+/** The workspace packages published as a bundle: the CLI (scripts/build-cli.mjs). */
+export const BUNDLED = new Set(["@clawdbuilder/jig-cli"]);
 
 /** Every runtime source file under a plugin or example folder, relative to the root. */
 function runtimeFiles(root, folder, top = true) {
@@ -81,6 +86,16 @@ function workspaceRule(root, folder) {
     const manifest = readManifest(file);
     const devDependencies = new Set(namesOf(manifest.devDependencies));
     const own = typeof manifest.name === "string" ? [manifest.name] : [];
+    if (BUNDLED.has(manifest.name)) {
+        return {
+            allowed: new Set([...devDependencies, ...namesOf(manifest.peerDependencies), ...own]),
+            why: () => `not in the devDependencies of ${where}, which its bundle is built from`,
+            extra: namesOf(manifest.dependencies).map(
+                (name) =>
+                    `${where}: ${name} is a dependency, and ${manifest.name} ships as a bundle that installs nothing`,
+            ),
+        };
+    }
     return {
         allowed: new Set([...namesOf(manifest.dependencies), ...namesOf(manifest.peerDependencies), ...own]),
         why: (name) =>
@@ -110,6 +125,7 @@ export function check(root) {
         ...entriesOf(root, WORKSPACE_GROUPS).map((folder) => ({ folder, rule: workspaceRule(root, folder) })),
     ];
     for (const { folder, rule } of folders) {
+        problems.push(...(rule.extra ?? []));
         for (const file of runtimeFiles(root, folder)) {
             files += 1;
             for (const { specifier, line } of bareImports(readFileSync(path.join(root, file), "utf8"))) {
