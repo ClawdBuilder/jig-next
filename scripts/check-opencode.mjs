@@ -44,6 +44,7 @@ const REQUIRED_FILES = [
     SHIM,
     PROXY,
     "dist/review-web/index.html",
+    "dist/THIRD-PARTY-NOTICES.txt",
     "src/index.ts",
     "src/plugin-main.ts",
     "src/gateway-main.ts",

@@ -36,7 +36,14 @@ describe("the bundles", () => {
         const built = await buildOpenCode({ outDir: temporary() });
         assert.deepEqual(
             built.map((one) => one.name),
-            ["jig-plugin.js", "jig-gateway.mjs", "jig-sandbox-shim.mjs", "jig-sandbox-proxy.mjs", "review-web/"],
+            [
+                "jig-plugin.js",
+                "jig-gateway.mjs",
+                "jig-sandbox-shim.mjs",
+                "jig-sandbox-proxy.mjs",
+                "review-web/",
+                "THIRD-PARTY-NOTICES.txt",
+            ],
         );
         assert.ok(existsSync(path.join(built[4]?.file ?? "", "index.html")));
         const [plugin, gateway] = built.slice(0, 2).map((one) => readFileSync(one.file, "utf8"));

@@ -7,6 +7,7 @@ import path from "node:path";
 import { describe, test } from "node:test";
 import { buildPiExtension } from "../../../scripts/build-pi-extension.mjs";
 import { EXACT } from "../../../scripts/check-pinned-deps.mjs";
+import { bundledPackages } from "../../../scripts/notices.mjs";
 import { temporary } from "./support.ts";
 
 const PACKAGE = path.resolve(import.meta.dirname, "..");
@@ -31,6 +32,11 @@ describe("the bundle", () => {
             { cwd: path.dirname(built.file), encoding: "utf8", env: { PATH: process.env.PATH, HOME: temporary() } },
         );
         assert.equal(loaded.stdout.trim(), "function", loaded.stderr);
+        // Every package in the bundle is in its notices, with its license.
+        const notices = readFileSync(built.notices.file, "utf8");
+        const packages = bundledPackages([built.metafile]);
+        assert.ok(packages.length > 0);
+        for (const one of packages) assert.ok(notices.includes(`\n  ${one.name} ${one.version}  (`), one.name);
     });
 
     test("is what the package names, and the package ships no tests", () => {

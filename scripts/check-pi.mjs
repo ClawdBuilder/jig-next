@@ -35,6 +35,7 @@ const REQUIRED_FILES = [
     "README.md",
     BUNDLE,
     "dist/review-web/index.html",
+    "dist/THIRD-PARTY-NOTICES.txt",
     "src/index.ts",
     "src/extension-main.ts",
 ];

@@ -37,6 +37,7 @@ const REQUIRED_FILES = [
     "dist/jig-hook.mjs",
     "dist/jig-gateway.mjs",
     "dist/review-web/index.html",
+    "dist/THIRD-PARTY-NOTICES.txt",
 ];
 const FORBIDDEN_HOOK_TOKENS = [
     "@earendil-works/pi-",

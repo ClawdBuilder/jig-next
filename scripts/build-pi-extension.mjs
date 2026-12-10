@@ -1,24 +1,36 @@
 // Bundles Jig for Pi's extension into adapters/pi/dist/jig-pi.mjs, the file the package's `pi.extensions` names, and
 // copies the review connector's built page to dist/review-web, where the bundled `review` serves it. Pi installs a
 // package with its npm dependencies, but the bundle needs none: it holds the runtime, the policy engine, the built-in
-// connectors, jig-sandbox and its proxy, and the parts of the gateway the extension uses, and no Pi. dist/ is never
-// committed; `npm pack` of the adapter builds it (`prepack`).
+// connectors, jig-sandbox and its proxy, and the parts of the gateway the extension uses, and no Pi; the build fails if it
+// needs a package it does not hold. dist/THIRD-PARTY-NOTICES.txt lists every package in it, with its license. dist/ is
+// never committed; `npm pack` of the adapter builds it (`prepack`).
 //
 // The extension takes four plain modules of the gateway: its tool list, the `jig` status tool, the browser opener and
 // its version. The gateway's index also starts MCP servers, and esbuild cannot leave out a module that does something
 // when it loads, so the index would bring both MCP SDKs along unused. The build reads those four modules directly
 // instead. A name the extension imports that they do not export fails the build.
 //   node scripts/build-pi-extension.mjs [--out <folder>]
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { build } from "esbuild";
+import {
+    assertNoRuntimePackageJsonRead,
+    assertSelfContained,
+    cleanOut,
+    confineToRepo,
+    inlinePackageVersion,
+    outputFiles,
+    REQUIRE_BANNER,
+    ROOT,
+} from "./bundle.mjs";
+import { collectNotices } from "./notices.mjs";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(ROOT, "adapters/pi/dist");
 const ENTRY = "adapters/pi/src/extension-main.ts";
 export const BUNDLE_NAME = "jig-pi.mjs";
+export const NOTICES = "THIRD-PARTY-NOTICES.txt";
 const GATEWAY_SRC = path.join(ROOT, "packages/gateway/src");
 // The review page, built and committed in the review connector: the bundled `review` serves it from `dist/review-web`.
 const REVIEW_WEB = path.join(ROOT, "connectors/review/web/dist");
@@ -54,18 +66,13 @@ const gatewayParts = {
     },
 };
 
-// A CommonJS dependency asks for Node modules with `require`, which an ES module does not have.
-const REQUIRE = [
-    'import { createRequire as jigCreateRequire } from "node:module";',
-    "const require = jigCreateRequire(import.meta.url);",
-].join("\n");
-
-/** Builds the extension into `outDir`, copies the review page beside it, and gives their sizes. */
-export async function buildPiExtension({ outDir = OUT } = {}) {
+/** Builds the extension into `outDir`, emptied first unless `clean` is false, copies the review page beside it, writes the
+ *  notices, and gives their sizes and the bundle's metafile. */
+export async function buildPiExtension({ outDir = OUT, clean = true } = {}) {
     const target = path.resolve(outDir);
-    mkdirSync(target, { recursive: true });
+    if (clean) cleanOut(target);
     const file = path.join(target, BUNDLE_NAME);
-    await build({
+    const { metafile } = await build({
         absWorkingDir: ROOT,
         entryPoints: [ENTRY],
         outfile: file,
@@ -74,17 +81,35 @@ export async function buildPiExtension({ outDir = OUT } = {}) {
         format: "esm",
         bundle: true,
         packages: "bundle",
-        plugins: [gatewayParts],
-        banner: { js: REQUIRE },
+        plugins: [gatewayParts, inlinePackageVersion, confineToRepo],
+        banner: { js: REQUIRE_BANNER },
+        metafile: true,
         logLevel: "warning",
     });
+    assertSelfContained(metafile, { label: BUNDLE_NAME });
+    assertNoRuntimePackageJsonRead(outputFiles(metafile));
     if (!existsSync(path.join(REVIEW_WEB, "index.html"))) {
         throw new Error(`${path.relative(ROOT, REVIEW_WEB)} has no index.html: build the review page first`);
     }
     const web = path.join(target, "review-web");
-    rmSync(web, { recursive: true, force: true });
     cpSync(REVIEW_WEB, web, { recursive: true });
-    return { name: BUNDLE_NAME, file, bytes: statSync(file).size, web: { file: web, bytes: folderBytes(web) } };
+    const notices = path.join(target, NOTICES);
+    writeFileSync(
+        notices,
+        collectNotices({
+            title: "Jig for Pi (@clawdbuilder/jig-pi)",
+            metafiles: [metafile],
+            extra: [{ title: "the review page (dist/review-web)", file: path.join(REVIEW_WEB, NOTICES) }],
+        }),
+    );
+    return {
+        name: BUNDLE_NAME,
+        file,
+        bytes: statSync(file).size,
+        metafile,
+        web: { file: web, bytes: folderBytes(web) },
+        notices: { file: notices, bytes: statSync(notices).size },
+    };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
