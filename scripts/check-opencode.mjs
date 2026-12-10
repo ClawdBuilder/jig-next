@@ -22,7 +22,6 @@ import {
     existsSync,
     mkdirSync,
     mkdtempSync,
-    readdirSync,
     readFileSync,
     realpathSync,
     rmSync,
@@ -34,7 +33,6 @@ import path from "node:path";
 import { EXACT } from "./check-pinned-deps.mjs";
 import { checkArguments, tarballOf } from "./published.mjs";
 
-const REPO = path.resolve(import.meta.dirname, "..");
 const PLUGIN = "dist/jig-plugin.js";
 const GATEWAY = "dist/jig-gateway.mjs";
 const SHIM = "dist/jig-sandbox-shim.mjs";

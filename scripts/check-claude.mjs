@@ -19,7 +19,6 @@ import {
     existsSync,
     mkdirSync,
     mkdtempSync,
-    readdirSync,
     readFileSync,
     realpathSync,
     rmSync,
@@ -30,7 +29,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { checkArguments, tarballOf, tarballProblems } from "./published.mjs";
 
-const REPO = path.resolve(import.meta.dirname, "..");
 const MAX_HOOK_BYTES = 128 * 1024;
 const REQUIRED_FILES = [
     ".claude-plugin/plugin.json",

@@ -20,7 +20,6 @@ import {
     existsSync,
     mkdirSync,
     mkdtempSync,
-    readdirSync,
     readFileSync,
     realpathSync,
     rmSync,
@@ -31,7 +30,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { checkArguments, tarballOf, tarballProblems } from "./published.mjs";
 
-const REPO = path.resolve(import.meta.dirname, "..");
 const BUNDLE = "dist/jig-pi.mjs";
 const REQUIRED_FILES = [
     "package.json",
