@@ -4,27 +4,7 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
-### Workbench
-
-- The workbench has a Connections page. It lists every section of `jig.json` that a connector reads (Mongo, Jira, logs,
-  git and the rest) as rows of values, each marked as the company's, yours, or yours over the company's, and says
-  whether each secret reference is there. It only looks: `env:` is a lookup in the server's environment, `pass:` and
-  `file:` a `stat`, `cmd:` a check against `secrets.commands`, and nothing is resolved, so no `gpg` prompt, Keychain
-  dialog or command runs. A text at a key that holds a credential and is not a reference, and the user and password of an
-  address, are never shown. The page changes nothing, and an older `jig ui` sends no connections, so the page says to
-  update.
-
-### Logs
-
-- A backend that answers nothing no longer burns the 80-second budget on ever smaller windows. When the first request
-  of a call gets no reply (a timeout or a lost connection, or a relay's lost read), one count of the last minute of
-  the window is sent; if that gets no reply either, the search stops with status `failed` and every window a gap with
-  the new reason `not_answering`. Its `Next:` line says that narrowing will not help, and to check that the logs
-  service is reachable and signed in. A backend that answers the count, or any request before, is halved as before.
-- A search with status `failed` is now an error result for the agent, and its facts keep a relay's code and request
-  id when there was one.
-
-## 0.2.0-beta.1 — 2026-12-10
+## 0.2.0-beta.1 — 2026-12-11
 
 The first beta on npm: `npm install -g @clawdbuilder/jig-cli@beta`.
 
@@ -65,6 +45,16 @@ The first beta on npm: `npm install -g @clawdbuilder/jig-cli@beta`.
 - A session allow is kept apart by origin. Records carry `origin` and, for a call a tool made, `parentToolCallId`.
 - Protocol: `NestedCall`, `NestedCallResult`, `CallOriginName`, `JigApi.calls` (absent from a base API), and
   `WorkflowOnStartRun` in `WorkflowStateFile`.
+
+### Logs
+
+- A backend that answers nothing no longer burns the 80-second budget on ever smaller windows. When the first request
+  of a call gets no reply (a timeout or a lost connection, or a relay's lost read), one count of the last minute of
+  the window is sent; if that gets no reply either, the search stops with status `failed` and every window a gap with
+  the new reason `not_answering`. Its `Next:` line says that narrowing will not help, and to check that the logs
+  service is reachable and signed in. A backend that answers the count, or any request before, is halved as before.
+- A search with status `failed` is now an error result for the agent, and its facts keep a relay's code and request
+  id when there was one.
 
 ### Jira
 
@@ -231,6 +221,13 @@ The first beta on npm: `npm install -g @clawdbuilder/jig-cli@beta`.
 
 ### Workbench
 
+- The workbench has a Connections page. It lists every section of `jig.json` that a connector reads (Mongo, Jira, logs,
+  git and the rest) as rows of values, each marked as the company's, yours, or yours over the company's, and says
+  whether each secret reference is there. It only looks: `env:` is a lookup in the server's environment, `pass:` and
+  `file:` a `stat`, `cmd:` a check against `secrets.commands`, and nothing is resolved, so no `gpg` prompt, Keychain
+  dialog or command runs. A text at a key that holds a credential and is not a reference, and the user and password of an
+  address, are never shown. The page changes nothing, and an older `jig ui` sends no connections, so the page says to
+  update.
 - The board's cards show the ticket's status in the issue tracker beside the key (its age in the tooltip), and a warning
   "!" where the ticket and the work disagree: a pull request is merged or the workflow is at its last stage while the
   ticket is not closed, or the ticket is closed and the workflow is not at its last stage. Show only, with no action.
