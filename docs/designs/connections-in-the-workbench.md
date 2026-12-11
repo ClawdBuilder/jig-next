@@ -48,9 +48,10 @@ most of this page is about what keeps that write, and the test before it, safe.
 ## What the developer sees
 
 A **Connections** view, grouped by connector. Phase A lists every configured connector, the built-ins and those from
-the `connectors` section; the forms of Phase C start with Mongo, Jira and Logs. Each connection is one row, in the
-Plugins style: a tile, its name, its environment and kind, one line of detail, and a state slot at the right
-(`Tested 2 min ago`, `Not tested`, `Problem: …`).
+the `connectors` section; the forms of Phase C start with Mongo, Jira and Logs. Each connection is one card on the
+overview (a tile, its title, its address, a few facts, its environment and kind, and a state at the bottom such as
+`Tested 2 min ago`, `Not tested` or `Problem: …`), and the card opens a page for that connection, where Phase C's form
+and **Test connection** go.
 
 Each value carries where it came from:
 

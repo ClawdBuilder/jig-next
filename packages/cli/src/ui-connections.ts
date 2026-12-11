@@ -9,6 +9,7 @@ import type {
     UiConnectionRow,
     UiConnections,
     UiConnectionSection,
+    UiEnvironment,
     UiSecretState,
     UiSettingValue,
 } from "@clawdbuilder/jig-ui";
@@ -275,6 +276,12 @@ function sectionNames(jig: LoadedPolicyConfig): { name: string; connector?: stri
     return [...named, ...[...all].sort().map((name) => ({ name }))];
 }
 
+/** The defined environments with their kinds, which is all the page needs to say what a connection's environment allows. */
+function environmentsOf(jig: LoadedPolicyConfig): UiEnvironment[] {
+    const { environments } = jig;
+    return environments.list().map(({ name, kind }) => ({ name, kind, masked: environments.masks(name) }));
+}
+
 /**
  * The connector sections of `jig`, with each value's origin and each secret reference's state. `env` is the process
  * environment that `env:` references are looked up in. `touched` collects the files that were looked at (a pass entry,
@@ -289,5 +296,6 @@ export function connectionsOf(
     const look: Look = { jig, env, home, touched };
     return {
         sections: sectionNames(jig).flatMap(({ name, connector }) => sectionOf(name, connector, look) ?? []),
+        environments: environmentsOf(jig),
     };
 }

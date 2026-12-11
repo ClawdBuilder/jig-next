@@ -117,7 +117,64 @@ describe("the sections listed", () => {
 
     test("are none when there is no jig.json", () => {
         const m = machine();
-        assert.deepEqual(connectionsOf(loadPolicyConfig({ file: m.files.jig }), m.env, m.home), { sections: [] });
+        assert.deepEqual(connectionsOf(loadPolicyConfig({ file: m.files.jig }), m.env, m.home), {
+            sections: [],
+            environments: [
+                { name: "local", kind: "local", masked: false },
+                { name: "external", kind: "external", masked: false },
+                { name: "production", kind: "production", masked: true },
+            ],
+        });
+    });
+});
+
+describe("the environments listed", () => {
+    test("are the built-in ones first, then the defined ones with their kind and whether results are masked", () => {
+        const { look } = setup(
+            { environments: { sandbox: { kind: "test" }, qa: { kind: "test", mask: true } } },
+            { environments: { staging: { kind: "test" }, prod: { kind: "production" } } },
+        );
+        assert.deepEqual(look().environments, [
+            { name: "local", kind: "local", masked: false },
+            { name: "external", kind: "external", masked: false },
+            { name: "production", kind: "production", masked: true },
+            { name: "staging", kind: "test", masked: false },
+            { name: "prod", kind: "production", masked: true },
+            { name: "sandbox", kind: "test", masked: false },
+            { name: "qa", kind: "test", masked: true },
+        ]);
+    });
+
+    test("keep a name that is production as production, whichever file says so", () => {
+        const { look } = setup(
+            { environments: { staging: { kind: "production" }, prod: { kind: "test" } } },
+            { environments: { staging: { kind: "test" }, prod: { kind: "production" } } },
+        );
+        const environments = look().environments ?? [];
+        // Yours raised the company's test environment to production, and could not lower the company's production.
+        assert.deepEqual(
+            environments.filter((one) => one.name === "staging" || one.name === "prod"),
+            [
+                { name: "staging", kind: "production", masked: true },
+                { name: "prod", kind: "production", masked: true },
+            ],
+        );
+    });
+
+    test("do not list a name nobody defined: the page counts it as production", () => {
+        const { look } = setup({ sections: { jira: { site: "https://jira.example.com", environment: "typo" } } });
+        assert.ok(!(look().environments ?? []).some((one) => one.name === "typo"));
+    });
+
+    test("are listed even when no section is set, and are plain JSON", () => {
+        const { look } = setup({ environments: { staging: { kind: "test" } } });
+        const connections = look();
+        assert.deepEqual(connections.sections, []);
+        assert.deepEqual(
+            connections.environments?.map((one) => one.name),
+            ["local", "external", "production", "staging"],
+        );
+        assert.deepEqual(JSON.parse(JSON.stringify(connections)), connections);
     });
 });
 

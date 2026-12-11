@@ -99,7 +99,7 @@ export function Sidebar(props: {
         <NavItem
           icon="link"
           label="Connections"
-          current={view.kind === "connections"}
+          current={view.kind === "connections" || view.kind === "connection"}
           onSelect={() => onView({ kind: "connections" })}
         />
         <NavItem

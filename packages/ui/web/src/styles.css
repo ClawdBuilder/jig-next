@@ -535,15 +535,62 @@ code, kbd, .mono { font-family: var(--mono); letter-spacing: 0; }
 .config dt { color: var(--muted); }
 .config dd { margin: 0; overflow-wrap: anywhere; }
 
-/* Connections: what a section's row holds, one value to a line, under the row. */
-.group-note { font-size: 12.5px; font-weight: 400; letter-spacing: 0; margin-left: 4px; text-transform: none; }
-.cvalues { list-style: none; margin: 0; padding: 0; }
-.cvalues li { align-items: baseline; border-bottom: 1px solid var(--line); display: grid; font-size: 12.5px; gap: 2px 14px; grid-template-columns: minmax(120px, 240px) minmax(0, 1fr) auto; padding: 6px 0; }
-.cvalues li:first-child { padding-top: 0; }
-.cvalues li:last-child { border-bottom: 0; padding-bottom: 0; }
-.cvalue-path { color: var(--muted); overflow-wrap: anywhere; }
-.cvalue-text { color: var(--ink); overflow-wrap: anywhere; }
-.cvalue-meta { align-items: center; display: inline-flex; font-size: 12.5px; gap: 10px; justify-content: flex-end; min-height: 20px; white-space: nowrap; }
+/* Connections: a card for each connection, and the page that a card opens. */
+.conn-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); list-style: none; margin: 22px 0 0; max-width: 1180px; padding: 0; }
+.conn-grid > li { display: flex; min-width: 0; }
+.conn-card {
+  align-items: stretch;
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  font: inherit;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px 18px;
+  text-align: left;
+  transition: background-color 0.16s var(--ease), border-color 0.16s var(--ease);
+}
+.conn-card:hover { background: var(--raised); border-color: var(--control-line); }
+.conn-top { align-items: center; display: flex; gap: 12px; min-width: 0; }
+.conn-title { flex: 1; font-size: 15.5px; font-weight: 600; letter-spacing: -0.01em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conn-origin { color: var(--muted); flex: none; font-size: 12px; white-space: nowrap; }
+.conn-tile { flex: none; height: 32px; width: 32px; }
+.conn-tile-lg { font-size: 15px; height: 44px; width: 44px; }
+.conn-address { font-family: var(--mono); font-size: 13px; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conn-facts { display: flex; flex-direction: column; gap: 2px; }
+.conn-fact { align-items: center; color: var(--muted); display: flex; font-size: 13px; gap: 8px; min-width: 0; }
+.conn-fact-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conn-fact .mono { font-size: 12.5px; }
+.conn-foot { align-items: center; display: flex; gap: 8px; margin-top: auto; min-height: 26px; padding-top: 6px; }
+/* The environment of a connection: a quiet outline, and the deny pair only for production. */
+.conn-env { align-items: center; border: 1px solid var(--line-strong); color: var(--muted); display: inline-flex; font-size: 12px; font-weight: 600; height: 20px; padding: 0 6px; white-space: nowrap; }
+.conn-go { color: var(--muted); font-family: var(--mono); margin-left: auto; transition: color 0.16s var(--ease); }
+.conn-card:hover .conn-go { color: var(--ink); }
+.conn-head { align-items: flex-start; flex-direction: column; gap: 14px; }
+.conn-back { align-items: center; background: transparent; border: 0; color: var(--muted); display: inline-flex; font: inherit; font-size: 13px; font-weight: 500; gap: 6px; padding: 0; transition: color 0.16s var(--ease); }
+.conn-back:hover { color: var(--ink); text-decoration: underline; text-decoration-color: var(--accent-line); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.conn-arrow { font-family: var(--mono); }
+.conn-who { align-items: center; display: flex; gap: 16px; min-width: 0; }
+.conn-who-text { min-width: 0; }
+.conn-who-text .view-meta { margin-top: 2px; }
+.conn-page-address { font-family: var(--mono); font-size: 14px; letter-spacing: 0; margin: 4px 0 0; overflow-wrap: anywhere; }
+.conn-dl { border-top: 1px solid var(--line); margin: 0; }
+.conn-dl > div { border-bottom: 1px solid var(--line); display: grid; gap: 4px 20px; grid-template-columns: 200px minmax(0, 1fr); padding: 8px 0; }
+.conn-dl dt { color: var(--muted); font-size: 13.5px; }
+.conn-dl dd { align-items: baseline; display: flex; flex-wrap: wrap; font-size: 13.5px; gap: 2px 10px; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.conn-dl .mono { font-size: 12.5px; }
+.conn-yours { border: 1px solid var(--line); color: var(--accent-text); font-size: 11.5px; padding: 0 6px; white-space: nowrap; }
+.conn-table-wrap { overflow-x: auto; }
+.conn-table { border-collapse: collapse; font-size: 12.5px; width: 100%; }
+.conn-table th { border-bottom: 1px solid var(--line-strong); color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.12em; padding: 6px 16px 6px 0; text-align: left; text-transform: uppercase; white-space: nowrap; }
+.conn-table td { border-bottom: 1px solid var(--line); font-family: var(--mono); letter-spacing: 0; overflow-wrap: anywhere; padding: 8px 16px 8px 0; vertical-align: top; }
+.conn-table td.conn-kind { font-family: var(--sans); font-size: 13px; letter-spacing: -0.005em; }
+.conn-footnote { color: var(--muted); font-size: 13px; margin: 32px 0 0; max-width: 1180px; }
+.conn-footnote .cmd { margin: 0 2px; vertical-align: middle; }
+.conn-note { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
 .slot-later .conn-none-command { margin-top: 8px; }
 
 /* Before a session: the address was used, or has expired. */
@@ -613,8 +660,7 @@ code, kbd, .mono { font-family: var(--mono); letter-spacing: 0; }
   .sb-note { display: none; }
   .row { grid-template-columns: 36px minmax(0, 1fr); }
   .row-slot { grid-column: 2; justify-content: flex-start; }
-  .cvalues li { grid-template-columns: minmax(0, 1fr) auto; }
-  .cvalue-path { grid-column: 1 / -1; }
+  .conn-dl > div { grid-template-columns: minmax(0, 1fr); }
   .split { flex-direction: column; }
   .record { border-left: 0; border-top: 1px solid var(--line); width: auto; }
 }

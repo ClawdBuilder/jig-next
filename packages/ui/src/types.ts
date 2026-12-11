@@ -238,10 +238,21 @@ export interface UiConnectionSection {
     problems: string[];
 }
 
+/** One environment the loaded settings define, with the kind that decides what a call in it may do. */
+export interface UiEnvironment {
+    name: string;
+    kind: "local" | "external" | "test" | "production";
+    /** Whether results from it go through the mask backstop (production and an environment set to mask). */
+    masked: boolean;
+}
+
 /** The settings sections that connectors read, with where each value came from. Not `upstreams`, `connectors` or
  *  `skills`, which the plugins show. */
 export interface UiConnections {
     sections: UiConnectionSection[];
+    /** Every environment that is defined, the built-in ones first, so that the page can say what a connection's
+     *  environment allows. A name that is not in the list counts as production. Missing from a CLI older than the page. */
+    environments?: UiEnvironment[];
 }
 
 export interface UiStatus {

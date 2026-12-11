@@ -22,6 +22,7 @@ export type {
     UiConnectionSection,
     UiConnector,
     UiDoctorLine,
+    UiEnvironment,
     UiHold,
     UiOpener,
     UiOptions,
