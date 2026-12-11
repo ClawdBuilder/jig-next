@@ -27,7 +27,9 @@ One entry point, `src/index.ts`, which names every export.
 - **Judging**: `classify`, `classifyOperation` (`classify.ts`); `decide` (`decide.ts`; a `Rule` may name an `origin`, and
   `PolicyEvalContext.origin` is who made the call, default `agent`: a rule with an origin matches only that one, and
   `sessionKey` keeps a session yes apart for each non-agent origin); `matchShipped`, `SHIPPED_RULES`
-  (`shipped-match.ts`, `shipped-rules.ts`); `buildEnvironments` (`environments.ts`).
+  (`shipped-match.ts`, `shipped-rules.ts`: forge writes with `gh` and `glab` are refused, and `jig` or `jig-v2` with
+  `serve`, `daemon` or `ui` asks a person, since a workbench address can answer approvals and a daemon outlives the
+  session; a rule's `valueFlags`, such as `--config-dir`, are flags whose next word is not a subcommand); `buildEnvironments` (`environments.ts`).
 - **Paths**: `defaultProtectedPaths`, `stateFolderPaths`, `earlyStateSecretFolders` (the secret state folders a sandbox
   must find in place, `daemon` and `watches`) (`protected-defaults.ts`); `checkOperationPath`, `mergeProtected`
   (`protected-paths.ts`; path reading in `path-forms.ts`); `RUNS_LATER` (`runs-later.ts`). The state folder's guarded names

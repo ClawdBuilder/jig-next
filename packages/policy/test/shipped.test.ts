@@ -104,6 +104,74 @@ describe("what goes on", () => {
     }
 });
 
+describe("what asks a person: Jig's own workbench and daemon", () => {
+    const POINTER =
+        "Jig's workbench can approve calls, and its daemon outlives this session: a person starts, stops and opens them.";
+
+    const asked: Record<string, string> = {
+        "jig serve": "jig serve",
+        "jig serve --port 4000": "jig serve",
+        "jig daemon start": "jig daemon",
+        "jig daemon stop --force": "jig daemon",
+        "jig ui --no-open --json": "jig ui",
+        "jig ui --print": "jig ui",
+        "jig-v2 ui": "jig-v2 ui",
+        "jig-v2 daemon restart": "jig-v2 daemon",
+        "jig --config-dir /tmp/other serve": "jig serve",
+        "jig --config-dir=/tmp/other ui": "jig ui",
+        "jig --json daemon status": "jig daemon",
+        "/usr/local/bin/jig-v2 serve --daemon-child": "jig-v2 serve",
+        "cd repo && jig ui --print": "jig ui",
+        "nohup jig serve &": "jig serve",
+        "sh -c 'jig-v2 ui --json'": "jig-v2 ui",
+        "env JIG_STATE_DIR=/tmp/s jig daemon start": "jig daemon",
+    };
+    for (const [command, words] of Object.entries(asked)) {
+        test(command, () => {
+            const hit = matchShipped(command);
+            assert.equal(hit?.matched, words);
+            assert.equal(hit?.rule.decision, "ask");
+            assert.equal(hit?.rule.pointer, POINTER);
+        });
+    }
+
+    const left = [
+        "jig status",
+        "jig doctor --json",
+        "jig lens --days 2",
+        "jig help ui",
+        "jig ui-tests",
+        "jig --config-dir serve status",
+        "jigsaw serve",
+        "echo jig serve",
+        "git commit -m 'jig serve'",
+    ];
+    for (const command of left) test(`not: ${command}`, () => assert.equal(matched(command), undefined, command));
+
+    test("a forge refusal still comes before the question", () => {
+        assert.equal(matchShipped("jig ui; gh pr create")?.matched, "gh pr create");
+    });
+
+    test("it asks, and a person's rule that names the command lifts it", () => {
+        const call: DecidedCall = {
+            tool: "Bash",
+            opKind: "shell.exec",
+            environment: "local",
+            environmentKind: "local",
+            effect: "write",
+            command: "jig ui --print",
+            unknown: false,
+        };
+        const base = { call, rules: [], sessionAllows: new Set<string>(), hasUI: true, shippedRules: SHIPPED_RULES };
+        const verdict = decide(base);
+        assert.equal(verdict.decision, "ask");
+        assert.equal(verdict.shippedHit?.matched, "jig ui");
+        assert.equal(decide({ ...base, rules: [{ tool: "bash", decision: "allow" }] }).decision, "ask");
+        const named = decide({ ...base, rules: [{ tool: "bash", command: "jig ui *", decision: "allow" }] });
+        assert.equal(named.decision, "allow");
+    });
+});
+
 describe("how a shipped rule joins a decision", () => {
     const call = (command: string, over: Partial<DecidedCall> = {}): DecidedCall => ({
         tool: "Bash",

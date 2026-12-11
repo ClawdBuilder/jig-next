@@ -111,12 +111,13 @@ export function shellText(args: readonly string[]): string | undefined {
     return undefined;
 }
 
-/** The first `count` subcommand words: flags are skipped, and `-R`/`--repo` with the value that follows. */
-export function subcommands(args: readonly string[], count: number): string[] {
+/** The first `count` subcommand words: flags are skipped, and `-R`/`--repo` (and any of `valueFlags`) with the value
+ *  that follows. */
+export function subcommands(args: readonly string[], count: number, valueFlags: readonly string[] = []): string[] {
     const out: string[] = [];
     for (let i = 0; i < args.length && out.length < count; i++) {
         const arg = args[i] as string;
-        if (arg === "-R" || arg === "--repo") i++;
+        if (arg === "-R" || arg === "--repo" || valueFlags.includes(arg)) i++;
         else if (!arg.startsWith("-")) out.push(arg);
     }
     return out;
@@ -145,7 +146,7 @@ function collect(command: string, rules: readonly ShippedRule[], depth: number, 
         for (const rule of rules) {
             if (rule.program !== run.program) continue;
             const length = Math.max(0, ...rule.sequences.map((sequence) => sequence.length));
-            const words = subcommands(run.args, length);
+            const words = subcommands(run.args, length, rule.valueFlags);
             const found = rule.sequences.find((sequence) => sequence.every((word, at) => words[at] === word));
             if (found !== undefined) hits.push({ rule, matched: [rule.program, ...found].join(" ") });
         }
