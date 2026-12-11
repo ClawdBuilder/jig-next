@@ -39,6 +39,8 @@ configured. A search (the default action) names an `environment`, what to find a
 
 - `complete` means every part of the window was searched. `partial` means some parts were not: search the gaps again,
   narrower, and name them in your answer. `failed` means nothing was searched; the `Next:` line says what to change.
+  A gap named `not_answering` means the backend did not answer even a one-minute count: a narrower window will not
+  help, so check the service and report logs as unreachable.
 - "at least N hits" is a lower bound. Loki cannot count, so a search that fills `size` reads "at least".
 - No hits proves nothing about retention. Check the identifier, the environment and the window first. The availability
   line only says whether the window holds any documents at all.

@@ -42,7 +42,11 @@ async function search(input: Input, settings: LogsSettings, call: CallContext): 
     return {
         text: summary.text,
         data: summary.details,
+        // A search that covered nothing did not do what the call asked, so it is an error for the agent, as a thrown
+        // one is; its text still says what was missing and what to do.
+        ...(outcome.status === "failed" ? { isError: true } : {}),
         facts: {
+            ...outcome.transport,
             status: outcome.status,
             hits: outcome.total.value,
             atLeast: outcome.total.relation === "gte",

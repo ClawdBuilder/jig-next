@@ -97,5 +97,12 @@ across searches. Identifiers are kept. Name your log environments as in `jig.jso
 - No redirect is followed, and no error repeats a reply's body.
 - Bounded: 200 hits, 20 lines a page, 16 MiB a reply, 64 requests, and no new request after 80 seconds. What was not
   searched is named as a gap.
+- **A backend that does not answer.** A request that times out (or loses its connection) is normally retried on
+  smaller windows. But when the first request of a call gets no reply at all, one request counts the last minute of
+  the window first. If that gets no reply either, nothing is listening: the search stops, every window is a gap with
+  the reason `not_answering`, the status is `failed` and the call is an error. The `Next:` line says that a
+  narrower window will not help, and to check that the service is reachable and signed in. If the count answers, the
+  backend is up and the query was heavy, so the windows are halved as before. This check is made once a call, and
+  only before any request has answered.
 
 More: [EGM.md](EGM.md) and [skills/logs/SKILL.md](skills/logs/SKILL.md).

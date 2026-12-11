@@ -4,16 +4,20 @@
 // shards is halved and searched again, a few times over. What still cannot be searched becomes a gap in the result
 // instead of silently missing: the answer says what it covers.
 //
+// A backend that answers nothing at all would time out at every size, and halving would only spend the time budget. So
+// when the first request of a call gets no reply, one cheap check of the last minute decides: if that gets none either,
+// the search stops and every window is missing with the reason `not_answering`.
+//
 // Nothing here knows which kind of backend answers. The backend of the query's environment builds each request, reads
 // each reply and says what an error means (see backends/); this file decides what to ask next.
 import { backendOf } from "./backends/index.ts";
 import type { LogBackend } from "./backends/index.ts";
-import { failureFromError, failureFromStatus } from "./failure.ts";
+import { failureFromError, failureFromStatus, gotNoReply, transportFacts } from "./failure.ts";
 import type { Failure, FailureReason } from "./failure.ts";
 import type { LogQuery } from "./query.ts";
 import type { Send } from "./request.ts";
 import type { SearchPage, Source } from "./response.ts";
-import { halve, iso, planBuckets } from "./time.ts";
+import { MINUTE_MS, halve, iso, planBuckets } from "./time.ts";
 import type { Bucket } from "./time.ts";
 
 /** The most requests one call makes, searches and the check for data together, unless its window has many buckets. */
@@ -63,6 +67,11 @@ export interface SearchOutcome {
     /** Requests made, the check for data included. */
     requests: number;
     availability?: Availability;
+    /**
+     * A relay's code and request id from the last request that got no reply. Set only when that ended the search
+     * (`not_answering`), so that the call's record says what the relay said.
+     */
+    transport?: Record<string, string>;
 }
 
 export interface SearchEnvironment {
@@ -74,7 +83,8 @@ export interface SearchEnvironment {
     progress?: (text: string) => void;
 }
 
-type Answer = { ok: true; request: object; body: string } | { ok: false; failure: Failure };
+/** `silent`: no reply came (a timeout or a lost connection), as opposed to a reply that said something went wrong. */
+type Answer = { ok: true; request: object; body: string } | { ok: false; failure: Failure; silent: boolean };
 
 function report(bucket: Bucket, state: WindowReport["state"], rest: Partial<WindowReport> = {}): WindowReport {
     return { from: iso(bucket.from), to: iso(bucket.to), state, ...rest };
@@ -99,6 +109,10 @@ export async function runSearch(query: LogQuery, environment: SearchEnvironment)
     let requests = 0;
     let splits = 0;
     let halted: FailureReason | undefined;
+    // Whether any request of this call got a reply, whatever it said, and whether the check below was made.
+    let replied = false;
+    let checked = false;
+    let lastSilent: Record<string, string> = {};
 
     /** One request. A problem with its window comes back as a failure; anything else is thrown. */
     async function call(request: object): Promise<Answer> {
@@ -106,11 +120,32 @@ export async function runSearch(query: LogQuery, environment: SearchEnvironment)
         progress?.(`searching ${query.environment} logs, request ${requests}`);
         try {
             const reply = await send(request);
+            replied = true;
             const failure = failureFromStatus(reply.status, reply.body, backend);
-            return failure === undefined ? { ok: true, request, body: reply.body } : { ok: false, failure };
+            return failure === undefined
+                ? { ok: true, request, body: reply.body }
+                : { ok: false, failure, silent: false };
         } catch (error) {
-            return { ok: false, failure: failureFromError(error) };
+            const failure = failureFromError(error);
+            const silent = gotNoReply(error);
+            if (silent) lastSilent = transportFacts(error);
+            else replied = true;
+            return { ok: false, failure, silent };
         }
+    }
+
+    /**
+     * True when the backend is shown not to answer at all. Nothing has answered yet and this request got no reply:
+     * smaller windows would get none either, unless the backend is only slow. So, once a call, a request for the last
+     * minute of the window asks, which is the cheapest the backend can be asked; any reply, even an error, shows that
+     * something is there to answer. The time budget holds: the check is a new request.
+     */
+    async function stopsForSilence(last: Answer): Promise<boolean> {
+        if (last.ok || !last.silent || replied || checked || now() >= deadline) return false;
+        checked = true;
+        const from = Math.max(query.range.from, query.range.to - MINUTE_MS);
+        const check = await call(backend.probe(query, { from, to: query.range.to }));
+        return !check.ok && check.silent;
     }
 
     while (queue.length > 0) {
@@ -134,6 +169,13 @@ export async function runSearch(query: LogQuery, environment: SearchEnvironment)
             else if (page.incomplete !== undefined) failure = { reason: page.incomplete, split: true, fatal: false };
         } else {
             failure = answer.failure;
+        }
+
+        if (await stopsForSilence(answer)) {
+            windows.push(report(bucket, "missing", { reason: "not_answering" }));
+            lowerBound = true;
+            halted = "not_answering";
+            continue;
         }
 
         if (failure?.split === true) {
@@ -192,6 +234,7 @@ export async function runSearch(query: LogQuery, environment: SearchEnvironment)
         splits,
         requests,
     };
+    if (halted === "not_answering" && Object.keys(lastSilent).length > 0) outcome.transport = lastSilent;
     if (covered && hits.length === 0 && total === 0) {
         outcome.availability =
             requests >= budget

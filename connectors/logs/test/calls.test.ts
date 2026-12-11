@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { HttpRequest, Transport, TransportRequest } from "@clawdbuilder/jig-protocol";
-import { TransportRefusal } from "@clawdbuilder/jig-runtime";
+import { HttpError, TransportRefusal } from "@clawdbuilder/jig-runtime";
 import { BACKEND, ELASTIC, harness, hits, LOKI, PASSWORD, reply, settingsWith, WINDOW } from "./support.ts";
 
 const ask = { phrase: "order", environment: "staging", ...WINDOW };
@@ -252,12 +252,67 @@ describe("errors", () => {
             [400, "query_rejected", /Next: The backend rejected the query/],
         ] as const) {
             const result = await answering(status).call(ask);
+            assert.equal(result.isError, true, String(status));
             assert.match(result.text, /: failed, no window could be searched/, String(status));
             assert.match(result.text, new RegExp(`Gaps: .* ${reason}`));
             assert.match(result.text, next);
             assert.ok(!result.text.includes(echoed));
             assert.equal(result.facts?.status, "failed");
         }
+    });
+
+    test("a backend that gets no reply is tried once more for a minute, then reported as not answering", async () => {
+        const logs = harness({
+            backend: () => {
+                throw new HttpError("timeout", "the request timed out", false);
+            },
+        });
+        const result = await logs.call(ask);
+        assert.equal(logs.requests.length, 2, "the search and the check, not a search for every halving");
+        const range = bodyOf(logs.requests[1]).query.bool.filter[0].range["@timestamp"];
+        assert.deepEqual([range.gte, range.lt], ["2026-03-10T09:59:00Z", WINDOW.to]);
+        assert.equal(result.isError, true);
+        assert.match(result.text, /: failed, no window could be searched\n/);
+        assert.match(result.text, /Gaps: 2026-03-10T09:00:00Z\.\.2026-03-10T10:00:00Z not_answering\n/);
+        assert.match(result.text, /Next: The logs backend did not answer at all \(a one-minute count timed out too\)/);
+        assert.match(
+            result.text,
+            /will not help: check that the logs service is reachable \(network or VPN\) and signed in/,
+        );
+        assert.match(result.text, /report logs as unreachable instead of searching again\.$/);
+        assert.doesNotMatch(result.text, /Narrow the window|time_budget|\btimeout\b/);
+        assert.deepEqual(result.facts, { status: "failed", hits: 0, atLeast: true, fetched: 0, requests: 2 });
+        assert.partialDeepStrictEqual(result.data, { status: "failed", buckets: 1 });
+        assert.partialDeepStrictEqual(logs.records().at(-1), { outcome: "error", errorKind: "tool", action: "search" });
+    });
+
+    test("a relay's code is kept in the record of a search that stopped for no answer", async () => {
+        const logs = harness({
+            backend: () => {
+                throw new HttpError(
+                    "transport_refused",
+                    "the relay lost the read",
+                    false,
+                    undefined,
+                    "TIMEOUT",
+                    "req-9",
+                );
+            },
+        });
+        const result = await logs.call(ask);
+        assert.equal(logs.requests.length, 2);
+        assert.equal(result.isError, true);
+        assert.match(result.text, /not_answering/);
+        assert.deepEqual(result.facts, {
+            transportCode: "TIMEOUT",
+            requestId: "req-9",
+            status: "failed",
+            hits: 0,
+            atLeast: true,
+            fetched: 0,
+            requests: 2,
+        });
+        assert.partialDeepStrictEqual(logs.records().at(-1)?.facts, { transportCode: "TIMEOUT", requestId: "req-9" });
     });
 
     test("a source nobody configured is refused before anything is sent", async () => {

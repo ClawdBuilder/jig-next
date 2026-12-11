@@ -18,6 +18,7 @@ export type FailureReason =
     | "index_not_found"
     | "request_budget"
     | "time_budget"
+    | "not_answering"
     | "not_run";
 
 export interface Failure {
@@ -42,6 +43,14 @@ export class RequestError extends Error {
         this.transportCode = transportCode;
         this.requestId = requestId;
     }
+}
+
+/**
+ * True when no reply came at all: the request timed out or the connection was lost. A reply with an error status, a
+ * reply that is too big and a reply that cannot be read are answers, and say the backend is alive.
+ */
+export function gotNoReply(error: unknown): boolean {
+    return error instanceof RequestError && (error.reason === "timeout" || error.reason === "connection_lost");
 }
 
 /** A failure a smaller request may get past. */
@@ -130,6 +139,13 @@ export function nextStep(reason: FailureReason, backend: LogBackend): string {
             return "Too many requests for one call; narrow the window, or search the missing windows separately.";
         case "time_budget":
             return "The search took too long (80 s limit); narrow the window or the environment, or search the missing windows separately.";
+        case "not_answering":
+            return (
+                "The logs backend did not answer at all (a one-minute count timed out too), so narrowing the window or " +
+                "changing the query will not help: check that the logs service is reachable (network or VPN) and signed in (through a " +
+                "relay: that the logs site opens and is signed in where the relay runs), then retry once, and " +
+                "otherwise report logs as unreachable instead of searching again."
+            );
         case "not_run":
             return "Skipped after an earlier rejection; fix that first.";
     }
