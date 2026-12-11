@@ -15,7 +15,7 @@ Four entries (`package.json` `exports`), each naming its exports:
   `SandboxProvider` plus `active`, `effectiveMode`, `note`, `whenReady()`, `exec(command, StreamRunOptions)` (streams
   output through `onData`; `writableRoots`, `extraEnv`, `shell`), `canWrite`, `sweep` and `stop()`, which kills every
   command still running and the proxy. Also `probeSandbox` (`probe.ts`), `computeSandboxRules` and the path helpers
-  (`paths.ts`), `auditWorkspaceGuards` (`audit.ts`), `scrubSandboxEnv` (`env.ts`), `buildLinuxBwrapArgs`,
+  (`paths.ts`, among them `makeEarlyStateFolders`), `auditWorkspaceGuards` (`audit.ts`), `scrubSandboxEnv` (`env.ts`), `buildLinuxBwrapArgs`,
   `parseBwrapJsonStatus`, `bwrapSetupFailed` (`linux.ts`) and `buildMacosSeatbeltProfile`, `buildMacosSandboxArgs`
   (`macos.ts`).
 - **`./pure`** (`src/pure.ts`): `probeSandbox`, `computeSandboxRules`, `canonicalPath`, `isInsideOrEqual`, `detectWsl`,
@@ -44,7 +44,13 @@ Four entries (`package.json` `exports`), each naming its exports:
 - **Writable roots have a floor**: never `/`, the home folder, or a folder that holds Jig's or the agent's configuration
   or state (`forbiddenRootContains`). A read-only role (`roleReadOnly`) gets no writable root but its `/tmp`.
 - **Secrets last.** In the Seatbelt profile, where the last matching rule wins, guarded-write denials come after the
-  writable roots and secret read-and-write denials after everything.
+  writable roots and secret read-and-write denials after everything. After the network rules, every secret folder also
+  denies `connect()` and `bind()` on a Unix socket in it (`network-outbound`/`network-bind` with a `unix-socket`
+  filter): Seatbelt judges those as network operations, which `open` mode allows and the file denials do not cover.
+- **Secret folders that appear later are hidden from the start.** bwrap hides a secret folder only if it exists when
+  the sandbox is built, so `computeSandboxRules` first makes the state folder's `daemon` and `watches`
+  (`earlyStateSecretFolders` in policy) when they are absent. A command that started before the daemon did never sees
+  its socket.
 - **The probe finds the programs** in system folders only (`/usr/bin`, `/bin`, `/usr/local/bin`, `/opt/homebrew/bin`),
   or where `sandbox.programs` of your own file says, and runs a smoke command with the full flag set. On WSL it checks
   that a Windows program cannot start inside.
@@ -54,6 +60,8 @@ Four entries (`package.json` `exports`), each naming its exports:
 - A private `/tmp` per sandbox (`jig-sb-<uid>-<random>` under `/tmp` on Linux, the system temp folder on macOS), mode
   0700, removed by `stop()`.
 - `<state folder>/sandbox/removed/`: what the audit moves out of the workspace.
+- `<state folder>/daemon/` and `<state folder>/watches/`, mode 0700, made by `computeSandboxRules` when absent (the state
+  folder too, when it is absent). Nothing outside the state folder, and nothing already there is changed.
 - Runs `bwrap` or `sandbox-exec`, and the person's shell inside it. In `filtered` mode, a proxy on a Unix socket (Linux)
   or `127.0.0.1` (macOS) that resolves names and connects to the allowed hosts.
 

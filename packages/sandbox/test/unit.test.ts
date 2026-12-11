@@ -172,6 +172,64 @@ describe("scrubSandboxEnv", () => {
     });
 });
 
+describe("the state folder's secret folders that appear later", () => {
+    const rulesWith = (f: ReturnType<typeof makeFixture>, stateDir: string, platform: NodeJS.Platform = "linux") =>
+        computeSandboxRules({
+            sessionRoot: f.work,
+            cwd: f.work,
+            home: f.home,
+            env: { HOME: f.home },
+            config: f.config,
+            configDir: f.configDir,
+            stateDir,
+            sessionTmp: f.sessionTmp,
+            platform,
+            wsl: false,
+        });
+
+    test("are made private before the rules are computed, so bwrap hides them; nothing in the home folder is made", () => {
+        const f = makeFixture();
+        const rules = rulesWith(f, f.stateDir);
+        for (const name of ["daemon", "watches"]) {
+            const dir = path.join(f.stateDir, name);
+            const stat = lstatSync(dir);
+            assert.ok(stat.isDirectory(), name);
+            if (process.platform !== "win32") assert.equal(stat.mode & 0o777, 0o700, name);
+            assert.ok(rules.secretDirs.includes(dir), name);
+        }
+        for (const name of [".aws", ".ssh", ".kube", ".gnupg", ".password-store"]) {
+            assert.equal(existsSync(path.join(f.home, name)), false, name);
+        }
+        for (const name of ["mask", "previews", "runs"]) {
+            assert.equal(existsSync(path.join(f.stateDir, name)), false, name);
+        }
+    });
+
+    test("are made with a state folder that is not there yet, and what is already there is left alone", () => {
+        const f = makeFixture();
+        const fresh = path.join(f.root, "fresh-state");
+        rulesWith(f, fresh);
+        assert.ok(lstatSync(path.join(fresh, "daemon")).isDirectory());
+        if (process.platform !== "win32") assert.equal(lstatSync(fresh).mode & 0o777, 0o700);
+
+        writeFileSync(path.join(f.stateDir, "watches"), "a file of someone else's\n");
+        mkdirSync(path.join(f.stateDir, "daemon"), { mode: 0o755 });
+        rulesWith(f, f.stateDir);
+        assert.equal(readFileSync(path.join(f.stateDir, "watches"), "utf8"), "a file of someone else's\n");
+        if (process.platform !== "win32") {
+            assert.equal(lstatSync(path.join(f.stateDir, "daemon")).mode & 0o777, 0o755 & ~process.umask());
+        }
+    });
+
+    test("are not made for an empty or relative state folder", () => {
+        const f = makeFixture();
+        const relative = `jig-sb-relative-state-${process.pid}`;
+        rulesWith(f, "");
+        rulesWith(f, relative);
+        assert.equal(existsSync(relative), false);
+    });
+});
+
 describe("buildLinuxBwrapArgs and buildMacosSeatbeltProfile", () => {
     test("emits strict Linux mount order with ancestor binds before guarded RO and secrets last", () => {
         const f = makeFixture();
@@ -273,6 +331,25 @@ describe("buildLinuxBwrapArgs and buildMacosSeatbeltProfile", () => {
         const open = buildMacosSeatbeltProfile(rules, "open");
         assert.ok(open.profile.includes("com.apple.dnssd.service"));
         assert.ok(open.profile.includes("(allow network*)"));
+
+        // A Unix socket in a secret folder can be neither reached nor made, in every network mode, after the network rules.
+        const daemonKey = Object.entries(open.params).find(([, value]) => value === path.join(f.stateDir, "daemon"));
+        assert.match(daemonKey?.[0] ?? "", /^SECRET_\d+$/, JSON.stringify(open.params));
+        for (const profile of [off.profile, filtered.profile, open.profile]) {
+            const secretKeys = Object.keys(off.params).filter((key) => key.startsWith("SECRET_"));
+            assert.ok(secretKeys.length > 0);
+            const networkAt = Math.max(profile.indexOf("(deny network*)"), profile.indexOf("(allow network*)"));
+            for (const key of secretKeys) {
+                const outbound = `(deny network-outbound (remote unix-socket (subpath (param "${key}"))))`;
+                const bind = `(deny network-bind (local unix-socket (subpath (param "${key}"))))`;
+                assert.ok(profile.indexOf(outbound) > networkAt, outbound);
+                assert.ok(profile.indexOf(bind) > networkAt, bind);
+            }
+        }
+        assert.equal(
+            open.profile.trimEnd().split("\n").at(-1)?.startsWith("(deny network-bind (local unix-socket"),
+            true,
+        );
 
         const args = buildMacosSandboxArgs({ rules, mode: "off", command: "ls", innerShell: "/bin/bash" });
         assert.ok(args.includes("-D"));

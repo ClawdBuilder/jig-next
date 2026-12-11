@@ -1,13 +1,14 @@
 // Filesystem rules for the OS sandbox: default read-only root, validated writable roots, ancestor binds to stop
 // rename-the-parent bypasses, expanded secret hiding, worktree `.git` file protection, and `RUNS_LATER`-derived
 // absent-guarded paths. Never modifies `packages/policy/src/protected-defaults.ts`.
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import type { Dirent } from "node:fs";
 import path from "node:path";
 import {
     collectSecretReferences,
     coversHome,
     defaultProtectedPaths,
+    earlyStateSecretFolders,
     expandProtected,
     mergeProtected,
     projectFoldersBelowHome,
@@ -475,8 +476,32 @@ function partitionGuarded(allGuarded: readonly string[]): {
 }
 
 /** Builds the complete, floor-checked filesystem rules for a sandboxed command. */
+/**
+ * Makes the secret state folders that a long-lived process fills later (the daemon's control socket and token, watch
+ * state), private, when they are not there yet. bwrap hides a secret folder only if it exists when the sandbox is built
+ * (`collectSecrets`), so a command started before the daemon made its folder would see the socket appear. Nothing outside
+ * the state folder is made, and whatever is already at one of these paths is left as it is. A folder that cannot be made
+ * cannot be made by the daemon either.
+ */
+export function makeEarlyStateFolders(stateDir: string): void {
+    for (const dir of earlyStateSecretFolders(stateDir)) {
+        try {
+            lstatSync(dir);
+            continue;
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") continue;
+        }
+        try {
+            mkdirSync(dir, { recursive: true, mode: 0o700 });
+        } catch {
+            // A read-only or foreign state folder: there is nothing for the daemon to put there either.
+        }
+    }
+}
+
 export function computeSandboxRules(input: SandboxRulesInput): SandboxRules {
     const platform = input.platform ?? process.platform;
+    makeEarlyStateFolders(input.stateDir);
     const wsl = input.wsl ?? detectWsl(platform);
     const realHome = input.home === "" ? "" : canonicalPath(input.home);
     const sessionTmp = canonicalPath(input.sessionTmp);

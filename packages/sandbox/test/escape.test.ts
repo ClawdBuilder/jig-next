@@ -4,9 +4,11 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { loadPolicyConfig } from "@clawdbuilder/jig-policy";
 import { createSandbox, detectWsl, probeSandbox } from "../src/index.ts";
 import { startSandboxProxy } from "../src/proxy.ts";
@@ -343,6 +345,104 @@ describe("real OS sandbox escape tests", { skip: SKIP_REASON }, () => {
         assert.equal(failed.stdout, "", "the command did not run");
         assert.match(failed.stderr, /bubblewrap failed before starting the command/);
     });
+
+    // Tries both sockets until one of them answers or the time is up, from inside the sandbox, and prints what each gave.
+    const PROBE_SOCKETS = [
+        'const net = require("node:net");',
+        "const [secret, control, ms] = process.argv.slice(1);",
+        "const end = Date.now() + Number(ms);",
+        "const once = (p) => new Promise((done) => {",
+        "  const s = net.connect(p);",
+        '  s.on("connect", () => { s.destroy(); done("CONNECTED"); });',
+        '  s.on("error", (e) => done(e.code ?? "ERROR"));',
+        "});",
+        "(async () => {",
+        '  let a = "NONE", b = "NONE";',
+        "  do {",
+        "    a = await once(secret);",
+        "    b = await once(control);",
+        '    if (a === "CONNECTED") break;',
+        "    await new Promise((r) => setTimeout(r, 100));",
+        "  } while (Date.now() < end);",
+        '  console.log("SECRET=" + a);',
+        '  console.log("CONTROL=" + b);',
+        "})();",
+    ].join(" ");
+
+    for (const mode of ["off", "filtered", "open"] as const) {
+        test(`a Unix socket in the daemon's secret folder cannot be reached in ${mode} mode, even made after the command started`, async () => {
+            const f = setupEnv({ sandbox: { network: { mode, allowedDomains: ["allowed.example"] } } });
+            const daemonDir = path.join(f.stateDir, "daemon");
+            const visibleDir = path.join(f.stateDir, "visible");
+            mkdirSync(visibleDir);
+            assert.equal(existsSync(daemonDir), false, "the daemon's folder is not there before the sandbox is built");
+            const sb = createSandbox({
+                sessionRoot: f.work,
+                home: f.home,
+                env: f.env,
+                config: f.config,
+                configDir: f.configDir,
+                stateDir: f.stateDir,
+                // On Linux the state folder of this test is under the host's /tmp, which the sandbox replaces: shown
+                // read-only, as the real one under the home folder is, so that only the secret mount can hide the socket.
+                neededReadPaths: [f.stateDir],
+                ...(mode === "filtered"
+                    ? {
+                          proxyLauncher: {
+                              start: (opts: { allowedDomains: readonly string[]; deniedDomains: readonly string[] }) =>
+                                  startSandboxProxy({ ...opts, listen: process.platform === "linux" ? "unix" : "tcp" }),
+                          },
+                      }
+                    : {}),
+            });
+            await sb.whenReady();
+            const servers: net.Server[] = [];
+            try {
+                assert.equal(sb.active, true, sb.note ?? "");
+                assert.ok(existsSync(daemonDir), "the sandbox made the daemon's folder before it built the rules");
+                const secretSock = path.join(daemonDir, "c.sock");
+                const controlSock = path.join(visibleDir, "c.sock");
+                const command = (ms: number) =>
+                    `"${process.execPath}" -e '${PROBE_SOCKETS}' "${secretSock}" "${controlSock}" ${ms}`;
+
+                // The command starts first; the daemon makes its socket while the command runs.
+                const running = sb.exec(command(4000), { cwd: f.work });
+                await sleep(800);
+                for (const sock of [secretSock, controlSock]) {
+                    const server = net.createServer((socket) => socket.end());
+                    await new Promise<void>((resolve, reject) => {
+                        server.once("error", reject);
+                        server.listen(sock, () => resolve());
+                    });
+                    servers.push(server);
+                }
+                // The host itself reaches the socket: the sandbox is what stops the command.
+                await new Promise<void>((resolve, reject) => {
+                    const client = net.connect(secretSock, () => {
+                        client.destroy();
+                        resolve();
+                    });
+                    client.on("error", reject);
+                });
+                const during = await running;
+                // And a command that starts once the socket is there.
+                const afterwards = await sb.exec(command(300), { cwd: f.work });
+
+                for (const run of [during, afterwards]) {
+                    assert.match(run.output, /SECRET=/, run.output);
+                    assert.ok(!run.output.includes("SECRET=CONNECTED"), run.output);
+                    // Seatbelt keeps every socket out but in open mode; on Linux a socket elsewhere stays reachable,
+                    // which shows the probe works.
+                    if (process.platform === "linux" || mode === "open") {
+                        assert.match(run.output, /CONTROL=CONNECTED/, run.output);
+                    }
+                }
+            } finally {
+                for (const server of servers) await new Promise<void>((resolve) => server.close(() => resolve()));
+                await sb.stop();
+            }
+        });
+    }
 
     test("macOS: no network, no launching apps, no LaunchAgents, no keychain files, and a read-only role", {
         skip: process.platform !== "darwin",

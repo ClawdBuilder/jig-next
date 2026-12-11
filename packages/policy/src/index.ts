@@ -46,7 +46,7 @@ export {
     stateDir,
 } from "./paths.ts";
 export type { ResolvedConfigFile } from "./paths.ts";
-export { defaultProtectedPaths, stateFolderPaths } from "./protected-defaults.ts";
+export { defaultProtectedPaths, earlyStateSecretFolders, stateFolderPaths } from "./protected-defaults.ts";
 export type { DefaultProtectedInput } from "./protected-defaults.ts";
 export {
     checkOperationPath,

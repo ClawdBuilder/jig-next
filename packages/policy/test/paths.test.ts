@@ -11,6 +11,7 @@ import {
     configDir,
     configFile,
     createPrivateFile,
+    earlyStateSecretFolders,
     privateDir,
     privateDirIn,
     removeIfEmpty,
@@ -18,6 +19,7 @@ import {
     replacePrivateFile,
     resolveConfigFile,
     stateDir,
+    stateFolderPaths,
 } from "@clawdbuilder/jig-policy";
 
 const root = mkdtempSync(path.join(tmpdir(), "jig-policy-paths-"));
@@ -105,5 +107,19 @@ describe("the state folder", () => {
         assert.equal(removeOldFiles(dir, 1, Date.now() + 3 * 86_400_000), 1);
         removeIfEmpty(dir);
         assert.deepEqual(readdirSync(path.join(state, "a")), []);
+    });
+});
+
+describe("the secret state folders made before a sandbox", () => {
+    test("are the daemon's and the watches', each a secret of the state folder, and none for an empty or relative one", () => {
+        const state = path.join(root, "early-state");
+        const folders = earlyStateSecretFolders(state);
+        assert.deepEqual(folders, [path.join(state, "daemon"), path.join(state, "watches")]);
+        const secrets = stateFolderPaths({ stateDir: state, home: homedir() })
+            .filter((entry) => entry.kind === "secret")
+            .map((entry) => entry.path);
+        for (const folder of folders) assert.ok(secrets.includes(folder), folder);
+        assert.deepEqual(earlyStateSecretFolders(""), []);
+        assert.deepEqual(earlyStateSecretFolders("relative/state"), []);
     });
 });

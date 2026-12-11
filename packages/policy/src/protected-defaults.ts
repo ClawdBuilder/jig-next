@@ -89,6 +89,20 @@ const STATE_GUARDED = [
  *  runs as the same user. A watch's saved state in `watches` is a connector's own and never masked. */
 const STATE_SECRETS = ["mask", "mask-keys", "previews", "daemon", "watches"];
 
+/** Secret state folders a long-lived process makes later (the daemon), while sandboxed commands may already be running.
+ *  A sandbox hides a folder only if it is there when the sandbox is built, so these are made before it is. */
+const STATE_SECRETS_MADE_EARLY = ["daemon", "watches"];
+
+/** The state folders to make before a sandbox is built. None for an empty or relative state folder: a relative one
+ *  would be made in the working folder. */
+export function earlyStateSecretFolders(stateDir: string, platform?: NodeJS.Platform): string[] {
+    const pathApi = flavour(platform);
+    if (stateDir === "" || !pathApi.isAbsolute(stateDir)) return [];
+    return STATE_SECRETS_MADE_EARLY.filter((name) => STATE_SECRETS.includes(name)).map((name) =>
+        pathApi.join(stateDir, name),
+    );
+}
+
 /** Jig's protected state. The rest of the state folder stays readable: a spill file is the rest of a result. */
 export function stateFolderPaths(input: {
     stateDir: string;

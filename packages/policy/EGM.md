@@ -28,7 +28,8 @@ One entry point, `src/index.ts`, which names every export.
   `PolicyEvalContext.origin` is who made the call, default `agent`: a rule with an origin matches only that one, and
   `sessionKey` keeps a session yes apart for each non-agent origin); `matchShipped`, `SHIPPED_RULES`
   (`shipped-match.ts`, `shipped-rules.ts`); `buildEnvironments` (`environments.ts`).
-- **Paths**: `defaultProtectedPaths`, `stateFolderPaths` (`protected-defaults.ts`); `checkOperationPath`, `mergeProtected`
+- **Paths**: `defaultProtectedPaths`, `stateFolderPaths`, `earlyStateSecretFolders` (the secret state folders a sandbox
+  must find in place, `daemon` and `watches`) (`protected-defaults.ts`); `checkOperationPath`, `mergeProtected`
   (`protected-paths.ts`; path reading in `path-forms.ts`); `RUNS_LATER` (`runs-later.ts`). The state folder's guarded names
   (no file tool writes them, in every host, with no connector loaded) include `review` (the registered passkeys and the
   reviews), `approvals` (the workbench's questions and answers): a file the agent wrote there could stand in for the

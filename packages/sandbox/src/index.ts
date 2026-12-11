@@ -17,6 +17,7 @@ export {
     findExistingGitEntries,
     findGitDirs,
     isInsideOrEqual,
+    makeEarlyStateFolders,
     SANDBOX_HIDDEN_HOME,
     sandboxSecretPaths,
     wslDriveUserDirs,

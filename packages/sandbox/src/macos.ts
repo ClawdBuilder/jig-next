@@ -101,6 +101,15 @@ export function buildMacosSeatbeltProfile(
         lines.push("(deny network*)");
     }
 
+    // A Unix socket in a secret folder, such as the daemon's control socket: Seatbelt judges `connect()` and `bind()` on
+    // one as network operations, which the file denials above do not cover, and `open` mode allows every network
+    // operation. After the network rules, so that nothing allows it again.
+    rules.allSecrets.forEach((_secret, index) => {
+        const key = `SECRET_${index}`;
+        lines.push(`(deny network-outbound (remote unix-socket (subpath (param "${key}"))))`);
+        lines.push(`(deny network-bind (local unix-socket (subpath (param "${key}"))))`);
+    });
+
     return { profile: `${lines.join("\n")}\n`, params };
 }
 
