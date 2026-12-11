@@ -10,6 +10,7 @@ import type { StreamState } from "./api.ts";
 import { ActivityView } from "./components/ActivityView.tsx";
 import { AnswerContext } from "./components/ApprovalRow.tsx";
 import { BoardView } from "./components/BoardView.tsx";
+import { ConnectionPage } from "./components/ConnectionPage.tsx";
 import { ConnectionsView } from "./components/ConnectionsView.tsx";
 import { InboxView } from "./components/InboxView.tsx";
 import { PluginsView } from "./components/PluginsView.tsx";
@@ -147,7 +148,14 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
             />
           ) : null}
           {view.kind === "connections" ? (
-            <ConnectionsView status={status} onRefresh={() => setLookAgain((n) => n + 1)} />
+            <ConnectionsView
+              status={status}
+              onRefresh={() => setLookAgain((n) => n + 1)}
+              onOpen={(id) => go({ kind: "connection", id })}
+            />
+          ) : null}
+          {view.kind === "connection" ? (
+            <ConnectionPage status={status} id={view.id} onBack={() => go({ kind: "connections" })} />
           ) : null}
           {view.kind === "plugins" ? (
             <PluginsView

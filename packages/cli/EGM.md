@@ -45,7 +45,8 @@ category that is not one short line) is dropped, and a file without one is read 
 connector sections of `jig.json` as rows of values, each with its origin, company, yours or yours over company, and a state
 for each secret reference found by looking only: an environment lookup or a `stat`, never a program or a read, so no
 `gpg`, Keychain or `cmd:` command runs; a text at a credential-looking key that is not a reference, and the user info of an
-address, never reach the page). `built-ins.ts` is the table of the
+address, never reach the page; it also lists the defined environments with their kind and whether results are masked, so
+that the page can say what a connection's environment lets a call do). `built-ins.ts` is the table of the
 built-in connectors (`BUILT_INS`: name, package, description, when its skill is on) and finds each one's skill folder
 through the package's `./skills/*` export (`builtInSkillDir`), resolving and never loading it. `CliOptions.resolvePackageFile`
 replaces Node's resolver there, for a test.

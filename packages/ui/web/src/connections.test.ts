@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import type { UiConnectionRow, UiSettingValue, UiStatus } from "../../src/types.ts";
-import { connectionsMeta, originWord, relativePath, secretNeed, summaryOf } from "./connections.ts";
+import type { UiSettingValue, UiStatus } from "../../src/types.ts";
+import { connectionsMeta, isHidden, needsAttention, secretNeed, secretSentence } from "./connections.ts";
 
 const value = (patch: Partial<UiSettingValue> & { path: string }): UiSettingValue => ({
   text: "x",
@@ -11,18 +11,7 @@ const value = (patch: Partial<UiSettingValue> & { path: string }): UiSettingValu
 const secret = (state: NonNullable<UiSettingValue["secret"]>["state"], reference = "pass:mongo/staging"): UiSettingValue =>
   value({ path: "password", text: reference, secret: { reference, backend: reference.split(":")[0] ?? "pass", state } });
 
-describe("where a row came from", () => {
-  test("is one word when its values agree, and says so when yours is over the company's", () => {
-    expect(originWord(["company", "company"])).toBe("Company");
-    expect(originWord(["yours"])).toBe("Yours");
-    expect(originWord(["yours-over-company"])).toBe("Yours, over company");
-    expect(originWord(["company", "yours"])).toBe("Company and yours");
-    expect(originWord(["company", "yours", "yours-over-company"])).toBe("Yours, over company");
-    expect(originWord([])).toBe("");
-  });
-});
-
-describe("the chip a row gets for its secrets", () => {
+describe("the chip a connection gets for its secrets", () => {
   test("is none while every secret is there, set, declared or not checkable", () => {
     expect(secretNeed([secret("found"), secret("set", "env:PW"), secret("declared", "cmd:gh"), secret("not-checked", "op://v/i/f")])).toBeUndefined();
     expect(secretNeed([value({ path: "uri" })])).toBeUndefined();
@@ -42,37 +31,26 @@ describe("the chip a row gets for its secrets", () => {
   });
 });
 
-describe("a row's line", () => {
-  const row = (values: UiSettingValue[], path = "connections.staging"): UiConnectionRow => ({ path, values });
-
-  test("names up to three values from the row, and counts the rest", () => {
-    const summary = summaryOf(
-      row([
-        value({ path: "connections.staging.uri", text: "mongodb://db.example.com" }),
-        value({ path: "connections.staging.user", text: "agent" }),
-        value({ path: "connections.staging.password", text: "pass:mongo/staging" }),
-        value({ path: "connections.staging.tls", text: "true" }),
-        value({ path: "…", text: "3 more values not shown" }),
-      ]),
-    );
-    expect(summary.parts.map((part) => [part.label, part.text])).toEqual([
-      ["uri", "mongodb://db.example.com"],
-      ["user", "agent"],
-      ["password", "pass:mongo/staging"],
-    ]);
-    expect(summary.more).toBe(1);
+describe("a secret that needs attention", () => {
+  test("is told in a sentence for the top of a page", () => {
+    const sentence = (state: Parameters<typeof secret>[0], reference: string) => secretSentence(secret(state, reference).secret as never);
+    expect(sentence("missing", "pass:mongo/staging")).toBe("pass:mongo/staging is not there.");
+    expect(sentence("not-set", "env:PW")).toBe("env:PW is not set in the environment the workbench runs in.");
+    expect(sentence("not-declared", "cmd:gh")).toBe("cmd:gh is not declared in secrets.commands.");
+    expect(sentence("backend-off", "file:/x")).toBe("file:/x cannot be read: the file backend is not turned on.");
+    expect(sentence("found", "pass:a")).toBe("pass:a is found.");
   });
 
-  test("gives a row that is one value its text alone", () => {
-    expect(summaryOf(row([value({ path: "site", text: "https://jira.example.com" })], "site")).parts).toEqual([
-      { label: undefined, text: "https://jira.example.com" },
-    ]);
+  test("is only one that is not found, set, declared or unreachable", () => {
+    expect((["found", "set", "declared", "not-checked"] as const).map((state) => needsAttention(secret(state).secret as never))).toEqual([false, false, false, false]);
+    expect((["missing", "not-set", "not-declared", "backend-off"] as const).map((state) => needsAttention(secret(state).secret as never))).toEqual([true, true, true, true]);
   });
+});
 
-  test("shortens a value's path by its row's, and only by a whole name", () => {
-    expect(relativePath("connections.staging", "connections.staging.uri")).toBe("uri");
-    expect(relativePath("site", "site")).toBe("site");
-    expect(relativePath("connections.stag", "connections.staging.uri")).toBe("connections.staging.uri");
+describe("a value the server held back", () => {
+  test("is the one whose text says it is hidden", () => {
+    expect(isHidden(value({ path: "token", text: "(hidden: not a secret reference)" }))).toBe(true);
+    expect(isHidden(value({ path: "token", text: "pass:work/token" }))).toBe(false);
   });
 });
 
@@ -86,14 +64,10 @@ describe("the page's meta line", () => {
       ...patch,
     }) as UiStatus;
 
-  test("counts the sections and says which files they are from", () => {
-    const sections = [1, 2, 3, 4, 5].map((n) => ({ name: `s${n}`, rows: [], problems: [] }));
-    expect(connectionsMeta(status({ connections: { sections }, extendsFiles: ["/work/company.json"] }))).toMatch(
-      /^5 sections · from jig\.json and 1 extended file · checked /,
-    );
-    expect(connectionsMeta(status({ connections: { sections: sections.slice(0, 1) } }))).toMatch(/^1 section · from jig\.json · checked /);
-    expect(connectionsMeta(status({ configFile: { path: "/x/jig.json", exists: false, source: "default" } }))).toMatch(
-      /^0 sections · no jig\.json yet · checked /,
-    );
+  test("counts the connections and says which files they are from", () => {
+    expect(connectionsMeta(status({ extendsFiles: ["/work/company.json"] }), 5)).toMatch(/^5 connections · from jig\.json and 1 extended file · checked just now$/);
+    expect(connectionsMeta(status({}), 1)).toMatch(/^1 connection · from jig\.json · checked /);
+    expect(connectionsMeta(status({ configFile: { path: "/x/jig.json", exists: false, source: "default" } }), 0)).toMatch(/^0 connections · no jig\.json yet · checked /);
+    expect(connectionsMeta(status({ extendsFiles: ["/a.json", "/b.json"] }), 2)).toContain("from jig.json and 2 extended files");
   });
 });

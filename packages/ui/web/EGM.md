@@ -30,11 +30,21 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   `questionsInside` (a plain path-prefix match of a question's folder against a ticket's repositories), `closesIn`,
   `questionLine`, `rowStatus`, `approvalsPlace`, `pageTitle` ("(n) Jig workbench"), `newQuestions`, `announcementOf`
   (tested in `model.test.ts`).
-- **`src/connections.ts`**: pure words and summaries for the Connections page: `originWord`, `secretNeed` (the one chip a
-  row gets, ask for a secret that is not there, deny for a backend that is off), `summaryOf`, `relativePath`,
+- **`src/connections.ts`**: the words for a secret's state (`SECRET_WORD`, `SECRET_TONE`, `secretSentence`), `secretNeed` (the
+  one chip a connection gets, ask for a secret that is not there, deny for a backend that is off), `isHidden` and
   `connectionsMeta` (tested in `connections.test.ts`).
+- **`src/connection-cards.ts`** (with `connection-model.ts`, `connection-builders.ts` and `connection-labels.ts`; pure,
+  tested in `connection-cards.test.ts`): `cardsOf` turns the server's sections of rows of values into one `ConnectionCard`
+  for each connection: the Jira site, each entry of `mongo.connections`, the log store, git, the workflow, each relay
+  and, for a section no builder knows, one generic card. A card has a stable id (`jira`, `mongo:staging`,
+  `transports:<relay>`), a title, a mark, one address line, at most three facts, its environment with what its kind lets a
+  call do (a name that is not in `UiConnections.environments` is production), its origin said once, its worst problem,
+  and what its page shows: how it connects, a log store's environments, a Mongo connection's read limits and services,
+  and every setting under a human label (`labelOf`: a small dictionary, else the path in words). A builder that finds
+  nothing it knows gives no card, and the section becomes a generic card, so a set section is never missing.
 - **`src/seen.ts`**: `useChanged`, the tickets that changed since they were last open, kept in
-  `sessionStorage["jig-ui-seen"]`. **`src/view.ts`**: the open view, kept in `sessionStorage["jig-ui-view"]`.
+  `sessionStorage["jig-ui-seen"]`. **`src/view.ts`**: the open view, kept in `sessionStorage["jig-ui-view"]`; a
+  `connection` view holds the id of the card it opened (a short string; one that is not valid goes back to Connections).
 - **`src/components/`**: `Sidebar` (Inbox, Board, Activity, Connections, Plugins, the ticket tree with the open ticket's documents),
   `TicketView` (folder tab, stage stepper, repository facts, scenarios, the timeline with holds as gates, "Waiting for
   you" for the questions in its repositories, the reading pane), `InboxView` ("Approvals and reviews" first when a
@@ -44,10 +54,11 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   stage of each workflow, a card per ticket with the tracker's status beside its key and a warning "!" where the ticket and
   the work disagree, empty stages narrow and dashed), `ActivityView` (one-line
   filters, counts, the records table with keyboard-openable rows, record detail), `PluginsView` (one row per plugin with
-  a right-hand slot for state and command; the row itself is `PluginRow`), `ConnectionsView` (a group per section of
-  `jig.json` a connector reads, a `PluginRow` per row with up to three values on its line, its origin and a chip for a
-  secret that is not ready; the details list every value; an older CLI gets a note to update, and no section a dashed
-  note with `jig doctor` to copy), `StatusBar` (live state, today's counts, theme), `Icon` (Lucide outlines, and `MarkIcon` with company logos from Simple Icons),
+  a right-hand slot for state and command; the row itself is `PluginRow`), `ConnectionsView` (a grid of
+  `ConnectionCardView` buttons, one per connection; an older CLI gets a note to update, and no connection a dashed note
+  with `jig doctor` to copy), `ConnectionPage` (one connection: how it connects, a log store's environments, a Mongo
+  connection's read limits and services, all settings with a "yours" tag, the way back and `jig doctor` to copy;
+  `ConnectionParts` are the tile, line and chips the two share), `StatusBar` (live state, today's counts, theme), `Icon` (Lucide outlines, and `MarkIcon` with company logos from Simple Icons),
   `ui.tsx` (`Chip`, `CopyButton`, `CopyCommand`, `Empty`, `ErrorNote`, `Loading`).
 - **`src/styles.css`**: the design language (see `../DESIGN.md`): dark and light tokens, Bricolage Grotesque and
   JetBrains Mono (self-hosted from `@fontsource-variable`, imported in `main.tsx`), square corners, 1 px rules.

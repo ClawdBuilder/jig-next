@@ -5,9 +5,11 @@ export type View =
   | { kind: "board" }
   | { kind: "activity"; blockedOnly?: boolean; days?: number }
   | { kind: "connections" }
+  | { kind: "connection"; id: string }
   | { kind: "plugins" };
 
 const VIEW_KEY = "jig-ui-view";
+const MAX_ID = 120;
 
 /** A stored view, or the tickets when there is none or it is not one. */
 export function viewOf(value: unknown): View {
@@ -15,6 +17,10 @@ export function viewOf(value: unknown): View {
   const view = value as Record<string, unknown>;
   if (view.kind === "inbox" || view.kind === "board" || view.kind === "connections" || view.kind === "plugins") {
     return { kind: view.kind };
+  }
+  if (view.kind === "connection") {
+    // A connection's id is a section's name, or "section:entry": short, and only ever compared with the ids of the cards.
+    return typeof view.id === "string" && view.id.length > 0 && view.id.length <= MAX_ID ? { kind: "connection", id: view.id } : { kind: "connections" };
   }
   if (view.kind === "activity") {
     const days = typeof view.days === "number" && Number.isInteger(view.days) && view.days >= 1 && view.days <= 365 ? view.days : undefined;

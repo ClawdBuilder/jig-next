@@ -1,29 +1,21 @@
-// What the Connections page works out from a section's rows: the words for where a value came from and for a secret
-// reference's state, and the one line a row is summed up in. Pure functions, so connections.test.ts can check them in Node.
-import type { UiConnectionRow, UiSecretState, UiSettingValue, UiStatus } from "../../src/types.ts";
+// What the Connections pages work out about secrets and the head: the words for a secret reference's state, the one chip a
+// connection gets when a secret in it is not ready, and the meta line. Pure functions, so connections.test.ts can check them
+// in Node.
+import type { UiSecretState, UiSettingValue, UiStatus } from "../../src/types.ts";
 import { formatAgo } from "./format.ts";
 
 /** The path of the value that says a row or a section was cut short, as the server writes it. */
 export const CUT = "…";
 
-type Origin = UiSettingValue["origin"];
+/** The text the server puts where a value at a key that holds credentials is not a secret reference. */
+const HIDDEN = "(hidden:";
+
+/** Whether the server held this value back, because it may be a secret. */
+export const isHidden = (value: UiSettingValue): boolean => value.text.startsWith(HIDDEN);
+
 type SecretName = UiSecretState["state"];
 
-export const ORIGIN_WORD: Readonly<Record<Origin, string>> = {
-  company: "Company",
-  yours: "Yours",
-  "yours-over-company": "Yours, over company",
-};
-
-/** One word for a row whose values came from more than one place. */
-export function originWord(origins: readonly Origin[]): string {
-  const set = new Set(origins);
-  if (set.size <= 1) return origins[0] === undefined ? "" : ORIGIN_WORD[origins[0]];
-  // Yours written over the company's is the thing worth saying; otherwise the row is theirs with some of yours added.
-  return set.has("yours-over-company") ? ORIGIN_WORD["yours-over-company"] : "Company and yours";
-}
-
-/** The word for a secret reference's state, in a row's details. */
+/** The word for a secret reference's state, in a connection's details. */
 export const SECRET_WORD: Readonly<Record<SecretName, string>> = {
   found: "found",
   missing: "missing",
@@ -55,9 +47,28 @@ const NEED_WORD: Readonly<Record<SecretName, string>> = {
   "backend-off": "Backend off",
 };
 
-/** The one chip a row gets when a secret in it is not ready: the worst one's words, or a count when there are several. */
+/** What is wrong with a secret, as a sentence for a note at the top of a page. */
+export function secretSentence(secret: UiSecretState): string {
+  switch (secret.state) {
+    case "missing":
+      return `${secret.reference} is not there.`;
+    case "not-set":
+      return `${secret.reference} is not set in the environment the workbench runs in.`;
+    case "not-declared":
+      return `${secret.reference} is not declared in secrets.commands.`;
+    case "backend-off":
+      return `${secret.reference} cannot be read: the ${secret.backend} backend is not turned on.`;
+    default:
+      return `${secret.reference} is ${SECRET_WORD[secret.state]}.`;
+  }
+}
+
+/** Whether a secret's state is one a person has to do something about. */
+export const needsAttention = (secret: UiSecretState): boolean => SECRET_TONE[secret.state] !== "quiet";
+
+/** The one chip a connection gets when a secret in it is not ready: the worst one's words, or a count when there are several. */
 export function secretNeed(values: readonly UiSettingValue[]): { tone: "ask" | "deny"; text: string; title: string } | undefined {
-  const needing = values.flatMap((value) => (value.secret !== undefined && SECRET_TONE[value.secret.state] !== "quiet" ? [value.secret] : []));
+  const needing = values.flatMap((value) => (value.secret !== undefined && needsAttention(value.secret) ? [value.secret] : []));
   const first = needing[0];
   if (first === undefined) return undefined;
   const tone = needing.some((secret) => SECRET_TONE[secret.state] === "deny") ? "deny" : "ask";
@@ -69,33 +80,15 @@ export function secretNeed(values: readonly UiSettingValue[]): { tone: "ask" | "
   };
 }
 
-/** A value's path from its row, as the row's own name already says the rest. */
-export function relativePath(row: string, path: string): string {
-  return path.startsWith(`${row}.`) ? path.slice(row.length + 1) : path;
-}
-
-/** The values a row's line names, and how many more there are. A row that is one value gives its text alone. */
-export function summaryOf(row: UiConnectionRow, limit = 3): { parts: { label: string | undefined; text: string }[]; more: number } {
-  const values = row.values.filter((value) => value.path !== CUT);
-  return {
-    parts: values.slice(0, limit).map((value) => ({
-      label: value.path === row.path ? undefined : relativePath(row.path, value.path),
-      text: value.text,
-    })),
-    more: Math.max(0, values.length - limit),
-  };
-}
-
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
-/** "5 sections · from jig.json and 1 extended file · checked 2 min ago". */
-export function connectionsMeta(data: UiStatus): string {
-  const sections = count(data.connections?.sections.length ?? 0, "section", "sections");
+/** "5 connections · from jig.json and 1 extended file · checked 2 min ago". */
+export function connectionsMeta(data: UiStatus, connections: number): string {
   const extended = data.extendsFiles.length;
   const source = !data.configFile.exists
     ? "no jig.json yet"
     : extended === 0
       ? "from jig.json"
       : `from jig.json and ${count(extended, "extended file", "extended files")}`;
-  return `${sections} · ${source} · checked ${formatAgo(data.generatedAt)}`;
+  return `${count(connections, "connection", "connections")} · ${source} · checked ${formatAgo(data.generatedAt)}`;
 }

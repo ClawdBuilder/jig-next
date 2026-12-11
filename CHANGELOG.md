@@ -18,6 +18,19 @@ Every change that matters to someone using Jig is written here. Versions follow 
   daemon, and `doctor` warns when it runs another version.
 - An agent's shell that runs `jig` or `jig-v2` with `serve`, `daemon` or `ui` now asks a person first.
 
+### Workbench
+
+- The Connections page is now an overview with one card for each connection, and a page for each that a card opens,
+  instead of a row for every key of `jig.json`. A card is one button for the Jira site, each Mongo database, the log
+  store, git, the workflow, each relay, or any other section a connector reads. It shows the connection's title, its
+  address, up to three facts (how it signs in, the route, counts), the environment it is in with what that kind lets a
+  call do (an environment nobody defined counts as production), and where it came from said once ("Set by company",
+  "Yours", "Company · 2 yours"). A secret that is not there, a backend that is off or a value held back is a chip on the
+  card. The page tells how it connects, a log store's environments in a table, a Mongo connection's read limits and
+  services, and the settings not already shown under a plain label, with a small "yours" tag on the values that are yours. Secrets are
+  still only looked at, never resolved or shown, and nothing on the page writes. `jig ui` now also sends the defined
+  environments with their kind and whether results are masked.
+
 ## 0.2.0-beta.1 — 2026-12-11
 
 The first beta on npm: `npm install -g @clawdbuilder/jig-cli@beta`.
