@@ -4,6 +4,16 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
+### Logs
+
+- A backend that answers nothing no longer burns the 80-second budget on ever smaller windows. When the first request
+  of a call gets no reply (a timeout or a lost connection, or a relay's lost read), one count of the last minute of
+  the window is sent; if that gets no reply either, the search stops with status `failed` and every window a gap with
+  the new reason `not_answering`. Its `Next:` line says that narrowing will not help, and to check that the logs
+  service is reachable and signed in. A backend that answers the count, or any request before, is halved as before.
+- A search with status `failed` is now an error result for the agent, and its facts keep a relay's code and request
+  id when there was one.
+
 ## 0.2.0-beta.1 — 2026-12-10
 
 The first beta on npm: `npm install -g @clawdbuilder/jig-cli@beta`.

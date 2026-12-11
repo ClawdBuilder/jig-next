@@ -42,8 +42,8 @@ The `logs` section, with the same keys as jig-logs reads: `backend` (`type` `ela
 - **Imports**: its own files, `@clawdbuilder/jig-{protocol,policy,runtime}` and `node:` modules. No Pi, no `typebox`, no
   MCP, no plugin, no other connector (checked by `npm run check`).
 - **Read-only.** Every call is classified `effect: "read"`. The only requests are a search (or Loki's `query_range`) and
-  the same without the query, to see whether a window holds data. A console proxy request is a `POST` that names the
-  inner method.
+  the same without the query, to see whether a window holds data, or to count the last minute of the window (see
+  below). A console proxy request is a `POST` that names the inner method.
 - **The model's text is one value.** It never becomes a key, an index, a path or a clause. A Loki `query` must be a
   pipeline with no `{` outside quotes; `classify` and the request builder both check it. The index, the selector and the
   filters come from the settings only.
@@ -58,6 +58,15 @@ The `logs` section, with the same keys as jig-logs reads: `backend` (`type` `ela
   connector instance keeps the registered API. Settings are read on every call.
 - Bounded: 200 hits, 20 lines a page, 16 MiB a reply, 64 requests (more for a window of many buckets), no new request
   after 80 seconds. What was not searched is named as a gap.
+- **A silent backend stops the search.** A request that gets no reply (a timeout, a lost connection, a relay's lost
+  read) is halved and tried again only when the backend is shown to be alive. When no request of a call has answered
+  yet, the first such failure is followed by one count of the last minute of the window (one request, once a call, and
+  not after the 80 seconds). If that gets no reply either, every window is a gap with the reason `not_answering`, the
+  status is `failed`, the tool result is an error, and no check for data follows. A reply of any kind, an error status
+  or a backend's own `timed_out` included, counts as an answer and keeps the halving.
+- A search with status `failed` is an error result (`isError`); its text still names the gaps and the next step, and
+  its facts keep the status, the request count and, for a relay, the code and request id of the last request that got
+  no reply.
 
 ## Side effects
 
