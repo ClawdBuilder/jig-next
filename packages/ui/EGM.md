@@ -13,11 +13,13 @@ verify) by writing one file into a folder the gateway reads. The CLI's `jig ui` 
 
 `src/index.ts` names every export:
 
-- **`startUi(options): Promise<UiServer>`** (`server.ts`): listens on `127.0.0.1:0`, mints the first boot address, opens
-  the browser when `open` is true (through `opener`, default `openBrowserUrl`). `UiServer`: `url`, `origin`, `port`,
-  `opened`, `bootUrl()`, `listeners()`, `polling()`, `close()`. `UiOptions`: `source`, `open`, `opener`, `pollMs`
-  (default 1500), `webRoot`, `now`, and `approvals?: { stateDir }` (without it the two approval routes answer 404 and
-  nothing is written).
+- **`startUi(options): Promise<UiServer>`** (`server.ts`): listens on `127.0.0.1:<options.port>` (default 0, a port the
+  system picks; a taken port rejects with `EADDRINUSE` before the approvals note is written, and never moves to another
+  port), mints the first boot address, opens the browser when `open` is true (through `opener`, default
+  `openBrowserUrl`). `UiServer`: `url`, `origin`, `port`, `opened`, `bootUrl()`, `listeners()`, `polling()`,
+  `close()`. `UiOptions`: `source`, `open`, `opener`, `pollMs` (default 1500), `webRoot`, `port` (a whole number
+  from 0 to 65535, else a `RangeError`), `now`, and `approvals?: { stateDir }` (without it the two approval routes
+  answer 404 and nothing is written).
 - **`UiSource`** (`types.ts`): `overview()`, `tickets()`, `ticketFile(key, name)`, `trace(query)`,
   `status({ refresh })`, `revision()`; each may return a promise. `revision()` gives a fingerprint per section
   (`tickets`, `trace`, `status`). The payload types (`UiOverview`, `UiTickets`, `UiTicket`, `UiTicketFile`,
@@ -92,7 +94,7 @@ size capped. The folders must be plain (not links) and private.
 
 ## Side effects
 
-- While `startUi` runs: a listening socket on `127.0.0.1` and a random port. `close()` ends it.
+- While `startUi` runs: a listening socket on `127.0.0.1` and the given port, else a random one. `close()` ends it.
 - With `open: true`: one detached process of the platform's opener (`open`, `xdg-open`, `cmd.exe /c start`), never a
   shell, with `PATH` cut to absolute folders outside the agent's working folders.
 - Reads: `web/dist`; files in a ticket's folder through `readConfinedTextFile`; and, with approvals, `approvals/` and

@@ -317,6 +317,12 @@ export interface UiOptions {
     /** The folder of the built page. Default: `web/dist` beside the sources. */
     webRoot?: string;
     /**
+     * The port on 127.0.0.1, a whole number from 0 to 65535. Default 0: one the system picks. A port that is taken makes
+     * `startUi` reject (`EADDRINUSE`): it never falls back to another, since a page people expect at a fixed address
+     * must not quietly move to where another program could be waiting.
+     */
+    port?: number;
+    /**
      * Where the gateways' approval questions are. When given, this workbench says it is open (`approvals/workbench.json`),
      * lists the questions and takes the person's answers. Without it the approval routes answer 404.
      */

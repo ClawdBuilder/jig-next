@@ -308,6 +308,35 @@ describe("the workbench's note that it is open", () => {
         assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), other);
     });
 
+    test("is neither written nor taken away when the port asked for is taken, by this process's workbench or another's", async () => {
+        const stateDir = stateFolder();
+        const first = await startUi({ source: idleSource, approvals: { stateDir } });
+        const file = path.join(stateDir, "approvals", "workbench.json");
+        try {
+            const before = readFileSync(file, "utf8");
+            await assert.rejects(startUi({ source: idleSource, approvals: { stateDir }, port: first.port }), {
+                code: "EADDRINUSE",
+            });
+            assert.equal(readFileSync(file, "utf8"), before, "the running workbench's note is as it was");
+            assert.equal(JSON.parse(before).origin, first.origin);
+
+            // A note of another process's workbench, on a port this one asks for and cannot have.
+            const other = {
+                version: 1,
+                pid: process.pid + 1,
+                origin: first.origin,
+                startedAt: "2026-03-04T05:06:07.000Z",
+            };
+            writeFileSync(file, JSON.stringify(other), { mode: 0o600 });
+            await assert.rejects(startUi({ source: idleSource, approvals: { stateDir }, port: first.port }), {
+                code: "EADDRINUSE",
+            });
+            assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), other);
+        } finally {
+            await first.close();
+        }
+    });
+
     test("is not written when there are no approvals", async () => {
         const stateDir = stateFolder();
         const server = await startUi({ source: idleSource });

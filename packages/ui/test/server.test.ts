@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import type { IncomingHttpHeaders, IncomingMessage } from "node:http";
+import { createServer as createNetServer } from "node:net";
+import type { AddressInfo } from "node:net";
 import { after, describe, test } from "node:test";
 import { startUi, UiFileError } from "../src/index.ts";
 import type { UiRevision, UiServer, UiSource, UiTraceQuery } from "../src/index.ts";
@@ -184,6 +186,44 @@ describe("starting", () => {
         });
         servers.push(failing);
         assert.equal(await failing.opened, false);
+    });
+});
+
+describe("the port", () => {
+    /** A port that was free a moment ago. */
+    async function freePort(): Promise<number> {
+        const probe = createNetServer();
+        await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", () => resolve()));
+        const { port } = probe.address() as AddressInfo;
+        await new Promise<void>((resolve) => probe.close(() => resolve()));
+        return port;
+    }
+
+    test("is the one asked for, in the origin and the boot address, and the server answers there", async () => {
+        const port = await freePort();
+        const server = await startUi({ source: fakeSource().source, port });
+        servers.push(server);
+        assert.equal(server.port, port);
+        assert.equal(server.origin, `http://localhost:${port}`);
+        assert.ok(server.url.startsWith(`http://localhost:${port}/#t=`));
+        assert.equal((await ask(port, { path: "/api/meta" })).status, 401);
+    });
+
+    test("that is taken makes startUi reject, and never moves to another", async () => {
+        const holder = createNetServer();
+        await new Promise<void>((resolve) => holder.listen(0, "127.0.0.1", () => resolve()));
+        const { port } = holder.address() as AddressInfo;
+        try {
+            await assert.rejects(startUi({ source: fakeSource().source, port }), { code: "EADDRINUSE" });
+        } finally {
+            await new Promise<void>((resolve) => holder.close(() => resolve()));
+        }
+    });
+
+    test("must be a whole number from 0 to 65535", async () => {
+        for (const port of [-1, 65_536, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+            await assert.rejects(startUi({ source: fakeSource().source, port }), RangeError, String(port));
+        }
     });
 });
 

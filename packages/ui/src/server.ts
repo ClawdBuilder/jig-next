@@ -1,5 +1,5 @@
 // The workbench's local server: the page's files, a small read-only JSON API and the live stream. It listens on
-// 127.0.0.1 only, on a port the system picks, for as long as `jig ui` runs.
+// 127.0.0.1 only, on the port it is given or else one the system picks, for as long as `jig ui` runs.
 //
 // Who may use it. Any local program, the agent's shell included, can send it requests, so a request is served only with:
 //   - the exact Host `localhost:<port>`, so a page on another name cannot reach it by DNS rebinding;
@@ -74,10 +74,12 @@ class Workbench {
     private readonly hub: EventHub;
     private readonly approvals: Approvals | undefined;
     private readonly webRoot: string | undefined;
+    private readonly requestedPort: number;
     public port = 0;
 
     public constructor(options: UiOptions) {
         this.source = options.source;
+        this.requestedPort = options.port ?? 0;
         this.tokens = new Tokens(options.now);
         const approvals = options.approvals;
         this.approvals =
@@ -105,7 +107,7 @@ class Workbench {
     public async listen(): Promise<void> {
         await new Promise<void>((resolve, reject) => {
             this.server.once("error", reject);
-            this.server.listen(0, "127.0.0.1", () => resolve());
+            this.server.listen(this.requestedPort, "127.0.0.1", () => resolve());
         });
         this.port = (this.server.address() as AddressInfo).port;
         try {
@@ -230,10 +232,15 @@ class Workbench {
 }
 
 /**
- * Starts the workbench on 127.0.0.1 and a port the system picks, and opens the browser when asked. The returned `url`
- * carries a one-time token: give it to the person, and to nothing that keeps it.
+ * Starts the workbench on 127.0.0.1, on `options.port` or else a port the system picks, and opens the browser when asked.
+ * The returned `url` carries a one-time token: give it to the person, and to nothing that keeps it. A port that is taken
+ * rejects before anything is written, so another workbench's note that it is open stays as it is.
  */
 export async function startUi(options: UiOptions): Promise<UiServer> {
+    const { port } = options;
+    if (port !== undefined && !(Number.isSafeInteger(port) && port >= 0 && port <= 65_535)) {
+        throw new RangeError(`The workbench port must be a whole number from 0 to 65535, not ${String(port)}.`);
+    }
     const bench = new Workbench(options);
     await bench.listen();
     const url = bench.bootUrl();
