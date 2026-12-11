@@ -13,7 +13,8 @@
 //      MCP's `initialize` and `tools/list`;
 //   6. `setup pi --dry-run` adds Jig for Pi pinned to this version;
 //   7. `ui --no-open --json` serves the page and its assets, trades the address's token for a session, answers the API,
-//      and on SIGINT exits 0 within 5 s with its presence note gone;
+//      starts the gateway bundle beside it with `--probe` when a connection is tested (this install has none to reach, so the
+//      answer is a plain no), and on SIGINT exits 0 within 5 s with its presence note gone;
 //   8. the daemon: `daemon status --json` with none running loads no socket module; `daemon start` runs it in the
 //      background, `ui --json` attaches to it (with no HTTP module and none of the UI's code) and gives an address whose
 //      token opens a session on the daemon's workbench; `daemon stop` ends its process and leaves none of its files and
@@ -479,6 +480,21 @@ async function checkUi(m, { bin, installed }, version) {
         if (typeof status !== "object" || status === null) fail("/api/status is not JSON");
         const refused = await fetch(new URL("/api/status", origin));
         if (refused.status !== 401) fail(`/api/status without a session answered ${refused.status}, not 401`);
+        // "Test connection" starts the gateway bundle in this install with --probe. No log store is configured here, so the
+        // answer is a no: a plain one, read from the program's line. "The test could not run" would mean it never answered.
+        const tested = await fetch(new URL("/api/connections/test", origin), {
+            method: "POST",
+            headers: { origin, "content-type": "application/json", ...auth },
+            body: JSON.stringify({ id: "logs" }),
+        });
+        if (tested.status !== 200) fail(`POST /api/connections/test answered ${tested.status}`);
+        const test = await tested.json();
+        if (test.ok !== false || typeof test.summary !== "string" || typeof test.at !== "string") {
+            fail(`POST /api/connections/test gave ${JSON.stringify(test)}, not a no with a summary`);
+        }
+        if (/could not run|no gateway program/.test(test.summary)) {
+            fail(`the gateway bundle did not answer a test: ${test.summary}`);
+        }
         if (!existsSync(presence)) fail(`no presence note at ${presence} while the workbench runs`);
     } finally {
         child.kill("SIGINT");
@@ -583,7 +599,7 @@ async function main() {
         await checkDaemon(m, installation);
         const mib = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
         console.log(
-            `ok: installed ${NAME} ${version} from its tarball (${packed.files} files, ${mib(packed.packed)} packed, ${mib(packed.unpacked)} unpacked); ${runs} runs loaded only its own files; ${skills} skills synced; gateway tools: ${tools.join(", ")}; ui served the page and its API (${loaded} modules) and stopped on SIGINT; the daemon started, ui attached to it, and it stopped leaving no files`,
+            `ok: installed ${NAME} ${version} from its tarball (${packed.files} files, ${mib(packed.packed)} packed, ${mib(packed.unpacked)} unpacked); ${runs} runs loaded only its own files; ${skills} skills synced; gateway tools: ${tools.join(", ")}; ui served the page and its API (${loaded} modules), tested a connection through the gateway bundle and stopped on SIGINT; the daemon started, ui attached to it, and it stopped leaving no files`,
         );
     } catch (error) {
         failed = true;

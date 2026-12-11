@@ -42,6 +42,8 @@ export interface CliOptions {
     cliEntry?: string;
     /** Where `serve --daemon-child` says it is ready, or why it is not. Default: the IPC channel to its parent. */
     sendToParent?: (message: DaemonChildMessage) => void;
+    /** The gateway bundle the workbench tests connections through (`--probe`). Default: beside the bundled CLI. For tests. */
+    gatewayEntry?: string;
 }
 
 /** What a daemon started by `jig daemon start` tells its parent, once. */
@@ -64,6 +66,7 @@ export interface CliContext {
     readonly loadUi: (() => Promise<UiModule>) | undefined;
     readonly cliEntry: string | undefined;
     readonly sendToParent: ((message: DaemonChildMessage) => void) | undefined;
+    readonly gatewayEntry: string | undefined;
 }
 
 /** Questions go to standard error, so that standard output stays what the command reports. */
@@ -119,5 +122,6 @@ export function createContext(options: CliOptions, configDirFlag: string | undef
         loadUi: options.loadUi,
         cliEntry: options.cliEntry,
         sendToParent: options.sendToParent,
+        gatewayEntry: options.gatewayEntry,
     };
 }

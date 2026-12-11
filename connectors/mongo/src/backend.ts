@@ -60,6 +60,8 @@ export interface BulkOutcome {
 }
 
 export interface Backend {
+    /** The server answers `{ ping: 1 }`: the address, the route and the sign-in work. Reads and changes nothing. */
+    ping(req: Req): Promise<void>;
     databases(req: Req): Promise<string[]>;
     collections(db: string, req: Req): Promise<Array<{ name: string; type: string }>>;
     dbStats(db: string, req: Req): Promise<Doc>;

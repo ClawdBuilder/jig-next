@@ -2,7 +2,7 @@
 
 * **Author:** Jig maintainers
 * **Date:** 2026-12-11
-* **Status:** proposal, revised after review; Phase A (the read-only view) is built
+* **Status:** proposal, revised after review; Phase A (the read-only view) and Phase B (test a saved connection) are built
 
 ## Overview
 
@@ -42,7 +42,7 @@ most of this page is about what keeps that write, and the test before it, safe.
   gateways are running.
 - **The page writes one thing:** a passkey-signed answer to an approval question, which the gateway verifies. A
   passkey can be registered only through the `review` connector, so only from inside an agent session.
-- **Records** know two call origins (`agent`, `workflow`) and three line kinds (`call`, `turn`, `decision`)
+- **Records** know two call origins (`agent`, `workflow`; Phase B added `person`) and three line kinds (`call`, `turn`, `decision`)
   (`packages/protocol/src/records.ts`). `jig lens` and the workbench server check them strictly.
 
 ## What the developer sees
@@ -124,6 +124,10 @@ interface UiConnections {
 
 The CLI implements it, and the server calls it only for a request with a valid session, from the page's own origin.
 
+Phase B ships the smallest part of this: `UiSource.testConnection?(id)`, for a saved connection by the id of its card
+(`jira`, `mongo:<environment>`, `logs`), behind `POST /api/connections/test`. The server takes one test at a time, and a
+source without the method answers 404, so the page offers no button. The rest (`list`, `testDraft`, `save`) is Phase C.
+
 The CLI may not import a connector either, and its package already carries every connector once, inside the bundled
 gateway (`dist/jig-gateway.mjs`, with the Mongo driver). Importing them again into the `ui` command would ship a
 second copy. So a test runs **in a short-lived child process of that bundled gateway** (a probe mode,
@@ -133,19 +137,27 @@ passkey check is loaded into the CLI, from the runtime by `await import()`, as `
 
 ### Test connection
 
-Each connector says how it is tested, through a new optional part of `ConnectorModule`:
+Each connector says how it is tested, through a new optional part of `ConnectorModule`, as built in Phase B:
 
 ```ts
-probe?(section: unknown, target: { environment: string; cluster?: string }, jig: JigApi): Promise<ProbeResult>;
+probe?: {
+    tool: string; // the tool whose rules judge the test
+    environment(target: { environment?: string; cluster?: string }, jig: JigApi): string; // throws a plain Error
+    run(target, jig: JigApi, signal: AbortSignal): Promise<{ ok: boolean; summary: string; detail?: string }>;
+};
 ```
+
+`Runtime.probe(connector, target)` judges it as a read of that tool (action `probe`, origin `person`, with no screen, so a
+question becomes a refusal), gives it 20 seconds, cleans and caps what it says at 500 characters, writes one record line
+and never rejects.
 
 The CLI holds no recipe of its own. What each one does:
 
 | Connector | Probe |
 | --- | --- |
-| Mongo | `ping`, then the databases the connection names in `services` or `access`. `listDatabases` is never needed, because it fails for a user of a single database. Closes the client and the forward in `finally` |
-| Jira | `GET /myself` where the site answers it; else a read every account may make, such as the link types |
-| Logs | One search of the last minute in the chosen environment, with a size of 0. `sources` alone opens no connection |
+| Mongo | `ping`, then the collections of the first database the connection names in `services` or `access`. `listDatabases` is never used, because it fails for a user of a single database. Closes the client and the forward in `finally` |
+| Jira | `GET /myself`, which says who is signed in; a site with no `/myself` is asked `GET /serverInfo` for its version instead |
+| Logs | One search of the last minute in the chosen environment (the first configured, when none is named), which counts and reads no lines. `sources` alone opens no connection |
 
 A connector without `probe` shows **Test** disabled, with the reason.
 
@@ -193,7 +205,7 @@ could equally point a new `test` environment at a production host to read it unm
 Two additions to `packages/protocol/src/records.ts`, made in Phase B and Phase C, with `jig lens` and the workbench
 server taught to read them:
 
-- a call origin `person`, for a probe the page asked for (Phase B);
+- a call origin `person`, for a probe the page asked for (Phase B, built; a rule may name it, as `origin: "person"`);
 - a line kind `settings`: which file and section changed, the proof, the `before` and `after` digests (Phase C).
 
 ### Reaching running agents
@@ -247,8 +259,8 @@ go under `sections`, where every key is a connector's section by name.
 
 | Phase | What ships | Needs |
 | --- | --- | --- |
-| A | Connections view, read-only: every connector's values with their origin, passive secret checks, problems by key. Changes are commands to copy, in the slot where Save will be | nothing new |
-| B | Test a saved connection; `probe` on Mongo, Jira and Logs; `jig-gateway --probe`; the `person` origin | A |
+| A | Connections view, read-only: every connector's values with their origin, passive secret checks, problems by key. Changes are commands to copy, in the slot where Save will be. **Built** | nothing new |
+| B | Test a saved connection; `probe` on Mongo, Jira and Logs; `jig-gateway --probe`; the `person` origin. **Built** | A |
 | C | Add, edit and remove with Save, and test of unsaved drafts, passkey-gated; the `settings` record line; `locks` | B; **passkey registration outside an agent session** (item 5), since a fresh user cannot register one today |
 | D | Presence files and running-session counts; reload between calls, rebuilding pools, forwards and relays | C |
 

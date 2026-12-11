@@ -1,5 +1,6 @@
 // The gateway the OpenCode plugin ships: `packages/gateway`, with Jig's own connectors built in, bundled to
-// `dist/jig-gateway.mjs`. This is the one file of the adapter that may name the gateway, a connector or jig-sandbox's
+// `dist/jig-gateway.mjs`. With `--probe` it is not a gateway at all: it tests one saved connection for the workbench and
+// ends (`runProbeMain`), with the same connectors, no sandbox and no MCP. This is the one file of the adapter that may name the gateway, a connector or jig-sandbox's
 // managed provider and proxy, and no other file imports it, so the plugin never takes them on.
 //
 // Before it serves MCP it starts jig-sandbox for this session's folder, so that `workflow test` runs in the same OS
@@ -11,7 +12,7 @@ import { createApiConnector } from "@clawdbuilder/jig-api";
 import { createGitForgeConnector } from "@clawdbuilder/jig-git-forge";
 import { createJiraConnector } from "@clawdbuilder/jig-jira";
 import { createLogsConnector } from "@clawdbuilder/jig-logs";
-import { runGatewayMain } from "@clawdbuilder/jig-gateway";
+import { runGatewayMain, runProbeMain } from "@clawdbuilder/jig-gateway";
 import { createMongoConnector } from "@clawdbuilder/jig-mongo";
 import { createOpsConnector } from "@clawdbuilder/jig-ops";
 import { loadPolicyConfig, readRolePolicy, resolveConfigFile, stateDir } from "@clawdbuilder/jig-policy";
@@ -79,7 +80,12 @@ async function prepare({ cwd, configDir }: { cwd: string; configDir?: string }) 
     return { connectors: extra, sandbox, onStop: () => sandbox.stop(), notes };
 }
 
-runGatewayMain(process.argv.slice(2), { connectors, lookApproval: false, prepare }).catch((error: unknown) => {
-    process.stderr.write(`jig-gateway: ${error instanceof Error ? error.message : String(error)}\n`);
-    process.exit(1);
-});
+if (process.argv.includes("--probe")) {
+    // Before anything is started: no sandbox, no MCP. It always prints one line, so it always ends with status 0.
+    runProbeMain(process.argv.slice(2), { connectors }).finally(() => process.exit(0));
+} else {
+    runGatewayMain(process.argv.slice(2), { connectors, lookApproval: false, prepare }).catch((error: unknown) => {
+        process.stderr.write(`jig-gateway: ${error instanceof Error ? error.message : String(error)}\n`);
+        process.exit(1);
+    });
+}

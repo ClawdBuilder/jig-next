@@ -28,6 +28,12 @@ One entry point, `src/index.ts`, which names every export.
   `origin` is derived from the parent tool's name (`ORIGIN_OF_TOOL`), carried by an internal link that `ExecuteRequest`
   cannot hold; the tool's input is never read for it. The same tool as one up the chain, or a chain over 3 deep, is
   refused. The runtime's own `api` has no `calls`.
+- **A person's test of a saved connection** (`probe.ts`): `runtime.probe(connector, target)` runs the registered connector's
+  `probe` as a read of its tool (action `probe`, the environment the probe names, origin `person`), judged like any call
+  but with no screen, so a question becomes a refusal. It runs with a signal that ends after `probeTimeoutMs` (default
+  `PROBE_TIMEOUT_MS`, 20 s) and a probe that ignores it is cut anyway; what it says is cleaned (redacted, masked for a masking
+  or unknown environment) and capped at 500 characters; one record line is written. It never rejects: a connector with no
+  probe, a refusal, a timeout and a probe that throws each give `{ ok: false, summary, ms }`.
 - **A host that asks between two calls** (the gateway): `assess` judges and, for `ask`, builds the question and its
   digest; it runs and records nothing. `executeCall` then takes `hasUI`, `answered` (the digest, the preview shown, the
   decision) or `refusal` (the host's own reason, recorded like any other).
@@ -62,8 +68,8 @@ One entry point, `src/index.ts`, which names every export.
   rendered (`preview-server.test.ts` checks both).
 - **Fail closed.** A call that cannot be judged or asked about does not run. A result that cannot be redacted or masked is
   withheld. A record holds no arguments or output; its error line is redacted and always masked.
-- **The origin cannot be forged.** Only `nested.ts` sets one, from the tool that is running; the request type, a tool's
-  input and a nested request's extra fields cannot. A session allow and the question's digest are kept apart by origin.
+- **The origin cannot be forged.** Only `nested.ts` (from the tool that is running) and `probe.ts` (`person`, for a test a host
+  asks for by connector name) set one; the request type, a tool's input and a nested request's extra fields cannot. A session allow and the question's digest are kept apart by origin.
   A nested call that would ask goes to `askApproval` as the workflow's, and with no screen is refused `no-screen`.
 - **The tool runs on what was judged**: the input is cloned before judging, and the asker gets copies.
 - **An `answered` yes runs only the same question** (tool, input, folder, classification, gate reason); anything but a

@@ -1,5 +1,6 @@
-// A rule may name who made the call: the agent (every call's default) or a workflow. A rule with an origin matches only
-// calls of that origin, so a person can let a workflow's calls run unasked without letting the agent make the same call.
+// A rule may name who made the call: the agent (every call's default), a workflow, or a person (a test the workbench runs
+// for them). A rule with an origin matches only calls of that origin, so a person can let a workflow's calls run unasked
+// without letting the agent make the same call.
 // Nothing about the origin loosens the floor.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -57,6 +58,18 @@ describe("a rule's origin", () => {
         const bad = configOf({ rules: [{ ...allowWorkflow, origin: "robot" }] });
         assert.equal(bad.rules.length, 0, "a wrong rule is left out");
         assert.match(JSON.stringify(bad.problems), /rules\[0\]\.origin/);
+    });
+
+    test("may name a person, whose calls are the workbench's own and are not the agent's", () => {
+        const config = configOf({ rules: [{ tool: "jira", origin: "person", decision: "allow" }] });
+        assert.deepEqual(config.problems, []);
+        assert.equal(config.rules[0]?.origin, "person");
+        assert.equal(judge(config, { origin: "person" }).finalDecision, "allow");
+        assert.equal(judge(config).finalDecision, "ask", "the agent's same call is not covered");
+        assert.equal(judge(config, { origin: "workflow" }).finalDecision, "ask");
+        const denyPerson = configOf({ rules: [{ tool: "jira", origin: "person", decision: "deny" }] });
+        assert.equal(judge(denyPerson, { origin: "person" }).finalDecision, "deny");
+        assert.equal(judge(denyPerson).finalDecision, "ask");
     });
 
     test("lets a workflow's call run unasked while the same call from the agent still asks", () => {

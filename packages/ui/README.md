@@ -11,8 +11,14 @@ Jig's local browser workbench, started by `jig ui`. It shows, for whichever codi
   `cmd:` by whether it is declared) and never resolved, so no `gpg` PIN prompt, Keychain dialog or command runs.
 - **Plugins & Agents**: connectors, upstream MCP servers and their pins, skills, agents and `jig doctor`'s lines.
 
-It starts nothing and runs no connector. The one thing it writes is your answer to an agent's approval question
-([Approvals](#approvals)). Any other change is shown as a CLI command (`jig pin <name> --accept`, `jig skills sync`,
+A saved Jira, Mongo or log-store connection has a **Test connection** button on its page. It asks the connection one
+small question that only reads (who is signed in, a ping and a list of collections, a count of the last minute's log
+lines), through the same sign-in and route an agent's call would use, and shows what it found. Jig judges it as a read
+and records it as a call by a person. The server only passes the request to its source (`POST /api/connections/test`,
+one at a time); `jig ui` runs it in `jig-gateway --probe`, a short-lived program that ends with the answer.
+
+The server itself starts nothing and runs no connector. The one thing it writes is your answer to an agent's approval
+question ([Approvals](#approvals)). Any other change is shown as a CLI command (`jig pin <name> --accept`, `jig skills sync`,
 `jig setup <agent>`) for the person to run in their own terminal.
 
 ## Use

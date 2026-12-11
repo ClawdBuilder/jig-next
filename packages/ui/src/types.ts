@@ -295,6 +295,26 @@ export interface UiSource {
     status(options?: { refresh?: boolean }): UiStatus | Promise<UiStatus>;
     /** Called every poll while a page listens: keep it to a few `stat` calls. */
     revision(): UiRevision | Promise<UiRevision>;
+    /**
+     * Tests one saved connection, by the id of its card (`jira`, `mongo:staging`, `logs`), with one small read that
+     * Jig judges like any other read. Left out, the workbench has no test button (the route answers 404). It never
+     * rejects for what the connection does: a failure is `ok: false` with words a person can read. The server calls it
+     * for one id at a time and only with an id of the shape the page makes.
+     */
+    testConnection?(id: string): UiConnectionTest | Promise<UiConnectionTest>;
+}
+
+/** What a test of one connection found. `summary` and `detail` are already cleaned (no secret, short). */
+export interface UiConnectionTest {
+    ok: boolean;
+    summary: string;
+    detail?: string;
+    /** The Jig environment the test was judged in, when it got that far. */
+    environment?: string;
+    /** How long the test took, in milliseconds. */
+    ms?: number;
+    /** When the test ended, as an ISO time. */
+    at: string;
 }
 
 /**

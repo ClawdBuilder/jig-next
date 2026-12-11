@@ -28,7 +28,7 @@ written correctly, no agent could be chosen, or setup had no terminal and no `--
 | `lens` | records as `table`, `json`, `jsonl` or `otel` | `commands/lens.ts`, `records-read.ts`, `otel.ts` |
 | `skills sync` | `AgentAdapter.syncSkills` | `commands/skills.ts` |
 | `pin` | list, `--check`, `--accept` upstream tool pins | `commands/pin.ts` |
-| `ui` | the read-only browser workbench ([jig-ui](../ui/EGM.md)) until SIGINT, SIGTERM or `signal`; with a daemon running, a fresh address from it, and the command ends (`--standalone` starts its own) | `commands/ui.ts`, `ui-attach.ts`, `ui-source.ts`, `ui-connections.ts`, `ui-trace.ts`, `workflow-read.ts` |
+| `ui` | the read-only browser workbench ([jig-ui](../ui/EGM.md)) until SIGINT, SIGTERM or `signal`; with a daemon running, a fresh address from it, and the command ends (`--standalone` starts its own) | `commands/ui.ts`, `ui-attach.ts`, `ui-source.ts`, `ui-connection-test.ts`, `ui-connections.ts`, `ui-trace.ts`, `workflow-read.ts` |
 | `serve` | the [daemon](../daemon/EGM.md) in the foreground until SIGINT, SIGTERM, SIGHUP or `signal`; with `--daemon-child`, as `daemon start`'s child: ready or failed over IPC, SIGHUP ignored | `commands/serve.ts` |
 | `daemon` | `start`, `stop [--force]`, `restart`, `status` of the daemon in the background | `commands/daemon.ts`, `commands/daemon-start.ts`, `daemon-report.ts` |
 
@@ -108,12 +108,21 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
   (`scrubDaemonEnv`), `<state>/daemon` as its folder, its output to `daemon.log`. **`daemon stop --force` sends SIGTERM
   only to a process whose command line is `jig ... serve`**, and never SIGKILL.
 - **`ui` is read-only.** Its source reads the settings, records, pins, workflow holds and states and ticket folders, and
-  runs each adapter's `detect` and `doctor` (cached until a Refresh). A change is a command it shows. Built-in
+  runs each adapter's `detect` and `doctor` (cached until a Refresh). A change is a command it shows. The one thing it
+  starts is the gateway's `--probe`, on the person's request, which only reads (see above). Built-in
   connectors are listed from `BUILT_IN_CONNECTORS` (made from `BUILT_INS`), which `ui.test.ts` holds to
   `adapters/claude-code/src/gateway-main.ts`; `skills.test.ts` holds `BUILT_INS` to each connector's `skillsDir` and
   package.json.
   Pin drift is found only by running the upstream, so the page offers `jig pin <name> --check` rather than starting it.
 - **`doctor`, `status` and the pin listing start no server and import no connector.**
+- **A connection test is a child process, never an import.** `UiSource.testConnection(id)` (`ui-connection-test.ts`) maps the
+  id of a card (`jira`, `logs`, `mongo:<environment>`; anything else is "cannot be tested yet") to `{ connector, environment? }`,
+  starts `process.execPath <gateway bundle> --probe --config-dir <the folder of jig.json>` in the folder `ui` runs in with the
+  person's environment, writes that request to its standard input and reads the last line of its standard output as the
+  answer (checked, each text cut at 500 characters). The bundle is `jig-gateway.mjs` beside the bundled CLI, else
+  `adapters/opencode/dist/` in a checkout (`CliOptions.gatewayEntry` overrides it for tests). A start that fails, a
+  line that is not an answer, output over 16 KiB or no answer in 30 s is `ok: false` with one plain line; the program's own
+  error output is never shown, since nothing cleaned it. `jig serve` has the same source, so both hosts test.
 - **While the settings have a problem**, `pin --check` and `--accept` start nothing and `skills sync` copies nothing.
 - **A built-in skill nobody named never fails `skills sync`.** The named sources go to an agent all or nothing, as one
   `syncSkills` call; then each built-in one goes alone, and one the agent's folder refuses (a skill of the person's) is
@@ -138,7 +147,8 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
   its secrets, as the gateway does, with the working folder left off `PATH`.
 - `lens`: reads `<stateDir>/records/YYYY-MM-DD.jsonl` for 1 to 365 UTC days; a file over 200 MB is skipped with a warning.
 - `ui`: a server on `127.0.0.1` and a random port while it runs; prints the one-time boot address to standard output;
-  opens the browser unless `--no-open`. Writes nothing. Its status also `stat`s each `pass:` entry's file and each `file:`
+  opens the browser unless `--no-open`. Writes nothing itself; a connection test starts one short-lived `jig-gateway --probe`
+  process, which reads the saved connection's system and writes one record line. Its status also `stat`s each `pass:` entry's file and each `file:`
   path that `jig.json` names (never reads them), and watches those files for its revision. With a daemon running: asks
   it over its socket for an address, which the daemon opens in the browser unless `--no-open`; prints the origin, and the
   address only with `--print` or `--json`.
@@ -153,4 +163,7 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
   over stdio)
 - Run: `node --import ./test/support/host.mjs --test plugins/jig-core/test/boundaries.test.ts`
 - Run: `npm run check`
-- Run: `npm run check:cli` (the packed CLI installed globally from its tarball, then run with an empty home)
+- Run: `npm run check:cli` (the packed CLI installed globally from its tarball, then run with an empty home; its `ui` step
+  also tests a connection through the bundled gateway)
+- Run: `node --test packages/cli/test/ui-connection-test.test.ts` (the id mapping, the child process and its failures, with a
+  stand-in program)

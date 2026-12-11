@@ -28,9 +28,10 @@ export type Effect = "read" | "write";
 
 export type Decision = "allow" | "ask" | "deny";
 
-/** Who made a call: the agent (the default for every call) or a workflow that runs it when a ticket enters a stage. The
- *  runtime sets it from where the call came from; a call's input never says, so an agent cannot claim to be a workflow. */
-export type CallOriginName = "agent" | "workflow";
+/** Who made a call: the agent (the default for every call), a workflow that runs it when a ticket enters a stage, or a
+ *  person who asked for it in the workbench (the "Test connection" button, a read). The runtime sets it from where the
+ *  call came from; a call's input never says, so an agent cannot claim to be a workflow or a person. */
+export type CallOriginName = "agent" | "workflow" | "person";
 
 /** Where a decision came from. */
 export type DecisionSource = "floor" | "rule" | "session" | "tool" | "table" | "unknown" | "gate";

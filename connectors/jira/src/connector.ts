@@ -8,6 +8,7 @@ import type { ConnectorModule, ConnectorSectionSpec, JigApi } from "@clawdbuilde
 import { fileURLToPath } from "node:url";
 import { validateJiraSection } from "./config.ts";
 import { JIRA_METHODS, JIRA_SETUP } from "./onboarding.ts";
+import { createJiraProbe } from "./probe.ts";
 import { createJiraTool } from "./tool.ts";
 
 export const JIRA_VERSION = "0.2.0-beta.1";
@@ -35,6 +36,7 @@ export function createJiraConnector(): ConnectorModule {
         tools: [createJiraTool(registered)],
         sections: [jiraSection],
         skillsDir: fileURLToPath(new URL("../skills", import.meta.url)),
+        probe: createJiraProbe(),
         register(given) {
             // A second runtime would have its calls judged and previewed with the first one's settings and sign-in.
             if (api !== undefined && api !== given) {

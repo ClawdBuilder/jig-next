@@ -20,6 +20,7 @@ export type {
     UiConnectionRow,
     UiConnections,
     UiConnectionSection,
+    UiConnectionTest,
     UiConnector,
     UiDoctorLine,
     UiEnvironment,

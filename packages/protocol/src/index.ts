@@ -99,7 +99,17 @@ export type {
 } from "./records.ts";
 export type { SandboxNetworkMode, SandboxProvider, SandboxRunOptions, SandboxRunResult } from "./sandbox.ts";
 export { isRefusal } from "./tool.ts";
-export type { CallContext, ConnectorModule, ConnectorSectionSpec, EngineTool, JsonSchema, ToolResult } from "./tool.ts";
+export type {
+    CallContext,
+    ConnectorModule,
+    ConnectorProbe,
+    ConnectorProbeResult,
+    ConnectorProbeTarget,
+    ConnectorSectionSpec,
+    EngineTool,
+    JsonSchema,
+    ToolResult,
+} from "./tool.ts";
 export type {
     PollOutcome,
     StartWatch,

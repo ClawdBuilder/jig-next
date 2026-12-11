@@ -3,7 +3,7 @@ import type { UiConnections, UiConnectionSection, UiEnvironment } from "../../sr
 import { cardsOf, lineText } from "./connection-cards.ts";
 import type { ConnectionCard } from "./connection-cards.ts";
 import { environmentChip, environmentOf, kindWord, labelOf, originSummary, settingText, wordsOf } from "./connection-labels.ts";
-import { ENVIRONMENTS, row, section, vals } from "./connection-fixtures.ts";
+import { ENVIRONMENTS, row, SAMPLE, section, vals } from "./connection-fixtures.ts";
 import type { Spec } from "./connection-fixtures.ts";
 import { hostsOf, siteAddress, urlHost } from "./connection-model.ts";
 
@@ -385,5 +385,21 @@ describe("addresses", () => {
     expect(urlHost("https://relay.example.com")).toBe("relay.example.com");
     expect(urlHost("https://relay.example.com:8443/x")).toBe("relay.example.com:8443");
     expect(urlHost("not a url")).toBe("not a url");
+  });
+});
+
+describe("which cards can be tested", () => {
+  test("the Jira site, each Mongo database and the log store can; the rest cannot", () => {
+    const git = section("git", [row("protectedBranches", vals("", { protectedBranches: "main" }))]);
+    const relay = section("transports", [row("acme-relay", vals("acme-relay", { url: "https://relay.example.com" }))]);
+    const found = cards([...SAMPLE, git, relay]).map((card) => [card.id, card.testable]);
+    expect(found).toEqual([
+      ["jira", true],
+      ["mongo:staging", true],
+      ["mongo:prod", true],
+      ["logs", true],
+      ["transports:acme-relay", false],
+      ["git", false],
+    ]);
   });
 });

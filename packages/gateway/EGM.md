@@ -19,6 +19,13 @@ not set, so `jig.json` is never read from the working folder by accident; `~` is
   it cannot start; the caller reports that. `main.ts` runs it only when
   Node was started with that file (also through a link), never from inside a bundle. The Claude Code plugin ships its own
   entry that calls it ([adapter](../../adapters/claude-code/EGM.md)). This package names no connector.
+- **Probe**: `runProbeMain(argv?, { connectors? })` (`probe-main.ts`) is `jig-gateway --probe`, how the workbench's "Test
+  connection" reaches a connector without the CLI loading one. It reads one JSON object from standard input (at most
+  `MAX_PROBE_REQUEST_BYTES`, 4 KiB: `{ connector, environment?, cluster? }`), makes a runtime as the gateway does (the same
+  settings and state folder, `--config-dir`, the agent name `PROBE_AGENT`, "jig-ui"), registers the connectors it is given, has
+  `runtime.probe` test the one named, stops the runtime, and prints exactly one JSON line, `{ ok, summary, detail?, environment?,
+  ms }`. It starts no MCP server, upstream or sandbox, and the caller ends the process with status 0. Bad input or any fault is an
+  answer with `ok: false` and no message from below, never a crash or a second line.
 
 - **Gateway**: `createGateway(options)` (`gateway.ts`) gives `runtime`, `entries`, `instructions`, `notes`,
   `call(name, args, origin)` and `stop()`. `options.workbenchApproval` (default true; `--no-workbench-approval`) turns off asking in
@@ -70,6 +77,8 @@ masked), a body too long for the file is cut with a line that says so, and `prev
 
 - **Imports**: its own files, the protocol, the policy engine, the runtime, the two MCP packages and `node:` modules
   (checked by `npm run check`). **Zero Pi**, no plugin, no connector. Zero `globalThis`.
+- **`--probe` answers once.** One line on standard output, nothing else, status 0 whatever happened. It reads nothing but standard
+  input and the runtime's own files, and a test it runs is judged as a read and recorded (origin `person`, agent "jig-ui").
 - **No side route.** A question is answered only by the form, by the `look` page the waiting call opened, or by a passkey
   assertion this gateway verified itself (the workbench). There is no "not run yet" reply and no command that answers.
 - **The workbench is a relay and approves nothing.** A yes from `answers/<id>.json` runs a call only after `verifyAssertion`

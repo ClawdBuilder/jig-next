@@ -1,6 +1,7 @@
 // The `UiSource` that `jig ui` gives the workbench, made of the CLI's own readers: the settings, the records, the pins,
 // the workflow holds and states, the ticket folders, and each agent's doctor. Nothing here writes, starts an upstream or
-// loads a connector. The workbench module is passed in, because the CLI loads it only for `jig ui`.
+// loads a connector; the one test of a connection runs in Jig's gateway program (ui-connection-test.ts). The workbench
+// module is passed in, because the CLI loads it only for `jig ui`.
 import { createHash } from "node:crypto";
 import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
@@ -37,6 +38,7 @@ import type { CliContext } from "./context.ts";
 import { messageOf } from "./errors.ts";
 import { connectorReport, mergedSection, sectionParts, upstreamReport } from "./settings.ts";
 import type { UpstreamReport } from "./settings.ts";
+import { testConnection } from "./ui-connection-test.ts";
 import { connectionsOf } from "./ui-connections.ts";
 import { readTrace } from "./ui-trace.ts";
 import { readWorkflowState, workflowStages, workflowStateFile, workflowTickets } from "./workflow-read.ts";
@@ -415,5 +417,6 @@ export function createUiSource(ctx: CliContext, readers: UiReaders): UiSource {
             return status.value;
         },
         revision,
+        testConnection: (id) => testConnection(ctx, id),
     };
 }

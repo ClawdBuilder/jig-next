@@ -6,7 +6,9 @@
 (`web/dist`), a small JSON API and a live stream. It shows what a `UiSource` gives it and reads no file of Jig's itself
 except a ticket's `.md` and `.txt` files, through the confined reader. It changes nothing but one thing: given
 `approvals`, it relays a person's answer to a question a gateway has asked (a passkey assertion for the gateway to
-verify) by writing one file into a folder the gateway reads. The CLI's `jig ui` is its one host today. Parent:
+verify) by writing one file into a folder the gateway reads. It also passes on a person's request to test a saved
+connection to the source, which reads one small thing from the outside system (it changes nothing there) and reports
+what it found. The CLI's `jig ui` is its one host today, and `jig serve` the other. Parent:
 [root](../../EGM.md).
 
 ## Interface
@@ -21,7 +23,9 @@ verify) by writing one file into a folder the gateway reads. The CLI's `jig ui` 
   from 0 to 65535, else a `RangeError`), `now`, and `approvals?: { stateDir }` (without it the two approval routes
   answer 404 and nothing is written).
 - **`UiSource`** (`types.ts`): `overview()`, `tickets()`, `ticketFile(key, name)`, `trace(query)`,
-  `status({ refresh })`, `revision()`; each may return a promise. `revision()` gives a fingerprint per section
+  `status({ refresh })`, `revision()`, and the optional `testConnection?(id)` (tests one saved connection by the id of its
+  card and gives a `UiConnectionTest`: `ok`, `summary`, `detail?`, `environment?`, `ms?`, `at`; it never rejects for what the
+  connection does); each may return a promise. `revision()` gives a fingerprint per section
   (`tickets`, `trace`, `status`). The payload types (`UiOverview`, `UiTickets`, `UiTicket`, `UiTicketFile`,
   `UiTraceQuery`, `UiTrace`, `UiStatus`, `UiUpstream`, `UiPinState`, …) are plain JSON; the page imports them. `UiStatus.connections` (`UiConnections`:
   sections of rows of `UiSettingValue`, each with its origin and, for a secret reference, a `UiSecretState` found by
@@ -37,8 +41,9 @@ verify) by writing one file into a folder the gateway reads. The CLI's `jig ui` 
 Routes (`server.ts`): `GET /` and the page's files (unknown extension-less paths get `index.html`);
 `POST /api/session`; and, with a session, `GET /api/events`, `/api/meta`, `/api/overview`, `/api/tickets`,
 `/api/ticket-file?key=&name=`, `/api/trace?days=&limit=&kind=&agent=&session=&q=&blocked=1`, `/api/status?refresh=1`,
-`/api/approvals` (`{ questions, passkeys }`), and `POST /api/approvals/answer` (202 `{ ok: true }`; 400, 401, 403, 404,
-409, 413, 415).
+`/api/approvals` (`{ questions, passkeys }`), `POST /api/approvals/answer` (202 `{ ok: true }`; 400, 401, 403, 404,
+409, 413, 415), and `POST /api/connections/test` (200 with the `UiConnectionTest`; 400, 401, 403, 404 when the source has
+no `testConnection`, 409 while another test runs, 413, 415, 500).
 
 The rest: `auth.ts` (boot and session tokens), `events.ts` (the poll-driven stream, with an "approvals" section polled
 about once a second), `http.ts` (headers, JSON, static files), **`approvals.ts`** (`Approvals`: `claim(origin)`,
@@ -66,10 +71,15 @@ size capped. The folders must be plain (not links) and private.
   question types) and `@clawdbuilder/jig-policy` (`createPrivateFile`, `replacePrivateFile`, for the two files it
   writes). Never the gateway, the runtime, the CLI, a connector, MCP or Pi. **No runtime npm
   dependency**: React, Tailwind and `marked` are `web/`'s devDependencies, bundled into the committed `web/dist`.
-- **Writes only an approval answer.** No route runs a program or loads a connector. The only non-GET routes are
-  `POST /api/session` and `POST /api/approvals/answer`; any other method on the answer path is `405` with
-  `Allow: POST`, and on every other path `405` with `Allow: GET`, a CORS preflight included. No response sets a cookie
-  or an `Access-Control-*` header.
+- **Writes only an approval answer.** No route runs a program or loads a connector here: the test route only calls
+  the source's `testConnection`. The only non-GET routes are `POST /api/session`, `POST /api/approvals/answer` and
+  `POST /api/connections/test`; any other method on the answer or test path is `405` with `Allow: POST`, and on every
+  other path `405` with `Allow: GET`, a CORS preflight included. No response sets a cookie or an `Access-Control-*`
+  header.
+- **The test route** needs, in this order: the exact page Origin (403), the bearer (401), a source with `testConnection`
+  (404), a JSON content type (415), a body of at most 1 KiB (413), a body that is `{ id }` with an id of the shape a
+  card has, `/^[a-z][a-z0-9-]{0,31}(:[A-Za-z0-9_.-]{1,64})?$/` (400), and no other test running (409). The source is
+  never asked about another id. One test runs at a time, whatever the page. A source that throws is a generic 500.
 - **The answer route** needs, in this order: the exact page Origin (403), the bearer (401), approvals configured (404),
   a JSON content type (415), a body of at most 64 KiB (413), then a body that is exactly an `{ id, choice, assertion? }`
   (400) for a question listed now (404) that is not already answered (409). The workbench never judges an assertion:
@@ -105,7 +115,7 @@ size capped. The folders must be plain (not links) and private.
 
 ## Verification
 
-- `node --test packages/ui/test/*.test.ts` (server security, the approvals channel and its routes, the confined reader,
-  the `web/dist` parity check)
+- `node --test packages/ui/test/*.test.ts` (server security, the approvals channel and its routes, the connection test
+  route, the confined reader, the `web/dist` parity check)
 - `npm --prefix packages/ui/web run check` and `npm --prefix packages/ui/web test`
 - `node --test packages/cli/test/ui.test.ts` (`jig ui` end to end, and its module audit)

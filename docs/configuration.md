@@ -99,7 +99,7 @@ An ordered list. The first rule that matches a call decides it, above the floor.
 | `environment` | | The environment's name |
 | `effect` | | `read` or `write` |
 | `command` | | A shell command pattern. `*` matches anything except `;`, `&`, `\|`, `<`, `>`, backquotes, `$(` and line breaks |
-| `origin` | | Who made the call: `agent` (a call the agent makes, which is every call unless said otherwise) or `workflow` (a call a workflow's `onStart` makes). A rule with an origin matches only that origin; one without matches both |
+| `origin` | | Who made the call: `agent` (a call the agent makes, which is every call unless said otherwise), `workflow` (a call a workflow's `onStart` makes) or `person` (a connection test you ask for in the workbench, which is a read). A rule with an origin matches only that origin; one without matches all |
 | `decision` | yes | `allow`, `ask` or `deny` |
 | `approval` | | The screen a question uses: `dialog`, `review` or `form` |
 

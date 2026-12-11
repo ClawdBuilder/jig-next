@@ -38,6 +38,11 @@ export function adaptClient(client: Mongo.MongoClient, driver: Driver): Backend 
     const writing = (req: Req) => omitUndefined({ maxTimeMS: req.maxTimeMS, comment: COMMENT });
 
     return {
+        async ping(req) {
+            // No time limit sent: `ping` is not a command that takes one. The signal and the client's own timeouts end it.
+            await client.db("admin").command({ ping: 1 }, omitUndefined({ signal: req.signal }) as never);
+        },
+
         async databases(req) {
             const result = await client
                 .db()

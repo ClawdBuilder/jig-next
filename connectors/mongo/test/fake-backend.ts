@@ -33,6 +33,7 @@ export const SCAN_PLAN = {
 };
 
 const DEFAULTS: Record<string, Answer> = {
+    ping: undefined,
     databases: ["admin", "config", "local", "orders", "billing", "shop"],
     collections: [
         { name: "orders", type: "collection" },
@@ -113,6 +114,7 @@ export function fakeBackend(): FakeBackend {
         if (typeof given === "function") return (given as (query: unknown, req: Req) => unknown)(query, req);
         return given;
     };
+    fake.ping = (req: Req) => answer("ping", undefined, req);
     fake.databases = (req: Req) => answer("databases", undefined, req);
     for (const method of ["collections", "dbStats"]) fake[method] = (db: string, req: Req) => answer(method, db, req);
     for (const method of WITH_QUERY) fake[method] = (query: unknown, req: Req) => answer(method, query, req);

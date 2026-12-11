@@ -21,6 +21,10 @@ knows no agent. Its [README](README.md) describes the actions, settings and writ
 - **Writes**: `create`, `comment`, `edit_comment`, `delete_comment`, `transition`, `update`, `link`, `unlink`. The ones
   that send long text use the review screen, the others a dialog.
 - The tool is `sequential` and not `usesFolder`. Its input is plain JSON Schema (`schema.ts`).
+- **`probe`** (`probe.ts`, `createJiraProbe()`): the workbench's "Test connection". One `GET /myself` through the same `createHttp`
+  as a call, so the same sign-in, route and secrets: "Signed in as <name>". A 401 or 403 is "Jira answered but did not accept
+  the sign-in (<status>)." with what Jira said as the detail; a 404 falls back to `GET /serverInfo` ("Reached Jira <version>.
+  This site does not say who is signed in."). It is judged as a read in the section's `environment` and never writes.
 
 ## Settings (`jig.json`)
 
@@ -80,6 +84,6 @@ Nothing is written to disk by this code, and nothing runs in the background.
 
 ## Verification
 
-- Run: `npm test` (includes `connectors/jira/test/*.test.ts`, with a made-up Jira)
+- Run: `npm test` (includes `connectors/jira/test/*.test.ts`, with a made-up Jira; `probe.test.ts` is the connection test)
 - Run: `npm run check` and `npm run check:claude`
 - Not run by any test of this folder: a real Jira Data Center or Cloud, a real relay, ScriptRunner.

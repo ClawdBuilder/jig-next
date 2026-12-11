@@ -1,7 +1,14 @@
 // Whether a call may run: the policy engine's judgement, then the gates, which can only make it stricter.
 import { evaluateOperation } from "@clawdbuilder/jig-policy";
 import type { PolicyEvaluation } from "@clawdbuilder/jig-policy";
-import type { CallOriginName, Decision, DecisionSource, ErrorKind, Operation } from "@clawdbuilder/jig-protocol";
+import type {
+    CallOriginName,
+    Decision,
+    DecisionSource,
+    ErrorKind,
+    Operation,
+    ToolDeclaration,
+} from "@clawdbuilder/jig-protocol";
 import { frozenCall } from "./gates.ts";
 import type { GateOutcome } from "./gates.ts";
 import { sandboxActive } from "./state.ts";
@@ -28,6 +35,8 @@ export async function judge(
     callId: string,
     hasUI: boolean,
     origin: CallOriginName,
+    /** What classifies the call. A host's own call (a connection test) brings a declaration that names its effect. */
+    declarations: ReadonlyMap<string, ToolDeclaration> = state.declarations,
 ): Promise<Judgement> {
     const config = state.config();
     const evaluation = evaluateOperation(operation, {
@@ -37,7 +46,7 @@ export async function judge(
         env: state.env,
         configDir: state.configDir,
         stateDir: state.stateDir,
-        declarations: state.declarations,
+        declarations,
         sessionAllows: state.sessionAllows,
         hasUI,
         origin,

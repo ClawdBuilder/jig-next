@@ -6,7 +6,8 @@
 and `gateway-main.ts`) is Jig's `AgentAdapter` for OpenCode: it detects OpenCode, checks and sets up its user settings,
 and syncs skills, without loading OpenCode. The plugin (`src/plugin-main.ts`, `src/plugin/`), bundled to
 `dist/jig-plugin.js`, is what OpenCode loads through the `plugins/jig.js` loader setup writes. The gateway
-(`src/gateway-main.ts`), bundled to `dist/jig-gateway.mjs`, is the `jig` MCP server. Two more bundles come from
+(`src/gateway-main.ts`), bundled to `dist/jig-gateway.mjs`, is the `jig` MCP server; with `--probe` the same bundle instead tests one
+saved connection for the workbench (`runProbeMain`, with the same connectors but no `review`, no MCP and no sandbox) and ends. Two more bundles come from
 [jig-sandbox](../../packages/sandbox/EGM.md): `dist/jig-sandbox-shim.mjs`, which `jig-sh` runs for every shell, and
 `dist/jig-sandbox-proxy.mjs`, the filtered-network proxy the plugin starts as its own process. Parent:
 [root](../../EGM.md).
@@ -78,4 +79,4 @@ Node process. OpenCode starts the gateway, which starts its own jig-sandbox.
 
 `npm test` (`adapters/opencode/test/`: translation, patches, settings, setup and doctor, the plugin against a fake
 OpenCode with a fake probe, and the bundles) and `npm run check:opencode`, which runs a shell through the packed
-`jig-sh` in the real sandbox where there is one (`JIG_REQUIRE_SANDBOX=1` insists). A real OpenCode is not run by either.
+`jig-sh` in the real sandbox where there is one (`JIG_REQUIRE_SANDBOX=1` insists) and asks the packed gateway for `--probe`. A real OpenCode is not run by either.

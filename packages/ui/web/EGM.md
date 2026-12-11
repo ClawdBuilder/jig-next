@@ -13,8 +13,14 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
 - **`src/api.ts`**: `startSession` (reads `#t=<token>`, wipes the fragment with `history.replaceState`, swaps the token
   with `POST /api/session`, keeps the session in `sessionStorage["jig-ui-session"]`), `getJson` (adds
   `Authorization: Bearer`; a 401 forgets the session), `listen` (reads `/api/events` with `fetch` and reconnects with
-  backoff), `parseEvents`, `sectionsOf`, `bootTokenOf`, and `getApprovals` and `answerApproval` (`POST` of the choice
-  and the assertion; the only request the page sends that is not a GET apart from the session).
+  backoff), `parseEvents`, `sectionsOf`, `bootTokenOf`, `getApprovals` and `answerApproval` (`POST` of the choice
+  and the assertion), and `postJson` with `testConnectionById` (`POST /api/connections/test` with `{ id }`). These
+  and the session are the only requests the page sends that are not a GET.
+- **`src/connection-tests.ts`**: `useConnectionTests()` (kept in `App`, so the last answer of each connection is still
+  there when its page is opened again; one test at a time) and `runConnectionTest` (running, then the answer; a refusal,
+  an unreadable answer or no server each become a failure with a plain line, and nothing rejects). `isTestable(id)` in
+  `connection-model.ts` says which cards get the button (`jira`, `logs`, `mongo:<environment>`); `ConnectionCard.testable`
+  carries it.
 - **`src/passkey.ts`**: the WebAuthn ceremony. `base64UrlToBytes`, `bytesToBase64Url`, `requestOptions` (the question's
   `rpId`, its credential ids, `userVerification: "required"`, the challenge for the choice), `signWithPasskey`,
   `assertionOf`, `isCancelled`, `describePasskeyError`, `supportsPasskeys`. It only gets an assertion; the gateway checks it.
@@ -57,9 +63,11 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   a right-hand slot for state and command; the row itself is `PluginRow`), `ConnectionsView` (a grid of
   `ConnectionCardView` buttons, one per connection; an older CLI gets a note to update, and no connection a dashed note
   with `jig doctor` to copy), `ConnectionPage` (one connection: how it connects, a log store's environments, a Mongo
-  connection's read limits and services, all settings with a "yours" tag, the way back and `jig doctor` to copy;
+  connection's read limits and services, all settings with a "yours" tag, the way back, `jig doctor` to copy and, for a
+  testable connection, `TestConnection` in `ConnectionTest.tsx`: the "Test connection" button and what the last test
+  found;
   `ConnectionParts` are the tile, line and chips the two share), `StatusBar` (live state, today's counts, theme), `Icon` (Lucide outlines, and `MarkIcon` with company logos from Simple Icons),
-  `ui.tsx` (`Chip`, `CopyButton`, `CopyCommand`, `Empty`, `ErrorNote`, `Loading`).
+  `ui.tsx` (`Chip`, `CopyButton`, `CopyCommand`, `Empty`, `ErrorNote` with an optional second line, `Loading`).
 - **`src/styles.css`**: the design language (see `../DESIGN.md`): dark and light tokens, Bricolage Grotesque and
   JetBrains Mono (self-hosted from `@fontsource-variable`, imported in `main.tsx`), square corners, 1 px rules.
 - **`theme/`**: `theme-client.ts` (`themeBootScript` and the choice helpers); `scripts/theme-boot.ts` writes
@@ -78,7 +86,8 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   `localStorage["jig-theme"]`, shared with the review page. The open view and what was seen are in `sessionStorage`.
 - **CSP-compatible**: no inline script (the theme boot is a file), no external host, no image but `data:`.
 - **Changes are commands, apart from one.** The page GETs, and a change is a command shown with a Copy button. The one
-  exception is answering a waiting approval: `POST /api/approvals/answer` with the choice and, for any choice but
+  exception is answering a waiting approval (and "Test connection", which asks one read and changes nothing, so its
+  words never speak of saving or changing): `POST /api/approvals/answer` with the choice and, for any choice but
   Don't, a passkey assertion from `navigator.credentials.get`. The page never decides: it sends what the authenticator
   signed and shows what the gateway did. A click prompts one passkey at a time; a question is "sent" until it leaves
   the folder.

@@ -181,6 +181,16 @@ describe("the translation to the driver", () => {
         assert.deepEqual(seen[3]?.args[0], [{ $collStats: { storageStats: {}, count: {} } }]);
     });
 
+    test("ping: the server's ping command on the admin database, with the signal and no time limit", async () => {
+        const { client, seen } = fakeClient();
+        await adaptClient(client, driver).ping(req);
+        assert.deepEqual(
+            seen.map((call) => [call.path, call.args[0]]),
+            [["admin.command", { ping: 1 }]],
+        );
+        assert.equal(((seen[0]?.args[1] ?? {}) as Record<string, unknown>).signal, req.signal);
+    });
+
     test("the writes: each is one driver call with the converted values, a time limit and a comment, and no signal", async () => {
         const { client, seen } = fakeClient();
         const backend = adaptClient(client, driver);

@@ -6,6 +6,7 @@ import type { ConnectorModule, ConnectorSectionSpec, JigApi } from "@clawdbuilde
 import { fileURLToPath } from "node:url";
 import { MONGO_REPLACE, validateMongoSection } from "./config.ts";
 import { MONGO_SETUP } from "./onboarding.ts";
+import { createMongoProbe } from "./probe.ts";
 import { createMongoTool } from "./tool.ts";
 import type { MongoOptions } from "./tool.ts";
 
@@ -34,6 +35,7 @@ export function createMongoConnector(options: MongoOptions = {}): ConnectorModul
         tools: [tool],
         sections: [mongoSection],
         skillsDir: fileURLToPath(new URL("../skills", import.meta.url)),
+        probe: createMongoProbe(options),
         register(given) {
             // A second runtime would have its calls previewed with the first one's settings, and through its connections.
             if (api !== undefined && api !== given) {
