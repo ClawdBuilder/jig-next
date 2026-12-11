@@ -130,7 +130,14 @@ async function probeOne(
     }
 
     const ran = Date.now();
-    const signal = AbortSignal.timeout(host.timeoutMs);
+    // A timer of our own, not AbortSignal.timeout: that one does not keep the process alive, so a probe that ignores its
+    // signal and holds nothing open would let the program end with no answer instead of "No answer within …".
+    const controller = new AbortController();
+    const timer = setTimeout(
+        () => controller.abort(new DOMException("The test took too long.", "TimeoutError")),
+        host.timeoutMs,
+    );
+    const { signal } = controller;
     let result: ConnectorProbeResult;
     let timedOut = false;
     try {
@@ -149,6 +156,8 @@ async function probeOne(
             ok: false,
             summary: timedOut ? `No answer within ${seconds(host.timeoutMs)}.` : errorMessage(error),
         };
+    } finally {
+        clearTimeout(timer);
     }
     draft.durationMs = Date.now() - ran;
 
