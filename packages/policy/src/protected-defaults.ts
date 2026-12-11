@@ -69,7 +69,8 @@ const MOVED_BY_ENV: ReadonlyArray<{ variable: string; list?: true; inside?: stri
     { variable: "DOCKER_CONFIG", inside: "config.json" },
 ];
 
-/** In the state folder: written by Jig alone. A write there could change what Jig trusts, or lift a workflow's hold. */
+/** In the state folder: written by Jig alone. A write there could change what Jig trusts, or lift a workflow's hold.
+ *  `runs` is the daemon's list of runs: a forged entry could have it reattach to, and later signal, any process. */
 const STATE_GUARDED = [
     "agent-sessions",
     "setup-list.json",
@@ -80,10 +81,13 @@ const STATE_GUARDED = [
     "workflow-holds.json",
     "review",
     "approvals",
+    "runs",
 ];
 /** In the state folder: the masking keys would let a reader confirm a masked value, and a preview page holds text that
- *  was never masked. `jig-core` writes today's keys to `mask`; `mask-keys` is protected with it. */
-const STATE_SECRETS = ["mask", "mask-keys", "previews"];
+ *  was never masked. `jig-core` writes today's keys to `mask`; `mask-keys` is protected with it. `daemon` holds the
+ *  daemon's control socket and token: hiding the folder is what keeps a sandboxed shell from connecting, since the agent
+ *  runs as the same user. A watch's saved state in `watches` is a connector's own and never masked. */
+const STATE_SECRETS = ["mask", "mask-keys", "previews", "daemon", "watches"];
 
 /** Jig's protected state. The rest of the state folder stays readable: a spill file is the rest of a result. */
 export function stateFolderPaths(input: {

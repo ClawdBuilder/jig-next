@@ -31,8 +31,10 @@ One entry point, `src/index.ts`, which names every export.
 - **Paths**: `defaultProtectedPaths`, `stateFolderPaths` (`protected-defaults.ts`); `checkOperationPath`, `mergeProtected`
   (`protected-paths.ts`; path reading in `path-forms.ts`); `RUNS_LATER` (`runs-later.ts`). The state folder's guarded names
   (no file tool writes them, in every host, with no connector loaded) include `review` (the registered passkeys and the
-  reviews) and `approvals` (the workbench's questions and answers): a file the agent wrote there could stand in for the
-  person's yes. Reads stay allowed.
+  reviews), `approvals` (the workbench's questions and answers): a file the agent wrote there could stand in for the
+  person's yes), and `runs` (the daemon's run list). Reads stay allowed. Its secret names (no file tool reads or writes
+  them, and the OS sandbox hides them) are `mask`, `mask-keys`, `previews`, `daemon` (the daemon's control socket and
+  token) and `watches` (watch state, never masked).
 - **Folders**: `configDir`, `resolveConfigFile`, `stateDir` and the private file writers (`paths.ts`).
 - **Workflow holds** (`workflow-holds.ts`): `readWorkflowHolds(stateDir)` reads `<stateDir>/workflow-holds.json`
   (`WORKFLOW_HOLDS_FILE`, written by `connectors/workflow`), and `checkWorkflowHolds(op, ctx)` matches an operation

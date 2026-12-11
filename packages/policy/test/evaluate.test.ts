@@ -169,15 +169,18 @@ describe("each kind of operation", () => {
             path.join(state, "connector-pins", "a"),
             path.join(state, "connectors", "a"),
             path.join(state, "agent-sessions", "a"),
+            path.join(state, "runs", "a.json"),
             "~/.bashrc",
             ".envrc",
             "nested/.git/config",
         ];
         for (const file of guarded) assert.equal(judge(write(file), { config }).finalDecision, "deny", file);
         assert.equal(judge(read(company), { config }).finalDecision, "allow");
-        for (const name of ["mask", "mask-keys", "previews"]) {
+        for (const name of ["mask", "mask-keys", "previews", "daemon", "watches"]) {
             assert.equal(judge(read(path.join(state, name, "a"))).finalDecision, "deny", name);
+            assert.equal(judge(write(path.join(state, name, "a"))).finalDecision, "deny", name);
         }
+        assert.equal(judge(read(path.join(state, "runs", "a.json"))).finalDecision, "allow");
         assert.equal(judge(write("~/.nvm/a")).finalDecision, "ask");
     });
 
