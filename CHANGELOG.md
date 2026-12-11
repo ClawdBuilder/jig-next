@@ -4,6 +4,16 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
+### Workbench
+
+- The workbench has a Connections page. It lists every section of `jig.json` that a connector reads (Mongo, Jira, logs,
+  git and the rest) as rows of values, each marked as the company's, yours, or yours over the company's, and says
+  whether each secret reference is there. It only looks: `env:` is a lookup in the server's environment, `pass:` and
+  `file:` a `stat`, `cmd:` a check against `secrets.commands`, and nothing is resolved, so no `gpg` prompt, Keychain
+  dialog or command runs. A text at a key that holds a credential and is not a reference, and the user and password of an
+  address, are never shown. The page changes nothing, and an older `jig ui` sends no connections, so the page says to
+  update.
+
 ### Logs
 
 - A backend that answers nothing no longer burns the 80-second budget on ever smaller windows. When the first request

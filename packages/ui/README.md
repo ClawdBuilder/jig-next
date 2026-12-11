@@ -5,6 +5,10 @@ Jig's local browser workbench, started by `jig ui`. It shows, for whichever codi
 - **Tickets**: the active tickets, their workflow stage, the holds in force, the bound repositories (tests, review,
   pull request, checks) and scenarios, and the ticket folder's `.md` and `.txt` files rendered as text.
 - **Trace**: Jig's records, live, with filters and counts (calls, decisions, blocked, errors, p50 and p95 durations).
+- **Connections**: every section of `jig.json` that a connector reads, as rows of values with where each came from
+  (the company's file, yours, or yours over the company's) and, for each secret reference, whether it is there. A
+  reference is only looked at (`env:` in the server's environment, `pass:` and `file:` by whether the file exists,
+  `cmd:` by whether it is declared) and never resolved, so no `gpg` PIN prompt, Keychain dialog or command runs.
 - **Plugins & Agents**: connectors, upstream MCP servers and their pins, skills, agents and `jig doctor`'s lines.
 
 It starts nothing and runs no connector. The one thing it writes is your answer to an agent's approval question

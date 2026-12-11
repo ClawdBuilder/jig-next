@@ -26,7 +26,7 @@ written correctly, no agent could be chosen, or setup had no terminal and no `--
 | `lens` | records as `table`, `json`, `jsonl` or `otel` | `commands/lens.ts`, `records-read.ts`, `otel.ts` |
 | `skills sync` | `AgentAdapter.syncSkills` | `commands/skills.ts` |
 | `pin` | list, `--check`, `--accept` upstream tool pins | `commands/pin.ts` |
-| `ui` | the read-only browser workbench ([jig-ui](../ui/EGM.md)) until SIGINT, SIGTERM or `signal` | `commands/ui.ts`, `ui-source.ts`, `ui-trace.ts`, `workflow-read.ts` |
+| `ui` | the read-only browser workbench ([jig-ui](../ui/EGM.md)) until SIGINT, SIGTERM or `signal` | `commands/ui.ts`, `ui-source.ts`, `ui-connections.ts`, `ui-trace.ts`, `workflow-read.ts` |
 
 The rest: `args.ts` (the parser; each command's flags are declared there), `help.ts`, `run.ts`, `context.ts` (everything a
 command is given, all injectable through `CliOptions`), `adapters.ts`, `settings.ts` and `pin-files.ts` (light readers),
@@ -34,7 +34,11 @@ command is given, all injectable through `CliOptions`), `adapters.ts`, `settings
 stage ids of a workflow definition, without loading the connector. A `ticketStatus` that is not whole (a name or a
 category that is not one short line) is dropped, and a file without one is read as before. `ui-source.ts` builds the
 `UiSource` from these readers (a ticket's `ticketStatus` is passed on as stored: the page does the judging),
-`collectDoctor` (`commands/doctor.ts`) and `skillsInEffect` (`commands/skills.ts`). `built-ins.ts` is the table of the
+`collectDoctor` (`commands/doctor.ts`), `skillsInEffect` (`commands/skills.ts`) and `connectionsOf` (`ui-connections.ts`: the
+connector sections of `jig.json` as rows of values, each with its origin, company, yours or yours over company, and a state
+for each secret reference found by looking only: an environment lookup or a `stat`, never a program or a read, so no
+`gpg`, Keychain or `cmd:` command runs; a text at a credential-looking key that is not a reference, and the user info of an
+address, never reach the page). `built-ins.ts` is the table of the
 built-in connectors (`BUILT_INS`: name, package, description, when its skill is on) and finds each one's skill folder
 through the package's `./skills/*` export (`builtInSkillDir`), resolving and never loading it. `CliOptions.resolvePackageFile`
 replaces Node's resolver there, for a test.
@@ -115,7 +119,8 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
   its secrets, as the gateway does, with the working folder left off `PATH`.
 - `lens`: reads `<stateDir>/records/YYYY-MM-DD.jsonl` for 1 to 365 UTC days; a file over 200 MB is skipped with a warning.
 - `ui`: a server on `127.0.0.1` and a random port while it runs; prints the one-time boot address to standard output;
-  opens the browser unless `--no-open`. Writes nothing.
+  opens the browser unless `--no-open`. Writes nothing. Its status also `stat`s each `pass:` entry's file and each `file:`
+  path that `jig.json` names (never reads them), and watches those files for its revision.
 
 ## Verification
 

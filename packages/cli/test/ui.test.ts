@@ -443,6 +443,15 @@ describe("jig ui", () => {
                 },
             ]);
             assert.deepEqual(status.skills.problems, []);
+            // The workflow section is the only one a connector reads: Plugins already shows upstreams, connectors and skills.
+            assert.deepEqual(
+                status.connections.sections.map((one: any) => [
+                    one.name,
+                    one.connector,
+                    one.rows.map((row: any) => row.path),
+                ]),
+                [["workflow", "workflow", ["ticketsDir"]]],
+            );
             assert.ok(status.commands.some((one: any) => one.command === "jig setup claude-code"));
             assert.equal((await get("/api/status?refresh=1")).configFile.path, m.files.jig);
         } finally {

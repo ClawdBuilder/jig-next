@@ -1,4 +1,4 @@
-// The sidebar: the name, the four views with what needs attention counted, and the tickets with the open one's
+// The sidebar: the name, the five views with what needs attention counted, and the tickets with the open one's
 // documents under it. Every entry is a button; the open one is marked with aria-current.
 import type { ReactNode } from "react";
 import type { UiTicket } from "../../../src/types.ts";
@@ -96,6 +96,12 @@ export function Sidebar(props: {
         />
         <NavItem icon="board" label="Board" current={view.kind === "board"} onSelect={() => onView({ kind: "board" })} />
         <NavItem icon="activity" label="Activity" current={view.kind === "activity"} onSelect={() => onView({ kind: "activity" })} />
+        <NavItem
+          icon="link"
+          label="Connections"
+          current={view.kind === "connections"}
+          onSelect={() => onView({ kind: "connections" })}
+        />
         <NavItem
           icon="plug"
           label="Plugins"

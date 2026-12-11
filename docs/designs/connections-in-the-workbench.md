@@ -2,7 +2,7 @@
 
 * **Author:** Jig maintainers
 * **Date:** 2026-12-11
-* **Status:** proposal, revised after review; nothing is built
+* **Status:** proposal, revised after review; Phase A (the read-only view) is built
 
 ## Overview
 
@@ -70,7 +70,7 @@ looks, and never resolves:
 | Reference | What the list shows |
 | --- | --- |
 | `env:NAME` | `set` or `not set`: whether the variable exists in the process serving the page |
-| `file:path` | `found` or `missing`: one `stat`, never a read, and nothing inside a denied folder |
+| `file:path` | `found` or `missing`: one `stat`, never a read |
 | `pass:entry` | `found` or `missing`: whether `<storeDir>/<entry>.gpg` exists. `gpg` never runs |
 | `cmd:name` | `declared` or `not declared` in `secrets.commands`. The command never runs |
 | `op://…`, `keychain:…` | `configured, not checked`, until a test |

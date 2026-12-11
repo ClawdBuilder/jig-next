@@ -535,6 +535,17 @@ code, kbd, .mono { font-family: var(--mono); letter-spacing: 0; }
 .config dt { color: var(--muted); }
 .config dd { margin: 0; overflow-wrap: anywhere; }
 
+/* Connections: what a section's row holds, one value to a line, under the row. */
+.group-note { font-size: 12.5px; font-weight: 400; letter-spacing: 0; margin-left: 4px; text-transform: none; }
+.cvalues { list-style: none; margin: 0; padding: 0; }
+.cvalues li { align-items: baseline; border-bottom: 1px solid var(--line); display: grid; font-size: 12.5px; gap: 2px 14px; grid-template-columns: minmax(120px, 240px) minmax(0, 1fr) auto; padding: 6px 0; }
+.cvalues li:first-child { padding-top: 0; }
+.cvalues li:last-child { border-bottom: 0; padding-bottom: 0; }
+.cvalue-path { color: var(--muted); overflow-wrap: anywhere; }
+.cvalue-text { color: var(--ink); overflow-wrap: anywhere; }
+.cvalue-meta { align-items: center; display: inline-flex; font-size: 12.5px; gap: 10px; justify-content: flex-end; min-height: 20px; white-space: nowrap; }
+.slot-later .conn-none-command { margin-top: 8px; }
+
 /* Before a session: the address was used, or has expired. */
 .gatehouse { display: flex; flex-direction: column; justify-content: center; min-height: 100%; padding: 48px clamp(24px, 8vw, 120px); }
 .gatehouse-tab { border-bottom: 1px solid var(--accent-line); max-width: 720px; }
@@ -602,6 +613,8 @@ code, kbd, .mono { font-family: var(--mono); letter-spacing: 0; }
   .sb-note { display: none; }
   .row { grid-template-columns: 36px minmax(0, 1fr); }
   .row-slot { grid-column: 2; justify-content: flex-start; }
+  .cvalues li { grid-template-columns: minmax(0, 1fr) auto; }
+  .cvalue-path { grid-column: 1 / -1; }
   .split { flex-direction: column; }
   .record { border-left: 0; border-top: 1px solid var(--line); width: auto; }
 }

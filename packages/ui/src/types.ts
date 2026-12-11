@@ -191,6 +191,59 @@ export interface UiAgent {
 
 export type UiDoctorLine = DoctorLine & { agent?: string };
 
+/**
+ * What a secret reference points at, found by looking and never by resolving it: an environment lookup or a `stat`, no
+ * program and no read. `found` and `missing` are for `pass:` and `file:`, `set` and `not-set` for `env:`,
+ * `declared` and `not-declared` for `cmd:`; `not-checked` is `op://` and `keychain:`, which only a test can reach;
+ * `backend-off` is a reference to a backend that `secrets.backends` does not turn on.
+ */
+export interface UiSecretState {
+    /** The reference as shown: a URL in it has no user info, and long text is cut. */
+    reference: string;
+    /** `pass`, `env`, `keychain`, `op`, `cmd` or `file`. */
+    backend: string;
+    state: "found" | "missing" | "set" | "not-set" | "declared" | "not-declared" | "not-checked" | "backend-off";
+}
+
+/** One setting, down to its leaf. A secret is never in `text`: a reference is shown as itself, anything else that
+ *  looks like a credential as a note that it is hidden. */
+export interface UiSettingValue {
+    /** Dotted, from the section: `connections.staging.uri`. A list of plain values is one value; a list of objects is
+     *  indexed (`rules.0.tool`). `…` is a note, not a setting: it is the last value of a row that holds more than 40,
+     *  or the only value of the last row of a section that has more than 60, and its `text` says how many were left out. */
+    path: string;
+    text: string;
+    /** `company`: an extended file gave it. `yours`: your own `jig.json`. `yours-over-company`: both say it, and
+     *  differ. Of the note that a row was cut: the origin of the first value left out. */
+    origin: "company" | "yours" | "yours-over-company";
+    /** Present when `text` is a secret reference. */
+    secret?: UiSecretState;
+}
+
+/** One line of the Connections page: a key of the section, or one entry of a map of named entries
+ *  (`connections.staging`). At most 40 values. */
+export interface UiConnectionRow {
+    path: string;
+    values: UiSettingValue[];
+}
+
+export interface UiConnectionSection {
+    /** The key of `jig.json` (`mongo`, `git`). */
+    name: string;
+    /** The built-in connector that reads it, when one does (`git-forge` for `git`). */
+    connector?: string;
+    /** At most 60. */
+    rows: UiConnectionRow[];
+    /** What is wrong with what is shown, never quoting a value. */
+    problems: string[];
+}
+
+/** The settings sections that connectors read, with where each value came from. Not `upstreams`, `connectors` or
+ *  `skills`, which the plugins show. */
+export interface UiConnections {
+    sections: UiConnectionSection[];
+}
+
 export interface UiStatus {
     generatedAt: string;
     configFile: { path: string; exists: boolean; source: string };
@@ -213,6 +266,8 @@ export interface UiStatus {
         problems: string[];
     };
     commands: UiCommand[];
+    /** Missing from a CLI older than the page: the page then says to update. */
+    connections?: UiConnections;
 }
 
 /**

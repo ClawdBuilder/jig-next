@@ -10,6 +10,7 @@ import type { StreamState } from "./api.ts";
 import { ActivityView } from "./components/ActivityView.tsx";
 import { AnswerContext } from "./components/ApprovalRow.tsx";
 import { BoardView } from "./components/BoardView.tsx";
+import { ConnectionsView } from "./components/ConnectionsView.tsx";
 import { InboxView } from "./components/InboxView.tsx";
 import { PluginsView } from "./components/PluginsView.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
@@ -144,6 +145,9 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
               blockedOnly={view.blockedOnly === true}
               days={view.days}
             />
+          ) : null}
+          {view.kind === "connections" ? (
+            <ConnectionsView status={status} onRefresh={() => setLookAgain((n) => n + 1)} />
           ) : null}
           {view.kind === "plugins" ? (
             <PluginsView
