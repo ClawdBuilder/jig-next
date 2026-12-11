@@ -4,6 +4,7 @@ export type View =
   | { kind: "inbox" }
   | { kind: "board" }
   | { kind: "activity"; blockedOnly?: boolean; days?: number }
+  | { kind: "connections" }
   | { kind: "plugins" };
 
 const VIEW_KEY = "jig-ui-view";
@@ -12,7 +13,9 @@ const VIEW_KEY = "jig-ui-view";
 export function viewOf(value: unknown): View {
   if (typeof value !== "object" || value === null) return { kind: "ticket" };
   const view = value as Record<string, unknown>;
-  if (view.kind === "inbox" || view.kind === "board" || view.kind === "plugins") return { kind: view.kind };
+  if (view.kind === "inbox" || view.kind === "board" || view.kind === "connections" || view.kind === "plugins") {
+    return { kind: view.kind };
+  }
   if (view.kind === "activity") {
     const days = typeof view.days === "number" && Number.isInteger(view.days) && view.days >= 1 && view.days <= 365 ? view.days : undefined;
     return { kind: "activity", ...(view.blockedOnly === true ? { blockedOnly: true } : {}), ...(days === undefined ? {} : { days }) };

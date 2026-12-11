@@ -21,7 +21,9 @@ verify) by writing one file into a folder the gateway reads. The CLI's `jig ui` 
 - **`UiSource`** (`types.ts`): `overview()`, `tickets()`, `ticketFile(key, name)`, `trace(query)`,
   `status({ refresh })`, `revision()`; each may return a promise. `revision()` gives a fingerprint per section
   (`tickets`, `trace`, `status`). The payload types (`UiOverview`, `UiTickets`, `UiTicket`, `UiTicketFile`,
-  `UiTraceQuery`, `UiTrace`, `UiStatus`, `UiUpstream`, `UiPinState`, …) are plain JSON; the page imports them. A
+  `UiTraceQuery`, `UiTrace`, `UiStatus`, `UiUpstream`, `UiPinState`, …) are plain JSON; the page imports them. `UiStatus.connections` (`UiConnections`:
+  sections of rows of `UiSettingValue`, each with its origin and, for a secret reference, a `UiSecretState` found by
+  looking, never by resolving) is optional, so a CLI older than the page still works and the page says to update. A
   `UiTicket` carries `ticketStatus` when the workflow connector has stored one: the issue tracker's status `name` and
   `category` key, when they were read (`at`) and why the latest read failed (`error`). The server passes it on and decides
   nothing from it.

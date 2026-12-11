@@ -48,7 +48,7 @@ const UPSTREAM_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const PREFIX = /^[A-Za-z0-9_.-]{0,32}$/;
 
-function isSecretReference(value: string): boolean {
+export function isSecretReference(value: string): boolean {
     if (value.startsWith("op://")) return true;
     const backend = /^(pass|env|keychain|cmd|file):[\s\S]+$/.exec(value)?.[1];
     return backend !== undefined && (SECRET_BACKENDS as readonly string[]).includes(backend);

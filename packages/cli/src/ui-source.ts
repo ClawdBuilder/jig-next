@@ -37,6 +37,7 @@ import type { CliContext } from "./context.ts";
 import { messageOf } from "./errors.ts";
 import { connectorReport, mergedSection, sectionParts, upstreamReport } from "./settings.ts";
 import type { UpstreamReport } from "./settings.ts";
+import { connectionsOf } from "./ui-connections.ts";
 import { readTrace } from "./ui-trace.ts";
 import { readWorkflowState, workflowStages, workflowStateFile, workflowTickets } from "./workflow-read.ts";
 
@@ -157,6 +158,8 @@ export function createUiSource(ctx: CliContext, readers: UiReaders): UiSource {
     let detections: Detection[] | undefined;
     let status: { revision: string; value: UiStatus } | undefined;
     let configFiles: string[] = [ctx.configFile.file];
+    // The pass entries and `file:` secrets the last status looked at: the page shows whether each is there.
+    let secretFiles: string[] = [];
 
     const config = (): LoadedPolicyConfig => {
         const jig = loadPolicyConfig({ file: ctx.configFile.file });
@@ -271,6 +274,9 @@ export function createUiSource(ctx: CliContext, readers: UiReaders): UiSource {
         const upstreams = upstreamReport(jig, ctx.stateDir);
         const connectors = connectorReport(jig);
         const skills = skillsInEffect(ctx, jig);
+        const looked: string[] = [];
+        const connections = connectionsOf(jig, ctx.env, ctx.home, looked);
+        secretFiles = [...new Set(looked)];
         return {
             generatedAt: ctx.now().toISOString(),
             configFile: { path: jig.configFile, exists: jig.exists, source: ctx.configFile.source },
@@ -328,12 +334,14 @@ export function createUiSource(ctx: CliContext, readers: UiReaders): UiSource {
                     command: commandsFor(`jig setup ${adapter.name}`),
                 })),
             ],
+            connections,
         };
     };
 
     const statusRevision = (): string =>
         fingerprint([
             configFiles.map(stamp),
+            secretFiles.map(stamp),
             stamp(path.join(ctx.stateDir, "setup-list.json")),
             names(path.join(ctx.stateDir, "connector-pins")).map((name) =>
                 stamp(path.join(ctx.stateDir, "connector-pins", name)),
