@@ -1,6 +1,7 @@
 // Bundles Jig's command line into packages/cli/dist, the folder `npm pack` of @clawdbuilder/jig-cli ships (`prepack`):
 //   jig.mjs, chunk-*.mjs   the CLI, split so that a command loads only its own code: `jig status` never loads the UI,
-//                          the gateway, the runtime or MCP, which come in by `import()` for `ui` and `pin` alone;
+//                          the gateway, the runtime, MCP or the daemon's client and server, which come in by `import()`
+//                          for `ui`, `pin`, `serve` and `daemon` alone;
 //   jig-plugin.js, jig-gateway.mjs, jig-sandbox-shim.mjs, jig-sandbox-proxy.mjs, review-web/
 //                          Jig for OpenCode, which `jig setup opencode` points OpenCode at, here beside the CLI;
 //   ui-web/                the workbench page `jig ui` serves (packages/ui/web/dist, built and committed);
@@ -8,7 +9,8 @@
 //   THIRD-PARTY-NOTICES.txt  every package in the bundles with its license, then the review page's and the workbench
 //                          page's notices (the latter also in ui-web/).
 // The build fails if a bundle needs a package it does not hold, reads a package.json at run time, or if `jig.mjs` loads
-// the UI, the gateway, the runtime, a connector, MCP or an HTTP or socket module before a command asks for it.
+// the UI, the gateway, the runtime, a connector, MCP, the daemon (but for the reader of its files) or an HTTP or socket
+// module before a command asks for it.
 //   node scripts/build-cli.mjs [--out <folder>]
 import { copyFileSync, cpSync, existsSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -49,9 +51,12 @@ const UI_WEB_PACKAGES = [
 ];
 const REVIEW_WEB_NOTICES = path.join(ROOT, "connectors/review/web/dist", NOTICES);
 
-/** What `jig.mjs` must not load until a command imports it: the heavy parts, and every network module. */
+/** What `jig.mjs` must not load until a command imports it: the heavy parts, and every network module. Of the daemon, only
+ *  the reader of its files (`files.ts`, with the settings check `config.ts` it gives) loads at start, for `status` and
+ *  `doctor`; its client and server come in by `import()` for `ui`, `serve` and `daemon`. */
 const NOT_AT_START = [
     /(?:^|\/)packages\/(?:ui|gateway|runtime)\//,
+    /(?:^|\/)packages\/daemon\/(?!src\/(?:files|config)\.ts$)/,
     /(?:^|\/)connectors\//,
     /node_modules\/@modelcontextprotocol\//,
     /node_modules\/(?:mongodb|bson|socks|marked|yaml)\//,

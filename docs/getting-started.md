@@ -209,7 +209,9 @@ jig ui              # opens the workbench in your browser
 jig ui --no-open    # prints the address only
 ```
 
-`jig ui` starts a page on `127.0.0.1` and a port the system picks, for whichever agent you use. It has three tabs:
+`jig ui` starts a page on `127.0.0.1` and a port the system picks, for whichever agent you use. To keep it up after the
+terminal closes, run `jig daemon start` once: `jig ui` then opens the daemon's workbench at once
+([the daemon](designs/daemon.md)). It has three tabs:
 
 - **Tickets**: the active tickets, each with its workflow stage, the holds in force, its repositories (tests, review,
   pull request) and scenarios, and its `plan.md`, `notes.md` and other `.md` or `.txt` files, rendered as text.

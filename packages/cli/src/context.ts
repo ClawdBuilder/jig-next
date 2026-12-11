@@ -38,7 +38,14 @@ export interface CliOptions {
     resolvePackageFile?: ResolvePackageFile;
     /** How `ui` loads the workbench. Default: `import("@clawdbuilder/jig-ui")`. For tests. */
     loadUi?: () => Promise<UiModule>;
+    /** The file `daemon start` runs as the daemon. Default: `process.argv[1]`, links resolved. */
+    cliEntry?: string;
+    /** Where `serve --daemon-child` says it is ready, or why it is not. Default: the IPC channel to its parent. */
+    sendToParent?: (message: DaemonChildMessage) => void;
 }
+
+/** What a daemon started by `jig daemon start` tells its parent, once. */
+export type DaemonChildMessage = { ready: true; origin: string; port: number; pid: number } | { error: string };
 
 export interface CliContext {
     readonly env: NodeJS.ProcessEnv;
@@ -55,6 +62,8 @@ export interface CliContext {
     readonly signal: AbortSignal | undefined;
     readonly resolvePackageFile: ResolvePackageFile;
     readonly loadUi: (() => Promise<UiModule>) | undefined;
+    readonly cliEntry: string | undefined;
+    readonly sendToParent: ((message: DaemonChildMessage) => void) | undefined;
 }
 
 /** Questions go to standard error, so that standard output stays what the command reports. */
@@ -108,5 +117,7 @@ export function createContext(options: CliOptions, configDirFlag: string | undef
         signal: options.signal,
         resolvePackageFile: options.resolvePackageFile ?? resolvePackageFile,
         loadUi: options.loadUi,
+        cliEntry: options.cliEntry,
+        sendToParent: options.sendToParent,
     };
 }

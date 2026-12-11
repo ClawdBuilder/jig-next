@@ -32,7 +32,9 @@ export const COMMAND_FLAGS: Readonly<Record<string, FlagSpec>> = {
     },
     skills: { agent: "string", source: "list", overlay: "list" },
     pin: { check: "boolean", accept: "boolean" },
-    ui: { "no-open": "boolean" },
+    ui: { "no-open": "boolean", standalone: "boolean", print: "boolean" },
+    serve: { port: "string", "daemon-child": "boolean" },
+    daemon: { port: "string", force: "boolean" },
     help: {},
 };
 
@@ -45,6 +47,8 @@ const MAX_POSITIONALS: Readonly<Record<string, number>> = {
     skills: 1,
     pin: 1,
     ui: 0,
+    serve: 0,
+    daemon: 1,
     help: 2,
 };
 

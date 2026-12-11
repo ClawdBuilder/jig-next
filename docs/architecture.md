@@ -108,10 +108,12 @@ can change them.
 | `records/YYYY-MM-DD.jsonl` | hook, runtime | `jig lens`, `jig status`, `jig` status tool |
 | `workflow-holds.json` | the `workflow` connector, in the gateway | every judgement, in the hook and the gateway |
 | `review/` | the `review` connector, in the gateway: reviews, page settings, passkeys | the `review` connector; the gateway (passkeys) |
-| `approvals/` | the gateway (questions), `jig ui` (where it is open, answers) | `jig ui`, the gateway ([Approvals](approvals.md#the-workbench)) |
+| `approvals/` | the gateway (questions), `jig ui` or the daemon (where it is open, answers) | `jig ui`, the gateway ([Approvals](approvals.md#the-workbench)) |
 | `connector-pins/<name>.json` | `jig pin --accept`, the gateway (`tofu`) | the gateway |
 | `setup-list.json` | `jig setup` | `jig setup --remove` |
 | `mask/` | the runtime | the runtime (the per-machine mask key) |
+| `daemon/` | the daemon (`jig serve`): its lock, control socket, token, `state.json` and log | `jig ui`, `jig daemon`, `jig status`, `jig doctor` ([design](designs/daemon.md)) |
+| `spill/`, `spills/` | the runtime, Jig for Pi's `bash`: the whole of a cut result | the agent, on demand; the daemon deletes them after `daemon.maintenance.spillDays` |
 
 ### Workflow holds
 

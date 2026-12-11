@@ -6,45 +6,27 @@
 //
 // The signals are listened for before anything else happens: a Ctrl+C while the workbench loads, while it starts, or while
 // a browser opens must still stop the server and take the note away, never kill the process with the note left behind.
+//
+// When a Jig daemon (`jig serve`) runs for this state folder, `jig ui` asks it for a fresh address instead and ends:
+// see `ui-attach.ts`. `--standalone` starts a workbench of its own all the same.
 import { booleanFlag } from "../args.ts";
 import type { ParsedArgs } from "../args.ts";
 import type { CliContext, UiModule } from "../context.ts";
 import { say, writeJson } from "../output.ts";
+import { waitForStop } from "../stop-signals.ts";
+import { attachToDaemon } from "../ui-attach.ts";
 import { createUiSource } from "../ui-source.ts";
-
-const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
-
-/** A stop request, listened for from the moment it is made. */
-interface StopRequest {
-    /** Resolves when the person stops the command, or the caller aborts it. */
-    readonly promise: Promise<void>;
-    /** Stops listening. Until then a second signal is taken in, not left to Node, which would kill the process. */
-    dispose(): void;
-}
-
-function waitForStop(signal: AbortSignal | undefined): StopRequest {
-    let resolveStop: () => void = () => {};
-    const promise = new Promise<void>((resolve) => {
-        resolveStop = resolve;
-    });
-    const stop = (): void => resolveStop();
-    for (const name of SIGNALS) process.on(name, stop);
-    signal?.addEventListener("abort", stop, { once: true });
-    if (signal?.aborted === true) stop();
-    return {
-        promise,
-        dispose() {
-            for (const name of SIGNALS) process.off(name, stop);
-            signal?.removeEventListener("abort", stop);
-        },
-    };
-}
 
 const loadUi = (): Promise<UiModule> => import("@clawdbuilder/jig-ui");
 
 export async function uiCommand(ctx: CliContext, args: ParsedArgs): Promise<number> {
     const stop = waitForStop(ctx.signal);
     try {
+        // A daemon of this state folder already hosts the workbench: it opens a new address, and this ends at once.
+        if (!booleanFlag(args, "standalone")) {
+            const attached = await attachToDaemon(ctx, args);
+            if (attached !== undefined) return attached;
+        }
         const ui = await (ctx.loadUi ?? loadUi)();
         const open = !booleanFlag(args, "no-open");
         // A stop that came while this starts is acted on once the server is up, so that it is closed, never left running.

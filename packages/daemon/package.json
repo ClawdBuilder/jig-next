@@ -1,0 +1,24 @@
+{
+    "name": "@clawdbuilder/jig-daemon",
+    "version": "0.2.0-beta.1",
+    "private": true,
+    "description": "Jig's daemon (`jig serve`): one long-lived process per state folder that hosts the workbench, answers a private control socket and tidies the state folder.",
+    "type": "module",
+    "license": "MIT",
+    "engines": {
+        "node": ">=22.19.0"
+    },
+    "exports": {
+        ".": "./src/index.ts",
+        "./client": "./src/client.ts",
+        "./files": "./src/files.ts"
+    },
+    "dependencies": {
+        "@clawdbuilder/jig-policy": "0.2.0-beta.1",
+        "@clawdbuilder/jig-protocol": "0.2.0-beta.1",
+        "@clawdbuilder/jig-ui": "0.2.0-beta.1"
+    },
+    "files": [
+        "src/**"
+    ]
+}

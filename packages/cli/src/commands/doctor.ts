@@ -8,6 +8,7 @@ import type { Detection } from "../adapters.ts";
 import { booleanFlag, stringFlag } from "../args.ts";
 import type { ParsedArgs } from "../args.ts";
 import type { CliContext } from "../context.ts";
+import { daemonDoctorLines } from "../daemon-report.ts";
 import { messageOf } from "../errors.ts";
 import { count, say, writeJson } from "../output.ts";
 import { connectorReport, upstreamReport } from "../settings.ts";
@@ -125,6 +126,7 @@ export async function collectDoctor(ctx: CliContext, agents: readonly Detection[
     const condition = conditionProblem(ctx.env);
     if (condition !== undefined) lines.push({ status: "warn", label: "JIG_CONDITION", detail: condition });
     lines.push(...sectionLines(jig, ctx.stateDir));
+    lines.push(...daemonDoctorLines(jig, ctx.stateDir));
     if (agents.length === 0) {
         const detail = `no supported agent was detected (looked for: ${adapterNames(ctx.adapters)})`;
         lines.push({

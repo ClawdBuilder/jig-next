@@ -12,6 +12,8 @@ Commands:
   skills sync   Copy skills and their overlays into each agent
   pin           List, check or accept the pinned tools of upstream MCP servers
   ui            Open the read-only browser workbench: tickets, the trace, plugins and agents
+  serve         Run the Jig daemon in this terminal: the workbench stays up, and \`jig ui\` opens it at once
+  daemon        Start, stop, restart or show the Jig daemon in the background
   help [cmd]    Show help for a command
 
 Flags of every command:
@@ -92,7 +94,7 @@ The gateway exposes an upstream's tools only while they are the pinned ones.
 
 --check and --accept run the upstream's command with its secrets, as the gateway does. A pin covers the tools named in
 readTools and writeTools: their names, descriptions and input schemas. It does not cover what a tool does.`,
-    ui: `Usage: jig ui [--no-open] [--config-dir <dir>] [--json]
+    ui: `Usage: jig ui [--no-open] [--print] [--standalone] [--config-dir <dir>] [--json]
 
 Starts Jig's workbench on 127.0.0.1 and a port the system picks, and opens it in your browser: the active tickets with
 their workflow stage, holds, repositories and notes; the records, live; and the connectors, upstreams and their pins,
@@ -101,8 +103,46 @@ you press Ctrl+C.
 
 The address it prints holds a token that works once, for five minutes; the page then keeps a session of its own.
 
-  --no-open   Print the address and do not open a browser
-  --json      { schema, url, port, opened } once it has started`,
+When the Jig daemon runs (\`jig serve\`, \`jig daemon start\`), \`jig ui\` has it open a fresh address and ends at once. It
+prints only the workbench's origin then: the full address opens the workbench, so it is printed only with --print or
+--json. It refuses (exit 1) a daemon that shows another jig.json folder, or runs another version: run
+\`jig daemon restart\`, or \`jig ui --standalone\`.
+
+  --no-open      Print the address and do not open a browser
+  --print        With the daemon: print the one-time address too
+  --standalone   Start a workbench of its own even when the daemon runs
+  --json         { schema, url, port, opened } once it has started; with the daemon, also { daemon: { pid } }`,
+    serve: `Usage: jig serve [--port <n>] [--config-dir <dir>] [--json]
+
+Runs the Jig daemon for this state folder in this terminal until Ctrl+C, SIGTERM or the terminal closes. The daemon
+keeps the workbench up on 127.0.0.1, so \`jig ui\` opens it at once and approval questions always have a page to wait
+in; it tidies the state folder once at start and then hourly: spill files older than daemon.maintenance.spillDays
+(14), approval questions and answers no one will read, and the presence note of a workbench that is gone. Records are
+deleted only when daemon.maintenance.recordDays is set. Only one daemon runs per state folder.
+
+It is controlled over a socket in <state>/daemon that only you can open, and never over the network.
+
+  --port <n>   The workbench's port (default: daemon.port in jig.json, else one the system picks). A port in use is
+               an error, never a reason to pick another
+  --json       { schema, pid, origin, port, stateDir } once it has started
+  --daemon-child  How \`jig daemon start\` runs it: says it is ready over IPC, and ignores SIGHUP
+
+  "daemon": { "port": 4800, "maintenance": { "spillDays": 14, "recordDays": 180 } }`,
+    daemon: `Usage: jig daemon start [--port <n>] [--json]
+       jig daemon stop [--force] [--json]
+       jig daemon restart [--port <n>] [--json]
+       jig daemon status [--json]
+
+Runs \`jig serve\` in the background, in a session of its own that outlives this terminal. It starts the installed jig,
+never one in npx's cache, with a short list of environment variables (no NODE_OPTIONS, LD_*, DYLD_* or BROWSER, and no
+PATH folder inside the folder you run it in), in <state>/daemon, and writes its output to <state>/daemon/daemon.log.
+
+  start      Start it and wait up to 10 s until it is ready; nothing happens when it runs already
+  stop       Ask it to stop and wait up to 10 s
+  --force    With stop: send SIGTERM when it does not answer, only to a process whose command line is jig ... serve
+  restart    Stop it, then start it: after an upgrade of jig
+  status     Show whether it runs, from its files; exits 1 when it runs but does not answer
+  --port <n> With start or restart: as \`jig serve --port\``,
     help: `Usage: jig help [command]`,
 };
 

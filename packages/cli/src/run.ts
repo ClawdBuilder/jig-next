@@ -1,9 +1,11 @@
 // One run of the command line, from its arguments to its exit code. It never ends the process and never throws.
 import { COMMAND_FLAGS, booleanFlag, parseCliArgs, stringFlag, unknownCommand } from "./args.ts";
 import type { ParsedArgs } from "./args.ts";
+import { daemonCommand } from "./commands/daemon.ts";
 import { doctorCommand } from "./commands/doctor.ts";
 import { lensCommand } from "./commands/lens.ts";
 import { pinCommand } from "./commands/pin.ts";
+import { serveCommand } from "./commands/serve.ts";
 import { setupCommand } from "./commands/setup.ts";
 import { skillsCommand } from "./commands/skills.ts";
 import { statusCommand } from "./commands/status.ts";
@@ -25,6 +27,8 @@ const COMMANDS: Readonly<Record<string, Command>> = {
     skills: skillsCommand,
     pin: pinCommand,
     ui: uiCommand,
+    serve: serveCommand,
+    daemon: daemonCommand,
 };
 
 /** The command that help is asked about: `jig help <cmd>` or `jig <cmd> --help`. */

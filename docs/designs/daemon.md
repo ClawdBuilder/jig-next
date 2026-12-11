@@ -1,0 +1,130 @@
+# The Jig daemon (`jig serve`)
+
+* **Author:** Jig maintainers
+* **Date:** 2026-12-11
+* **Status:** Phase 1 built (the daemon core); later phases proposed
+
+## Overview
+
+`jig ui` starts a workbench, and it stops when its terminal closes. Approval questions wait in the workbench, so
+when nothing is open they have nowhere to go. The daemon is one long-lived process per state folder. It keeps the
+workbench up on `127.0.0.1`, so `jig ui` opens it at once, and it tidies the state folder. Later phases give it the
+runs of agents it starts and the watches of the ops connector. This page records what Phase 1 does and why.
+
+## What Phase 1 is
+
+- `jig serve` runs the daemon in the foreground. `jig daemon start | stop | restart | status` runs it in the
+  background, in a session of its own (`setsid`), with its output in `<state>/daemon/daemon.log`.
+- The daemon hosts the workbench through `startUi`: on a port the system picks, or the one asked for with `--port` or
+  `daemon.port`. A port in use is an error, never a reason to pick another, so a bookmarked address never reaches some
+  other program.
+- `jig ui` asks a running daemon for a fresh one-time address over its control socket, has the daemon open the
+  browser, and ends. With no daemon it starts its own workbench, exactly as before.
+- `jig status` and `jig doctor` report the daemon from its files alone.
+- Once at start and then every hour it removes: spill files past `daemon.maintenance.spillDays` (14), approval files
+  no one will read again, and a gone workbench's presence note. Records are kept unless `daemon.maintenance.recordDays`
+  is set: a ticket can take months to reach production, and its records may be all the history there is.
+
+Not in Phase 1: the run registry and `jig work`, watches, `jig daemon install` (systemd and launchd), Windows. Jig will
+not offer a shared HTTP MCP gateway, in this phase or any later one. A gateway's state belongs to its session: the
+folder, the agent, the session's yeses and its masks. And a token for one session would be readable by that session's
+agent, which could use it against another session.
+
+## Security model
+
+Who can reach the daemon, and with what:
+
+| Who | Control socket | Workbench |
+| --- | --- | --- |
+| An agent's shell in the OS sandbox | No: `<state>/daemon` is a secret folder (a tmpfs on Linux; file reads and Unix sockets denied on macOS) | Only with an address, which it cannot mint |
+| An agent's file tools with Jig's hook | No: the folder is a secret folder of the policy engine | Same |
+| An unsandboxed shell of the same user | Yes: that is the user | Same |
+| Another user | No: the folder is 0700, the socket and token 0600, and the client checks them | No session without an address |
+| A web page | No: a browser cannot reach a Unix socket | Host and Origin checks, a token in the fragment |
+
+So the socket carries nothing stronger than the user's account: `hello`, `status`, `stop` and `mint-boot-url`. It
+cannot answer an approval, loosen a rule, write a setting or return a secret. Minting an address is the strongest of
+these, because a workbench session can answer approval questions (passkeys are off for now). That is why:
+
+- every request needs the token from `<state>/daemon/token` (0600, new at every start, compared in constant time).
+  The OS sandbox already keeps agents out, and the token is a second lock behind it;
+- `jig ui` prints the full address only with `--print` or `--json`, so it does not land in a terminal transcript;
+- a shipped policy rule asks a person before an agent's shell runs `jig` or `jig-v2` with `serve`, `daemon` or `ui`.
+
+The client checks the server in turn. The folder must be this user's and 0700, the socket a socket of this user's,
+and the token file 0600. The nonce `hello` gives must be the one in `state.json`. So a stale socket, or another
+program listening there, is never mistaken for the daemon.
+
+A detached daemon outlives whatever started it, maybe an agent's shell, and it holds the person's secrets. So
+`jig daemon start` runs it as if it came from nowhere:
+
+- Node itself (`process.execPath`) with no Node flags, running the installed `jig` with links resolved. It refuses a
+  `jig` in npx's cache, which npm deletes under running programs.
+- Its working folder is `<state>/daemon`.
+- Its environment is an allow-list: `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_*`, `TZ`, `XDG_*`, `JIG_*`,
+  `PASSWORD_STORE_DIR`, `GNUPGHOME`, `SSH_AUTH_SOCK`, and what the browser opener needs (`DISPLAY`,
+  `WAYLAND_DISPLAY`, `XAUTHORITY`, `DBUS_SESSION_BUS_ADDRESS`, `WSL_DISTRO_NAME`, `WSL_INTEROP`). `NODE_*`, `LD_*`,
+  `DYLD_*`, `BROWSER` and `GPG_TTY` never pass.
+- Its `PATH` keeps only absolute folders outside the folder the start was run from.
+
+One consequence: the workbench under the daemon sees that environment, so a connection whose secret is an `env:`
+reference set only in a shell shows as missing there.
+
+## Lifecycle
+
+**One per state folder.** Node has no `flock`, so the lock is a file made with O_CREAT|O_EXCL. A lock whose process is
+gone is taken over under a second O_EXCL file, `lock.takeover`, so takers go one at a time. The taker reads the lock
+again, renames it aside, checks that it renamed the dead lock it judged (anything else goes back), and removes it.
+Then every starter tries O_EXCL again. Renaming alone was the first design, and a test of eight parallel starters
+showed two winners. A slow taker could rename a lock that a faster one had just made, and a third starter could slip
+in before it was put back. The daemon also checks that the lock is still its own before it writes `state.json`. A
+live holder is never signalled: pids are reused.
+
+**Start.** The steps, in order:
+
+1. The signal handlers come first.
+2. Then come the platform check (none on Windows), the socket path length check (never a `/tmp` fallback), the
+   folder and the lock.
+3. The UI is loaded. A start is refused if `approvals/workbench.json` names another live process, so a daemon never
+   takes over the questions of an open `jig ui`.
+4. The token is written and the workbench started.
+5. The control socket is made under umask 077 and then chmod 0600.
+6. `state.json` is written, and the readiness is reported. A detached child reports it over IPC (`{ ready, origin, port,
+   pid }` or `{ error }`) and disconnects. The parent waits up to 10 s, then stops a child that is not ready and shows
+   the end of its log.
+
+**Stop.** `jig daemon stop` asks over the socket and waits up to 10 s for the process to end. `--force` sends SIGTERM,
+never SIGKILL. It sends it only to a process whose command line (`/proc/<pid>/cmdline`, or `ps -o command=` on
+macOS) names jig and `serve`. A clean stop closes the workbench, which removes its presence note, and the control
+server. Then it removes `state.json`, the socket and the token, and the lock last.
+
+**Signals.** `jig serve` in the foreground stops on SIGINT, SIGTERM and SIGHUP, like `jig ui`: a process that ignored
+its terminal closing would be an orphan nobody chose. The detached child stops on SIGINT and SIGTERM and ignores SIGHUP.
+
+**Upgrades.** The CLI is split into chunks whose names change with every build, and `npm i -g` replaces them under a
+running daemon. So the daemon loads everything it will need at start: the UI, and its own modules as static imports.
+`hello` carries `cliVersion` and `protocol`. `jig ui` refuses a daemon of another version, and `jig doctor` warns;
+both say to run `jig daemon restart`.
+
+## Attaching
+
+`jig ui`, in this order:
+
+1. With no daemon (no `state.json`, or its process is gone), the standalone workbench starts, as before.
+2. A daemon still starting: exit 1, try again.
+3. `hello` within 1 s. A process that lives but does not answer: exit 1, with `jig daemon stop --force`. No second
+   workbench is started.
+4. The same state folder, `jig.json` folder, protocol and version, or exit 1. A daemon that shows another `jig.json`
+   would show the wrong world. `--standalone` starts a workbench of its own all the same.
+5. `mint-boot-url`: the daemon opens the browser unless `--no-open`, and `jig ui` prints the origin and ends.
+
+## Open points
+
+- The workbench's page files are read from disk for each request. After an upgrade under a running daemon the page can
+  be newer than its server until `jig daemon restart`. Reading `ui-web/` into memory at start would close this. It
+  needs a change in `packages/ui`.
+- The macOS Seatbelt rules for Unix sockets in secret folders are checked by CI's macOS sandbox job. They have not been
+  run on a Mac by hand.
+- `lock.takeover` left by a taker that died is removed once its process is gone and it is 30 s old. Two starters that
+  find such a file at the same moment could in theory both remove it. The daemon's `stillMine` check before
+  `state.json` stops the one that lost its lock.

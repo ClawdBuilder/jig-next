@@ -27,7 +27,8 @@ its interface and invariants.
 | `adapters/opencode/src/gateway-main.ts` | also the gateway, the built-in connectors (`review` only beside an active sandbox), `@clawdbuilder/jig-sandbox` and its `/proxy`. Nothing imports this file |
 | `adapters/pi/src/extension-main.ts`, `src/extension/` | also the gateway, the runtime, the built-in connectors (`review` only beside an active sandbox), `@clawdbuilder/jig-sandbox` and its `/proxy`. Never Pi or TypeBox: Pi's types are written out structurally. Nothing but the bundle imports `extension-main.ts`, and `src/index.ts` never reaches `src/extension/` |
 | `packages/ui` | protocol, policy, `node:` modules. No gateway, runtime, CLI, connector or MCP; no runtime npm dependency |
-| `packages/cli` | protocol, policy, the adapters. The gateway and the runtime only as `import type` or `await import()`; `packages/ui` only as `import type` or `await import()` in `commands/ui.ts` |
+| `packages/daemon` | protocol, policy, `node:` modules; `packages/ui` only as `import type` (its caller hands the module in). No gateway, runtime, CLI, connector or MCP: connector code will run in a child process of the bundled gateway. `src/client.ts` and `src/wire.ts`: no `node:http`, `https`, `http2`, `tls`, `dns` or `dgram`. `src/files.ts` and `src/config.ts`: no network module at all |
+| `packages/cli` | protocol, policy, the adapters. The gateway and the runtime only as `import type` or `await import()`; `packages/ui` only as `import type` or `await import()` in `commands/ui.ts` and `commands/serve.ts`; `packages/daemon` only as `import type` or `await import()` (`commands/serve.ts`, `commands/daemon.ts`, `commands/daemon-start.ts`, `ui-attach.ts`), but `@clawdbuilder/jig-daemon/files`, which any command may import statically |
 
 Nothing imports Pi or OpenCode. Every bare import must be a dependency in the importing package's own `package.json`
 (`scripts/check-runtime-deps.mjs`).
@@ -86,6 +87,7 @@ npm run check:claude   # when you touched policy, gateway, a connector or adapte
 npm run check:pi       # when you touched policy, runtime, gateway, a connector, packages/sandbox or adapters/pi
 npm run check:opencode # when you touched policy, gateway, a connector, packages/sandbox or adapters/opencode
 JIG_REQUIRE_SANDBOX=1 node --test "packages/sandbox/test/*.test.ts"  # when you touched packages/sandbox
+npm run check:cli      # when you touched packages/cli, packages/ui or packages/daemon
 ```
 
 - Never commit `adapters/claude-code/dist/`, `adapters/pi/dist/`, `adapters/opencode/dist/` or `node_modules/`.

@@ -19,8 +19,9 @@ Nothing here needs Pi, OpenCode, a Jig home folder or a company's code. A compan
 | `packages/runtime` | `@clawdbuilder/jig-runtime` | The stateful engine: one call from judgement to record, secrets, relays and transports, HTTP, programs, masking and capping, the preview server | [EGM](packages/runtime/EGM.md) |
 | `packages/gateway` | `@clawdbuilder/jig-gateway` | The MCP server: connectors, upstream MCP proxy with SHA-256 tool pins, native approval forms and the browser "Look" | [EGM](packages/gateway/EGM.md) |
 | `packages/sandbox` | `@clawdbuilder/jig-sandbox` | The OS sandbox around an agent's shell: bubblewrap on Linux, Seatbelt on macOS, the workspace audit, and the filtered-network proxy. No npm dependency | [EGM](packages/sandbox/EGM.md) · [README](packages/sandbox/README.md) |
-| `packages/cli` | `@clawdbuilder/jig-cli` | The `jig` command (installed as `jig-v2`): `doctor`, `setup`, `status`, `lens`, `skills sync`, `pin`, `ui` | [EGM](packages/cli/EGM.md) |
+| `packages/cli` | `@clawdbuilder/jig-cli` | The `jig` command (installed as `jig-v2`): `doctor`, `setup`, `status`, `lens`, `skills sync`, `pin`, `ui`, `serve`, `daemon` | [EGM](packages/cli/EGM.md) |
 | `packages/ui` | `@clawdbuilder/jig-ui` | The read-only browser workbench behind `jig ui`: a `127.0.0.1` server with fragment-token sessions, a confined ticket-file reader and a committed React page | [EGM](packages/ui/EGM.md) · [README](packages/ui/README.md) |
+| `packages/daemon` | `@clawdbuilder/jig-daemon` | The daemon behind `jig serve` and `jig daemon`: one per state folder, it keeps the workbench up, answers a private control socket and tidies the state folder | [EGM](packages/daemon/EGM.md) · [design](docs/designs/daemon.md) |
 | `connectors/git-forge` | `@clawdbuilder/jig-git-forge` | `pr` and `release` on GitHub and GitLab | [EGM](connectors/git-forge/EGM.md) · [README](connectors/git-forge/README.md) |
 | `connectors/logs` | `@clawdbuilder/jig-logs` | Read-only `logs` over Elasticsearch, OpenSearch, console proxies and Loki | [EGM](connectors/logs/EGM.md) · [README](connectors/logs/README.md) |
 | `connectors/jira` | `@clawdbuilder/jig-jira` | `jira` over Jira Data Center and Cloud | [EGM](connectors/jira/EGM.md) · [README](connectors/jira/README.md) |
@@ -61,12 +62,16 @@ flowchart BT
     connectors --> ocgw
     oc --> cli
     protocol --> ui
-    ui -. "await import(), jig ui only" .-> cli
+    ui -. "await import(), jig ui and jig serve only" .-> cli
+    policy --> daemon
+    daemon -. "await import(); /files at start" .-> cli
 ```
 
 An arrow points from a package to one that depends on it. Each package imports only its own files, `node:` modules
 and the dependencies its own `package.json` names. The CLI loads the gateway and the runtime only for
-`jig pin --check` and `--accept`, and the workbench (`packages/ui`, with `node:http`) only for `jig ui`.
+`jig pin --check` and `--accept`, the workbench (`packages/ui`, with `node:http`) only for `jig ui` and `jig serve`, and
+the daemon's client and server only for `jig ui`, `jig serve` and `jig daemon`; the daemon's file reader is light and
+loads at start, for `jig status` and `jig doctor`.
 
 ### Scripts
 
@@ -121,6 +126,8 @@ The packages write only under the folders they are given:
   `connector-pins/`, `setup-list.json`, `workflow-holds.json` and `review/` (reviews, page settings and passkeys).
 - While a review is open, a server on `127.0.0.1` and a random port, and the person's browser opened at its page.
 - While `jig ui` runs, a read-only server on `127.0.0.1` and a random port, and the browser opened at its page.
+- While the daemon runs (`jig serve`, `jig daemon start`), the same server, a control socket and its files in
+  `<state folder>/daemon/`, and an hourly tidy-up of old spill files and approval files in the state folder.
 - An agent's own settings, only through `jig setup` after a yes.
 - For each sandboxed session, a private `/tmp` folder (mode 0700), `<state folder>/sandbox/removed/` for what the workspace
   audit takes out, and Pi's `spills/`; in `filtered` network mode, a proxy on a Unix socket or `127.0.0.1`.

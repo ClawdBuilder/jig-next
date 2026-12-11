@@ -13,7 +13,11 @@
 //      MCP's `initialize` and `tools/list`;
 //   6. `setup pi --dry-run` adds Jig for Pi pinned to this version;
 //   7. `ui --no-open --json` serves the page and its assets, trades the address's token for a session, answers the API,
-//      and on SIGINT exits 0 within 5 s with its presence note gone.
+//      and on SIGINT exits 0 within 5 s with its presence note gone;
+//   8. the daemon: `daemon status --json` with none running loads no socket module; `daemon start` runs it in the
+//      background, `ui --json` attaches to it (with no HTTP module and none of the UI's code) and gives an address whose
+//      token opens a session on the daemon's workbench; `daemon stop` ends its process and leaves none of its files and
+//      no presence note.
 // With JIG_REQUIRE_SANDBOX=1 a machine with no working OS sandbox fails, since the gateway then offers no review.
 //   node scripts/check-cli.mjs [--tarball <file>] [--keep]
 import { spawn, spawnSync } from "node:child_process";
@@ -58,6 +62,8 @@ const BUDGET = { packed: 5 * 1024 * 1024, unpacked: 16 * 1024 * 1024 };
 const TOOLS = ["api", "ci", "deploy", "jig", "jira", "logs", "mongo", "pr", "release", "runtime", "workflow"];
 /** Modules only `ui` may load. */
 const NETWORK = /^node:(?:http|https|http2|net|tls)$/;
+/** What a command that talks to the daemon over its Unix socket may load of them. */
+const SOCKET = /^node:net$/;
 /** The bundles mark each module's code with a comment naming its source: these are the ones a command loads lazily. */
 const UI_CODE = "\n// packages/ui/src/";
 const LAZY_CODE = [
@@ -227,7 +233,7 @@ function runEnv(m) {
  * load (a hook that saw nothing would pass every other check). Unless `lazy` is allowed, no network module and no code that
  * a command loads with import() (the UI, the gateway, the runtime, MCP).
  */
-function checkLoads(loads, installed, what, { ui = false } = {}) {
+function checkLoads(loads, installed, what, { ui = false, socket = false } = {}) {
     const urls = existsSync(loads) ? readFileSync(loads, "utf8").split("\n").filter(Boolean) : [];
     const entry = pathToFileURL(path.join(installed, "dist", "jig.mjs")).href;
     const problems = [];
@@ -235,7 +241,7 @@ function checkLoads(loads, installed, what, { ui = false } = {}) {
     const files = [];
     for (const url of urls) {
         if (url.startsWith("node:")) {
-            if (!ui && NETWORK.test(url)) problems.push(`loads ${url}`);
+            if (!ui && NETWORK.test(url) && !(socket && SOCKET.test(url))) problems.push(`loads ${url}`);
             continue;
         }
         if (!url.startsWith("file:")) {
@@ -263,14 +269,14 @@ function checkLoads(loads, installed, what, { ui = false } = {}) {
 }
 
 /** Runs `jig-v2` the way a person would, and checks its exit code and what it loaded. */
-function jig(m, installed, bin, args, { codes = [0] } = {}) {
+function jig(m, installed, bin, args, { codes = [0], socket = false } = {}) {
     const { env, loads } = runEnv(m);
     const result = spawnSync(bin, args, { cwd: m.work, env, encoding: "utf8", timeout: 120_000 });
     const what = `jig-v2 ${args.join(" ")}`;
     if (!codes.includes(result.status)) {
         fail(`${what} exited ${result.status ?? result.error?.message}:\n${result.stdout}${result.stderr}`);
     }
-    checkLoads(loads, installed, what);
+    checkLoads(loads, installed, what, { socket });
     return result;
 }
 
@@ -486,6 +492,79 @@ async function checkUi(m, { bin, installed }, version) {
     return checkLoads(loads, installed, "jig-v2 ui", { ui: true });
 }
 
+/** The daemon in the background: started, attached to by `ui`, its workbench used, and stopped with nothing left. */
+async function checkDaemon(m, { bin, installed }) {
+    const dir = path.join(m.stateDir, "daemon");
+    const files = ["lock", "control.sock", "token", "state.json"].map((name) => path.join(dir, name));
+    const presence = path.join(m.stateDir, "approvals", "workbench.json");
+    const none = json(jig(m, installed, bin, ["daemon", "status", "--json"]), "daemon status --json");
+    if (none.status !== "none") fail(`daemon status --json with no daemon: ${JSON.stringify(none)}`);
+    const started = json(
+        jig(m, installed, bin, ["daemon", "start", "--json"], { socket: true }),
+        "daemon start --json",
+    );
+    if (started.started !== true || !Number.isSafeInteger(started.pid)) {
+        fail(`daemon start --json did not start it: ${JSON.stringify(started)}`);
+    }
+    let pid = started.pid;
+    try {
+        for (const file of files) if (!existsSync(file)) fail(`the running daemon has no ${file}`);
+        if (!lstatSync(path.join(dir, "control.sock")).isSocket()) fail("control.sock is not a socket");
+        if ((statSync(dir).mode & 0o777) !== 0o700) fail(`${dir} is not 0700`);
+        for (const name of ["token", "state.json", "lock"]) {
+            if ((statSync(path.join(dir, name)).mode & 0o777) !== 0o600) fail(`${name} is not 0600`);
+        }
+        const running = json(
+            jig(m, installed, bin, ["daemon", "status", "--json"], { socket: true }),
+            "daemon status --json",
+        );
+        if (running.status !== "running" || running.answering !== true || running.pid !== pid) {
+            fail(`daemon status --json with the daemon running: ${JSON.stringify(running)}`);
+        }
+        const attached = json(jig(m, installed, bin, ["ui", "--no-open", "--json"], { socket: true }), "ui --json");
+        if (attached.daemon?.pid !== pid || attached.opened !== false) {
+            fail(`ui --json did not attach to the daemon: ${JSON.stringify(attached)}`);
+        }
+        const address = new URL(attached.url);
+        const origin = `http://localhost:${attached.port}`;
+        const token = new URLSearchParams(address.hash.slice(1)).get("t");
+        if (address.origin !== origin || origin !== started.origin || !token) {
+            fail(`ui attached with ${attached.url}, not ${started.origin}/#t=<token>`);
+        }
+        const session = await fetch(new URL("/api/session", origin), {
+            method: "POST",
+            headers: { origin, "content-type": "application/json" },
+            body: JSON.stringify({ token }),
+        });
+        if (session.status !== 200) fail(`POST /api/session on the daemon's workbench answered ${session.status}`);
+        const bearer = (await session.json()).token;
+        const status = await fetch(new URL("/api/status", origin), { headers: { authorization: `Bearer ${bearer}` } });
+        if (status.status !== 200) fail(`/api/status on the daemon's workbench answered ${status.status}`);
+        if (!existsSync(presence)) fail(`no presence note at ${presence} while the daemon runs`);
+        const stopped = json(
+            jig(m, installed, bin, ["daemon", "stop", "--json"], { socket: true }),
+            "daemon stop --json",
+        );
+        if (stopped.stopped !== true || stopped.pid !== pid) fail(`daemon stop --json: ${JSON.stringify(stopped)}`);
+        pid = undefined;
+    } finally {
+        if (pid !== undefined) {
+            try {
+                process.kill(pid, "SIGTERM");
+            } catch {}
+        }
+    }
+    try {
+        process.kill(started.pid, 0);
+        fail(`the daemon (pid ${started.pid}) still runs after daemon stop`);
+    } catch (error) {
+        if (error instanceof CheckError) throw error;
+    }
+    const left = [...files, presence].filter((file) => existsSync(file));
+    if (left.length > 0) fail(`daemon stop left ${left.join(", ")}`);
+    return started.port;
+}
+
 async function main() {
     const values = checkArguments();
     const version = JSON.parse(readFileSync(path.join(REPO, "package.json"), "utf8")).version;
@@ -501,9 +580,10 @@ async function main() {
         const skills = checkCommands(m, installation, version);
         const tools = await checkSetup(m, installation, version);
         const loaded = await checkUi(m, installation, version);
+        await checkDaemon(m, installation);
         const mib = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
         console.log(
-            `ok: installed ${NAME} ${version} from its tarball (${packed.files} files, ${mib(packed.packed)} packed, ${mib(packed.unpacked)} unpacked); ${runs} runs loaded only its own files; ${skills} skills synced; gateway tools: ${tools.join(", ")}; ui served the page and its API (${loaded} modules) and stopped on SIGINT`,
+            `ok: installed ${NAME} ${version} from its tarball (${packed.files} files, ${mib(packed.packed)} packed, ${mib(packed.unpacked)} unpacked); ${runs} runs loaded only its own files; ${skills} skills synced; gateway tools: ${tools.join(", ")}; ui served the page and its API (${loaded} modules) and stopped on SIGINT; the daemon started, ui attached to it, and it stopped leaving no files`,
         );
     } catch (error) {
         failed = true;

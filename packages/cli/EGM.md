@@ -13,7 +13,9 @@ package's `jig` is the legacy Pi launcher and is separate. Its help calls itself
 `CLI_NAME`, `CLI_VERSION`, the types `CliIo`, `CliContext`, `CliOptions`, `RegisteredAdapter`, `AdapterSetupOptions`,
 `DefaultAdapterOptions`, `defaultAdapters`,
 `readRecords`, `summarizeRecords`, `isBlocked` and `toOtlpLogs`. `main.ts` is the executable. `CliOptions.signal` ends a
-long-running command (`ui`), which then exits 0.
+long-running command (`ui`, `serve`), which then exits 0. `CliOptions.cliEntry` is the file `daemon start` runs as the
+daemon (default `process.argv[1]`, links resolved; one in npx's cache is refused), and `CliOptions.sendToParent` where
+`serve --daemon-child` says `{ ready, origin, port, pid }` or `{ error }` (default: the IPC channel, then disconnect).
 
 Exit codes: 0 done; 1 something is wrong or failed (a doctor error, pin drift, a declined question); 2 the command was not
 written correctly, no agent could be chosen, or setup had no terminal and no `--yes`.
@@ -26,11 +28,16 @@ written correctly, no agent could be chosen, or setup had no terminal and no `--
 | `lens` | records as `table`, `json`, `jsonl` or `otel` | `commands/lens.ts`, `records-read.ts`, `otel.ts` |
 | `skills sync` | `AgentAdapter.syncSkills` | `commands/skills.ts` |
 | `pin` | list, `--check`, `--accept` upstream tool pins | `commands/pin.ts` |
-| `ui` | the read-only browser workbench ([jig-ui](../ui/EGM.md)) until SIGINT, SIGTERM or `signal` | `commands/ui.ts`, `ui-source.ts`, `ui-connections.ts`, `ui-trace.ts`, `workflow-read.ts` |
+| `ui` | the read-only browser workbench ([jig-ui](../ui/EGM.md)) until SIGINT, SIGTERM or `signal`; with a daemon running, a fresh address from it, and the command ends (`--standalone` starts its own) | `commands/ui.ts`, `ui-attach.ts`, `ui-source.ts`, `ui-connections.ts`, `ui-trace.ts`, `workflow-read.ts` |
+| `serve` | the [daemon](../daemon/EGM.md) in the foreground until SIGINT, SIGTERM, SIGHUP or `signal`; with `--daemon-child`, as `daemon start`'s child: ready or failed over IPC, SIGHUP ignored | `commands/serve.ts` |
+| `daemon` | `start`, `stop [--force]`, `restart`, `status` of the daemon in the background | `commands/daemon.ts`, `commands/daemon-start.ts`, `daemon-report.ts` |
 
 The rest: `args.ts` (the parser; each command's flags are declared there), `help.ts`, `run.ts`, `context.ts` (everything a
 command is given, all injectable through `CliOptions`), `adapters.ts`, `settings.ts` and `pin-files.ts` (light readers),
-`output.ts`. `workflow-read.ts` reads the workflow connector's `workflow.json` (the protocol's `WorkflowStateFile`) and the
+`output.ts`, `stop-signals.ts` (`waitForStop`, shared by `ui` and `serve`). `daemon-report.ts` reads the daemon's files
+through `@clawdbuilder/jig-daemon/files` alone, for the `daemon` line of `status` (and `daemon` in its JSON) and the
+`Daemon` lines of `doctor`: a problem in the `daemon` section is an error, a daemon of another version a warning, and a
+daemon that is not running is not mentioned. `workflow-read.ts` reads the workflow connector's `workflow.json` (the protocol's `WorkflowStateFile`) and the
 stage ids of a workflow definition, without loading the connector. A `ticketStatus` that is not whole (a name or a
 category that is not one short line) is dropped, and a file without one is read as before. `ui-source.ts` builds the
 `UiSource` from these readers (a ticket's `ticketStatus` is passed on as stored: the page does the judging),
@@ -78,7 +85,8 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
 
 - **Imports** : its own files, `node:` modules, the protocol, the policy engine and the Claude Code
   and Pi adapters. The gateway and the runtime only as `import type` or `await import()`; no Pi, `typebox` or plugin.
-  `@clawdbuilder/jig-ui` only as `import type`, and as `await import()` inside `commands/ui.ts`.
+  `@clawdbuilder/jig-ui` only as `import type`, and as `await import()` inside `commands/ui.ts` and `commands/serve.ts`.
+  `@clawdbuilder/jig-daemon` and its `/client` only as `import type` or `await import()`; its `/files` anywhere.
 - **Only `pin --check` and `pin --accept` load the gateway and the runtime.** No other command loads
   `@modelcontextprotocol/*`, `node:http` or `marked`, and none loads Pi (`cli.test.ts` and `multi-agent.test.ts` audit
   the modules a new process loads, with `module-audit.ts`).
@@ -86,8 +94,18 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
   `pin.test.ts` holds them to the gateway's. Change both together.
 - **A pin is the gateway's.** `pin` takes the launch (`upstreamLaunch`), the tools a pin covers (`pinnableTools`: the
   allowlisted ones, redacted), `checkPin` and `savePin` from the gateway, so a pin accepted here is the one it expects.
-- **Only `ui` loads `@clawdbuilder/jig-ui` and `node:http`**, and `ui` loads no `@modelcontextprotocol/*`, gateway,
-  runtime, connector, Pi or `marked` (`ui.test.ts` audits both sides).
+- **Only `ui` and `serve` load `@clawdbuilder/jig-ui` and `node:http`**, and neither loads `@modelcontextprotocol/*`,
+  gateway, runtime, connector, Pi or `marked` (`ui.test.ts` audits both sides). `ui` attached to a daemon loads neither:
+  only the daemon's client and `node:net`.
+- **Only `ui`, `serve` and `daemon` load the daemon's client and server.** `status`, `doctor` and `daemon status` with no
+  daemon running read its files with `@clawdbuilder/jig-daemon/files` and load no socket module (`daemon.test.ts`,
+  `check-cli.mjs`).
+- **`ui` attaches only to the daemon of the same state folder, `jig.json` folder, protocol and version**, and exits 1
+  otherwise, as it does for a daemon that is starting or does not answer: it never starts a second workbench then. It
+  prints the one-time address only with `--print` or `--json`.
+- **`daemon start` starts the daemon as from nowhere**: `process.execPath` with no Node flags, a scrubbed environment
+  (`scrubDaemonEnv`), `<state>/daemon` as its folder, its output to `daemon.log`. **`daemon stop --force` sends SIGTERM
+  only to a process whose command line is `jig ... serve`**, and never SIGKILL.
 - **`ui` is read-only.** Its source reads the settings, records, pins, workflow holds and states and ticket folders, and
   runs each adapter's `detect` and `doctor` (cached until a Refresh). A change is a command it shows. Built-in
   connectors are listed from `BUILT_IN_CONNECTORS` (made from `BUILT_INS`), which `ui.test.ts` holds to
@@ -120,7 +138,13 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
 - `lens`: reads `<stateDir>/records/YYYY-MM-DD.jsonl` for 1 to 365 UTC days; a file over 200 MB is skipped with a warning.
 - `ui`: a server on `127.0.0.1` and a random port while it runs; prints the one-time boot address to standard output;
   opens the browser unless `--no-open`. Writes nothing. Its status also `stat`s each `pass:` entry's file and each `file:`
-  path that `jig.json` names (never reads them), and watches those files for its revision.
+  path that `jig.json` names (never reads them), and watches those files for its revision. With a daemon running: asks
+  it over its socket for an address, which the daemon opens in the browser unless `--no-open`; prints the origin, and the
+  address only with `--print` or `--json`.
+- `serve`: the daemon's files in `<stateDir>/daemon/`, its workbench and control socket, and its tidy-up
+  ([daemon](../daemon/EGM.md#side-effects)), until it stops; then none of its files but the log.
+- `daemon start`: makes `<stateDir>/daemon/` and appends to `daemon.log`; starts a detached `serve --daemon-child`.
+  `daemon stop`: asks the daemon to stop; with `--force`, reads the process's command line and may send it SIGTERM.
 
 ## Verification
 

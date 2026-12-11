@@ -5,6 +5,7 @@ import type { Detection } from "../adapters.ts";
 import { booleanFlag } from "../args.ts";
 import type { ParsedArgs } from "../args.ts";
 import type { CliContext } from "../context.ts";
+import { daemonSummary, describeDaemon } from "../daemon-report.ts";
 import { count, say, warn, writeJson } from "../output.ts";
 import { describePin, pinReport } from "../pin-files.ts";
 import { connectorReport, upstreamReport } from "../settings.ts";
@@ -22,6 +23,7 @@ async function collect(ctx: CliContext) {
         skippedFiles: today.skippedFiles,
         upstreams: upstreamReport(jig, ctx.stateDir),
         connectors: connectorReport(jig),
+        daemon: daemonSummary(ctx.stateDir),
         records: { date: now.toISOString().slice(0, 10), calls, decisions, blocked, errors, turns },
     };
 }
@@ -37,13 +39,14 @@ function agentLine({ registered, installation, problem }: Detection): string {
     return `${name}${version}: detected${detail}`;
 }
 
-function print(ctx: CliContext, { jig, agents, upstreams, connectors, records }: Collected): void {
+function print(ctx: CliContext, { jig, agents, upstreams, connectors, daemon, records }: Collected): void {
     const out = (line = "") => say(ctx.io, line);
     const extended = jig.files.filter((file) => file !== jig.configFile);
     out(`config    ${jig.configFile}${jig.exists ? "" : " (not there: the defaults apply)"}`);
     for (const file of extended) out(`extends   ${file}`);
     out(`problems  ${jig.problems.length}${jig.problems.length === 0 ? "" : " (see `jig doctor`)"}`);
     out(`state     ${ctx.stateDir}`);
+    out(`daemon    ${describeDaemon(daemon)}`);
     out(`secrets   ${jig.secrets.backends.join(", ") || "no backend is on"}`);
     for (const agent of agents) out(`agent     ${agentLine(agent)}`);
     for (const { name, environment, pin } of upstreams.entries) {
@@ -65,7 +68,7 @@ export async function statusCommand(ctx: CliContext, args: ParsedArgs): Promise<
         print(ctx, collected);
         return 0;
     }
-    const { jig, agents, upstreams, connectors, records } = collected;
+    const { jig, agents, upstreams, connectors, daemon, records } = collected;
     writeJson(ctx.io, {
         schema: 1,
         configFile: { path: jig.configFile, exists: jig.exists, source: ctx.configFile.source },
@@ -79,6 +82,7 @@ export async function statusCommand(ctx: CliContext, args: ParsedArgs): Promise<
         upstreamProblems: upstreams.problems,
         connectors: connectors.entries,
         connectorProblems: connectors.problems,
+        daemon,
         records,
     });
     return 0;

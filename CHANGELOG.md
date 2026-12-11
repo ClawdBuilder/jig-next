@@ -4,6 +4,20 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
+### The daemon
+
+- `jig serve` runs the Jig daemon for a state folder, and `jig daemon start | stop | restart | status` runs it in the
+  background. It keeps the workbench up, so `jig ui` opens it at once and approval questions always have a page to wait
+  in. It is controlled over a socket in the state folder that only you can open, never over the network. Its workbench
+  port is one the system picks unless you set `--port` or `daemon.port`, and a port in use is an error.
+- The daemon removes spill files older than `daemon.maintenance.spillDays` (14), approval files no one will read and
+  a gone workbench's note, once at start and then hourly. Records are deleted only when `daemon.maintenance.recordDays`
+  is set.
+- `jig ui` attaches to a running daemon of the same settings and version and ends, printing the full address only with
+  `--print` or `--json`; `--standalone` starts a workbench of its own. `jig status` and `jig doctor` report the
+  daemon, and `doctor` warns when it runs another version.
+- An agent's shell that runs `jig` or `jig-v2` with `serve`, `daemon` or `ui` now asks a person first.
+
 ## 0.2.0-beta.1 — 2026-12-11
 
 The first beta on npm: `npm install -g @clawdbuilder/jig-cli@beta`.
