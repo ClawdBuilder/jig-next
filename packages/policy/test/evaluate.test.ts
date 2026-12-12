@@ -176,7 +176,7 @@ describe("each kind of operation", () => {
         ];
         for (const file of guarded) assert.equal(judge(write(file), { config }).finalDecision, "deny", file);
         assert.equal(judge(read(company), { config }).finalDecision, "allow");
-        for (const name of ["mask", "mask-keys", "previews", "daemon", "watches"]) {
+        for (const name of ["mask", "mask-keys", "previews", "daemon", "watches", "run-streams"]) {
             assert.equal(judge(read(path.join(state, name, "a"))).finalDecision, "deny", name);
             assert.equal(judge(write(path.join(state, name, "a"))).finalDecision, "deny", name);
         }

@@ -46,7 +46,10 @@ interface Line {
     agentRole: string;
     /** The way of working this session belongs to, from `$JIG_CONDITION`. Left out when it is not set or not valid. */
     condition?: string;
+    /** The ticket's canonical key (`canonicalTicketKey`): the one a workflow set, else `$JIG_TICKET`. */
     ticket?: string;
+    /** The daemon's run this line belongs to, from `$JIG_RUN_ID`. Attributed by the environment, not proven. */
+    runId?: string;
 }
 
 export interface CallRecord extends Line {

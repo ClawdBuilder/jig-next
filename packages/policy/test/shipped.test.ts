@@ -104,9 +104,9 @@ describe("what goes on", () => {
     }
 });
 
-describe("what asks a person: Jig's own workbench and daemon", () => {
+describe("what asks a person: Jig's own workbench and daemon, and the agents it starts", () => {
     const POINTER =
-        "Jig's workbench can approve calls, and its daemon outlives this session: a person starts, stops and opens them.";
+        "Jig's workbench can approve calls, and its daemon outlives this session and starts agents: a person starts, stops and opens them.";
 
     const asked: Record<string, string> = {
         "jig serve": "jig serve",
@@ -125,6 +125,12 @@ describe("what asks a person: Jig's own workbench and daemon", () => {
         "nohup jig serve &": "jig serve",
         "sh -c 'jig-v2 ui --json'": "jig-v2 ui",
         "env JIG_STATE_DIR=/tmp/s jig daemon start": "jig daemon",
+        "jig work ABC-12": "jig work",
+        "jig work ABC-12 --repo . --prompt 'fix it'": "jig work",
+        "jig --config-dir d runs stop 0c4f3b8e-5f8a-4c1e-9d6b-1f0a2b3c4d5e": "jig runs stop",
+        "jig runs resume 0c4f3b8e-5f8a-4c1e-9d6b-1f0a2b3c4d5e": "jig runs resume",
+        "jig-v2 --json runs stop all": "jig-v2 runs stop",
+        "cd repo && jig work orders-api-7": "jig work",
     };
     for (const [command, words] of Object.entries(asked)) {
         test(command, () => {
@@ -142,6 +148,11 @@ describe("what asks a person: Jig's own workbench and daemon", () => {
         "jig help ui",
         "jig ui-tests",
         "jig --config-dir serve status",
+        "jig runs list",
+        "jig runs",
+        "jig --json runs show 0c4f3b8e-5f8a-4c1e-9d6b-1f0a2b3c4d5e",
+        "jig help work",
+        "jig workflows",
         "jigsaw serve",
         "echo jig serve",
         "git commit -m 'jig serve'",

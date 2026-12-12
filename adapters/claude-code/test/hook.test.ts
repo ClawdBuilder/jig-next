@@ -271,6 +271,32 @@ describe("handleHook before a call", () => {
     });
 });
 
+describe("handleHook in an agent the daemon started", () => {
+    const RUN = "0c4f3b8e-5f8a-4c1e-9d6b-1f0a2b3c4d5e";
+
+    test("refuses what would ask, since nobody is at a screen, and says so in the record", () => {
+        const { home, project, env, call, records } = world();
+        const outside = { file_path: path.join(home, "elsewhere.txt") };
+        assert.equal(call("Write", outside).decision, "ask");
+        env.JIG_RUN_ID = RUN;
+        env.JIG_TICKET = "abc-12";
+        assert.equal(call("Write", { file_path: path.join(project, "a.ts") }).decision, "allow");
+        const refused = call("Write", outside);
+        assert.equal(refused.decision, "deny");
+        const last = records().at(-1) ?? {};
+        assert.equal(last.decision, "deny");
+        assert.equal(last.decisionSource, "floor");
+        assert.equal(last.runId, RUN);
+        assert.equal(last.ticket, "ABC-12");
+    });
+
+    test("a malformed run id changes nothing", () => {
+        const { home, env, call } = world();
+        env.JIG_RUN_ID = "not-a-run";
+        assert.equal(call("Write", { file_path: path.join(home, "elsewhere.txt") }).decision, "ask");
+    });
+});
+
 describe("handleHook for the other events", () => {
     test("redacts after a call, and says nothing otherwise", () => {
         const { env, home, payload } = world();

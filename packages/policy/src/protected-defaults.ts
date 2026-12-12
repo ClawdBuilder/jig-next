@@ -86,12 +86,14 @@ const STATE_GUARDED = [
 /** In the state folder: the masking keys would let a reader confirm a masked value, and a preview page holds text that
  *  was never masked. `jig-core` writes today's keys to `mask`; `mask-keys` is protected with it. `daemon` holds the
  *  daemon's control socket and token: hiding the folder is what keeps a sandboxed shell from connecting, since the agent
- *  runs as the same user. A watch's saved state in `watches` is a connector's own and never masked. */
-const STATE_SECRETS = ["mask", "mask-keys", "previews", "daemon", "watches"];
+ *  runs as the same user. A watch's saved state in `watches` is a connector's own and never masked. `run-streams` holds
+ *  what each agent the daemon started wrote and was given (its whole transcript, its prompt), never masked: one ticket's
+ *  agent must not read another's. */
+const STATE_SECRETS = ["mask", "mask-keys", "previews", "daemon", "watches", "run-streams"];
 
 /** Secret state folders a long-lived process makes later (the daemon), while sandboxed commands may already be running.
  *  A sandbox hides a folder only if it is there when the sandbox is built, so these are made before it is. */
-const STATE_SECRETS_MADE_EARLY = ["daemon", "watches"];
+const STATE_SECRETS_MADE_EARLY = ["daemon", "watches", "run-streams"];
 
 /** The state folders to make before a sandbox is built. None for an empty or relative state folder: a relative one
  *  would be made in the working folder. */

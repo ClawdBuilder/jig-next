@@ -50,7 +50,7 @@ One entry point, `src/index.ts`, which names every export.
   (`webauthn.ts`), a strict CBOR reader (`cbor.ts`), `PasskeyStore` over `<stateDir>/review/passkeys.json` and
   `passkeysFile(stateDir)`, the one place that path is named (`store.ts`), and `ChallengeBook` (`challenges.ts`). The review
   connector and the gateway's workbench questions both trust that registry and no other; the runtime itself never calls it.
-- **Programs**: `execRun`, `execGit` (`exec.ts`), `resolveProgram` (`exec-resolve.ts`), `git-config-guard.ts`.
+- **Programs**: `execRun`, `execGit` (`exec.ts`), `resolveProgram` (`exec-resolve.ts`), `git-config-guard.ts` (the list of dangerous settings and `refusalFromList` are the policy package's, re-exported).
 - **Network**: `createHttp` (`http.ts`, `http-auth.ts`, `http-wire.ts`, `oauth.ts`), `createSignIn`, `createTransports`,
   `createTunnels`, the relay (`relay.ts`, `transports-section.ts`).
 - **Preview pages**: `createPreviewServer` (`preview-server.ts`, `preview-html.ts`). `open()` gives

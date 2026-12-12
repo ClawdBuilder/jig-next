@@ -29,6 +29,7 @@ export { evaluateOperation } from "./evaluate.ts";
 export type { PolicyEvalContext, PolicyEvaluation } from "./evaluate.ts";
 export { loadPolicyConfig } from "./extends.ts";
 export type { LoadedPolicyConfig, PolicyAddition, PolicyFileConfig } from "./extends.ts";
+export { isDangerousGitSetting, refusalFromList } from "./git-settings.ts";
 export { flavour } from "./path-forms.ts";
 export {
     appendPrivateLine,
@@ -76,7 +77,9 @@ export {
     oneLine,
     recordsDir,
     recordsFile,
+    runIdOf,
     summarize,
+    ticketOf,
     turnRecord,
     writeRecord,
 } from "./records.ts";

@@ -7,43 +7,15 @@
 // The check is read-only and cached by the configuration files' stat, so after the first call it costs a few stats.
 import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import type { BigIntStats } from "node:fs";
-import { isDangerousGitSetting } from "./git-settings.ts";
+import { isDangerousGitSetting, refusalFromList } from "@clawdbuilder/jig-policy";
 import path from "node:path";
+
+// The deny list and the reading of `git config --list` are the policy package's, shared with the daemon.
+export { isDangerousGitSetting, refusalFromList };
 
 /** Whether git would run a program or redirect a remote because of this key. Case does not matter, as in git. */
 export function isDangerousKey(key: string, value?: string): boolean {
     return isDangerousGitSetting(key, value);
-}
-
-/** The key as `git config --unset` takes it, quoted for a shell when it has odd characters. */
-function unsetHint(key: string): string {
-    return /^[\w.-]+$/.test(key) ? key : `'${key.replaceAll("'", "'\\''")}'`;
-}
-
-/**
- * The refusal for the first dangerous key that the local or per-worktree configuration sets, read from the output of
- * `git config --list --null --show-origin --show-scope`. Each entry there is: scope NUL origin NUL key [LF value] NUL.
- * Entries from the global and system configuration and from the command line are not the repository's, and are
- * ignored.
- */
-export function refusalFromList(listing: string, cwd: string): string | undefined {
-    const parts = listing.split("\0");
-    for (let index = 0; index + 2 < parts.length; index += 3) {
-        const scope = parts[index] as string;
-        if (scope !== "local" && scope !== "worktree") continue;
-        const entry = parts[index + 2] as string;
-        const newline = entry.indexOf("\n");
-        const key = newline < 0 ? entry : entry.slice(0, newline);
-        const value = newline < 0 ? undefined : entry.slice(newline + 1);
-        if (!isDangerousKey(key, value)) continue;
-        const origin = parts[index + 1] as string;
-        const file = origin.startsWith("file:") ? path.resolve(cwd, origin.slice(5)) : origin;
-        return (
-            `${file} sets ${key}, which would run with your credentials: ` +
-            `remove it (git config --unset ${unsetHint(key)}) or ask the user`
-        );
-    }
-    return undefined;
 }
 
 // ---- finding and caching ----------------------------------------------------------------------------------------------

@@ -48,9 +48,9 @@ Four entries (`package.json` `exports`), each naming its exports:
   denies `connect()` and `bind()` on a Unix socket in it (`network-outbound`/`network-bind` with a `unix-socket`
   filter): Seatbelt judges those as network operations, which `open` mode allows and the file denials do not cover.
 - **Secret folders that appear later are hidden from the start.** bwrap hides a secret folder only if it exists when
-  the sandbox is built, so `computeSandboxRules` first makes the state folder's `daemon` and `watches`
+  the sandbox is built, so `computeSandboxRules` first makes the state folder's `daemon`, `watches` and `run-streams`
   (`earlyStateSecretFolders` in policy) when they are absent. A command that started before the daemon did never sees
-  its socket.
+  its socket, nor a launched agent's transcript.
 - **The probe finds the programs** in system folders only (`/usr/bin`, `/bin`, `/usr/local/bin`, `/opt/homebrew/bin`),
   or where `sandbox.programs` of your own file says, and runs a smoke command with the full flag set. On WSL it checks
   that a Windows program cannot start inside.
@@ -60,7 +60,7 @@ Four entries (`package.json` `exports`), each naming its exports:
 - A private `/tmp` per sandbox (`jig-sb-<uid>-<random>` under `/tmp` on Linux, the system temp folder on macOS), mode
   0700, removed by `stop()`.
 - `<state folder>/sandbox/removed/`: what the audit moves out of the workspace.
-- `<state folder>/daemon/` and `<state folder>/watches/`, mode 0700, made by `computeSandboxRules` when absent (the state
+- `<state folder>/daemon/`, `<state folder>/watches/` and `<state folder>/run-streams/`, mode 0700, made by `computeSandboxRules` when absent (the state
   folder too, when it is absent). Nothing outside the state folder, and nothing already there is changed.
 - Runs `bwrap` or `sandbox-exec`, and the person's shell inside it. In `filtered` mode, a proxy on a Unix socket (Linux)
   or `127.0.0.1` (macOS) that resolves names and connects to the allowed hosts.

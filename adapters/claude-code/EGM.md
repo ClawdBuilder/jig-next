@@ -18,6 +18,8 @@ MCP server entry) and Jig's `AgentAdapter` for Claude Code. Parent: [root](../..
   the plugin; `skills/jig/SKILL.md` says when to use the four tools.
 - **Hook**: `handleHook(stdinText, { env?, home?, now? })` gives `{ stdout?, exitCode }`; `hook-main.ts` wraps it.
   `PreToolUse` prints a `deny` or an `ask`, and nothing for an allow, so Claude Code's own permissions still apply.
+  In an agent the daemon started (`JIG_RUN_ID` is a UUID) nobody is at a screen, so it judges with `hasUI: false`: an
+  ask becomes a `deny` (floor `no-screen`), and the record says so instead of claiming a question was asked.
   `PostToolUse` replaces `Bash` output and MCP results only when redaction changed them.
 - **Translation** (`translate.ts`): Claude Code's tools as `Operation`s, with `rawTool` always Claude Code's own name.
   `claudeDeclarations()` declares its session tools; every other tool call is unknown and asks.

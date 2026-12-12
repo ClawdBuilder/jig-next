@@ -17,6 +17,7 @@ import type {
     TurnRecord,
     Who,
 } from "@clawdbuilder/jig-protocol";
+import { canonicalTicketKey, isRunId } from "@clawdbuilder/jig-protocol";
 import { appendPrivateLine, privateDirIn, stateDir } from "./paths.ts";
 
 export type {
@@ -35,7 +36,10 @@ export type {
 
 /** What a decision line is built from. */
 export type DecisionInput = Who &
-    Omit<DecisionRecord, "id" | "kind" | "time" | "session" | "parentSession" | "agentRole" | "condition" | "ticket">;
+    Omit<
+        DecisionRecord,
+        "id" | "kind" | "time" | "session" | "parentSession" | "agentRole" | "condition" | "ticket" | "runId"
+    >;
 
 /** What `$JIG_CONDITION` may hold: 1 to 32 characters that are safe in a dashboard label and a file name. */
 const CONDITION = /^[A-Za-z0-9._-]{1,32}$/;
@@ -54,24 +58,49 @@ export function conditionProblem(env: NodeJS.ProcessEnv): string | undefined {
 }
 
 /** The fields every line starts with, whatever its kind. */
-type Header = Pick<CallRecord, "id" | "time" | "session" | "parentSession" | "agentRole" | "condition" | "ticket"> & {
+type Header = Pick<
+    CallRecord,
+    "id" | "time" | "session" | "parentSession" | "agentRole" | "condition" | "ticket" | "runId"
+> & {
     kind: RecordLine["kind"];
 };
 
+/** What `$JIG_PARENT_SESSION` may hold: a session id of up to 128 safe characters. */
+const PARENT_SESSION = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+/** What `$JIG_AGENT_ROLE` may hold: a role name, as a role policy names one. */
+const AGENT_ROLE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/;
+
+/** The daemon's run id from `$JIG_RUN_ID`, or undefined when it is not set or not a UUID. */
+export function runIdOf(env: NodeJS.ProcessEnv): string | undefined {
+    const value = env.JIG_RUN_ID;
+    return isRunId(value) ? value : undefined;
+}
+
+/** The ticket from `$JIG_TICKET`, canonical, or undefined when it is not set or not a ticket key. */
+export function ticketOf(env: NodeJS.ProcessEnv): string | undefined {
+    return canonicalTicketKey(env.JIG_TICKET);
+}
+
 /** The fields every line has. The parent session, the role and the condition come from the environment: a child agent
- *  is started with `JIG_PARENT_SESSION` and `JIG_AGENT_ROLE` set, and passes `JIG_CONDITION` on. */
+ *  is started with `JIG_PARENT_SESSION` and `JIG_AGENT_ROLE` set, and passes `JIG_CONDITION` on. An agent the daemon
+ *  started has `JIG_RUN_ID` and `JIG_TICKET`. A value that does not have its shape is ignored, so a line never carries
+ *  more than a short, plain label from the environment. A ticket the caller names wins over the environment's. */
 function header(kind: RecordLine["kind"], who: Who, now: Date, env: NodeJS.ProcessEnv): Header {
     const parent = env.JIG_PARENT_SESSION;
+    const role = env.JIG_AGENT_ROLE;
     const condition = conditionOf(env);
+    const ticket = who.ticket ?? ticketOf(env);
+    const runId = runIdOf(env);
     return {
         id: randomUUID(),
         kind,
         time: now.toISOString(),
         session: who.session,
-        ...(parent === undefined || parent === "" ? {} : { parentSession: parent }),
-        agentRole: env.JIG_AGENT_ROLE !== undefined && env.JIG_AGENT_ROLE !== "" ? env.JIG_AGENT_ROLE : "main",
+        ...(parent !== undefined && PARENT_SESSION.test(parent) ? { parentSession: parent } : {}),
+        agentRole: role !== undefined && AGENT_ROLE.test(role) ? role : "main",
         ...(condition === undefined ? {} : { condition }),
-        ...(who.ticket === undefined ? {} : { ticket: who.ticket }),
+        ...(ticket === undefined ? {} : { ticket }),
+        ...(runId === undefined ? {} : { runId }),
     };
 }
 

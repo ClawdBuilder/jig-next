@@ -28,16 +28,18 @@ One entry point, `src/index.ts`, which names every export.
   `PolicyEvalContext.origin` is who made the call, default `agent`: a rule with an origin matches only that one, and
   `sessionKey` keeps a session yes apart for each non-agent origin); `matchShipped`, `SHIPPED_RULES`
   (`shipped-match.ts`, `shipped-rules.ts`: forge writes with `gh` and `glab` are refused, and `jig` or `jig-v2` with
-  `serve`, `daemon` or `ui` asks a person, since a workbench address can answer approvals and a daemon outlives the
-  session; a rule's `valueFlags`, such as `--config-dir`, are flags whose next word is not a subcommand); `buildEnvironments` (`environments.ts`).
+  `serve`, `daemon` or `ui`, and `work`, `runs stop` or `runs resume`, asks a person, since a workbench address can
+  answer approvals, a daemon outlives the session and an agent must not start agents (`runs list` and `runs show` do not
+  ask); a rule's `valueFlags`, such as `--config-dir`, are flags whose next word is not a subcommand); `buildEnvironments` (`environments.ts`).
 - **Paths**: `defaultProtectedPaths`, `stateFolderPaths`, `earlyStateSecretFolders` (the secret state folders a sandbox
-  must find in place, `daemon` and `watches`) (`protected-defaults.ts`); `checkOperationPath`, `mergeProtected`
+  must find in place, `daemon`, `watches` and `run-streams`) (`protected-defaults.ts`); `checkOperationPath`, `mergeProtected`
   (`protected-paths.ts`; path reading in `path-forms.ts`); `RUNS_LATER` (`runs-later.ts`). The state folder's guarded names
   (no file tool writes them, in every host, with no connector loaded) include `review` (the registered passkeys and the
   reviews), `approvals` (the workbench's questions and answers): a file the agent wrote there could stand in for the
   person's yes), and `runs` (the daemon's run list). Reads stay allowed. Its secret names (no file tool reads or writes
   them, and the OS sandbox hides them) are `mask`, `mask-keys`, `previews`, `daemon` (the daemon's control socket and
-  token) and `watches` (watch state, never masked).
+  token), `watches` (watch state, never masked) and `run-streams` (what each agent the daemon started wrote and was given:
+  its transcript and prompt, never masked, so one ticket's agent cannot read another's).
 - **Folders**: `configDir`, `resolveConfigFile`, `stateDir` and the private file writers (`paths.ts`).
 - **Workflow holds** (`workflow-holds.ts`): `readWorkflowHolds(stateDir)` reads `<stateDir>/workflow-holds.json`
   (`WORKFLOW_HOLDS_FILE`, written by `connectors/workflow`), and `checkWorkflowHolds(op, ctx)` matches an operation
@@ -46,7 +48,11 @@ One entry point, `src/index.ts`, which names every export.
   from git's files for holds met at a commit (`metAt`); `workflowFolders` names the guarded folders of workflow files.
 - **Also**: `SECRET_ENV_VARS` and `isSecretEnvVar` (`secret-env.ts`), role policy and gate (`role-policy.ts`,
   `role-gate.ts`), `createRedactor` (`redact.ts`), record lines
-  (`records.ts`), renamed actions (`action-names.ts`).
+  (`records.ts`: every line's header takes `runId` from `$JIG_RUN_ID` and `ticket` from `$JIG_TICKET` (canonical; a
+  ticket the caller names wins), `parentSession` and `agentRole` from `$JIG_PARENT_SESSION` and `$JIG_AGENT_ROLE`, each
+  only when it has its shape; `runIdOf` and `ticketOf` read the first two), renamed actions (`action-names.ts`).
+- **Git settings** (`git-settings.ts`): `isDangerousGitSetting` and `refusalFromList`, the one list of repository git
+  settings that run a program or redirect a remote. Pure; the runtime and the daemon read the configuration and ask.
 
 ## Invariants
 
