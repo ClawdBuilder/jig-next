@@ -10,14 +10,18 @@ import type { DaemonErrorCode, DaemonMethod, DaemonReply } from "./wire.ts";
 
 /** How long a connection may stay without finishing its request. */
 const IDLE_MS = 10_000;
+/** How long a request may take once it is in: starting an agent checks the checkout and the agent first. */
+const HANDLING_MS = 60_000;
 const MAX_CONNECTIONS = 16;
 
 export class ControlError extends Error {
     readonly code: DaemonErrorCode;
+    readonly reason: string | undefined;
 
-    constructor(code: DaemonErrorCode, message: string) {
+    constructor(code: DaemonErrorCode, message: string, reason?: string) {
         super(message);
         this.code = code;
+        this.reason = reason;
     }
 }
 
@@ -46,7 +50,12 @@ async function answer(handlers: ControlHandlers, token: string, line: string): P
         return { id: request.id, ok: true, result: await handlers[request.method](request.params ?? {}) };
     } catch (error) {
         const code = error instanceof ControlError ? error.code : "failed";
-        return { id: request.id, ok: false, error: { code, message: (error as Error).message } };
+        const reason = error instanceof ControlError ? error.reason : undefined;
+        return {
+            id: request.id,
+            ok: false,
+            error: { code, message: (error as Error).message, ...(reason === undefined ? {} : { reason }) },
+        };
     }
 }
 
@@ -76,6 +85,7 @@ export function listenControl(
             const line = lines[0];
             if (line === undefined || handled) return;
             handled = true;
+            connection.setTimeout(HANDLING_MS);
             void answer(handlers, token, line).then((reply) => {
                 if (!reply.ok && reply.error.code === "unauthorized") onProblem("a control request with a wrong token");
                 connection.end(encodeLine(reply));

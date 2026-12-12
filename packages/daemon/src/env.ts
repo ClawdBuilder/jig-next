@@ -11,6 +11,9 @@ const KEEP = new Set([
     "LOGNAME",
     "LANG",
     "TZ",
+    // The person's own temporary folder and login shell, which the agents the daemon starts are given (run-env.ts).
+    "TMPDIR",
+    "SHELL",
     "PASSWORD_STORE_DIR",
     "GNUPGHOME",
     "SSH_AUTH_SOCK",
@@ -28,7 +31,7 @@ const KEEP_PREFIXES = ["LC_", "XDG_", "JIG_"];
 const NEVER = /^(?:NODE_|LD_|DYLD_|BROWSER$|GPG_TTY$)/;
 
 /** True when `child` is `folder` or inside it. */
-function inside(child: string, folder: string): boolean {
+export function inside(child: string, folder: string): boolean {
     const relative = path.relative(folder, child);
     return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
 }

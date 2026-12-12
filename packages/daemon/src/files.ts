@@ -11,11 +11,11 @@
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import path from "node:path";
 
-export { DEFAULT_SPILL_DAYS, isPort, parseDaemonSection } from "./config.ts";
-export type { DaemonSettings } from "./config.ts";
+export { DEFAULT_RUN_SETTINGS, DEFAULT_SPILL_DAYS, isPort, parseDaemonSection, runSettingsOf } from "./config.ts";
+export type { DaemonSettings, RunSettings } from "./config.ts";
 
-/** The version of the control protocol. A client refuses a daemon that speaks another. */
-export const DAEMON_PROTOCOL = 1;
+/** The version of the control protocol. A client refuses a daemon that speaks another. 2: the `runs.*` methods. */
+export const DAEMON_PROTOCOL = 2;
 export const DAEMON_DIR = "daemon";
 /** The longest a Unix socket's path may be, the terminating NUL left out: `sun_path` is 104 bytes on macOS and the BSDs,
  *  108 on Linux. */

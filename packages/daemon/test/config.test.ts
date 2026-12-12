@@ -1,7 +1,7 @@
 // The `daemon` section of jig.json: its three settings, their defaults, and every other key refused.
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { DEFAULT_SPILL_DAYS, parseDaemonSection } from "../src/config.ts";
+import { DEFAULT_RUN_SETTINGS, DEFAULT_SPILL_DAYS, parseDaemonSection, runSettingsOf } from "../src/config.ts";
 
 describe("the daemon section", () => {
     test("left out, the port is the system's pick, spills keep 14 days and records are never deleted", () => {
@@ -30,7 +30,7 @@ describe("the daemon section", () => {
             maintenance: { spillDays: 0, recordDays: 1.5, keepSecrets: "hunter2" },
         });
         assert.deepEqual(problems, [
-            'daemon: "host" is not a setting of the daemon (port, maintenance)',
+            'daemon: "host" is not a setting of the daemon (port, maintenance, runs)',
             "daemon.port must be a whole number from 0 to 65535",
             'daemon.maintenance: "keepSecrets" is not a setting of the daemon (spillDays, recordDays)',
             "daemon.maintenance.spillDays must be a whole number of days from 1 to 3650",
@@ -39,5 +39,28 @@ describe("the daemon section", () => {
         assert.ok(problems.every((problem) => !problem.includes("hunter2") && !problem.includes("0.0.0.0")));
         assert.deepEqual(parseDaemonSection("on").problems, ["daemon must be an object"]);
         assert.deepEqual(parseDaemonSection({ maintenance: [] }).problems, ["daemon.maintenance must be an object"]);
+    });
+
+    test("runs: one at a time, 512 MiB of output and 14 days of it unless set, within their bounds", () => {
+        assert.deepEqual(runSettingsOf(parseDaemonSection({}).settings), {
+            maxConcurrent: 1,
+            streamCapMiB: 512,
+            streamDays: 14,
+        });
+        assert.deepEqual(DEFAULT_RUN_SETTINGS, { maxConcurrent: 1, streamCapMiB: 512, streamDays: 14 });
+        const set = parseDaemonSection({ runs: { maxConcurrent: 2, streamCapMiB: 64, streamDays: 3 } });
+        assert.deepEqual(set.problems, []);
+        assert.deepEqual(set.settings.runs, { maxConcurrent: 2, streamCapMiB: 64, streamDays: 3 });
+        const wrong = parseDaemonSection({
+            runs: { maxConcurrent: 9, streamCapMiB: 0, streamDays: 1.5, parallel: true },
+        });
+        assert.deepEqual(wrong.problems, [
+            'daemon.runs: "parallel" is not a setting of the daemon (maxConcurrent, streamCapMiB, streamDays)',
+            "daemon.runs.maxConcurrent must be a whole number from 1 to 8",
+            "daemon.runs.streamCapMiB must be a whole number of MiB from 1 to 4096",
+            "daemon.runs.streamDays must be a whole number of days from 1 to 3650",
+        ]);
+        assert.deepEqual(wrong.settings.runs, DEFAULT_RUN_SETTINGS);
+        assert.deepEqual(parseDaemonSection({ runs: 2 }).problems, ["daemon.runs must be an object"]);
     });
 });

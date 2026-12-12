@@ -7,11 +7,21 @@ import { lstatSync } from "node:fs";
 import { connect } from "node:net";
 import { daemonFileStatus, daemonPaths, NONCE, pidAlive, readPrivateText } from "./files.ts";
 import type { DaemonState } from "./files.ts";
-import { encodeLine, isHelloReply, LineReader, parseReply } from "./wire.ts";
-import type { DaemonMethod, HelloReply, MintParams, ReplyFor } from "./wire.ts";
+import { DAEMON_PROTOCOL, encodeLine, isHelloReply, LineReader, methodTimeoutMs, parseReply } from "./wire.ts";
+import type { DaemonMethod, HelloReply, MintParams, ReplyFor, RunResumeParams, RunStartParams } from "./wire.ts";
 
 export { DAEMON_PROTOCOL } from "./wire.ts";
-export type { HelloReply, MaintenanceReport, MintReply, StatusReply, StopReply } from "./wire.ts";
+export type {
+    HelloReply,
+    MaintenanceReport,
+    MintReply,
+    RunListEntry,
+    RunListReply,
+    RunResumeParams,
+    RunStartParams,
+    StatusReply,
+    StopReply,
+} from "./wire.ts";
 
 export type DaemonClientErrorCode =
     /** No daemon runs: no `state.json`, or its process is gone. */
@@ -25,17 +35,22 @@ export type DaemonClientErrorCode =
     /** Something answers on the socket that is not the daemon `state.json` names. */
     | "wrong-daemon"
     /** The daemon refused or failed the request. */
-    | "refused";
+    | "refused"
+    /** The daemon speaks an older protocol: it has no runs. */
+    | "outdated";
 
 export class DaemonClientError extends Error {
     readonly code: DaemonClientErrorCode;
     readonly pid: number | undefined;
+    /** Why a run was refused, as a short code (`ticket-busy`, `dirty`, ...). */
+    readonly reason: string | undefined;
 
-    constructor(code: DaemonClientErrorCode, message: string, pid?: number) {
+    constructor(code: DaemonClientErrorCode, message: string, pid?: number, reason?: string) {
         super(message);
         this.name = "DaemonClientError";
         this.code = code;
         this.pid = pid;
+        this.reason = reason;
     }
 }
 
@@ -55,6 +70,23 @@ export interface DaemonClient {
     stop(): Promise<ReplyFor["stop"]>;
     /** A fresh one-time address, opened in the browser by the daemon unless `open` is false. */
     mintBootUrl(params: MintParams): Promise<ReplyFor["mint-boot-url"]>;
+    /** The agents the daemon starts. Check `runsProblem(hello)` first: a daemon of protocol 1 has none. */
+    runs: RunsClient;
+}
+
+export interface RunsClient {
+    /** Answers once the agent's process is started (`starting`); `get` says when it runs governed. */
+    start(params: RunStartParams): Promise<ReplyFor["runs.start"]>;
+    list(params?: { limit?: number }): Promise<ReplyFor["runs.list"]>;
+    get(runId: string): Promise<ReplyFor["runs.get"]>;
+    stop(runId: string): Promise<ReplyFor["runs.stop"]>;
+    resume(params: RunResumeParams): Promise<ReplyFor["runs.resume"]>;
+}
+
+/** Why this daemon cannot run agents for this client, in words a person acts on, or undefined. */
+export function runsProblem(hello: HelloReply): string | undefined {
+    if (hello.protocol === DAEMON_PROTOCOL && (hello.methods ?? []).includes("runs.start")) return undefined;
+    return `the running daemon is jig ${hello.cliVersion} (protocol ${hello.protocol}). Run \`jig daemon restart\`: running agents keep running`;
 }
 
 function checkFiles(stateDir: string): string | undefined {
@@ -127,7 +159,12 @@ function request<M extends DaemonMethod>(
                 } else if (reply.ok) finish(undefined, reply.result);
                 else
                     finish(
-                        new DaemonClientError("refused", `the daemon refused ${method}: ${reply.error.message}`, pid),
+                        new DaemonClientError(
+                            "refused",
+                            `the daemon refused ${method}: ${reply.error.message}`,
+                            pid,
+                            reply.error.reason,
+                        ),
                     );
             }
         });
@@ -175,7 +212,7 @@ export async function connectDaemon(stateDir: string, options: ClientOptions = {
         );
     }
     const call = (method: DaemonMethod, params?: Record<string, unknown>): Promise<unknown> =>
-        request(paths.socket, token, method, params, timeoutMs, state.pid);
+        request(paths.socket, token, method, params, methodTimeoutMs(method, timeoutMs), state.pid);
     const hello = await call("hello");
     if (!isHelloReply(hello) || hello.nonce !== state.nonce || hello.pid !== state.pid) {
         throw new DaemonClientError(
@@ -190,6 +227,13 @@ export async function connectDaemon(stateDir: string, options: ClientOptions = {
         status: () => call("status") as Promise<ReplyFor["status"]>,
         stop: () => call("stop") as Promise<ReplyFor["stop"]>,
         mintBootUrl: (params) => call("mint-boot-url", { open: params.open }) as Promise<ReplyFor["mint-boot-url"]>,
+        runs: {
+            start: (params) => call("runs.start", { ...params }) as Promise<ReplyFor["runs.start"]>,
+            list: (params = {}) => call("runs.list", { ...params }) as Promise<ReplyFor["runs.list"]>,
+            get: (runId) => call("runs.get", { runId }) as Promise<ReplyFor["runs.get"]>,
+            stop: (runId) => call("runs.stop", { runId }) as Promise<ReplyFor["runs.stop"]>,
+            resume: (params) => call("runs.resume", { ...params }) as Promise<ReplyFor["runs.resume"]>,
+        },
     };
 }
 

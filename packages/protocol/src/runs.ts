@@ -59,6 +59,10 @@ export interface RunRecord {
     readonly agentSessionId?: string;
     /** The run this one resumed. */
     readonly resumedFrom?: string;
+    /** The branch the checkout was on when the run started; a resume on the same branch may find it changed. */
+    readonly branch?: string;
+    /** Lines of the agent's output too long to read, passed over. */
+    readonly skippedLines?: number;
     readonly exitCode?: number;
     readonly exitSignal?: string;
     /** Why a run ended other than by finishing, in a short code: `stopped`, `stream-cap`, `no-init`,
