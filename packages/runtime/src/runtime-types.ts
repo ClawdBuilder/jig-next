@@ -4,6 +4,7 @@ import type {
     ApprovalKind,
     CallOriginName,
     ConnectorModule,
+    ConnectorProbeTarget,
     Decision,
     EnforcedBy,
     EngineTool,
@@ -56,6 +57,8 @@ export interface RuntimeOptions {
     sandbox?: SandboxProvider;
     /** How long `stop()` waits for the connectors to close. Default: `CLOSE_GRACE_MS` (5 seconds). */
     closeGraceMs?: number;
+    /** How long `probe()` waits for a connection test. Default: `PROBE_TIMEOUT_MS` (20 seconds). */
+    probeTimeoutMs?: number;
     /** Asks the person. Anything but `allow` or `allow-session` refuses the call. A preview page's `waitForAnswer` fits. */
     askApproval?(request: ApprovalRequest, signal: AbortSignal): Promise<ApprovalDecision | PreviewAnswer>;
 }
@@ -122,6 +125,17 @@ export interface ExecuteResult {
     facts?: Facts;
 }
 
+/** What a connection test found, as the person is told: cleaned like any result and at most 500 characters each. */
+export interface ConnectorProbeOutcome {
+    ok: boolean;
+    summary: string;
+    detail?: string;
+    /** The Jig environment the test was judged in. Left out when the test never got as far as naming one. */
+    environment?: string;
+    /** From the ask to the answer. */
+    ms: number;
+}
+
 export interface Runtime {
     readonly api: JigApi;
     readonly config: LoadedPolicyConfig;
@@ -138,6 +152,13 @@ export interface Runtime {
     assess(request: ExecuteRequest): Promise<Assessment>;
     /** Judges, asks about, runs, cleans and records one call. Never rejects for what a tool or a rule does. */
     executeCall(request: ExecuteRequest): Promise<ExecuteResult>;
+    /**
+     * Tests one saved connection for a person (the workbench's "Test connection"). It is judged as a read call in the
+     * connection's environment with the origin "person" and no screen, run with a time limit, cleaned, and recorded as
+     * one line. Never rejects: a connector with no test, a name that is not configured, a refusal and a failure each
+     * come back as `ok: false` with words a person can read.
+     */
+    probe(connector: string, target: ConnectorProbeTarget): Promise<ConnectorProbeOutcome>;
     /** Closes the preview pages and every registered connector (`ConnectorModule.close`), waiting for them at most
      *  `closeGraceMs`. Only the first call does it; a later one gives the same promise. */
     stop(): Promise<void>;

@@ -57,7 +57,7 @@ export interface MongoTool {
 }
 
 /** The section as Jig loaded it. Read on every call, so a configuration change applies. */
-function requiredSettings(jig: JigApi): MongoSettings {
+export function requiredSettings(jig: JigApi): MongoSettings {
     const settings = settingsOf(jig.config.section("mongo"));
     // There but failing its check: say what is wrong, not that it is missing.
     if (settings === undefined) throw new NotConfiguredError(notSetUpMessage(jig.config.problems("mongo")[0]));

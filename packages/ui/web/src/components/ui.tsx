@@ -97,12 +97,16 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
   );
 }
 
-export function ErrorNote({ message }: { message: string | undefined }) {
+/** An error in the deny pair; `detail`, when there is one, is a second line under the message. */
+export function ErrorNote({ message, detail }: { message: string | undefined; detail?: string | undefined }) {
   if (message === undefined) return null;
   return (
     <div className="note-deny" role="alert">
       <Icon name="alert" size={16} />
-      <span>{message}</span>
+      <span>
+        {message}
+        {detail === undefined ? null : <span className="note-more">{detail}</span>}
+      </span>
     </div>
   );
 }

@@ -41,11 +41,13 @@ export {
 export type { WebAuthnFailure } from "./passkey/webauthn.ts";
 export { createRelay, RELAY_PROTOCOL, RelayAnswerError, relayHealth, relayRequest } from "./relay.ts";
 export type { RelayDeps, RelayHttp } from "./relay.ts";
+export { PROBE_TIMEOUT_MS } from "./probe.ts";
 export { CLOSE_GRACE_MS, createRuntime } from "./runtime.ts";
 export type {
     ApprovalAnswer,
     ApprovalRequest,
     Assessment,
+    ConnectorProbeOutcome,
     ExecuteRequest,
     ExecuteResult,
     Runtime,

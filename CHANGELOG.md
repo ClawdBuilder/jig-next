@@ -30,6 +30,12 @@ Every change that matters to someone using Jig is written here. Versions follow 
   services, and the settings not already shown under a plain label, with a small "yours" tag on the values that are yours. Secrets are
   still only looked at, never resolved or shown, and nothing on the page writes. `jig ui` now also sends the defined
   environments with their kind and whether results are masked.
+- A saved Jira, Mongo or log-store connection now has a **Test connection** button on its page. It asks the connection one
+  small question that only reads (who is signed in, a ping and a list of collections, a count of the last minute's log
+  lines), through the same sign-in and route an agent's call would use, and shows what it found, how long it took and
+  when. Jig judges it as a read in the connection's environment and records it as a call by `person` (a rule may name
+  that origin); a refusal by Jig's rules or a connector with no test is said in plain words. It runs
+  in `jig-gateway --probe`, which `jig ui` and `jig serve` start for the test, one at a time and for at most 30 seconds.
 
 ## 0.2.0-beta.1 — 2026-12-11
 

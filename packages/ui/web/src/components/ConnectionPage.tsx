@@ -1,14 +1,17 @@
 // One connection's page, opened from its card: how it connects, a log store's environments, a Mongo connection's read limits and
-// services, then every setting with its label and where it came from. The page only looks; a change is made in jig.json, which is
-// why it ends with the command that checks the file and offers no control that writes.
+// services, then every setting with its label and where it came from. The page only looks, and can ask the connection one small
+// question that reads ("Test connection"); a change is made in jig.json, which is why it ends with the command that checks the file
+// and offers no control that writes.
 import { useMemo } from "react";
 import type { ReactNode } from "react";
 import type { UiStatus } from "../../../src/types.ts";
 import { cardsOf } from "../connection-cards.ts";
 import type { ConnectionCard, EnvironmentRow, InfoLine, SettingLine } from "../connection-cards.ts";
 import { kindWord, YOURS_TAG } from "../connection-labels.ts";
+import type { ConnectionTests } from "../connection-tests.ts";
 import type { Loaded } from "../hooks.ts";
 import { ConnectionTile, Parts, SecretState } from "./ConnectionParts.tsx";
+import { TestConnection } from "./ConnectionTest.tsx";
 import { CopyCommand, Chip, Empty, ErrorNote, Loading } from "./ui.tsx";
 
 function BackLink({ onBack }: { onBack: () => void }) {
@@ -154,7 +157,17 @@ function Details({ card, doctor }: { card: ConnectionCard; doctor: string }) {
   );
 }
 
-export function ConnectionPage({ status, id, onBack }: { status: Loaded<UiStatus>; id: string; onBack: () => void }) {
+export function ConnectionPage({
+  status,
+  id,
+  tests,
+  onBack,
+}: {
+  status: Loaded<UiStatus>;
+  id: string;
+  tests: ConnectionTests;
+  onBack: () => void;
+}) {
   const data = status.data;
   const connections = data?.connections;
   const card = useMemo(() => (connections === undefined ? undefined : cardsOf(connections).find((one) => one.id === id)), [connections, id]);
@@ -173,6 +186,7 @@ export function ConnectionPage({ status, id, onBack }: { status: Loaded<UiStatus
             </div>
           </div>
         )}
+        {card?.testable === true ? <TestConnection id={card.id} tests={tests} /> : null}
       </header>
       <div className="view-body">
         {status.error === undefined ? null : <ErrorNote message={status.error} />}

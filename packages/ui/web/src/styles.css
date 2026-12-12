@@ -214,6 +214,7 @@ code, kbd, .mono { font-family: var(--mono); letter-spacing: 0; }
   padding: 10px 12px;
 }
 .note-deny .icon { margin-top: 2px; }
+.note-more { display: block; font-size: 13px; margin-top: 2px; }
 .empty { padding: 56px 24px; text-align: center; }
 .empty-title { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; margin: 0; }
 .empty-text { color: var(--muted); font-size: 14px; margin: 6px auto 0; max-width: 46ch; }
@@ -588,6 +589,11 @@ code, kbd, .mono { font-family: var(--mono); letter-spacing: 0; }
 .conn-table th { border-bottom: 1px solid var(--line-strong); color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.12em; padding: 6px 16px 6px 0; text-align: left; text-transform: uppercase; white-space: nowrap; }
 .conn-table td { border-bottom: 1px solid var(--line); font-family: var(--mono); letter-spacing: 0; overflow-wrap: anywhere; padding: 8px 16px 8px 0; vertical-align: top; }
 .conn-table td.conn-kind { font-family: var(--sans); font-size: 13px; letter-spacing: -0.005em; }
+/* Test connection: the button, then what the last test found under it. The tick is the one use of the allow tone: the person asked, and it worked. */
+.conn-test { align-items: flex-start; display: flex; flex-direction: column; gap: 10px; max-width: 720px; }
+.conn-test .note-deny { margin: 0; }
+.conn-test-result { align-items: center; display: flex; flex-wrap: wrap; font-size: 13.5px; gap: 4px 8px; margin: 0; }
+.conn-test-ok { color: var(--allow); display: inline-flex; }
 .conn-footnote { color: var(--muted); font-size: 13px; margin: 32px 0 0; max-width: 1180px; }
 .conn-footnote .cmd { margin: 0 2px; vertical-align: middle; }
 .conn-note { color: var(--muted); font-size: 13px; margin: 8px 0 0; }

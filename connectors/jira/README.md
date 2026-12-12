@@ -4,6 +4,8 @@
 and **Jira Cloud**. Text is Jira wiki markup. Reads run at once. Every write asks, and shows the text as Jira will
 render it. In Claude Code the tool is `mcp__plugin_jig_gateway__jira`.
 
+A saved Jira connection can be tested from the workbench's **Test connection** button: one read of who is signed in, judged and recorded like any read.
+
 ## Actions
 
 | Reads | Writes |

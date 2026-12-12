@@ -5,6 +5,8 @@ and writes in test environments after a preview. Jig decides each call by enviro
 environment asks with a preview, and every write to production is denied. What the agent may see is set by an allow list
 or a deny list. In Claude Code the tool is `mcp__plugin_jig_gateway__mongo`.
 
+A saved Mongo connection can be tested from the workbench's **Test connection** button: a ping and a list of the collections of one database, judged and recorded like any read.
+
 ## Actions
 
 | Group | Action | Kind | What it does |

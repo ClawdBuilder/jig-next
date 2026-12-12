@@ -14,6 +14,12 @@ and configuration. Parent: [root](../../EGM.md).
 - `createMongoConnector(options?)`: the connector (`name` `mongo`, tool `mongo`, section `mongo`, `skillsDir`
   `skills/`, `close`). Make one for each runtime: `register(api)` keeps that runtime's API for `preview` and the routes,
   and a second runtime is refused. `options` are for tests (the driver seam, the session's timers, the deadline).
+- **`probe`** (`probe.ts`, `createMongoProbe(options)`): the workbench's "Test connection" for one `mongo.connections` entry. It needs the
+  environment (`mongo:staging` is `staging`); `cluster` is optional. It opens the connection as a call does (the same secrets,
+  SSH forward or tunnel) in a session of its own, sends `{ ping: 1 }` (`Backend.ping`), lists the collections of the first
+  database the connection names (`services`, else the allow list), and closes in `finally`: "Connected in <ms> ms. <n>
+  collections in <db>." It never calls `listDatabases`, which fails for a user of one database, and judges as a read in the
+  connection's environment.
 - `close()` ends the connections and the SSH forwards; after it no connection is opened again. The runtime calls it from
   `stop()`.
 - `MONGO_VERSION`, `MONGO_ACTIONS`, `validateMongoSection(raw)`, `readMongo(raw)`, `settingsOf(raw)`, and the types of
@@ -69,7 +75,8 @@ private key for an SSH forward, in a private temporary folder, removed when the 
 
 ## Verification
 
-- Run: `npm test` (includes `connectors/mongo/test/*.test.ts`, with a fake database and a fake `ssh`)
+- Run: `npm test` (includes `connectors/mongo/test/*.test.ts`, with a fake database and a fake `ssh`; `probe.test.ts` is the
+  connection test)
 - Run: `npm run check`
 - `test/integration.test.ts` runs every action against a real MongoDB only when `JIG_TEST_MONGO_URI` is set, and is
   skipped otherwise.

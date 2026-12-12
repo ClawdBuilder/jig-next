@@ -8,6 +8,8 @@
 
 It never changes anything and never asks. In Claude Code it is `mcp__plugin_jig_gateway__logs`.
 
+A saved log store can be tested from the workbench's **Test connection** button: one count of the last minute's lines in an environment, judged and recorded like any read.
+
 ## Actions
 
 | Action | What it does |

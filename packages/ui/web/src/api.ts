@@ -2,7 +2,7 @@
 // the fragment is wiped at once, and the token is swapped for a session token (`POST /api/session`) that is kept in this
 // tab's `sessionStorage` and sent as `Authorization: Bearer` on every request. No cookie is used. The live stream is
 // read with `fetch` too, since `EventSource` cannot send that header.
-import type { UiApprovalAnswer, UiApprovals, UiSection } from "../../src/types.ts";
+import type { UiApprovalAnswer, UiApprovals, UiConnectionTest, UiSection } from "../../src/types.ts";
 
 const SESSION_KEY = "jig-ui-session";
 const BOOT_FRAGMENT = /^#t=([A-Za-z0-9_-]{43})$/;
@@ -78,11 +78,10 @@ function forget(): void {
 const authorization = (): Record<string, string> => (session === undefined ? {} : { Authorization: `Bearer ${session}` });
 
 /**
- * GETs an API path as JSON. A 401 forgets the session: the server was restarted, or it was never good. A good answer
- * whose body is not a JSON object (cut short, say) is an error too, never an empty object the views would read as data.
+ * The JSON object a response carried. A 401 forgets the session: the server was restarted, or it was never good. A good
+ * answer whose body is not a JSON object (cut short, say) is an error too, never an empty object the views would read as data.
  */
-export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(path, { headers: authorization(), credentials: "omit", cache: "no-store", signal });
+async function jsonOf<T>(response: Response): Promise<T> {
   const body: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
     if (response.status === 401) forget();
@@ -93,6 +92,33 @@ export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T>
     throw new ApiError(response.status, "The server's answer could not be read. Reload the page to try again.");
   }
   return body as T;
+}
+
+/** GETs an API path as JSON; see `jsonOf` for what counts as an answer. */
+export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  return jsonOf<T>(await fetch(path, { headers: authorization(), credentials: "omit", cache: "no-store", signal }));
+}
+
+/** POSTs `body` as JSON to an API path and gives the JSON object answered; a refusal rejects with an `ApiError`. */
+export async function postJson<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { ...authorization(), "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    credentials: "omit",
+    cache: "no-store",
+    signal,
+  });
+  return jsonOf<T>(response);
+}
+
+/**
+ * Asks the server to test one saved connection, by the id of its card. The test reads one small thing and changes nothing;
+ * it can take as long as the connection takes to answer, which the server bounds. Rejects with an `ApiError`: 404 (this
+ * workbench cannot test), 409 (another test is running), 400 (not a connection), 401 (signed out).
+ */
+export function testConnectionById(id: string, signal?: AbortSignal): Promise<UiConnectionTest> {
+  return postJson<UiConnectionTest>("/api/connections/test", { id }, signal);
 }
 
 /** The questions that wait for the person here, and how many passkeys are registered. A 404 means this host has no approvals. */

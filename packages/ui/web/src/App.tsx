@@ -6,6 +6,7 @@ import type { WorkbenchQuestion } from "@clawdbuilder/jig-protocol";
 import type { UiOverview, UiSection, UiStatus, UiTickets } from "../../src/types.ts";
 import { useAnswers, useApprovals } from "./approvals.ts";
 import { getJson, listen, startSession } from "./api.ts";
+import { useConnectionTests } from "./connection-tests.ts";
 import type { StreamState } from "./api.ts";
 import { ActivityView } from "./components/ActivityView.tsx";
 import { AnswerContext } from "./components/ApprovalRow.tsx";
@@ -88,6 +89,8 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
   const waiting = useMemo(() => waitingQuestions(approvals, Date.now()), [approvals]);
   const answers = useAnswers(waiting, fetched, revisions.approvals);
   const announcement = useAnnouncement(waiting);
+  // Kept here, so the last test of each connection is still there when its page is opened again.
+  const connectionTests = useConnectionTests();
   useEffect(() => {
     document.title = pageTitle(waiting.length);
   }, [waiting.length]);
@@ -155,7 +158,7 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
             />
           ) : null}
           {view.kind === "connection" ? (
-            <ConnectionPage status={status} id={view.id} onBack={() => go({ kind: "connections" })} />
+            <ConnectionPage status={status} id={view.id} tests={connectionTests} onBack={() => go({ kind: "connections" })} />
           ) : null}
           {view.kind === "plugins" ? (
             <PluginsView

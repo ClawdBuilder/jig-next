@@ -4,6 +4,7 @@
 import type { ConnectorModule, ConnectorSectionSpec, JigApi } from "@clawdbuilder/jig-protocol";
 import { fileURLToPath } from "node:url";
 import { LOGS_METHODS, LOGS_SETUP } from "./onboarding.ts";
+import { createLogsProbe } from "./probe.ts";
 import { createLogsTool } from "./tool.ts";
 import { validateLogsSection } from "./validate.ts";
 
@@ -31,6 +32,7 @@ export function createLogsConnector(): ConnectorModule {
         tools: [createLogsTool(registered)],
         sections: [logsSection],
         skillsDir: fileURLToPath(new URL("../skills", import.meta.url)),
+        probe: createLogsProbe(),
         register(given) {
             // A second runtime would have its calls judged by the first one's settings, and so by the wrong environment.
             if (api !== undefined && api !== given) {

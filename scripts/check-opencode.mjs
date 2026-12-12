@@ -284,6 +284,40 @@ async function checkGateway(gatewayFile, { env, cwd, configDir }) {
     return names;
 }
 
+/**
+ * `dist/jig-gateway.mjs --probe`, as the workbench's "Test connection" starts it: one JSON request on standard input, one
+ * JSON line on standard output, status 0 whatever the answer. Nothing here is set up to answer yes (no Mongo section, no
+ * network), so it checks the program that is shipped: it starts without MCP or a sandbox, names the connector, and
+ * keeps to one clean line.
+ */
+function checkProbe(gatewayFile, { env, cwd, configDir }) {
+    const ask = (input) => {
+        const result = spawnSync(process.execPath, [gatewayFile, "--probe", "--config-dir", configDir], {
+            cwd,
+            env,
+            input,
+            encoding: "utf8",
+            timeout: 60_000,
+        });
+        if (result.status !== 0) throw new Error(`jig-gateway --probe exited ${result.status}: ${result.stderr}`);
+        const lines = result.stdout.split("\n").filter((line) => line !== "");
+        if (lines.length !== 1) throw new Error(`jig-gateway --probe printed ${lines.length} lines: ${result.stdout}`);
+        return JSON.parse(lines[0]);
+    };
+    const mongo = ask(JSON.stringify({ connector: "mongo", environment: "staging" }));
+    if (mongo.ok !== false || !/mongo/.test(mongo.summary)) {
+        throw new Error(`a Mongo test with no section did not name mongo: ${JSON.stringify(mongo)}`);
+    }
+    const other = ask(JSON.stringify({ connector: "nothing" }));
+    if (other.ok !== false || other.summary !== "This connection cannot be tested.") {
+        throw new Error(`a test of a connector with no probe said: ${JSON.stringify(other)}`);
+    }
+    const bad = ask("{ not json");
+    if (bad.ok !== false || !/not understood/.test(bad.summary)) {
+        throw new Error(`a request that is not JSON said: ${JSON.stringify(bad)}`);
+    }
+}
+
 /** The child: loads the plugin as OpenCode would and drives its hooks. It prints one JSON line with what it saw. */
 const CHILD = `
 import path from "node:path";
@@ -523,12 +557,13 @@ async function main() {
         const plugin = path.join(pkgDir, PLUGIN);
         const listens = await checkProxy(path.join(pkgDir, PROXY), env);
         const tools = await checkGateway(gateway, { env, cwd, configDir });
+        checkProbe(gateway, { env, cwd, configDir });
         const shimPath = path.join(xdgConfig, "opencode", "jig-sh");
         writeShim(shimPath, path.join(pkgDir, SHIM));
         const { records, shellVerdict } = checkPlugin(plugin, { env, cwd, home, stateDir, shimPath });
         const kib = (file) => (statSync(file).size / 1024).toFixed(1);
         console.log(
-            `ok: packed @clawdbuilder/jig-opencode (plugin ${kib(plugin)} KiB, gateway ${kib(gateway)} KiB; proxy on a ${listens}; tools: ${tools.join(", ")}; ${shellVerdict}; ${records} plugin decisions)`,
+            `ok: packed @clawdbuilder/jig-opencode (plugin ${kib(plugin)} KiB, gateway ${kib(gateway)} KiB; proxy on a ${listens}; tools: ${tools.join(", ")}; --probe answers; ${shellVerdict}; ${records} plugin decisions)`,
         );
     } catch (error) {
         failed = true;

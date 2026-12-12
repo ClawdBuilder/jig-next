@@ -81,6 +81,36 @@ export interface ConnectorSectionSpec {
     readonly setup?: OnboardingSetup;
 }
 
+/** What a probe is asked to test. A connector reads the parts it needs and ignores the rest. */
+export interface ConnectorProbeTarget {
+    /** The Jig environment of one connection (a Mongo connection, a log environment). */
+    environment?: string;
+    /** One of the several connections an environment has, when it has several. */
+    cluster?: string;
+}
+
+/** What a probe found. `summary` is one line a person reads on the page; `detail` may add more. The runtime cleans both
+ *  (redacts, masks where the environment masks, cuts) before anyone sees them, so a probe still holds no secret. */
+export interface ConnectorProbeResult {
+    ok: boolean;
+    summary: string;
+    detail?: string;
+}
+
+/**
+ * How a connector tests a saved connection: one small read that shows the connection works, which a person asks for in
+ * the workbench ("Test connection"). The runtime judges it like a read tool call in `environment()`, then runs it with a
+ * timeout, cleans what it says and writes one record line for it. It must only read, and must close what it opens.
+ */
+export interface ConnectorProbe {
+    /** The tool name the probe is judged and recorded as (the connector's tool, such as "jira"). */
+    readonly tool: string;
+    /** The Jig environment the probe reads in, so that policy judges it like a read there. Throws a plain Error when the
+     *  target names nothing that is configured. */
+    environment(target: ConnectorProbeTarget, api: JigApi): string;
+    run(target: ConnectorProbeTarget, api: JigApi, signal: AbortSignal): Promise<ConnectorProbeResult>;
+}
+
 /** A connector as data: the tools, sections, skills and skill overlays it brings, for a host of any agent to register. */
 export interface ConnectorModule {
     readonly name: string;
@@ -91,6 +121,8 @@ export interface ConnectorModule {
     readonly skillsDir?: string;
     /** The folder that holds the connector's skill overlays. */
     readonly overlaysDir?: string;
+    /** How a saved connection of this connector is tested from the workbench. Left out: it cannot be tested. */
+    readonly probe?: ConnectorProbe;
     /** For what the fields above cannot say, such as a kind of watch. */
     register?(api: JigApi): void;
     /** Ends what the connector holds open, such as database connections and the programs that route them. The runtime

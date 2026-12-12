@@ -5,23 +5,15 @@
 import type { ConnectorModule, SandboxProvider } from "@clawdbuilder/jig-protocol";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { realpathSync } from "node:fs";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { folderOption } from "./folder-option.ts";
 import { createGateway } from "./gateway.ts";
 import { createMcpServerFactory } from "./server.ts";
 
 const USAGE =
     "usage: jig-gateway [--config-dir <dir>] [--cwd <dir>] [--agent <name>] [--no-look-approval] [--no-workbench-approval]";
-
-/** The folder an option names. Blank, or a `${...}` placeholder that a client's launcher left as it was, means not set:
- *  resolving either would read `jig.json` from the working folder, which an agent can write. `~` is the home folder. */
-function folderOption(value: string | undefined): string | undefined {
-    const text = value?.trim() ?? "";
-    if (text === "" || /^\$\{[^}]*\}$/.test(text)) return undefined;
-    return resolve(text === "~" || text.startsWith("~/") ? join(homedir(), text.slice(2)) : text);
-}
 
 const say = (line: string): void => {
     process.stderr.write(`jig-gateway: ${line}\n`);

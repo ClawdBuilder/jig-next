@@ -15,6 +15,7 @@ import { buildJigApi } from "./jig-api.ts";
 import { createMasker } from "./mask/index.ts";
 import type { Masker } from "./mask/index.ts";
 import { createPolicyStore } from "./policy-store.ts";
+import { PROBE_TIMEOUT_MS, probeConnection } from "./probe.ts";
 import { createPreviewServer } from "./preview-server.ts";
 import type { Runtime, RuntimeOptions } from "./runtime-types.ts";
 import { createSecrets } from "./secrets.ts";
@@ -226,6 +227,12 @@ export function createRuntime(options: RuntimeOptions): Runtime {
         previews,
         registerConnector,
         assess: (request) => assessCall(host, request),
+        probe: (connector, target) =>
+            probeConnection(
+                { ...host, registered, timeoutMs: options.probeTimeoutMs ?? PROBE_TIMEOUT_MS },
+                connector,
+                target,
+            ),
         executeCall: (request) => executeCall(host, request),
         stop: () => {
             stopped ??= closeAll(

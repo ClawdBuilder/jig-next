@@ -24,7 +24,7 @@ One entry point, `src/index.ts`, which names every export.
   `LoadedPolicyConfig.sandbox` (`enabled`, `required`, `allowWrite`, `denyRead`, `denyWrite`, `network`, `env.keep`,
   `programs`); `normalizeDomain`, `domainMatches`, `SANDBOX_NETWORK_ORDER`, `programProblem` and
   `collectSecretReferences` (the `env:` names a sandboxed shell must not see) are what jig-sandbox builds on.
-- **Judging**: `classify`, `classifyOperation` (`classify.ts`); `decide` (`decide.ts`; a `Rule` may name an `origin`, and
+- **Judging**: `classify`, `classifyOperation` (`classify.ts`); `decide` (`decide.ts`; a `Rule` may name an `origin` (`agent`, `workflow` or `person`), and
   `PolicyEvalContext.origin` is who made the call, default `agent`: a rule with an origin matches only that one, and
   `sessionKey` keeps a session yes apart for each non-agent origin); `matchShipped`, `SHIPPED_RULES`
   (`shipped-match.ts`, `shipped-rules.ts`: forge writes with `gh` and `glab` are refused, and `jig` or `jig-v2` with

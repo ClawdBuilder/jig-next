@@ -1,0 +1,142 @@
+// `jig-gateway --probe` is how the workbench tests a saved connection: one JSON request on standard input, one JSON line on
+// standard output, status 0 whatever the answer. It runs as a program of its own here, with a made-up connector that has a
+// probe, so what is checked is what the CLI will meet: the line, the exit and the record.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, describe, test } from "node:test";
+import { MAX_PROBE_REQUEST_BYTES, PROBE_AGENT, runProbeMain } from "@clawdbuilder/jig-gateway";
+
+const INDEX = path.resolve(import.meta.dirname, "../src/index.ts");
+const folder = mkdtempSync(path.join(tmpdir(), "jig-gateway-probe-"));
+after(() => rmSync(folder, { recursive: true, force: true }));
+const configDir = path.join(folder, "config");
+mkdirSync(configDir);
+writeFileSync(
+    path.join(configDir, "jig.json"),
+    JSON.stringify({ environments: { staging: { kind: "test" } }, secrets: { backends: ["env"] } }),
+);
+/** A made-up token, built from parts so that no secret-shaped text is in the source. */
+const TOKEN = ["orders", "token", "9f8e7d6c"].join("-");
+
+/** A connector whose probe says what it was asked, and whose `broken` target reads a secret and throws it in a message. */
+const PROGRAM = `
+import { runProbeMain } from ${JSON.stringify(INDEX)};
+const orders = {
+    name: "orders",
+    version: "1.0.0",
+    tools: [],
+    probe: {
+        tool: "orders",
+        environment: (target) => target.environment ?? "staging",
+        run: async (target, api, signal) => {
+            if (target.cluster === "broken") {
+                throw new Error("could not sign in with " + (await api.secrets.resolve("env:ORDERS_TOKEN", signal)));
+            }
+            return { ok: true, summary: "Reached orders in " + (target.environment ?? "staging") + ".", detail: target.cluster };
+        },
+    },
+};
+const failing = { name: "failing", version: "1.0.0", tools: [], register() { throw new Error("no"); } };
+await runProbeMain(process.argv.slice(1), { connectors: [failing, orders] });
+`;
+
+function run(input: string, args: string[] = ["--probe", "--config-dir", configDir]) {
+    const state = path.join(folder, "state");
+    const result = spawnSync(process.execPath, ["--input-type=module", "-e", PROGRAM, "--", ...args], {
+        cwd: folder,
+        env: { HOME: folder, PATH: process.env.PATH, JIG_STATE_DIR: state, ORDERS_TOKEN: TOKEN },
+        input,
+        encoding: "utf8",
+        timeout: 30_000,
+    });
+    return { result, state };
+}
+
+/** The one line the program printed, as an object. */
+function lineOf(result: ReturnType<typeof run>["result"]): Record<string, unknown> {
+    assert.equal(result.status, 0, result.stderr);
+    const lines = result.stdout.split("\n").filter((line) => line !== "");
+    assert.equal(lines.length, 1, result.stdout);
+    return JSON.parse(lines[0] as string) as Record<string, unknown>;
+}
+
+const records = (state: string): Array<Record<string, unknown>> => {
+    try {
+        const records = path.join(state, "records");
+        return readdirSync(records).flatMap((name) =>
+            readFileSync(path.join(records, name), "utf8")
+                .split("\n")
+                .filter(Boolean)
+                .map((line) => JSON.parse(line) as Record<string, unknown>),
+        );
+    } catch {
+        return [];
+    }
+};
+
+describe("jig-gateway --probe", () => {
+    test("tests the named connection and prints one line, with the environment and the time", () => {
+        const { result, state } = run(JSON.stringify({ connector: "orders", environment: "staging", cluster: "a" }));
+        const line = lineOf(result);
+        assert.deepEqual(Object.keys(line).sort(), ["detail", "environment", "ms", "ok", "summary"]);
+        assert.deepEqual(
+            [line.ok, line.summary, line.detail, line.environment],
+            [true, "Reached orders in staging.", "a", "staging"],
+        );
+        assert.equal(typeof line.ms, "number");
+        assert.equal(result.stderr, "");
+        const [written, ...rest] = records(state);
+        assert.equal(rest.length, 0);
+        assert.deepEqual(
+            [written?.tool, written?.action, written?.origin, written?.agent, written?.outcome],
+            ["orders", "probe", "person", PROBE_AGENT, "ok"],
+        );
+    });
+
+    test("leaves out a detail the probe did not give, and works with no environment named", () => {
+        const line = lineOf(run(JSON.stringify({ connector: "orders" })).result);
+        assert.equal(line.ok, true);
+        assert.ok(!("detail" in line));
+    });
+
+    test("answers a failure in the probe as a failure, without the secret in it", () => {
+        const { result } = run(JSON.stringify({ connector: "orders", cluster: "broken" }));
+        const line = lineOf(result);
+        assert.equal(line.ok, false);
+        assert.match(String(line.summary), /could not sign in/);
+        assert.ok(!(result.stdout + result.stderr).includes(TOKEN), "the secret is not printed");
+    });
+
+    test("says a connector that has no probe, or is not there, cannot be tested", () => {
+        for (const connector of ["failing", "nothing"]) {
+            const line = lineOf(run(JSON.stringify({ connector })).result);
+            assert.deepEqual([line.ok, line.summary], [false, "This connection cannot be tested."]);
+        }
+    });
+
+    test("answers input it cannot use with one line and status 0", () => {
+        const cases: Array<[string, RegExp]> = [
+            ["{ not json", /was not understood/],
+            ["[]", /was not understood/],
+            ["{}", /does not name a connection/],
+            [JSON.stringify({ connector: 7 }), /does not name a connection/],
+            [JSON.stringify({ connector: "orders", environment: 7 }), /was not understood/],
+            [JSON.stringify({ connector: "orders", pad: "x".repeat(MAX_PROBE_REQUEST_BYTES) }), /too large/],
+            ["", /was not understood/],
+        ];
+        for (const [input, summary] of cases) {
+            const line = lineOf(run(input).result);
+            assert.equal(line.ok, false, input);
+            assert.match(String(line.summary), summary, input);
+            assert.equal(line.ms, 0);
+        }
+    });
+
+    test("is exported, and importing it starts nothing", () => {
+        assert.equal(typeof runProbeMain, "function");
+        assert.equal(PROBE_AGENT, "jig-ui");
+    });
+});

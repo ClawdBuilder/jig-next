@@ -6,7 +6,7 @@ import { connectorMark } from "./components/Icon.tsx";
 import { draftsOf } from "./connection-builders.ts";
 import { originSummary } from "./connection-labels.ts";
 import type { CardProblem, ConnectionCard, Draft, Sec } from "./connection-model.ts";
-import { secOf, settingLine } from "./connection-model.ts";
+import { isTestable, secOf, settingLine } from "./connection-model.ts";
 import { isHidden, needsAttention, secretNeed, secretSentence } from "./connections.ts";
 
 export type {
@@ -64,6 +64,7 @@ function cardOf(sec: Sec, draft: Draft, all: readonly Draft[]): ConnectionCard {
   return {
     id: draft.id,
     section: sec.name,
+    testable: isTestable(draft.id),
     title: draft.title,
     mark: sec.connector !== undefined ? connectorMark(sec.connector) : sec.name === "transports" ? { icon: "link" } : undefined,
     address: draft.address,

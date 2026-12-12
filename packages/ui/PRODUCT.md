@@ -27,7 +27,7 @@ Success: at a glance the person knows where each ticket stands, what is holding 
 
 - Agent-agnostic and terminal-agnostic: no dependency on Herdr, Pi or Claude Code.
 - It shows governance state (stages, holds, pins, decisions, blocks), not chat transcripts.
-- One write only: the answer to an agent's approval question, where a yes is signed by the person's passkey and the gateway verifies it. Every other change is a command the person runs in their own terminal; later, passkey-gated writes go in the same places.
+- One write only: the answer to an agent's approval question, where a yes is signed by the person's passkey and the gateway verifies it. Every other change is a command the person runs in their own terminal; later, passkey-gated writes go in the same places. The page may also ask a saved connection one question that only reads ("Test connection"); it changes nothing there or here.
 
 ## Operating Context
 
@@ -41,6 +41,7 @@ Success: at a glance the person knows where each ticket stands, what is holding 
 - Phase 1 (built): GET API (the one write is an approval's answer, below), live section updates, Markdown reader confined to the ticket folder, records with filters, status of agents, doctor lines, connectors, upstream MCP servers with tool pins (pinned, unpinned, drifted, unreadable), skills and overlays, and the connector sections of jig.json with each value's origin and a passive check of each secret reference (looked at, never resolved). Changes are shown as copyable commands (`jig setup <agent>`, `jig pin <name> --check`, `jig pin <name> --accept`, `jig skills sync`).
 - Plugin control (confirmed 2026-12-02): plugin rows reserve a right-hand control slot. In Phase 1 it holds state and a copy-command action; in Phase 2 a passkey-gated switch or action takes the same slot. This work adds no write route.
 - Approvals (built 2026-12-03, user choice: "workbench when open"): while `jig ui` runs and a passkey is registered, a gateway's question waits in the Inbox and on its ticket instead of in the agent's form. Go ahead and Allow for this session need the passkey; Don't needs none. No daemon: `jig ui` and the gateways meet through private files in the state folder.
+- Test connection (built 2026-12-11): a saved Jira, Mongo or log-store connection can be tested from its page. The test is one read, judged and recorded by Jig as a call by a person, run in the gateway's `--probe` mode; the page shows the answer, how long it took and when, and keeps the last answer of each connection while it is open.
 - Phase 2 (planned): `jig serve` daemon, review sessions in the workbench, passkey-gated plugin and pin management, passkey registration from the workbench.
 - Technical: React 19 + Vite + Tailwind 4, built into a committed `web/dist`; strict CSP (same-origin scripts, styles, fonts and images only); no runtime npm dependency in `packages/ui`; no cookies.
 - Public repository: no company, team, person or internal host names anywhere in code, docs or fixtures.

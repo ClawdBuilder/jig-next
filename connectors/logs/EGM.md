@@ -19,6 +19,10 @@ register. It knows no agent. See [README](README.md) for usage and configuration
   search takes `environment`, one of `phrase` and `query`, and `window` or `from`/`to`, `size`, `order`, `match`,
   `exclude`, `around`, `chars`, `offset`. There is no separate summary action: a search's answer is the summary.
 - The input is plain JSON Schema (`schema.ts`).
+- **`probe`** (`probe.ts`, `createLogsProbe()`): the workbench's "Test connection". One count search over the last minute in the
+  chosen environment (the first configured when none is named), through the backend's own request path and sign-in:
+  "Reached the log store. <n> lines in the last minute in <env>." It reads no lines, and is judged as a read in that
+  source's `jigEnvironment`.
 
 ## Settings (`jig.json`)
 
@@ -75,6 +79,6 @@ by this code, and nothing runs in the background.
 
 ## Verification
 
-- Run: `npm test` (includes `connectors/logs/test/*.test.ts`, with a made-up network)
+- Run: `npm test` (includes `connectors/logs/test/*.test.ts`, with a made-up network; `probe.test.ts` is the connection test)
 - Run: `npm run check`
 - Not run by any test of this folder: a real Elasticsearch, OpenSearch, Dashboards, Kibana or Loki.

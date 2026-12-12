@@ -4,12 +4,14 @@
 // Who may use it. Any local program, the agent's shell included, can send it requests, so a request is served only with:
 //   - the exact Host `localhost:<port>`, so a page on another name cannot reach it by DNS rebinding;
 //   - for `/api/*`, a session token in `Authorization: Bearer` (see auth.ts for how the page gets one);
-//   - for the two routes that are not a GET, `POST /api/session` and `POST /api/approvals/answer`, the exact Origin
-//     `http://localhost:<port>` and a JSON body (the second one with a session token as well).
+//   - for the three routes that are not a GET, `POST /api/session`, `POST /api/approvals/answer` and
+//     `POST /api/connections/test`, the exact Origin `http://localhost:<port>` and a JSON body (the second and the third
+//     with a session token as well).
 // Every other method is 405, a cross-origin preflight included, and no response carries an `Access-Control-*` header.
 // The one thing the page can write is the person's answer to an approval question (approvals.ts). A yes carries a passkey
-// assertion that the asking gateway verifies, so this server only passes it on. It changes nothing else: for the rest
-// the page shows what the source reads, and offers commands for the person to run.
+// assertion that the asking gateway verifies, so this server only passes it on. The other POST writes nothing either: a
+// connection test asks the source to read one saved connection (a read that Jig judges and records), one at a time. It
+// changes nothing else: for the rest the page shows what the source reads, and offers commands for the person to run.
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -17,13 +19,25 @@ import { Tokens } from "./auth.ts";
 import { Approvals } from "./approvals.ts";
 import { DEFAULT_POLL_MS, EventHub } from "./events.ts";
 import { isTicketFileName, isTicketKey, UiFileError } from "./files.ts";
-import { defaultWebRoot, HttpError, MAX_ANSWER_BODY_BYTES, readJson, send, sendJson, serveStatic } from "./http.ts";
+import {
+    defaultWebRoot,
+    HttpError,
+    MAX_ANSWER_BODY_BYTES,
+    MAX_TEST_BODY_BYTES,
+    readJson,
+    send,
+    sendJson,
+    serveStatic,
+} from "./http.ts";
 import { openBrowserUrl } from "./opener.ts";
 import type { UiOptions, UiRecordKind, UiServer, UiSource, UiTraceQuery } from "./types.ts";
 import { UI_VERSION } from "./version.ts";
 
 const HOST = "localhost";
 const ANSWER_PATH = "/api/approvals/answer";
+const TEST_PATH = "/api/connections/test";
+/** The id of a connection card: a name, and for a connection of one environment its name (`mongo:staging`). */
+const CONNECTION_ID = /^[a-z][a-z0-9-]{0,31}(:[A-Za-z0-9_.-]{1,64})?$/;
 const KINDS: readonly UiRecordKind[] = ["call", "decision", "turn"];
 export const MAX_TRACE_LIMIT = 2000;
 const DEFAULT_TRACE_LIMIT = 200;
@@ -75,6 +89,8 @@ class Workbench {
     private readonly approvals: Approvals | undefined;
     private readonly webRoot: string | undefined;
     private readonly requestedPort: number;
+    /** Whether a connection test is running: one at a time, so a button pressed twice does not open two connections. */
+    private testing = false;
     public port = 0;
 
     public constructor(options: UiOptions) {
@@ -155,8 +171,10 @@ class Workbench {
         const method = req.method ?? "GET";
         if (method === "POST" && url.pathname === "/api/session") return this.session(req, res);
         if (method === "POST" && url.pathname === ANSWER_PATH) return this.answer(req, res);
-        if (method !== "GET" || url.pathname === ANSWER_PATH) {
-            return send(res, 405, "Method Not Allowed", { Allow: url.pathname === ANSWER_PATH ? "POST" : "GET" });
+        if (method === "POST" && url.pathname === TEST_PATH) return this.testConnection(req, res);
+        const postOnly = url.pathname === ANSWER_PATH || url.pathname === TEST_PATH;
+        if (method !== "GET" || postOnly) {
+            return send(res, 405, "Method Not Allowed", { Allow: postOnly ? "POST" : "GET" });
         }
         if (!url.pathname.startsWith("/api/")) return serveStatic(res, url.pathname, this.webRoot);
         if (!this.tokens.isSession(req.headers.authorization)) {
@@ -195,6 +213,35 @@ class Workbench {
         if (!/^application\/json(?:;|$)/i.test(type)) throw new HttpError(415, "The request must be JSON.");
         this.approvals.answer(await readJson(req, MAX_ANSWER_BODY_BYTES));
         return sendJson(res, 202, { ok: true });
+    }
+
+    /**
+     * Tests one saved connection, named by the id of its card. The same guards as an answer: only the page itself (its
+     * exact Origin), only with a session, only small JSON. The id has the shape a card's id has, so nothing else reaches
+     * the source. One test at a time: a second one asked meanwhile is refused (409), and the page waits.
+     */
+    private async testConnection(req: IncomingMessage, res: ServerResponse): Promise<void> {
+        if (req.headers.origin !== this.origin) return send(res, 403, "Forbidden");
+        if (!this.tokens.isSession(req.headers.authorization)) {
+            return sendJson(res, 401, { error: "Open the workbench from the address `jig ui` printed." });
+        }
+        const test = this.source.testConnection?.bind(this.source);
+        if (test === undefined) return sendJson(res, 404, { error: "Not found" });
+        const type = req.headers["content-type"] ?? "";
+        if (!/^application\/json(?:;|$)/i.test(type)) throw new HttpError(415, "The request must be JSON.");
+        const body = await readJson(req, MAX_TEST_BODY_BYTES);
+        const id = typeof body === "object" && body !== null ? (body as { id?: unknown }).id : undefined;
+        if (typeof id !== "string" || !CONNECTION_ID.test(id)) throw new HttpError(400, "That is not a connection.");
+        if (this.testing) throw new HttpError(409, "Another connection is being tested. Try again when it is done.");
+        this.testing = true;
+        try {
+            return sendJson(res, 200, await test(id));
+        } catch {
+            // The source says what a connection did as `ok: false`; a throw is a fault of the source's own.
+            throw new HttpError(500, "The test could not run.");
+        } finally {
+            this.testing = false;
+        }
     }
 
     private async api(res: ServerResponse, url: URL): Promise<void> {

@@ -36,6 +36,8 @@ export type { PinCheck, PinTarget, UpstreamToolPin } from "./pins.ts";
 export { createMcpServerFactory } from "./server.ts";
 export { DIR_DESCRIPTION, describeTool, mcpInputSchema } from "./tool-list.ts";
 export type { SchemaOptions, ToolListEntry } from "./tool-list.ts";
+export { MAX_PROBE_REQUEST_BYTES, PROBE_AGENT, runProbeMain } from "./probe-main.ts";
+export type { ProbeMainExtra } from "./probe-main.ts";
 export { pinnableTools, stdioConnector, upstreamLaunch } from "./upstream.ts";
 export type { ConnectUpstream, UpstreamClient, UpstreamLaunch, UpstreamStart } from "./upstream.ts";
 export { parseUpstreamsSection, UPSTREAMS_SECTION, validateUpstreamsSection } from "./upstream-config.ts";

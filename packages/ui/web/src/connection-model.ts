@@ -65,6 +65,8 @@ export interface ConnectionCard {
   id: string;
   /** The key of jig.json this came from. */
   section: string;
+  /** Whether the page offers "Test connection": the Jira site, a Mongo database and the log store, as the CLI maps them. */
+  testable: boolean;
   title: string;
   /** The connector's logo or page icon; none gives the section's letters. */
   mark: Mark | undefined;
@@ -89,6 +91,12 @@ export interface ConnectionCard {
     cut: string[];
   };
 }
+
+/**
+ * The connections that can be tested: the ids the CLI maps to a connector (`jira`, `logs`, `mongo:<environment>`), with a
+ * Mongo name of the characters the server's route takes. A card that is anything else has no test button.
+ */
+export const isTestable = (id: string): boolean => /^(?:jira|logs|mongo:[A-Za-z0-9_.-]{1,64})$/.test(id);
 
 // Words -------------------------------------------------------------------------------------------------------------------
 

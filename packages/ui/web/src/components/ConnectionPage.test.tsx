@@ -1,15 +1,38 @@
 // A connection's page, rendered on the server side as the other components are: how it connects, the tables and lists of its
-// kind, and every setting with its label. The page only looks, so the one control is the way back.
+// kind, and every setting with its label. The page only looks: its controls are the way back, the copy button of the command
+// that checks the file and, for a connection that can be tested, "Test connection", which asks and never changes.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
-import type { UiStatus } from "../../../src/types.ts";
+import type { UiConnectionTest, UiStatus } from "../../../src/types.ts";
+import type { ConnectionTests, TestStates } from "../connection-tests.ts";
 import { loaded, row, section, status, vals } from "../connection-fixtures.ts";
 import type { Loaded } from "../hooks.ts";
 import { ConnectionPage } from "./ConnectionPage.tsx";
 
+/** The tests as the page holds them: none has run, unless `states` says so. */
+const testsOf = (states: TestStates = {}, runs: string[] = []): ConnectionTests => ({
+  states,
+  busy: Object.values(states).some((entry) => entry.running),
+  run: (id) => void runs.push(id),
+});
+
 /** `null` is a status that has not come yet. */
-const page = (id: string, data: UiStatus | null = status(), patch: Partial<Loaded<UiStatus>> = {}): string =>
-  renderToStaticMarkup(<ConnectionPage status={loaded(data ?? undefined, patch)} id={id} onBack={() => undefined} />);
+const page = (
+  id: string,
+  data: UiStatus | null = status(),
+  patch: Partial<Loaded<UiStatus>> = {},
+  tests: ConnectionTests = testsOf(),
+): string =>
+  renderToStaticMarkup(<ConnectionPage status={loaded(data ?? undefined, patch)} id={id} tests={tests} onBack={() => undefined} />);
+
+const FOUND: UiConnectionTest = { ok: true, summary: "Signed in as Dana Reyes", ms: 41, at: new Date().toISOString() };
+const REFUSED: UiConnectionTest = {
+  ok: false,
+  summary: "Jira answered but did not accept the sign-in (401).",
+  detail: "Check the token behind auth.token in jig.json.",
+  ms: 88,
+  at: new Date().toISOString(),
+};
 
 describe("a connection's page", () => {
   test("has a way back above a head with its tile, title, address and where it came from", () => {
@@ -90,9 +113,86 @@ describe("a connection's page", () => {
     expect(html).toContain("These come from jig.json and the files it extends. To change one, edit the file;");
     expect(html).toContain('<code class="cmd-text" title="jig doctor">jig doctor</code>');
     expect(html).toContain("checks it.");
-    expect(html.match(/<button/g)?.length).toBe(2);
-    expect(html).not.toMatch(/Save|Add connection|Test connection|<input|<textarea|<select/);
+    // The way back, the test and the copy button: no field, and nothing that saves or adds.
+    expect(html.match(/<button/g)?.length).toBe(3);
+    expect(html).not.toMatch(/Save|Add connection|Apply|Delete|<input|<textarea|<select/);
     expect(page("jira", status({ commands: [{ label: "Check everything", command: "jig doctor --config-dir /x" }] }))).toContain("jig doctor --config-dir /x");
+  });
+
+  test("offers to test a connection that can be tested, in the head, with words that only ask", () => {
+    for (const id of ["jira", "mongo:staging", "mongo:prod", "logs"]) {
+      const html = page(id);
+      expect(html, id).toContain('<button type="button" class="btn" aria-busy="false"');
+      expect(html, id).toContain("Test connection</button>");
+      expect(html, id).toContain('title="Asks this connection one small question that only reads. Nothing is changed."');
+      // The head holds it, below who the connection is and above everything the page lists.
+      expect(html.indexOf("conn-test")).toBeGreaterThan(html.indexOf("view-meta"));
+      expect(html.indexOf("conn-test")).toBeLessThan(html.indexOf("<div class=\"view-body\">"));
+    }
+    expect(page("jira")).not.toMatch(/disabled|Testing|conn-test-result|note-deny/);
+  });
+
+  test("offers no test for a connection that cannot be tested", () => {
+    const git = section("git", [row("protectedBranches", vals("", { protectedBranches: "main" }))]);
+    const html = page("git", status({}, [git]));
+    expect(html).toContain("conn-back");
+    expect(html).not.toContain("Test connection");
+    expect(html).not.toContain("conn-test");
+  });
+
+  test("while it tests, says so and turns the button off", () => {
+    const html = page("jira", status(), {}, testsOf({ jira: { running: true } }));
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toMatch(/<button type="button" class="btn" disabled=""[^>]*>[^]*Testing…<\/button>/);
+    expect(html).not.toContain("Test connection</button>");
+    expect(html).not.toContain("conn-test-result");
+  });
+
+  test("while another connection is tested, keeps its own button off and says why", () => {
+    const html = page("jira", status(), {}, testsOf({ "mongo:staging": { running: true } }));
+    expect(html).toMatch(/<button type="button" class="btn" disabled=""/);
+    expect(html).toContain("Test connection</button>");
+    expect(html).not.toContain("Testing…");
+    expect(html).toContain('title="Another connection is being tested."');
+  });
+
+  test("shows what a test found as a quiet line with an allow-tone tick, the summary, how long and when", () => {
+    const html = page("jira", status(), {}, testsOf({ jira: { running: false, result: FOUND } }));
+    expect(html).toContain(
+      '<p class="conn-test-result" role="status"><span class="conn-test-ok"><svg',
+    );
+    expect(html).toContain("<span>Signed in as Dana Reyes</span>");
+    expect(html).toContain('<span class="text-muted">· 41 ms · just now</span>');
+    expect(html).not.toContain("note-deny");
+    expect(html).toContain("Test connection</button>");
+    // Another connection's answer is not shown here.
+    expect(page("logs", status(), {}, testsOf({ jira: { running: false, result: FOUND } }))).not.toContain("Signed in as");
+  });
+
+  test("shows a failure as a deny note with the summary and, under it, what to check", () => {
+    const html = page("jira", status(), {}, testsOf({ jira: { running: false, result: REFUSED } }));
+    expect(html).toContain('<div class="note-deny" role="alert">');
+    expect(html).toContain(
+      '<span>Jira answered but did not accept the sign-in (401).<span class="note-more">Check the token behind auth.token in jig.json.</span></span>',
+    );
+    expect(html).not.toContain("conn-test-result");
+    // A failure with no detail is the summary alone, and a time that is not known is left out.
+    const plain = page("jira", status(), {}, testsOf({ jira: { running: false, result: { ok: false, summary: "No answer within 20 seconds.", at: FOUND.at } } }));
+    expect(plain).toContain("<span>No answer within 20 seconds.</span>");
+    expect(plain).not.toContain("note-more");
+    // A connector's own words may start in lower case; the note starts with a capital.
+    const lower = page("jira", status(), {}, testsOf({ jira: { running: false, result: { ok: false, summary: "no answer from Jira (it timed out).", at: FOUND.at } } }));
+    expect(lower).toContain("<span>No answer from Jira (it timed out).</span>");
+    const quick = page("jira", status(), {}, testsOf({ jira: { running: false, result: { ok: true, summary: "Reached it", at: FOUND.at } } }));
+    expect(quick).toContain('<span class="text-muted">· just now</span>');
+  });
+
+  test("shows what the connection said as text, never as markup", () => {
+    const hostile: UiConnectionTest = { ok: false, summary: "<img src=x onerror=alert(1)>", detail: "<script>alert(1)</script>", at: FOUND.at };
+    const html = page("jira", status(), {}, testsOf({ jira: { running: false, result: hostile } }));
+    expect(html).not.toContain("<img");
+    expect(html).not.toContain("<script");
+    expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
   });
 
   test("says that a section was cut short, in a quiet line under the settings", () => {
