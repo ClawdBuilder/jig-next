@@ -17,8 +17,9 @@ One entry point, `src/index.ts`, which names every export.
 
 - **One call**: `evaluateOperation(op, context)` (`evaluate.ts`) runs the protected paths, classification, the decision, the role
   policy and the configuration check. It never throws: a call it cannot judge is denied.
-- **Configuration**: `loadPolicyConfig({ file, maxDepth?, additions? })` (`extends.ts`; checks in `config-parse.ts`) follows
-  `extends`. `additions` is what code adds, such as a connector: checked like an extended file, weaker than every file, the
+- **Configuration**: `loadPolicyConfig({ file, text?, maxDepth?, additions? })` (`extends.ts`; checks in `config-parse.ts`) follows
+  `extends`. `text` is the person's own file as it would be written, read in place of the file's content, so a workbench
+  save can be checked before it is written. `additions` is what code adds, such as a connector: checked like an extended file, weaker than every file, the
   earlier addition's rules first; it can turn a secret backend on, on top of the files' or the default, and never off.
 - **The `sandbox` key** (`sandbox-config.ts`): `parseSandbox`, `mergeSandbox` and `defaultSandboxConfig` give
   `LoadedPolicyConfig.sandbox` (`enabled`, `required`, `allowWrite`, `denyRead`, `denyWrite`, `network`, `env.keep`,
@@ -36,10 +37,15 @@ One entry point, `src/index.ts`, which names every export.
   (`protected-paths.ts`; path reading in `path-forms.ts`); `RUNS_LATER` (`runs-later.ts`). The state folder's guarded names
   (no file tool writes them, in every host, with no connector loaded) include `review` (the registered passkeys and the
   reviews), `approvals` (the workbench's questions and answers): a file the agent wrote there could stand in for the
-  person's yes), and `runs` (the daemon's run list). Reads stay allowed. Its secret names (no file tool reads or writes
+  person's yes), `runs` (the daemon's run list) and `settings-history` (the copies of `jig.json` the workbench makes before it changes the file). Reads stay allowed. Its secret names (no file tool reads or writes
   them, and the OS sandbox hides them) are `mask`, `mask-keys`, `previews`, `daemon` (the daemon's control socket and
   token), `watches` (watch state, never masked) and `run-streams` (what each agent the daemon started wrote and was given:
   its transcript and prompt, never masked, so one ticket's agent cannot read another's).
+- **Locks** (`locks.ts`): a company file's top-level `locks` list (`parseLocks`: sections or dotted paths; only an extended file may
+  have one). `lockProblems` finds what the person's own file breaks (a value at or under a locked path, a `null` at or above
+  it, a parent that replaces the company's whole, a sibling that takes the place of a choice), and `lockOf` says which lock covers a
+  path. `REPLACED_WHOLE` and `CHOICES` say how each connector's section is laid over a company's; `adapters/claude-code/test/lock-tables.test.ts`
+  holds them to the built-in connectors' rules. A lock stops a set, never a removal, and locks add up across extended files.
 - **Folders**: `configDir`, `resolveConfigFile`, `stateDir` and the private file writers (`paths.ts`).
 - **Workflow holds** (`workflow-holds.ts`): `readWorkflowHolds(stateDir)` reads `<stateDir>/workflow-holds.json`
   (`WORKFLOW_HOLDS_FILE`, written by `connectors/workflow`), and `checkWorkflowHolds(op, ctx)` matches an operation
@@ -48,7 +54,7 @@ One entry point, `src/index.ts`, which names every export.
   from git's files for holds met at a commit (`metAt`); `workflowFolders` names the guarded folders of workflow files.
 - **Also**: `SECRET_ENV_VARS` and `isSecretEnvVar` (`secret-env.ts`), role policy and gate (`role-policy.ts`,
   `role-gate.ts`), `createRedactor` (`redact.ts`), record lines
-  (`records.ts`: every line's header takes `runId` from `$JIG_RUN_ID` and `ticket` from `$JIG_TICKET` (canonical; a
+  (`records.ts`: calls, decisions and `settingsRecord` for a change of `jig.json` from the workbench; every line's header takes `runId` from `$JIG_RUN_ID` and `ticket` from `$JIG_TICKET` (canonical; a
   ticket the caller names wins), `parentSession` and `agentRole` from `$JIG_PARENT_SESSION` and `$JIG_AGENT_ROLE`, each
   only when it has its shape; `runIdOf` and `ticketOf` read the first two), renamed actions (`action-names.ts`).
 - **Git settings** (`git-settings.ts`): `isDangerousGitSetting` and `refusalFromList`, the one list of repository git

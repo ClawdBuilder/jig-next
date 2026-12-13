@@ -25,7 +25,9 @@ what it found. The CLI's `jig ui` is its one host today, and `jig serve` the oth
 - **`UiSource`** (`types.ts`): `overview()`, `tickets()`, `ticketFile(key, name)`, `trace(query)`,
   `status({ refresh })`, `revision()`, and the optional `testConnection?(id)` (tests one saved connection by the id of its
   card and gives a `UiConnectionTest`: `ok`, `summary`, `detail?`, `environment?`, `ms?`, `at`; it never rejects for what the
-  connection does); each may return a promise. `revision()` gives a fingerprint per section
+  connection does), and, to change connections, `connectionForm?(query)`, `previewConnection?(draft)`, `saveConnection?(token)`
+  and `testConnectionDraft?(draft)` (the draft, form, review and save types are `UiConnection*` in `types.ts`: plain data, so
+  the CLI imports them as types only); each may return a promise. `revision()` gives a fingerprint per section
   (`tickets`, `trace`, `status`). The payload types (`UiOverview`, `UiTickets`, `UiTicket`, `UiTicketFile`,
   `UiTraceQuery`, `UiTrace`, `UiStatus`, `UiUpstream`, `UiPinState`, …) are plain JSON; the page imports them. `UiStatus.connections` (`UiConnections`:
   sections of rows of `UiSettingValue`, each with its origin and, for a secret reference, a `UiSecretState` found by
@@ -42,8 +44,11 @@ Routes (`server.ts`): `GET /` and the page's files (unknown extension-less paths
 `POST /api/session`; and, with a session, `GET /api/events`, `/api/meta`, `/api/overview`, `/api/tickets`,
 `/api/ticket-file?key=&name=`, `/api/trace?days=&limit=&kind=&agent=&session=&q=&blocked=1`, `/api/status?refresh=1`,
 `/api/approvals` (`{ questions, passkeys }`), `POST /api/approvals/answer` (202 `{ ok: true }`; 400, 401, 403, 404,
-409, 413, 415), and `POST /api/connections/test` (200 with the `UiConnectionTest`; 400, 401, 403, 404 when the source has
-no `testConnection`, 409 while another test runs, 413, 415, 500).
+409, 413, 415), `POST /api/connections/test` (200 with the `UiConnectionTest`; 400, 401, 403, 404 when the source has
+no `testConnection`, 409 while another test runs, 413, 415, 500), and, when the source has the methods,
+`GET /api/connections/form?id=|connector=&environment=`, `POST /api/connections/preview`, `POST /api/connections/save` and
+`POST /api/connections/test-draft` (`connections-api.ts`, one class, `ConnectionsApi`, for all five connection routes).
+`GET /api/meta` also says which of them exist (`connections: { edit, testDraft }`).
 
 The rest: `auth.ts` (boot and session tokens), `events.ts` (the poll-driven stream, with an "approvals" section polled
 about once a second), `http.ts` (headers, JSON, static files), **`approvals.ts`** (`Approvals`: `claim(origin)`,
@@ -71,15 +76,22 @@ size capped. The folders must be plain (not links) and private.
   question types) and `@clawdbuilder/jig-policy` (`createPrivateFile`, `replacePrivateFile`, for the two files it
   writes). Never the gateway, the runtime, the CLI, a connector, MCP or Pi. **No runtime npm
   dependency**: React, Tailwind and `marked` are `web/`'s devDependencies, bundled into the committed `web/dist`.
-- **Writes only an approval answer.** No route runs a program or loads a connector here: the test route only calls
-  the source's `testConnection`. The only non-GET routes are `POST /api/session`, `POST /api/approvals/answer` and
-  `POST /api/connections/test`; any other method on the answer or test path is `405` with `Allow: POST`, and on every
+- **Writes only an approval answer, and what the source's `saveConnection` writes.** No route runs a program, loads a
+  connector or opens a file here: the test routes only call the source's `testConnection` and `testConnectionDraft`, and the
+  save route only gives the source a token. The only non-GET routes are `POST /api/session`, `POST /api/approvals/answer` and
+  `POST /api/connections/{test,preview,save,test-draft}`; any other method on a POST path is `405` with `Allow: POST`, and on every
   other path `405` with `Allow: GET`, a CORS preflight included. No response sets a cookie or an `Access-Control-*`
   header.
 - **The test route** needs, in this order: the exact page Origin (403), the bearer (401), a source with `testConnection`
   (404), a JSON content type (415), a body of at most 1 KiB (413), a body that is `{ id }` with an id of the shape a
   card has, `/^[a-z][a-z0-9-]{0,31}(:[A-Za-z0-9_.-]{1,64})?$/` (400), and no other test running (409). The source is
   never asked about another id. One test runs at a time, whatever the page. A source that throws is a generic 500.
+- **The other connection routes** (preview, save, draft test; the form is a GET) take the same guards in the same order: the
+  exact page Origin, the bearer, a source with the method (404), a JSON content type, a body of at most 16 KiB for a draft or
+  1 KiB for a save, and a body of the right shape (a save is exactly `{ token }`, the token a string of at most 200
+  characters). A draft is passed on as it came; the source checks it. The draft test and the saved test share the one
+  "a test is running" lock (409). A preview or a save that the source answers with a refusal is a 200 with its
+  problems, not an error: only a bad request is a 4xx, and a source that throws is a generic 500 with no text from below.
 - **The answer route** needs, in this order: the exact page Origin (403), the bearer (401), approvals configured (404),
   a JSON content type (415), a body of at most 64 KiB (413), then a body that is exactly an `{ id, choice, assertion? }`
   (400) for a question listed now (404) that is not already answered (409). The workbench never judges an assertion:

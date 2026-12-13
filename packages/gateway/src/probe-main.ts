@@ -7,13 +7,13 @@
 // is judged and recorded by `Runtime.probe`. Whatever goes wrong is an answer with `ok: false`: the program always
 // prints exactly one line and ends with status 0, and it never prints what the runtime did not clean.
 import type { ConnectorModule } from "@clawdbuilder/jig-protocol";
-import { createRuntime } from "@clawdbuilder/jig-runtime";
+import { createRuntime, isPolicyKey } from "@clawdbuilder/jig-runtime";
 import type { ConnectorProbeOutcome, Runtime } from "@clawdbuilder/jig-runtime";
 import { parseArgs } from "node:util";
 import { folderOption } from "./folder-option.ts";
 
-/** The most the request may be. It names a connector and at most an environment and a cluster. */
-export const MAX_PROBE_REQUEST_BYTES = 4096;
+/** The most the request may be: a connector, an environment and a cluster in 4 KiB, and a draft section in 16 KiB. */
+export const MAX_PROBE_REQUEST_BYTES = 20_480;
 /** The name the records give the workbench as the one who asked. */
 export const PROBE_AGENT = "jig-ui";
 
@@ -27,8 +27,37 @@ type Line = Pick<ConnectorProbeOutcome, "ok" | "summary" | "ms"> & Partial<Conne
 
 const failure = (summary: string): Line => ({ ok: false, summary, ms: 0 });
 
-/** The request: a connector's name, and the environment and cluster to test, each a short string when given. */
-function parseRequest(text: string): { connector: string; environment?: string; cluster?: string } | string {
+/** A connector's section as a draft: the person's own section as it would be if saved. Never read from or written to a file. */
+interface DraftSection {
+    name: string;
+    value: Record<string, unknown>;
+}
+
+interface Request {
+    connector: string;
+    environment?: string;
+    cluster?: string;
+    section?: DraftSection;
+}
+
+const SECTION_NAME = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** The draft section a request carries, or the plain reason it cannot be used. */
+function draftOf(raw: unknown): DraftSection | string {
+    const NOT_UNDERSTOOD = "The test request was not understood.";
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return NOT_UNDERSTOOD;
+    const { name, value } = raw as Record<string, unknown>;
+    if (typeof name !== "string" || !SECTION_NAME.test(name)) return NOT_UNDERSTOOD;
+    if (isPolicyKey(name)) return "The test request's section is one of Jig's own keys, not a connection.";
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return NOT_UNDERSTOOD;
+    return { name, value: value as Record<string, unknown> };
+}
+
+/**
+ * The request: a connector's name, the environment and cluster to test, each a short string when given, and optionally a
+ * section to read in place of the person's own, so that a draft can be tested before it is saved.
+ */
+function parseRequest(text: string): Request | string {
     let value: unknown;
     try {
         value = JSON.parse(text);
@@ -37,7 +66,7 @@ function parseRequest(text: string): { connector: string; environment?: string; 
     }
     if (typeof value !== "object" || value === null || Array.isArray(value))
         return "The test request was not understood.";
-    const { connector, environment, cluster } = value as Record<string, unknown>;
+    const { connector, environment, cluster, section } = value as Record<string, unknown>;
     const name = (field: unknown) =>
         typeof field === "string" && field !== "" && field.length <= 200 ? field : undefined;
     const named = name(connector);
@@ -48,10 +77,13 @@ function parseRequest(text: string): { connector: string; environment?: string; 
     ) {
         return "The test request was not understood.";
     }
+    const draft = section === undefined ? undefined : draftOf(section);
+    if (typeof draft === "string") return draft;
     return {
         connector: named,
         ...(name(environment) === undefined ? {} : { environment: name(environment) as string }),
         ...(name(cluster) === undefined ? {} : { cluster: name(cluster) as string }),
+        ...(draft === undefined ? {} : { section: draft }),
     };
 }
 
@@ -72,11 +104,16 @@ const print = (line: Line): Promise<void> =>
     new Promise((done) => process.stdout.write(`${JSON.stringify(line)}\n`, () => done()));
 
 /** Makes the runtime and takes the connectors that start; one that does not is left out, as the gateway leaves it out. */
-function runtimeFor(configDir: string | undefined, connectors: readonly ConnectorModule[]): Runtime {
+function runtimeFor(
+    configDir: string | undefined,
+    connectors: readonly ConnectorModule[],
+    section: DraftSection | undefined,
+): Runtime {
     const runtime = createRuntime({
         cwd: process.cwd(),
         agentName: PROBE_AGENT,
         ...(configDir === undefined ? {} : { configDir }),
+        ...(section === undefined ? {} : { sectionOverrides: { [section.name]: section.value } }),
     });
     for (const connector of connectors) {
         try {
@@ -108,9 +145,12 @@ export async function runProbeMain(
         if (typeof request === "string") {
             line = failure(request);
         } else {
-            runtime = runtimeFor(folderOption(values["config-dir"]), extra.connectors ?? []);
-            const { connector, ...target } = request;
-            line = await runtime.probe(connector, target);
+            runtime = runtimeFor(folderOption(values["config-dir"]), extra.connectors ?? [], request.section);
+            const { connector, environment, cluster } = request;
+            line = await runtime.probe(connector, {
+                ...(environment === undefined ? {} : { environment }),
+                ...(cluster === undefined ? {} : { cluster }),
+            });
         }
     } catch {
         // Nothing here says why: a message from below may name a path or a value that was never cleaned.

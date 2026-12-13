@@ -35,10 +35,15 @@ const orders = {
             if (target.cluster === "broken") {
                 throw new Error("could not sign in with " + (await api.secrets.resolve("env:ORDERS_TOKEN", signal)));
             }
+            if (target.cluster === "section") {
+                const section = api.config.section("orders");
+                return { ok: section !== undefined, summary: "limit " + (section && section.limit), detail: api.config.problems("orders").join("; ") };
+            }
             return { ok: true, summary: "Reached orders in " + (target.environment ?? "staging") + ".", detail: target.cluster };
         },
     },
 };
+orders.sections = [{ name: "orders", validate: (raw) => typeof raw?.limit === "number" ? [] : ["orders.limit: must be a number"] }];
 const failing = { name: "failing", version: "1.0.0", tools: [], register() { throw new Error("no"); } };
 await runProbeMain(process.argv.slice(1), { connectors: [failing, orders] });
 `;
@@ -108,6 +113,50 @@ describe("jig-gateway --probe", () => {
         assert.equal(line.ok, false);
         assert.match(String(line.summary), /could not sign in/);
         assert.ok(!(result.stdout + result.stderr).includes(TOKEN), "the secret is not printed");
+    });
+
+    test("reads a section the request carries in place of the one in the file, and writes nothing to the file", () => {
+        const file = path.join(configDir, "jig.json");
+        const before = readFileSync(file, "utf8");
+        const asked = (section: unknown) => JSON.stringify({ connector: "orders", cluster: "section", section });
+        const draft = lineOf(run(asked({ name: "orders", value: { limit: 12 } })).result);
+        assert.deepEqual([draft.ok, draft.summary], [true, "limit 12"]);
+        const saved = lineOf(run(JSON.stringify({ connector: "orders", cluster: "section" })).result);
+        assert.equal(saved.ok, false, "without a draft the file's own section is read, and it has none");
+        const wrong = lineOf(run(asked({ name: "orders", value: { limit: "many" } })).result);
+        assert.equal(wrong.ok, false);
+        assert.match(String(wrong.detail), /orders\.limit: must be a number/);
+        assert.equal(readFileSync(file, "utf8"), before);
+    });
+
+    test("answers a section it cannot use with one line: Jig's own keys, odd names and values that are no object", () => {
+        const cases: Array<[unknown, RegExp]> = [
+            [{ name: "rules", value: {} }, /one of Jig's own keys/],
+            [{ name: "secrets", value: {} }, /one of Jig's own keys/],
+            [{ name: "a b", value: {} }, /was not understood/],
+            [{ name: "orders", value: [] }, /was not understood/],
+            [{ name: "orders", value: "x" }, /was not understood/],
+            [{ name: 7, value: {} }, /was not understood/],
+            ["orders", /was not understood/],
+        ];
+        for (const [section, summary] of cases) {
+            const line = lineOf(run(JSON.stringify({ connector: "orders", section })).result);
+            assert.equal(line.ok, false, JSON.stringify(section));
+            assert.match(String(line.summary), summary, JSON.stringify(section));
+        }
+    });
+
+    test("takes a request with a draft section, and no more than the limit", () => {
+        const big = { name: "orders", value: { limit: 1, note: "x".repeat(MAX_PROBE_REQUEST_BYTES) } };
+        assert.match(
+            String(lineOf(run(JSON.stringify({ connector: "orders", section: big })).result).summary),
+            /too large/,
+        );
+        const fine = { name: "orders", value: { limit: 1, note: "x".repeat(10_000) } };
+        assert.equal(
+            lineOf(run(JSON.stringify({ connector: "orders", cluster: "section", section: fine })).result).ok,
+            true,
+        );
     });
 
     test("says a connector that has no probe, or is not there, cannot be tested", () => {

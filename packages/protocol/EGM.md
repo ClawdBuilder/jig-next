@@ -31,7 +31,10 @@ One entry point, `src/index.ts`, which names every export:
   a connector tests a saved connection with one read: `tool` (the tool whose rules judge it), `environment(target, api)` (the
   Jig environment it runs in; throws a plain `Error` when the target is not testable) and `run(target, api, signal)`, which
   gives a `ConnectorProbeResult` (`ok`, `summary`, `detail?`) for a `ConnectorProbeTarget` (`environment?`, `cluster?`).
-- **`records.ts`**: record line shapes (`CallRecord` with its optional `origin`, `DecisionRecord`, `TurnRecord` with its optional `agent`, which the daemon's runs fill). `jig-core`'s `records.ts` builds and writes
+- **`records.ts`**: record line shapes (`CallRecord` with its optional `origin`, `DecisionRecord`, `TurnRecord` with its optional `agent`, which the daemon's runs fill, and `SettingsRecord`, kind `settings`:
+  that the workbench changed the person's `jig.json`: `file`, the top-level `sections` that changed, `action` (`add`, `edit`, `remove`),
+  the `connection` by its card id, `proof` (`session` today, `passkey` later), SHA-256 digests `before` (none on a new file) and `after`, and `agent`;
+  never a value or any text of the file). `jig-core`'s `records.ts` builds and writes
   Pi's lines; its `callRecord` does not write `opKind`, `enforcedBy` or `agent`. [`packages/policy`](../policy/EGM.md) writes them
   when given and builds `DecisionRecord` lines; nothing in a plugin writes one.
 - **`adapter.ts`**: `AgentAdapter` and what it is given and returns.

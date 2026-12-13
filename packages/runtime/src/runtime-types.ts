@@ -59,6 +59,13 @@ export interface RuntimeOptions {
     closeGraceMs?: number;
     /** How long `probe()` waits for a connection test. Default: `PROBE_TIMEOUT_MS` (20 seconds). */
     probeTimeoutMs?: number;
+    /**
+     * Connector sections to read as if the person's own file held them, by name. Nothing is written: the file stays as it
+     * is, and this runtime only reads these sections differently. It is how the workbench tests a draft before it is
+     * saved. The company's defaults and locks still apply, so a draft that breaks a lock is a configuration problem. A
+     * name that is one of Jig's own keys (`rules`, `secrets`, ...) is refused.
+     */
+    sectionOverrides?: Readonly<Record<string, Record<string, unknown>>>;
     /** Asks the person. Anything but `allow` or `allow-session` refuses the call. A preview page's `waitForAnswer` fits. */
     askApproval?(request: ApprovalRequest, signal: AbortSignal): Promise<ApprovalDecision | PreviewAnswer>;
 }

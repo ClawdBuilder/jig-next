@@ -170,6 +170,8 @@ describe("each kind of operation", () => {
             path.join(state, "connectors", "a"),
             path.join(state, "agent-sessions", "a"),
             path.join(state, "runs", "a.json"),
+            // The copies of jig.json made before the workbench changes it: a backup an agent could overwrite is no backup.
+            path.join(state, "settings-history", "2026-12-13T10-00-00Z-jig.json"),
             "~/.bashrc",
             ".envrc",
             "nested/.git/config",

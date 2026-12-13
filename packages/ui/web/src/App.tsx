@@ -3,11 +3,11 @@
 // the window title agree on them.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkbenchQuestion } from "@clawdbuilder/jig-protocol";
-import type { UiOverview, UiSection, UiStatus, UiTickets } from "../../src/types.ts";
+import type { UiConnectionSaved, UiOverview, UiSection, UiStatus, UiTickets } from "../../src/types.ts";
 import { useAnswers, useApprovals } from "./approvals.ts";
 import { getJson, listen, startSession } from "./api.ts";
 import { useConnectionTests } from "./connection-tests.ts";
-import type { StreamState } from "./api.ts";
+import type { ConnectionCapabilities, StreamState } from "./api.ts";
 import { ActivityView } from "./components/ActivityView.tsx";
 import { AnswerContext } from "./components/ApprovalRow.tsx";
 import { BoardView } from "./components/BoardView.tsx";
@@ -49,6 +49,10 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
   const [theme, setTheme] = useState<ThemeChoice>(storedTheme);
   const [version, setVersion] = useState<string | undefined>();
   const [lookAgain, setLookAgain] = useState(0);
+  // What this workbench can do with connections besides showing them; `/api/meta` says, and nothing is offered before it has.
+  const [capabilities, setCapabilities] = useState<ConnectionCapabilities>({ edit: false, testDraft: false });
+  // The last save of a connection, said at the top of the Connections pages until it is dismissed.
+  const [saved, setSaved] = useState<UiConnectionSaved | undefined>();
   const overview = useJson<UiOverview>("/api/overview", revisions.tickets + revisions.trace + revisions.status);
   const tickets = useJson<UiTickets>("/api/tickets", revisions.tickets);
   // Looking again asks the source to look at what is slow to find, such as the agents.
@@ -63,8 +67,11 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
         return next;
       });
     void listen(bump, setStream, controller.signal);
-    getJson<{ version: string }>("/api/meta", controller.signal).then(
-      (meta) => setVersion(meta.version),
+    getJson<{ version: string; connections?: Partial<ConnectionCapabilities> }>("/api/meta", controller.signal).then(
+      (meta) => {
+        setVersion(meta.version);
+        setCapabilities({ edit: meta.connections?.edit === true, testDraft: meta.connections?.testDraft === true });
+      },
       () => undefined,
     );
     return () => controller.abort();
@@ -77,6 +84,7 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
   const go = useCallback((next: View) => {
     setView(next);
     storeView(next);
+    if (next.kind !== "connections" && next.kind !== "connection") setSaved(undefined);
     document.querySelector<HTMLElement>("#main")?.scrollTo?.({ top: 0 });
   }, []);
 
@@ -91,6 +99,14 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
   const announcement = useAnnouncement(waiting);
   // Kept here, so the last test of each connection is still there when its page is opened again.
   const connectionTests = useConnectionTests();
+  const saveDone = useCallback((done: UiConnectionSaved) => {
+    setSaved(done);
+    // The settings changed: read them again.
+    setLookAgain((n) => n + 1);
+  }, []);
+  const editing = capabilities.edit
+    ? { canTestDraft: capabilities.testDraft, testsBusy: connectionTests.busy, saved, onSaved: saveDone, onDismiss: () => setSaved(undefined) }
+    : undefined;
   useEffect(() => {
     document.title = pageTitle(waiting.length);
   }, [waiting.length]);
@@ -155,10 +171,18 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
               status={status}
               onRefresh={() => setLookAgain((n) => n + 1)}
               onOpen={(id) => go({ kind: "connection", id })}
+              edit={editing}
             />
           ) : null}
           {view.kind === "connection" ? (
-            <ConnectionPage status={status} id={view.id} tests={connectionTests} onBack={() => go({ kind: "connections" })} />
+            <ConnectionPage
+              key={view.id}
+              status={status}
+              id={view.id}
+              tests={connectionTests}
+              onBack={() => go({ kind: "connections" })}
+              edit={editing}
+            />
           ) : null}
           {view.kind === "plugins" ? (
             <PluginsView

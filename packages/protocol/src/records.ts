@@ -39,7 +39,7 @@ export type EnforcedBy = "pi" | "mcp" | "hook";
 /** Fields every line has. */
 interface Line {
     id: string;
-    kind: "call" | "turn" | "decision";
+    kind: "call" | "turn" | "decision" | "settings";
     time: string;
     session: string;
     parentSession?: string;
@@ -117,7 +117,36 @@ export interface TurnRecord extends Line {
     cost: number;
 }
 
-export type RecordLine = CallRecord | DecisionRecord | TurnRecord;
+/** How a change of the settings was proven. Every change today is proven by the workbench's own session; a passkey can be
+ *  required later without a change to this line. */
+export type SettingsProof = "session" | "passkey";
+
+export type SettingsAction = "add" | "edit" | "remove";
+
+/**
+ * The person changed their own `jig.json` from the workbench. Which file and which sections, how the change was proven
+ * and what the file was before and after, as digests. It holds no value: neither the old text, the new text nor any
+ * setting, so a record can be shown and shared as freely as any other.
+ */
+export interface SettingsRecord extends Line {
+    kind: "settings";
+    /** The file that was written: the person's own `jig.json`. */
+    file: string;
+    /** The top-level keys of the file that changed: a connector's section, and `environments` when one was added. */
+    sections: string[];
+    action: SettingsAction;
+    /** The connection that was worked on, by the id of its card (`jira`, `mongo:staging`, `logs`). */
+    connection: string;
+    proof: SettingsProof;
+    /** SHA-256 of the file before the change, 64 hex digits. Left out when there was no file. */
+    before?: string;
+    /** SHA-256 of the file after the change. */
+    after: string;
+    /** The program that wrote it, when it names itself. */
+    agent?: string;
+}
+
+export type RecordLine = CallRecord | DecisionRecord | TurnRecord | SettingsRecord;
 
 /** Who the line belongs to. */
 export interface Who {
@@ -127,3 +156,4 @@ export interface Who {
 
 export type CallInput = Who & Omit<CallRecord, keyof Line | "kind">;
 export type TurnInput = Who & Omit<TurnRecord, keyof Line | "kind">;
+export type SettingsInput = Who & Omit<SettingsRecord, keyof Line | "kind">;

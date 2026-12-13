@@ -39,8 +39,11 @@ One entry point, `src/index.ts`, which names every export.
   decision) or `refusal` (the host's own reason, recorded like any other).
 - **`askApproval(request, signal)`** answers `allow`, `allow-session`, `decline`, `dismissed` or `expired`, as the word or as
   `{ decision }`. Only the two `allow` words run the call.
-- **Configuration**: `policy-store.ts` (files plus what connectors add, and the relays), `sections.ts` and
-  `section-defaults.ts` (a connector's section of `jig.json`; `sandbox` is a policy key, never a section). `jig-api.ts`
+- **Configuration**: `policy-store.ts` (files plus what connectors add, and the relays; a company's `locks` that a
+  person's file breaks come back as problems there too), `sections.ts` and
+  `section-defaults.ts` (a connector's section of `jig.json`; `sandbox` is a policy key, never a section).
+  `RuntimeOptions.sectionOverrides` puts a section in place of the one the files give, for one runtime that is never
+  saved (the draft test of the workbench, through `jig-gateway --probe`); a name that is a policy key (`isPolicyKey`) is refused. `jig-api.ts`
   builds the runtime's own `JigApi`: `api.sandbox.run` checks its options (a timeout of 1 ms to 2 hours, `writableRoots`
   only absolute paths without NUL) before the provider sees them, and `api.sandbox.register` lets a host hand in its
   provider after the runtime is made.

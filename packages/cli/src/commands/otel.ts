@@ -65,6 +65,8 @@ const ATTRIBUTES: readonly (readonly [string, string, Kind])[] = [
     ["jig.tokens.cache_read", "cacheRead", "int"],
     ["jig.tokens.cache_write", "cacheWrite", "int"],
     ["jig.cost_usd", "cost", "double"],
+    ["jig.settings.connection", "connection", "string"],
+    ["jig.settings.proof", "proof", "string"],
 ];
 
 const MAX_TEXT = 256;
@@ -98,6 +100,7 @@ function bodyOf(record: RecordLine): string {
     const fields = record as unknown as Record<string, unknown>;
     const text = (name: string): string[] => (typeof fields[name] === "string" ? [fields[name]] : []);
     if (record.kind === "turn") return ["turn", ...text("model")].join(" ");
+    if (record.kind === "settings") return ["settings", ...text("action"), ...text("connection")].join(" ");
     const what = [record.kind, ...text("tool"), ...text("action")].join(" ");
     const [result] = text(record.kind === "call" ? "outcome" : "decision");
     return result === undefined ? what : `${what}: ${result}`;

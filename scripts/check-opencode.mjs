@@ -288,7 +288,8 @@ async function checkGateway(gatewayFile, { env, cwd, configDir }) {
  * `dist/jig-gateway.mjs --probe`, as the workbench's "Test connection" starts it: one JSON request on standard input, one
  * JSON line on standard output, status 0 whatever the answer. Nothing here is set up to answer yes (no Mongo section, no
  * network), so it checks the program that is shipped: it starts without MCP or a sandbox, names the connector, and
- * keeps to one clean line.
+ * keeps to one clean line. A request may also carry a draft `section` for the one test: it must change the answer, a
+ * policy key must be refused as "not a connection", and a request over 20 KiB as "too large".
  */
 function checkProbe(gatewayFile, { env, cwd, configDir }) {
     const ask = (input) => {
@@ -315,6 +316,32 @@ function checkProbe(gatewayFile, { env, cwd, configDir }) {
     const bad = ask("{ not json");
     if (bad.ok !== false || !/not understood/.test(bad.summary)) {
         throw new Error(`a request that is not JSON said: ${JSON.stringify(bad)}`);
+    }
+    // A draft: the section a form holds travels in the request and is read in place of the file's. This machine has no Jira
+    // section, so an answer that differs from the one without a draft shows the draft was the one read. The credential in it
+    // is a reference to a variable that is not set, so nothing is reached.
+    const noJira = ask(JSON.stringify({ connector: "jira" }));
+    const jiraDraft = ask(
+        JSON.stringify({
+            connector: "jira",
+            section: {
+                name: "jira",
+                value: { site: "https://jira.example.com", auth: { token: "env:JIG_CHECK_UNSET_TOKEN" } },
+            },
+        }),
+    );
+    if (jiraDraft.ok !== false || jiraDraft.summary === noJira.summary) {
+        throw new Error(`a Jira test with a draft section did not read it: ${JSON.stringify({ noJira, jiraDraft })}`);
+    }
+    const ownKey = ask(JSON.stringify({ connector: "jira", section: { name: "rules", value: [] } }));
+    if (ownKey.ok !== false || !/not a connection/.test(ownKey.summary)) {
+        throw new Error(`a draft section named for one of Jig's own keys said: ${JSON.stringify(ownKey)}`);
+    }
+    const large = ask(
+        JSON.stringify({ connector: "jira", section: { name: "jira", value: { pad: "x".repeat(30_000) } } }),
+    );
+    if (large.ok !== false || !/too large/.test(large.summary)) {
+        throw new Error(`a draft section over the limit said: ${JSON.stringify(large)}`);
     }
 }
 

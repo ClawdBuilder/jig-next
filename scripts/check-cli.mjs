@@ -14,7 +14,9 @@
 //   6. `setup pi --dry-run` adds Jig for Pi pinned to this version;
 //   7. `ui --no-open --json` serves the page and its assets, trades the address's token for a session, answers the API,
 //      starts the gateway bundle beside it with `--probe` when a connection is tested (this install has none to reach, so the
-//      answer is a plain no), and on SIGINT exits 0 within 5 s with its presence note gone;
+//      answer is a plain no), changes a connection through the page's own routes (form, a preview that writes nothing, a test of
+//      the draft, a save that copies the old jig.json to the state folder first and leaves one record line, a token that works
+//      once), and on SIGINT exits 0 within 5 s with its presence note gone;
 //   8. the daemon: `daemon status --json` with none running loads no socket module; `daemon start` runs it in the
 //      background, `ui --json` attaches to it (with no HTTP module and none of the UI's code) and gives an address whose
 //      token opens a session on the daemon's workbench; `jig work` starts the tests' fake `claude` (named in jig.json's
@@ -428,6 +430,97 @@ const until = (promise, ms, what) =>
         new Promise((_, reject) => setTimeout(() => reject(new CheckError(`${what} took over ${ms} ms`)), ms).unref()),
     ]);
 
+/**
+ * Changes a connection the way the page does, through the running server: the form, a preview that writes nothing, a test of
+ * the draft (the gateway bundle with the draft's section on its standard input), and a save that writes the person's own
+ * jig.json after copying the old one, with one record line that holds no value. A token is used once.
+ */
+async function checkConnectionEdit({ m, origin, auth, meta, get }) {
+    if (meta.connections?.edit !== true || meta.connections?.testDraft !== true) {
+        fail(
+            `/api/meta says ${JSON.stringify(meta.connections)}, not that connections can be changed and a draft tested`,
+        );
+    }
+    const post = (pathname, body) =>
+        fetch(new URL(pathname, origin), {
+            method: "POST",
+            headers: { origin, "content-type": "application/json", ...auth },
+            body: JSON.stringify(body),
+        });
+    const jigFile = path.join(m.home, ".config", "jig", "jig.json");
+    const before = readFileSync(jigFile, "utf8");
+    const form = await (await get("/api/connections/form?connector=jira", auth)).json();
+    if (form.connector !== "jira" || form.exists !== false || form.own !== false) {
+        fail(`the form of a new Jira site said ${JSON.stringify(form)}`);
+    }
+    const draft = {
+        connector: "jira",
+        action: "add",
+        values: {
+            site: "https://jira.example.com",
+            auth: { email: "dev@example.com", token: "env:JIG_CHECK_UNSET_TOKEN" },
+        },
+    };
+    const refused = await (
+        await post("/api/connections/preview", {
+            draft: { ...draft, values: { ...draft.values, auth: { token: ["pasted", "secret"].join("-") } } },
+        })
+    ).json();
+    if (
+        refused.token !== undefined ||
+        refused.problems.length === 0 ||
+        JSON.stringify(refused).includes("pasted-secret")
+    ) {
+        fail(`a pasted credential was not refused, or was repeated: ${JSON.stringify(refused)}`);
+    }
+    const preview = await (await post("/api/connections/preview", { draft })).json();
+    if (
+        preview.problems.length > 0 ||
+        typeof preview.token !== "string" ||
+        !/^\+.*jira\.example\.com/m.test(preview.diff)
+    ) {
+        fail(`the preview of a new Jira site said ${JSON.stringify(preview)}`);
+    }
+    if (readFileSync(jigFile, "utf8") !== before) fail("a preview wrote to jig.json");
+    const tested = await (await post("/api/connections/test-draft", { draft })).json();
+    if (typeof tested.summary !== "string" || /could not run|no gateway program/.test(tested.summary)) {
+        fail(`the gateway bundle did not answer a test of a draft: ${JSON.stringify(tested)}`);
+    }
+    if (readFileSync(jigFile, "utf8") !== before) fail("a test of a draft wrote to jig.json");
+    const saved = await post("/api/connections/save", { token: preview.token });
+    if (saved.status !== 200) fail(`POST /api/connections/save answered ${saved.status}: ${await saved.text()}`);
+    const after = JSON.parse(readFileSync(jigFile, "utf8"));
+    if (after.jira?.site !== "https://jira.example.com" || after.skills === undefined) {
+        fail(
+            `the saved jig.json is ${JSON.stringify(after)}: the Jira site is missing, or a key that was there is gone`,
+        );
+    }
+    if ((lstatSync(jigFile).mode & 0o777) !== 0o600) fail("the saved jig.json is not private (0600)");
+    const folder = path.join(m.stateDir, "settings-history");
+    const copies = existsSync(folder) ? readdirSync(folder) : [];
+    if (copies.length !== 1 || readFileSync(path.join(folder, copies[0]), "utf8") !== before) {
+        fail(`the file as it was is not kept once in ${folder}: ${copies.join(", ")}`);
+    }
+    const records = path.join(m.stateDir, "records");
+    const lines = (existsSync(records) ? readdirSync(records) : []).flatMap((name) =>
+        readFileSync(path.join(records, name), "utf8")
+            .split("\n")
+            .filter(Boolean)
+            .map((line) => JSON.parse(line)),
+    );
+    const line = lines.find((one) => one.kind === "settings");
+    if (
+        line === undefined ||
+        line.proof !== "session" ||
+        line.action !== "add" ||
+        JSON.stringify(line).includes("example.com")
+    ) {
+        fail(`the record of the save is ${JSON.stringify(line)}`);
+    }
+    const again = await post("/api/connections/save", { token: preview.token });
+    if (again.status !== 410) fail(`a token used twice answered ${again.status}, not 410`);
+}
+
 async function checkUi(m, { bin, installed }, version) {
     const { env, loads } = runEnv(m);
     const child = spawn(bin, ["ui", "--no-open", "--json"], { cwd: m.work, env, stdio: ["ignore", "pipe", "pipe"] });
@@ -499,6 +592,7 @@ async function checkUi(m, { bin, installed }, version) {
         if (/could not run|no gateway program/.test(test.summary)) {
             fail(`the gateway bundle did not answer a test: ${test.summary}`);
         }
+        await checkConnectionEdit({ m, origin, auth, meta, get });
         if (!existsSync(presence)) fail(`no presence note at ${presence} while the workbench runs`);
     } finally {
         child.kill("SIGINT");
@@ -690,7 +784,7 @@ async function main() {
         await checkDaemon(m, installation);
         const mib = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
         console.log(
-            `ok: installed ${NAME} ${version} from its tarball (${packed.files} files, ${mib(packed.packed)} packed, ${mib(packed.unpacked)} unpacked); ${runs} runs loaded only its own files; ${skills} skills synced; gateway tools: ${tools.join(", ")}; ui served the page and its API (${loaded} modules), tested a connection through the gateway bundle and stopped on SIGINT; the daemon started, ui attached to it, ran the fake claude through work, runs list, show and stop, and it stopped leaving no files`,
+            `ok: installed ${NAME} ${version} from its tarball (${packed.files} files, ${mib(packed.packed)} packed, ${mib(packed.unpacked)} unpacked); ${runs} runs loaded only its own files; ${skills} skills synced; gateway tools: ${tools.join(", ")}; ui served the page and its API (${loaded} modules), tested a connection through the gateway bundle, changed one through its form, preview and save, and stopped on SIGINT; the daemon started, ui attached to it, ran the fake claude through work, runs list, show and stop, and it stopped leaving no files`,
         );
     } catch (error) {
         failed = true;

@@ -1,7 +1,7 @@
 // The sections of `jig.json` the CLI reports on: `upstreams` and `connectors`. Only their shape is checked. No server
 // is started and no connector is imported, since importing one runs its code. The checks are the gateway's, written again
 // without its imports; a test holds the two to the same verdicts. A message never quotes a value: it may be a secret.
-import { SECRET_BACKENDS } from "@clawdbuilder/jig-policy";
+import { CHOICES, REPLACED_WHOLE, SECRET_BACKENDS } from "@clawdbuilder/jig-policy";
 import type { LoadedPolicyConfig } from "@clawdbuilder/jig-policy";
 import { readPinState } from "./pin-files.ts";
 import type { PinState } from "./pin-files.ts";
@@ -10,15 +10,59 @@ export const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === "object" && value !== null && !Array.isArray(value);
 const isText = (value: unknown): value is string => typeof value === "string" && value !== "" && !value.includes("\0");
 
+/** Where a section's object of yours replaces the extended files' whole, and which keys of one object take each other's
+ *  place. Paths are from the section's root; `*` is any one name. The runtime reads them from each connector's own section;
+ *  here they are the policy package's copy of them, which a test holds to the connectors. */
+export interface LayerRules {
+    replace: readonly (readonly string[])[];
+    choices: readonly { parent: readonly string[]; keys: readonly string[] }[];
+}
+
+const NO_RULES: LayerRules = { replace: [], choices: [] };
+
+/** The rules of the section called `name`, from the policy package's tables (which name the section first). */
+export function rulesOf(name: string): LayerRules {
+    const inside = (path: string): string[] | undefined =>
+        path === name ? [] : path.startsWith(`${name}.`) ? path.slice(name.length + 1).split(".") : undefined;
+    return {
+        replace: REPLACED_WHOLE.flatMap((path) => {
+            const within = inside(path);
+            return within === undefined || within.length === 0 ? [] : [within];
+        }),
+        choices: CHOICES.flatMap((choice) => {
+            const parent = inside(choice.parent);
+            return parent === undefined ? [] : [{ parent, keys: choice.keys }];
+        }),
+    };
+}
+
+const meets = (pattern: readonly string[], path: readonly string[]): boolean =>
+    pattern.length === path.length && pattern.every((part, index) => part === "*" || part === path[index]);
+
 /** Your section over the extended files', as the runtime lays them: objects merge key by key, a `null` of yours removes
- *  an entry, and any other value of yours replaces theirs. */
-export function layer(theirs: unknown, mine: unknown): unknown {
+ *  an entry, and any other value of yours replaces theirs. Two things the section's rules change: an object of yours
+ *  where `replace` says so (a way to sign in is one choice) stands alone, with nothing of theirs beside it, and where one
+ *  of several keys that exclude each other is set by you, theirs for the others are left out. */
+export function layer(
+    theirs: unknown,
+    mine: unknown,
+    rules: LayerRules = NO_RULES,
+    path: readonly string[] = [],
+): unknown {
     if (mine === undefined || mine === null) return theirs;
     if (!isRecord(mine)) return mine;
-    const merged = new Map(isRecord(theirs) ? Object.entries(theirs) : []);
+    // Yours takes the place of theirs whole: only what is left of yours after its own removals.
+    if (isRecord(theirs) && rules.replace.some((pattern) => meets(pattern, path))) return layer(undefined, mine);
+    const dropped = new Set<string>();
+    for (const choice of rules.choices) {
+        if (!meets(choice.parent, path)) continue;
+        const chosen = choice.keys.filter((key) => Object.hasOwn(mine, key) && mine[key] !== null);
+        if (chosen.length > 0) for (const key of choice.keys) if (!chosen.includes(key)) dropped.add(key);
+    }
+    const merged = new Map(isRecord(theirs) ? Object.entries(theirs).filter(([key]) => !dropped.has(key)) : []);
     for (const [key, value] of Object.entries(mine)) {
         if (value === null) merged.delete(key);
-        else merged.set(key, layer(merged.get(key), value));
+        else merged.set(key, layer(merged.get(key), value, rules, [...path, key]));
     }
     return Object.fromEntries(merged);
 }
@@ -40,7 +84,7 @@ export const sectionParts = (config: LoadedPolicyConfig, name: string): SectionP
 
 export function mergedSection(config: LoadedPolicyConfig, name: string): unknown {
     const { defaults, own } = sectionParts(config, name);
-    return layer(defaults, own);
+    return layer(defaults, own, rulesOf(name));
 }
 
 const KEYS = ["command", "args", "cwd", "env", "secretEnv", "environment", "readTools", "writeTools", "prefix", "pin"];

@@ -110,6 +110,7 @@ can change them.
 | `review/` | the `review` connector, in the gateway: reviews, page settings, passkeys | the `review` connector; the gateway (passkeys) |
 | `approvals/` | the gateway (questions), `jig ui` or the daemon (where it is open, answers) | `jig ui`, the gateway ([Approvals](approvals.md#the-workbench)) |
 | `connector-pins/<name>.json` | `jig pin --accept`, the gateway (`tofu`) | the gateway |
+| `settings-history/<time>-jig.json` | `jig ui` or the daemon, before it changes `jig.json` for a reviewed change (a copy of the old file) | the person |
 | `setup-list.json` | `jig setup` | `jig setup --remove` |
 | `mask/` | the runtime | the runtime (the per-machine mask key) |
 | `daemon/` | the daemon (`jig serve`): its lock, control socket, token, `state.json` and log | `jig ui`, `jig daemon`, `jig status`, `jig doctor` ([design](designs/daemon.md)) |

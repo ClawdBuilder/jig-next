@@ -2,7 +2,7 @@
 
 * **Author:** Jig maintainers
 * **Date:** 2026-12-11
-* **Status:** proposal, revised after review; Phase A (the read-only view) and Phase B (test a saved connection) are built
+* **Status:** Phase A (the read-only view), Phase B (test a saved connection) and Phase C (add, edit and remove, with a review and a save proven by the page's session) are built; Phase D is not
 
 ## Overview
 
@@ -40,10 +40,12 @@ most of this page is about what keeps that write, and the test before it, safe.
 - **When settings are read.** The hook reads `jig.json` on every call, because it is a new process each time. A
   gateway reads it once, when its session starts (`packages/runtime/src/policy-store.ts`). Nothing records which
   gateways are running.
-- **The page writes one thing:** a passkey-signed answer to an approval question, which the gateway verifies. A
-  passkey can be registered only through the `review` connector, so only from inside an agent session.
-- **Records** know two call origins (`agent`, `workflow`; Phase B added `person`) and three line kinds (`call`, `turn`, `decision`)
-  (`packages/protocol/src/records.ts`). `jig lens` and the workbench server check them strictly.
+- **The page wrote one thing before Phase C:** a passkey-signed answer to an approval question, which the gateway
+  verifies. A passkey can be registered only through the `review` connector, so only from inside an agent session.
+  That is why Phase C does not wait for a passkey: see Decisions.
+- **Records** know three call origins (`agent`, `workflow`; Phase B added `person`) and four line kinds (`call`, `turn`,
+  `decision`; Phase C added `settings`) (`packages/protocol/src/records.ts`). `jig lens` and the workbench server check them
+  strictly.
 
 ## What the developer sees
 
@@ -92,8 +94,13 @@ A value is never read into the page. A reference to a backend that is off shows 
    and `tls` under "More".
 6. **Route.** Direct, an SSH forward, or a company tunnel.
 7. **Services and read limits.** Optional, in the words of the Mongo README. `requireIndex` shows its default.
-8. **Test connection**, then **Save**, which shows the change as a diff of the person's `jig.json` and asks for the
-   passkey.
+8. **Test this draft**, then **Review changes**, which shows the change as a diff of the person's `jig.json`, and
+   **Save**, which works only for that review.
+
+Phase C builds steps 1, 2, 4 and 5 (the address, the user, the password and `authSource` and `tls`). A connection
+with several clusters by name, a route (`via`), `services` and the read limits are left for a hand edit: the form keeps
+`via`, `services` and `requireIndex` of a connection it changes exactly as they are, and shows an environment with
+several clusters as something to test or remove. See "As built" below.
 
 ### Adding Jira or a log store
 
@@ -108,32 +115,43 @@ row per environment with its index or selector, filter and Jig environment.
 
 The page only shows the form. The work is done by the process that serves the page: `jig ui` today, and `jig serve`
 once it exists (item 2). `packages/ui` may not load the runtime or the connectors (`AGENTS.md`), so it gains only an
-interface, as it already has with `UiSource`:
+interface, as it already has with `UiSource`. Every method is optional, and a source that leaves one out gets a 404 on
+its route and shows the page no control for it:
 
 ```ts
-interface UiConnections {
-    /** Passive: reads settings and stats files, never resolves a secret. */
-    list(): UiConnectionList | Promise<UiConnectionList>;
-    /** A saved connection, by id: no proof needed. */
-    testSaved(id: string): Promise<UiConnectionTest>;
-    /** An unsaved draft: needs proof when it changes a host, a route or which secret goes to which host. */
-    testDraft(draft: UiConnectionDraft, proof?: WorkbenchAssertion): Promise<UiConnectionTest>;
-    save(draft: UiConnectionDraft, proof: WorkbenchAssertion): Promise<UiConnectionSaved>;
+interface UiSource {
+    /** Phase B: a saved connection, by the id of its card. */
+    testConnection?(id: string): Promise<UiConnectionTest>;
+    /** The values of one card's form (or of a new connection of a kind), the company's values, what is locked. */
+    connectionForm?(query: { id: string } | { connector: "jira" | "mongo" | "logs" }): UiConnectionForm | undefined;
+    /** Applies a draft to the text of the person's own file and says what would change. Writes nothing. */
+    previewConnection?(draft: unknown): UiConnectionPreview;
+    /** Writes what a preview offered, by its single-use token, if the file is still what it was. */
+    saveConnection?(token: string): UiSaveResult;
+    /** Tests a draft that is not saved: its section goes to the test program on stdin, and to no file. */
+    testConnectionDraft?(draft: unknown): UiConnectionTest | Promise<UiConnectionTest>;
 }
 ```
 
-The CLI implements it, and the server calls it only for a request with a valid session, from the page's own origin.
-
-Phase B ships the smallest part of this: `UiSource.testConnection?(id)`, for a saved connection by the id of its card
-(`jira`, `mongo:<environment>`, `logs`), behind `POST /api/connections/test`. The server takes one test at a time, and a
-source without the method answers 404, so the page offers no button. The rest (`list`, `testDraft`, `save`) is Phase C.
+The CLI implements it, and the server calls it only for a request with a valid session, from the page's own origin
+(an exact `Origin`, checked before the session, the content type and the body). The routes are `POST
+/api/connections/test` (Phase B), `GET /api/connections/form`, `POST /api/connections/preview`, `POST
+/api/connections/save` and `POST /api/connections/test-draft`. One test runs at a time, a saved one or a draft, and
+`/api/meta` says whether the source can edit and test a draft, so a page of a source that cannot shows no control.
 
 The CLI may not import a connector either, and its package already carries every connector once, inside the bundled
 gateway (`dist/jig-gateway.mjs`, with the Mongo driver). Importing them again into the `ui` command would ship a
 second copy. So a test runs **in a short-lived child process of that bundled gateway** (a probe mode,
 `jig-gateway --probe`). The draft goes to it on stdin, never to a file. The child resolves the secret, makes the one
 call, prints one line of result and exits, so a Mongo pool, an SSH forward and a relay socket all end with it. Only the
-passkey check is loaded into the CLI, from the runtime by `await import()`, as `ui` and `pin` already load it.
+passkey check, if a passkey is required later, would be loaded into the CLI from the runtime by `await import()`, as
+`ui` and `pin` already load it.
+
+Phase C gives the probe one more input. A request may carry `section: { name, value }`: the section the form holds,
+as it would be saved. The child reads it in place of the person's own section of that name (`RuntimeOptions.sectionOverrides`),
+with the company's layers and locks as they are, and never writes it anywhere. A name that is one of Jig's own policy
+keys is refused, and the whole request is at most 20 KiB. A draft that is not changed from what is saved can still be
+tested, which is what a person does when they open a form and press the button.
 
 ### Test connection
 
@@ -161,29 +179,34 @@ The CLI holds no recipe of its own. What each one does:
 
 A connector without `probe` shows **Test** disabled, with the reason.
 
-**Two kinds of test, because a test sends a real secret to a real host.** If a draft could pair a saved reference
-(say the production Jira token) with a host of the caller's choosing, a test would deliver that token to that host,
-whatever the page is shown afterwards. Anything that can reach the local server with a session could try that, and it
-could equally point a new `test` environment at a production host to read it unmasked. So:
+**Two kinds of test, and what each risks, because a test sends a real secret to a real host.** If a draft could pair a
+saved reference (say the production Jira token) with a host of the caller's choosing, a test would deliver that token to
+that host, whatever the page is shown afterwards. Anything that can reach the local server with a session could try that,
+and it could equally point a new `test` environment at a production host to read it unmasked.
 
 - **A saved connection** is tested by its id. The host, route and secret all come from the saved settings, so a test
-  can do nothing a working agent could not. No passkey.
-- **An unsaved draft** that adds or changes a host, a route (`via`, `transport`, `consoleProxy`), an environment's
-  kind, or which reference goes to which host, needs the passkey first, over a challenge bound to that draft's digest.
-  A draft that changes none of these (only `services`, `access` or a timeout) is tested freely.
-- The probe is judged by policy as a read and recorded like any other call. Masking applies by the environment's kind
-  **as saved**, never as the draft says.
+  can do nothing a working agent could not.
+- **An unsaved draft** is tested with the section the form holds. The first design asked for a passkey before a draft
+  that adds or changes a host, a route (`via`, `transport`, `consoleProxy`), an environment's kind, or which reference
+  goes to which host. Phase C does not have a passkey (Decisions, 2), so a draft test is proven by the page's session
+  like a save. **That leaves the risk above open to anything that holds the session**, and it is accepted for now; it
+  is the first thing a passkey would close (see "What protects a save").
+- The probe is judged by policy as a read and recorded like any other call (origin `person`). Masking applies by the
+  environment's kind **as saved**, never as the draft says: the child is given the section and nothing about a new
+  environment, so a name nobody defined stays production.
 - Errors never repeat a reference or a value.
 
 ### Save
 
-1. **The challenge.** The server makes a single-use challenge over three things: the file's path, the digest of the
-   file as it is now (`before`), and the digest of the text Save will write (`after`). The page shows that diff, and
-   the person's passkey signs exactly it.
-2. **The check.** The CLI verifies the assertion with the runtime's passkey code. `passkeys.json` is also updated by
-   running gateways (each use stores the signature counter), so the update takes a lock, re-reads the file and
-   accepts only a counter that went up, or one the authenticator always reports as 0. Without a registered passkey, Save
-   is disabled and names how to register one.
+1. **The review.** The page sends its draft. The server applies it to the text of the person's own file without
+   writing, and answers with the diff (every credential that is not a reference hidden), the warnings, the problems
+   and, only when there is no problem, a single-use token. The token lasts five minutes, at most eight are held, and
+   it is bound to three things: the file's path, the digest of the file as it is now (`before`), and the digest of
+   the text Save will write (`after`), with the draft's digest. Any change to the form makes the review stale, and
+   the page asks for another.
+2. **The proof.** Save sends only the token, never a draft, so what is written is what the person was shown. The
+   page's session proves it (Decisions, 2); no passkey is asked for. The record says `proof: "session"`, and the
+   token is the place a passkey challenge would go.
 3. **The file as it is.** The CLI `lstat`s `jig.json`. A link or anything but a plain file of this user's is
    refused, with the reason. It re-reads the file and refuses if the digest is no longer `before`: a hand edit in
    between is never overwritten.
@@ -193,8 +216,9 @@ could equally point a new `test` environment at a production host to read it unm
    key order and line endings, as `adapters/claude-code/src/settings.ts` does for agent settings. It goes through
    `replacePrivateFile`: a temporary file with a random name, created exclusively (never through a link someone
    planted), synced, then renamed over `jig.json`.
-6. **The previous file** is copied into the state folder, which only Jig writes and agents' file tools cannot reach:
-   `<stateDir>/settings-history/<time>-jig.json`, mode 0600 in a folder of 0700. Nothing new is left beside
+6. **The previous file** is copied into the state folder, where only Jig writes and no file tool of an agent can (`settings-history`
+   is one of the guarded state names, so a copy cannot be overwritten to fake a past; reads stay allowed, as for the records):
+   `<stateDir>/settings-history/<time>-jig.json`, mode 0600 in a folder of 0700. Jig never removes a copy. Nothing new is left beside
    `jig.json`.
 7. **A fresh machine** has no `jig.json`. The first save creates the folder (0700) and the file (0600) with
    `createPrivateFile`, which fails if something appeared there meanwhile.
@@ -202,11 +226,14 @@ could equally point a new `test` environment at a production host to read it unm
 
 ### Records
 
-Two additions to `packages/protocol/src/records.ts`, made in Phase B and Phase C, with `jig lens` and the workbench
-server taught to read them:
+Two additions to `packages/protocol/src/records.ts`, made in Phase B and Phase C, with `jig lens`, `jig otel` and the
+workbench server taught to read them:
 
 - a call origin `person`, for a probe the page asked for (Phase B, built; a rule may name it, as `origin: "person"`);
-- a line kind `settings`: which file and section changed, the proof, the `before` and `after` digests (Phase C).
+- a line kind `settings` (Phase C, built): the file, the top-level keys that changed (`sections`), the `action`
+  (`add`, `edit` or `remove`), the card it was done on, the `proof` (`session` now; `passkey` is reserved), the
+  `before` (absent on a fresh machine) and `after` digests, and the program that wrote it (`jig-ui`). It holds no
+  value, neither old nor new.
 
 ### Reaching running agents
 
@@ -218,12 +245,34 @@ Phase D also reloads a running gateway, between calls and never during one. Relo
 the reload must also close and rebuild what was built from the old settings (Mongo pools and their forwards, relay
 transports, connector caches). A reload with a problem keeps the old settings and becomes a status line.
 
-## Why the passkey
+## What protects a save, and what a passkey would add
 
-`jig.json` decides what agents may do, so it is the most valuable thing an agent could change. Agents cannot write
-it with their file tools, and the sandbox keeps the shell out. The page is a new way in: anything that can reach the
-local server with a session could try. A passkey needs a person's touch, which no agent can give. This is the same proof
-approvals already rest on, and the same rule PRODUCT.md sets: "Never imply a write the page cannot do."
+`jig.json` decides what agents may do, so it is the most valuable thing an agent could change. Agents cannot write it
+with their file tools, and the sandbox keeps the shell out. The page is a new way in.
+
+**What protects a save today** (the owner decided on 2026-12-12 that the page's session is the proof, as on
+2026-12-03 for passkeys being off for now):
+
+- The page's session: an address that works once, traded for a session token sent as a header (no cookie), and an
+  exact `Origin` on every write. The server listens on this machine only.
+- A review that a save is bound to. A page cannot save anything but what the diff showed, a hand edit between the
+  review and Save makes the save fail, and the token works once.
+- The whole result is checked again with locks, and a result with any problem is not written.
+- A copy of the old file in the state folder, and a record line that holds no value.
+- The limits below.
+
+**What it does not protect against, said plainly: anyone who holds the page's session can save.** A program that can
+reach the local server and read the session (from the tab's storage, or from the address the terminal printed) can
+change `jig.json` within the limits below, and can test a draft as described above. This design relies on an agent's
+shell not reaching the server, which the sandbox's network rules are meant to keep; where there is no sandbox, that
+does not hold.
+
+**What a passkey would add later:** a person's touch, which no program that only holds the session can give, over a
+challenge bound to the same `before` and `after` digests that the token already carries. Nothing has to be redone
+for it: the token, the record's `proof` and the save steps stay, and a passkey becomes one more thing a save checks.
+It also brings back the rule that a draft test which adds or changes a host, a route, an environment's kind or which
+reference goes to which host needs the touch first. It depends on registering a passkey outside an agent session
+(item 5), since a fresh user cannot today.
 
 What a save can never do, whatever the form sends:
 
@@ -254,6 +303,12 @@ go under `sections`, where every key is a connector's section by name.
   - a sibling that takes its place, where a section accepts one of several forms. If the company locks
     `logs.backend.auth`, a person's `logs.backend.transport` replaces it, and is refused.
 - The page shows a locked value with a lock and no control.
+- The policy package may not import a connector, so which sections take a value whole (a person's `auth` replaces a
+  company's, as `jira.auth` does) and which keys exclude each other (`logs.backend.auth` and `transport`) are two
+  tables in `packages/policy/src/locks.ts`. A test (`adapters/claude-code/test/lock-tables.test.ts`) reads each
+  connector's own declarations and fails when they disagree with the tables.
+- A lock stops a value being **set**. A removal of a connection the person's own file holds is never refused for a
+  lock, since it can only make the person's file say less.
 
 ## Phases
 
@@ -261,20 +316,77 @@ go under `sections`, where every key is a connector's section by name.
 | --- | --- | --- |
 | A | Connections view, read-only: every connector's values with their origin, passive secret checks, problems by key. Changes are commands to copy, in the slot where Save will be. **Built** | nothing new |
 | B | Test a saved connection; `probe` on Mongo, Jira and Logs; `jig-gateway --probe`; the `person` origin. **Built** | A |
-| C | Add, edit and remove with Save, and test of unsaved drafts, passkey-gated; the `settings` record line; `locks` | B; **passkey registration outside an agent session** (item 5), since a fresh user cannot register one today |
+| C | Add, edit and remove with a review and Save, and a test of unsaved drafts, proven by the page's session; the `settings` record line; `locks`. **Built** | B |
 | D | Presence files and running-session counts; reload between calls, rebuilding pools, forwards and relays | C |
 
 Phase A is safe to build now. Phases B to D move unchanged from `jig ui` into `jig serve` when the daemon exists.
 
 ## Decisions
 
-Proposed answers, to confirm before Phase C:
+Answers, as the owner decided them for Phase C on 2026-12-12:
 
 1. **Secrets: references only.** The form takes a reference, such as a `pass` entry the person made. Storing a
    pasted secret (`pass insert`) waits until people ask for it, since Jig writes credentials nowhere today.
-2. **Passkey on every save, and on a draft test** that changes a host, a route, an environment's kind or which secret
-   goes to which host.
+2. **Save and draft tests are proven by the page session for now, per the 2026-12-03 decision; each save records its
+   proof; a passkey can be required later.** Anyone who holds the page's session can save: see "What protects a save".
 3. **Removing a connection a running ticket uses: warn and allow.** Revoking a broken or compromised endpoint is never
    blocked.
 4. **Locks: a top-level `locks` list** of sections or dotted paths, enforced in the policy package.
 5. **Upstreams stay in Plugins**, with `jig pin`.
+
+## As built (Phase C)
+
+What Phase C does, and where it stops, so a hand edit is never a surprise:
+
+- **Scope.** Add, edit and remove for the Jira site, each Mongo environment and the log store. A removal takes out only
+  what the person's own file defines; a connection only a company file gives cannot be removed here, but it can be
+  edited (next point).
+- **A connection the company gives is edited as what is in effect.** The form opens on the connection as it works now:
+  the person's own value where there is one, else the company's, for every field, the way to sign in (read from the
+  sign-in in effect, so a company's relay opens as a relay and not as a token), a Mongo connection's keys and every
+  environment of a log store. The draft then writes only what the person changed: a key their own file does not set,
+  and whose value is the one the form opened with, is left out, so it keeps coming from the company and follows the
+  company's later changes. A form that has changed nothing has nothing to write, and the review says so. Rules that
+  follow from "write only what you changed":
+  - A sign-in the person writes replaces the company's whole (the sections' `replace`: `jira.auth`, `logs.backend.auth`),
+    and in a log store a sign-in or a transport the person sets leaves out the company's other (`oneOf`). The file
+    holds the person's sign-in alone, and the merge never mixes the two. The runtime already laid sections this way;
+    the CLI's own layering, which the page reads to show what is in effect, did not, and now follows the same rules
+    (`layer` with `rulesOf`, from the policy package's tables, with a test against the runtime's `layered`). The web
+    form's reading of "in effect" is held to the runtime's by the same test, so nothing in the server's draft code
+    has to write around a mix.
+  - A person's file can set a value over the company's but cannot leave one out with an empty field, so an emptied
+    field the company gives is a problem at review ("Your company gives this value"), and so is "Not set here" for a
+    log store's sign-in while the company says how to sign in.
+  - A secret that only the company's file holds, and that the page therefore never saw, cannot be copied into a sign-in
+    of the person's. Changing that sign-in asks for a reference of their own.
+  - A log environment of the company's is a row of the table. Its name and its removal are fixed; a change to its
+    index, selector or Jig environment writes only that key into the person's file, and the company's other keys of it
+    (a filter, say) stay the company's. An unchanged one is not written at all.
+  - A Mongo environment that holds several connections by name in effect is not edited here, whoever gave it.
+  - A test of a draft that changes nothing tests the connection as it stands.
+- **What each form covers.** Jira: `site`, `environment` and `auth` (Cloud token, Data Center token, OAuth command with
+  `cloudId`, `transport` or `signIn`). Mongo: one connection's `uri`, `user`, `password`, `authSource` and `tls`, and
+  the environment (a defined one, or a new one with its kind). Logs: `backend` (`type`, `url`, `auth` or `transport`,
+  `consoleProxy`, `tenant`) and each environment's name, index or selector and `jigEnvironment`.
+- **What it leaves for a hand edit, and keeps exactly as it is.** Everything else in a section: Jira's `projects`,
+  `fields`, `updateFields`, `privateNames` and timeouts; Mongo's `via`, `services`, `requireIndex`, the `access` rules
+  and a connection by several names; Logs' `filter`, `timeField`, `messageField`, `maxWindow` and timeouts; and the other
+  built-ins' sections. A key a form does not cover is never sent, so it is never changed.
+- **Credentials.** A credential field takes a secret reference and nothing else, checked as it is typed and again by the
+  server. A credential the file holds that is not a reference is never sent to the page: the form is told it is
+  "kept", and sends `{ "keep": true }` to leave it, or a reference to replace it. An address with a user or password
+  is refused as it is typed and by the server. The diff hides what is not a reference (`(hidden)`) and the user
+  info of an address (`•••@`).
+- **The edit keeps the file's own text.** The server turns the draft into the smallest changes to the person's section
+  (set, add or remove one key) and splices them into the text, so comments-free formatting, indentation, key order,
+  line endings, a byte-order mark and the final newline stay as they are. The result is parsed and compared with what
+  the draft meant; if the splice cannot be shown to be right, the file is rewritten with the detected indentation
+  and line ending, and the review says so in a warning.
+- **Any problem blocks a save.** The result is loaded with `loadPolicyConfig`, and any problem it reports, one the file
+  already had included, stops the save and is shown, since a problem stands for every agent's writes.
+- **Preview does not run the connector's own check;** Test does. A "validate only" mode of the probe is a possible
+  follow-up.
+- **A symlinked `jig.json`** is refused, as is a file that is not the user's own, not a plain file, or over 1 MiB.
+- **One form read** is added to the routes, `GET /api/connections/form`, so the page gets the person's values, the
+  company's, the locks, the environments and the backends that are on in one answer.

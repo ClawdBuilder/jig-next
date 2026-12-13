@@ -38,6 +38,7 @@ import type { CliContext } from "./context.ts";
 import { messageOf } from "./errors.ts";
 import { connectorReport, mergedSection, sectionParts, upstreamReport } from "./settings.ts";
 import type { UpstreamReport } from "./settings.ts";
+import { createConnectionEditor } from "./ui-connection-save.ts";
 import { testConnection } from "./ui-connection-test.ts";
 import { connectionsOf } from "./ui-connections.ts";
 import { readTrace } from "./ui-trace.ts";
@@ -162,6 +163,8 @@ export function createUiSource(ctx: CliContext, readers: UiReaders): UiSource {
     let configFiles: string[] = [ctx.configFile.file];
     // The pass entries and `file:` secrets the last status looked at: the page shows whether each is there.
     let secretFiles: string[] = [];
+    // Changes to connections wait for a preview here, so the tokens live as long as the workbench does.
+    const editor = createConnectionEditor(ctx);
 
     const config = (): LoadedPolicyConfig => {
         const jig = loadPolicyConfig({ file: ctx.configFile.file });
@@ -418,5 +421,9 @@ export function createUiSource(ctx: CliContext, readers: UiReaders): UiSource {
         },
         revision,
         testConnection: (id) => testConnection(ctx, id),
+        connectionForm: (query) => editor.form(query),
+        previewConnection: (draft) => editor.preview(draft),
+        saveConnection: (token) => editor.save(token),
+        testConnectionDraft: (draft) => editor.testDraft(draft),
     };
 }

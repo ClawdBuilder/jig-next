@@ -28,7 +28,7 @@ written correctly, no agent could be chosen, or setup had no terminal and no `--
 | `lens` | records as `table`, `json`, `jsonl` or `otel`; `--run <id>` for one run's | `commands/lens.ts`, `records-read.ts`, `otel.ts` |
 | `skills sync` | `AgentAdapter.syncSkills` | `commands/skills.ts` |
 | `pin` | list, `--check`, `--accept` upstream tool pins | `commands/pin.ts` |
-| `ui` | the read-only browser workbench ([jig-ui](../ui/EGM.md)) until SIGINT, SIGTERM or `signal`; with a daemon running, a fresh address from it, and the command ends (`--standalone` starts its own) | `commands/ui.ts`, `ui-attach.ts`, `ui-source.ts`, `ui-connection-test.ts`, `ui-connections.ts`, `ui-trace.ts`, `workflow-read.ts` |
+| `ui` | the local browser workbench ([jig-ui](../ui/EGM.md)) until SIGINT, SIGTERM or `signal`; it reads, and writes only the person's own `jig.json` for a change they reviewed; with a daemon running, a fresh address from it, and the command ends (`--standalone` starts its own) | `commands/ui.ts`, `ui-attach.ts`, `ui-source.ts`, `ui-connection-test.ts`, `ui-connections.ts`, `ui-connection-form.ts`, `ui-connection-draft.ts`, `ui-connection-save.ts`, `ui-connection-shape.ts`, `ui-connection-diff.ts`, `json-text.ts`, `ui-trace.ts`, `workflow-read.ts` |
 | `serve` | the [daemon](../daemon/EGM.md) in the foreground until SIGINT, SIGTERM, SIGHUP or `signal`; with `--daemon-child`, as `daemon start`'s child: ready or failed over IPC, SIGHUP ignored | `commands/serve.ts` |
 | `daemon` | `start`, `stop [--force]`, `restart`, `status` of the daemon in the background | `commands/daemon.ts`, `commands/daemon-start.ts`, `daemon-report.ts` |
 | `work` | asks the daemon to start an agent on a ticket in a checkout (`runs.start`), with Claude Code's profile from `--claude-config-dir`, else `agents.claude-code.configDir`, else `CLAUDE_CONFIG_DIR`, else `~/.claude` (printed); waits up to 30 s for it to run governed | `commands/work.ts`, `runs-client.ts` |
@@ -48,7 +48,22 @@ connector sections of `jig.json` as rows of values, each with its origin, compan
 for each secret reference found by looking only: an environment lookup or a `stat`, never a program or a read, so no
 `gpg`, Keychain or `cmd:` command runs; a text at a credential-looking key that is not a reference, and the user info of an
 address, never reach the page; it also lists the defined environments with their kind and whether results are masked, so
-that the page can say what a connection's environment lets a call do). `built-ins.ts` is the table of the
+that the page can say what a connection's environment lets a call do; a value a company locks carries `locked`).
+**Changing a connection** (`createConnectionEditor`, `ui-connection-save.ts`, behind the four optional `UiSource` methods
+`connectionForm`, `previewConnection`, `saveConnection` and `testConnectionDraft`) is made of small parts. `ui-connection-shape.ts`
+is what a form knows of the three connectors' settings, written again here because the CLI may not import a connector (which
+keys a form covers, where each sits in the person's file, which are credentials, `forPage`, which turns a credential that is
+not a reference into `{ keep: true }` and takes the user info out of an address, and `lockedValues`). `ui-connection-form.ts`
+builds the form from `loadPolicyConfig`'s own and company sections. `ui-connection-draft.ts` checks what the page sent
+(`parseDraft`: a plain object of known keys, size and depth limits, no secret value, no user info, no policy key) and applies
+it to the person's file (`applyDraft`: the changes are the difference between the section before and after, the locks are
+asked, and a result that would not load is refused). `json-text.ts` edits the text of the file in place, one key at a time
+(`setAt`, `removeAt`), keeping its indentation, key order, line endings, byte-order mark and final newline, `holds` proves the result says what
+was meant, and `rewrite` (with the detected `styleOf`) is the fallback, with a warning; `hideValues` takes every credential that is not a
+reference out of a text before it is diffed (`ui-connection-diff.ts`: `unifiedDiff`). `ui-connection-save.ts` keeps the single-use
+tokens and writes (below). `settings.ts`'s `layer` lays the person's section over the company's as the runtime does (a sign-in of the person's
+stands alone, one of a log store's `auth` or `transport` leaves out the company's other), from the policy package's tables
+through `rulesOf`; `mergedSection` uses it for the page's values and for what a form finds in effect. `built-ins.ts` is the table of the
 built-in connectors (`BUILT_INS`: name, package, description, when its skill is on) and finds each one's skill folder
 through the package's `./skills/*` export (`builtInSkillDir`), resolving and never loading it. `CliOptions.resolvePackageFile`
 replaces Node's resolver there, for a test.
@@ -113,9 +128,27 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
 - **`daemon start` starts the daemon as from nowhere**: `process.execPath` with no Node flags, a scrubbed environment
   (`scrubDaemonEnv`), `<state>/daemon` as its folder, its output to `daemon.log`. **`daemon stop --force` sends SIGTERM
   only to a process whose command line is `jig ... serve`**, and never SIGKILL.
-- **`ui` is read-only.** Its source reads the settings, records, pins, workflow holds and states and ticket folders, and
-  runs each adapter's `detect` and `doctor` (cached until a Refresh). A change is a command it shows. The one thing it
-  starts is the gateway's `--probe`, on the person's request, which only reads (see above). Built-in
+- **`ui` reads, and writes one file, on a reviewed request.** Its source reads the settings, records, pins, workflow holds
+  and states and ticket folders, and runs each adapter's `detect` and `doctor` (cached until a Refresh). A change to a
+  plugin, a pin or a skill is a command it shows. What it writes is the person's own `jig.json`, for a Jira, Mongo or log-store
+  connection, as set out next. The one thing it starts is the gateway's `--probe`, on the person's request, which only reads
+  (see above).
+- **A save writes what a preview showed, and nothing else.** `previewConnection` applies a draft to the file's text and
+  returns the redacted diff, and a token only when there is no problem. The token is single use, lasts
+  `TOKEN_LIFETIME_MS` (five minutes), at most eight are held, and it is bound to the file's path, the digest of the file before,
+  the digest of the text to be written and the draft's digest. `saveConnection(token)` takes nothing else. It `lstat`s the file
+  (a link, a file that is not plain, not the user's own or over 1 MiB is refused), reads it again and refuses if the digest is not the
+  one reviewed (409), loads the result with `loadPolicyConfig({ file, text })` and refuses on any problem, copies the old file to
+  `<stateDir>/settings-history/<UTC time>-jig.json` (0600, in a folder of 0700 made through `privateDirIn`), writes with
+  `replacePrivateFile` (a fresh machine: `createPrivateFile` in a folder made 0700), and appends one `settings` record line with
+  `proof: "session"`, `agent: "jig-ui"` and the digests, and no value. It answers with data and throws no `ui` class, so the
+  CLI keeps importing the UI only as a type.
+- **A credential never reaches the page, and a pasted one never reaches the file.** A credential that is not a reference is
+  `{ keep: true }` in the form and in the diff, a draft that carries one is refused whole and its text is not repeated, and a
+  `keep` is resolved against the person's own value, with nothing to keep as a refusal.
+- **A draft is tested without a file.** `testConnectionDraft` applies the draft as `previewConnection` does (a draft that changes
+  nothing may still be tested) and sends the resulting section to the probe child on its standard input as `section: { name,
+  value }`, with the request limit of 20 KiB; a removal and a draft too large for it are plain failures. Built-in
   connectors are listed from `BUILT_IN_CONNECTORS` (made from `BUILT_INS`), which `ui.test.ts` holds to
   `adapters/claude-code/src/gateway-main.ts`; `skills.test.ts` holds `BUILT_INS` to each connector's `skillsDir` and
   package.json.
@@ -128,7 +161,8 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
   answer (checked, each text cut at 500 characters). The bundle is `jig-gateway.mjs` beside the bundled CLI, else
   `adapters/opencode/dist/` in a checkout (`CliOptions.gatewayEntry` overrides it for tests). A start that fails, a
   line that is not an answer, output over 16 KiB or no answer in 30 s is `ok: false` with one plain line; the program's own
-  error output is never shown, since nothing cleaned it. `jig serve` has the same source, so both hosts test.
+  error output is never shown, since nothing cleaned it. `jig serve` has the same source, so both hosts test. `probeWith` is the
+  one place that starts the child, for a saved connection and a draft alike.
 - **While the settings have a problem**, `pin --check` and `--accept` start nothing and `skills sync` copies nothing.
 - **A built-in skill nobody named never fails `skills sync`.** The named sources go to an agent all or nothing, as one
   `syncSkills` call; then each built-in one goes alone, and one the agent's folder refuses (a skill of the person's) is
@@ -153,8 +187,10 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
   its secrets, as the gateway does, with the working folder left off `PATH`.
 - `lens`: reads `<stateDir>/records/YYYY-MM-DD.jsonl` for 1 to 365 UTC days; a file over 200 MB is skipped with a warning.
 - `ui`: a server on `127.0.0.1` and a random port while it runs; prints the one-time boot address to standard output;
-  opens the browser unless `--no-open`. Writes nothing itself; a connection test starts one short-lived `jig-gateway --probe`
-  process, which reads the saved connection's system and writes one record line. Its status also `stat`s each `pass:` entry's file and each `file:`
+  opens the browser unless `--no-open`. Writes nothing on its own; a connection test starts one short-lived `jig-gateway --probe`
+  process, which reads the connection's system (a saved one's, or a draft's, with the draft on its standard input) and writes one
+  record line. A save the person reviewed writes their `jig.json`, a copy of the old one under `<stateDir>/settings-history/`
+  and one `settings` record line. Its status also `stat`s each `pass:` entry's file and each `file:`
   path that `jig.json` names (never reads them), and watches those files for its revision. With a daemon running: asks
   it over its socket for an address, which the daemon opens in the browser unless `--no-open`; prints the origin, and the
   address only with `--print` or `--json`.
@@ -176,3 +212,5 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
   also tests a connection through the bundled gateway)
 - Run: `node --test packages/cli/test/ui-connection-test.test.ts` (the id mapping, the child process and its failures, with a
   stand-in program)
+- Run: `node --test packages/cli/test/ui-connection-draft.test.ts packages/cli/test/ui-connection-save.test.ts packages/cli/test/json-text.test.ts packages/cli/test/ui-connection-diff.test.ts packages/cli/test/settings-records.test.ts`
+  (what a draft may hold and do, the edit of a file's text, the review, the single-use token, the history copy, the record, and a draft test with a stand-in program)

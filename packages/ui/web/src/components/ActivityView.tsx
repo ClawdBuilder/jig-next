@@ -12,7 +12,7 @@ import type { Tone } from "./ui.tsx";
 export interface TraceFilters {
   days: number;
   limit: number;
-  kind: "" | "call" | "decision" | "turn";
+  kind: "" | "call" | "decision" | "turn" | "settings";
   agent: string;
   session: string;
   onlyBlocked: boolean;
@@ -35,6 +35,7 @@ export function traceQueryString(filters: TraceFilters): string {
 /** A record's result, coloured only when it needs attention. */
 export function resultOf(record: RecordLine): { text: string; tone: Tone } {
   if (record.kind === "turn") return { text: "turn", tone: "quiet" };
+  if (record.kind === "settings") return { text: "saved", tone: "quiet" };
   if (record.kind === "decision") {
     return { text: record.decision, tone: record.decision === "deny" ? "deny" : record.decision === "ask" ? "ask" : "quiet" };
   }
@@ -43,11 +44,13 @@ export function resultOf(record: RecordLine): { text: string; tone: Tone } {
 
 function whatOf(record: RecordLine): string {
   if (record.kind === "turn") return record.model;
+  if (record.kind === "settings") return `${record.sections.join(", ")} (${record.action})`;
   return record.action === undefined ? record.tool : `${record.tool} ${record.action}`;
 }
 
 function detailOf(record: RecordLine): string {
   if (record.kind === "turn") return `${record.input} in, ${record.output} out`;
+  if (record.kind === "settings") return `${record.connection}  ${record.before?.slice(0, 8) ?? "none"} → ${record.after.slice(0, 8)}`;
   if (record.kind === "decision") return record.reason ?? "";
   return [record.durationMs === undefined ? "" : formatDuration(record.durationMs), record.error ?? ""].filter(Boolean).join("  ");
 }
@@ -134,6 +137,7 @@ export function ActivityView({ revision, blockedOnly, days }: { revision: number
             <option value="call">Calls</option>
             <option value="decision">Decisions</option>
             <option value="turn">Turns</option>
+            <option value="settings">Settings changes</option>
           </select>
           <select className="field" aria-label="Agent" value={filters.agent} onChange={(event) => set("agent", event.target.value)}>
             <option value="">Every agent</option>
@@ -178,6 +182,11 @@ export function ActivityView({ revision, blockedOnly, days }: { revision: number
             <span>
               <b className="num">{summary.turns}</b> turns
             </span>
+            {summary.settings > 0 ? (
+              <span>
+                <b className="num">{summary.settings}</b> settings changes
+              </span>
+            ) : null}
             <span className={summary.blocked > 0 ? "text-ask" : undefined}>
               <b className="num">{summary.blocked}</b> blocked or denied
             </span>
@@ -268,7 +277,9 @@ export function ActivityView({ revision, blockedOnly, days }: { revision: number
                         {whatOf(record)}
                       </td>
                       <td>{result.tone === "quiet" ? <span className="text-muted">{result.text}</span> : <Chip tone={result.tone}>{result.text}</Chip>}</td>
-                      <td className="text-muted">{record.kind === "turn" ? "–" : (record.enforcedBy ?? "–")}</td>
+                      <td className="text-muted">
+                        {record.kind === "turn" ? "–" : record.kind === "settings" ? record.proof : (record.enforcedBy ?? "–")}
+                      </td>
                       <td className="cell-clip cell-wide text-muted" title={detailOf(record)}>
                         {detailOf(record) || "–"}
                       </td>

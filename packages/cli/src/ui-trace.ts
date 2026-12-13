@@ -15,7 +15,9 @@ function words(record: RecordLine): string {
     const parts: unknown[] =
         record.kind === "turn"
             ? [record.model, agentOf(record)]
-            : [record.tool, record.action, agentOf(record), record.kind === "call" ? record.error : record.reason];
+            : record.kind === "settings"
+              ? [...record.sections, record.action, record.connection, record.proof, agentOf(record)]
+              : [record.tool, record.action, agentOf(record), record.kind === "call" ? record.error : record.reason];
     if (record.kind === "call") parts.push(record.outcome, record.errorKind);
     else if (record.kind === "decision") parts.push(record.decision);
     return parts

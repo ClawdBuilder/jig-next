@@ -12,7 +12,7 @@ import { agentOf, isBlocked, MAX_DAYS, readRecords, summarizeRecords } from "./r
 import type { RecordSummary } from "./records-read.ts";
 
 const FORMATS = ["table", "json", "jsonl", "otel"] as const;
-const KINDS = ["call", "decision", "turn"] as const;
+const KINDS = ["call", "decision", "turn", "settings"] as const;
 const DEFAULT_ROWS = 25;
 const MAX_LIMIT = 1_000_000;
 
@@ -81,6 +81,13 @@ function row(record: RecordLine): string[] {
         const tokens = `${record.input ?? "-"} in, ${record.output ?? "-"} out`;
         return [...start, clip(text(record.model), 48), tokens, "-", cost];
     }
+    if (record.kind === "settings") {
+        // Names and digests only: which sections of which connection, how the change was proven, and the file's
+        // digests before and after, cut short.
+        const digests = `${record.before?.slice(0, 8) ?? "none"} -> ${record.after.slice(0, 8)}`;
+        const what = `${record.sections.join(", ")} (${record.action})`;
+        return [...start, clip(what, 48), "saved", record.proof, clip(`${record.connection}  ${digests}`, 100)];
+    }
     const what = record.action === undefined ? text(record.tool) : `${text(record.tool)} ${record.action}`;
     const result = record.kind === "call" ? text(record.outcome) : text(record.decision);
     const why = record.kind === "call" ? record.error : record.reason;
@@ -91,8 +98,12 @@ function row(record: RecordLine): string[] {
 
 function table(ctx: CliContext, query: Query, records: readonly RecordLine[], summary: RecordSummary): void {
     say(ctx.io, `Jig records, last ${count(query.days, "day")} (UTC)`);
-    const { calls, decisions, blocked, errors, turns, agents } = summary;
-    say(ctx.io, `calls ${calls}  decisions ${decisions}  blocked/denied ${blocked}  errors ${errors}  turns ${turns}`);
+    const { calls, decisions, blocked, errors, turns, settings, agents } = summary;
+    const changes = settings === 0 ? "" : `  settings ${settings}`;
+    say(
+        ctx.io,
+        `calls ${calls}  decisions ${decisions}  blocked/denied ${blocked}  errors ${errors}  turns ${turns}${changes}`,
+    );
     if (records.length === 0) {
         say(ctx.io, "No records.");
         return;

@@ -88,6 +88,7 @@ function fakeSource() {
                     blocked: 0,
                     errors: 0,
                     turns: 0,
+                    settings: 0,
                     agents: {},
                     durationMs: { p50: null, p95: null },
                 },

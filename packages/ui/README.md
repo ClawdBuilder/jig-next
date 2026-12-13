@@ -17,9 +17,13 @@ lines), through the same sign-in and route an agent's call would use, and shows 
 and records it as a call by a person. The server only passes the request to its source (`POST /api/connections/test`,
 one at a time); `jig ui` runs it in `jig-gateway --probe`, a short-lived program that ends with the answer.
 
-The server itself starts nothing and runs no connector. The one thing it writes is your answer to an agent's approval
-question ([Approvals](#approvals)). Any other change is shown as a CLI command (`jig pin <name> --accept`, `jig skills sync`,
-`jig setup <agent>`) for the person to run in their own terminal.
+A Jira site, a Mongo environment's connection or the log store can be **added, changed and removed** from the page:
+"Add connection" on the overview, "Edit" on a connection's page (see [Changing connections](#changing-connections)).
+
+The server itself starts nothing and runs no connector. It writes two things: your answer to an agent's approval question
+([Approvals](#approvals)), and, when its source can, a change to your own `jig.json` that you reviewed. Any other change is
+shown as a CLI command (`jig pin <name> --accept`, `jig skills sync`, `jig setup <agent>`) for the person to run in their
+own terminal.
 
 ## Use
 
@@ -47,6 +51,26 @@ agent's form, if a passkey is registered:
 
 See [Approvals](../../docs/approvals.md#the-workbench).
 
+## Changing connections
+
+The page only asks; the source does the work, so `packages/ui` loads no connector. A source that has the optional methods
+below gets the routes, and `/api/meta` says so (`connections: { edit, testDraft }`); one that lacks them gets a 404 and the
+page shows no control.
+
+- `GET /api/connections/form?id=<card>` or `?connector=<kind>`: the person's own values, the company's, what is locked, the
+  environments and the secret backends that are on. A credential that holds a value is never in it: it is `{ "keep": true }`.
+- `POST /api/connections/preview` with `{ draft }`: what the draft would change, as a diff of your own `jig.json` with every
+  credential hidden, the warnings and the problems. Writes nothing. A single-use token comes back only when there is no problem.
+- `POST /api/connections/save` with `{ token }`: writes what that preview showed, if the file is still what it was. Nothing
+  but the token goes in, so nothing but what was shown is written. The old file is copied to `<state>/settings-history/` first.
+- `POST /api/connections/test-draft` with `{ draft }`: tests a draft that is not saved, as `POST /api/connections/test` tests a
+  saved connection. Nothing is written. One test runs at a time, a saved one or a draft.
+
+A secret is never accepted as a value: a credential field takes a reference (`pass:`, `env:`, `keychain:`, `op://`, `cmd:`,
+`file:`), and an address with a user or password is refused. What the company locks (`locks` in a file `jig.json` extends) has
+no control. See [the design](../../docs/designs/connections-in-the-workbench.md), including what protects a save and what it
+does not: anyone who holds the page's session can save.
+
 ## How the page is kept to you
 
 Any local program, the agent's shell included, can reach a port on `127.0.0.1`. So:
@@ -58,10 +82,12 @@ Any local program, the agent's shell included, can reach a port on `127.0.0.1`. 
   once and swaps it, with `POST /api/session` from its own origin, for a session token kept in that tab's
   `sessionStorage` and sent as `Authorization: Bearer`. The live stream is read with `fetch`, so it carries the
   header too.
-- `POST /api/session` and `POST /api/approvals/answer` are the only routes that are not a `GET`. Both need the exact
-  `Origin` of the page and a JSON body. The answer also needs the session, at most 64 KiB, a question that waits and a
-  choice it offers, and it is written only if that question has no answer yet. Every other method is `405`, a
-  cross-origin preflight included. No response carries a CORS header.
+- `POST /api/session`, `POST /api/approvals/answer` and `POST /api/connections/{test,preview,save,test-draft}` are the only
+  routes that are not a `GET`. All need the exact `Origin` of the page and a JSON body. The answer also needs the session, at
+  most 64 KiB, a question that waits and a choice it offers, and it is written only if that question has no answer yet. A
+  connection route needs the session too, checked after the `Origin` and before the source, the content type or the body: a
+  test or a save takes at most 1 KiB, a draft 16 KiB. Every other method is `405`, a cross-origin preflight included. No
+  response carries a CORS header.
 - Every response sends a strict Content-Security-Policy (`script-src 'self'`, `connect-src 'self'`,
   `frame-ancestors 'none'`, …), `nosniff`, `no-referrer` and `no-store`.
 - Ticket files are written by the agent, so they are hostile input. A file is shown only when its name is plain, no
@@ -77,7 +103,7 @@ Any local program, the agent's shell included, can reach a port on `127.0.0.1`. 
 ## For another host
 
 `startUi({ source })` takes any `UiSource`: `overview`, `tickets`, `ticketFile`, `trace`, `status` and
-`revision`. `approvals: { stateDir }` turns on approvals. `jig ui` gives a source built from the CLI's readers, and
+`revision`, and optionally `testConnection`, `connectionForm`, `previewConnection`, `saveConnection` and `testConnectionDraft`. `approvals: { stateDir }` turns on approvals. `jig ui` gives a source built from the CLI's readers, and
 its state folder. See [EGM.md](EGM.md).
 
 ## Development

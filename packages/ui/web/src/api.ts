@@ -2,7 +2,16 @@
 // the fragment is wiped at once, and the token is swapped for a session token (`POST /api/session`) that is kept in this
 // tab's `sessionStorage` and sent as `Authorization: Bearer` on every request. No cookie is used. The live stream is
 // read with `fetch` too, since `EventSource` cannot send that header.
-import type { UiApprovalAnswer, UiApprovals, UiConnectionTest, UiSection } from "../../src/types.ts";
+import type {
+  UiApprovalAnswer,
+  UiApprovals,
+  UiConnectionDraft,
+  UiConnectionFormQuery,
+  UiConnectionPreview,
+  UiConnectionSaved,
+  UiConnectionTest,
+  UiSection,
+} from "../../src/types.ts";
 
 const SESSION_KEY = "jig-ui-session";
 const BOOT_FRAGMENT = /^#t=([A-Za-z0-9_-]{43})$/;
@@ -119,6 +128,40 @@ export async function postJson<T>(path: string, body: unknown, signal?: AbortSig
  */
 export function testConnectionById(id: string, signal?: AbortSignal): Promise<UiConnectionTest> {
   return postJson<UiConnectionTest>("/api/connections/test", { id }, signal);
+}
+
+/** What this workbench can do with connections besides showing them; `/api/meta` says. */
+export interface ConnectionCapabilities {
+  /** Whether the forms, the review and the save work. */
+  edit: boolean;
+  /** Whether a draft that is not saved can be tested. */
+  testDraft: boolean;
+}
+
+/** The path that opens the form of a card (`id`), or of a new connection of a kind (`connector`). */
+export function connectionFormPath(query: UiConnectionFormQuery): string {
+  return `/api/connections/form?${"id" in query ? `id=${encodeURIComponent(query.id)}` : `connector=${encodeURIComponent(query.connector)}`}`;
+}
+
+/**
+ * What a draft would change in the person's own jig.json, without writing anything. A refusal of the draft is an answer
+ * with `problems`; a rejection is for what is wrong with the request (400, 401, 404, 413, 415).
+ */
+export function previewConnection(draft: UiConnectionDraft, signal?: AbortSignal): Promise<UiConnectionPreview> {
+  return postJson<UiConnectionPreview>("/api/connections/preview", { draft }, signal);
+}
+
+/**
+ * Writes the change a preview offered, by its token. Rejects with an `ApiError`: 403 (the file is not one to write),
+ * 409 (the file changed since the review, or no longer loads), 410 (the review has ended), 404, 401.
+ */
+export function saveConnection(token: string, signal?: AbortSignal): Promise<UiConnectionSaved> {
+  return postJson<UiConnectionSaved>("/api/connections/save", { token }, signal);
+}
+
+/** Tests a draft that is not saved, like `testConnectionById` tests a saved connection. Nothing is written. */
+export function testConnectionDraft(draft: UiConnectionDraft, signal?: AbortSignal): Promise<UiConnectionTest> {
+  return postJson<UiConnectionTest>("/api/connections/test-draft", { draft }, signal);
 }
 
 /** The questions that wait for the person here, and how many passkeys are registered. A 404 means this host has no approvals. */
