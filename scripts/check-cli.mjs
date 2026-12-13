@@ -34,7 +34,6 @@ import {
     realpathSync,
     rmSync,
     statSync,
-    symlinkSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -196,7 +195,10 @@ function machine(root) {
     const configDir = path.join(home, ".config", "jig");
     const stateDir = path.join(root, "state");
     for (const folder of [bin, work, configDir, stateDir]) mkdirSync(folder, { recursive: true });
-    symlinkSync(process.execPath, path.join(bin, "node"));
+    // A 0700 wrapper rather than a symlink so preflight does not reject world-writable CI toolcache binaries.
+    const node = path.join(bin, "node");
+    writeFileSync(node, `#!/bin/sh\nexec '${process.execPath.replaceAll("'", "'\\''")}' "$@"\n`, { mode: 0o700 });
+    chmodSync(node, 0o700);
     writeFileSync(path.join(work, "README.md"), "hello\n");
     // Every built-in skill on, so that `skills sync` has all eight to copy.
     const builtIns = Object.fromEntries(BUILT_INS.map((name) => [name, true]));

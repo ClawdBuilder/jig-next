@@ -16,6 +16,17 @@ export function installFakeClaude(dir: string): string {
     return realpathSync(target);
 }
 
+/** Puts a 0700 `node` wrapper in a test folder so preflight's mode check does not fail on world-writable CI toolcaches. */
+export function installNodeShim(dir: string): string {
+    const bin = path.join(dir, "bin");
+    mkdirSync(bin, { recursive: true, mode: 0o700 });
+    const target = path.join(bin, "node");
+    const quoted = `'${process.execPath.replaceAll("'", "'\\''")}'`;
+    writeFileSync(target, `#!/bin/sh\nexec ${quoted} "$@"\n`, { mode: 0o700 });
+    chmodSync(target, 0o700);
+    return realpathSync(bin);
+}
+
 export interface ProfileInput {
     profile: string;
     home: string;

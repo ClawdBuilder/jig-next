@@ -10,7 +10,12 @@ import { startDaemon } from "@clawdbuilder/jig-daemon";
 import type { RunningDaemon, UiModule } from "@clawdbuilder/jig-daemon";
 import { readRunRecord, readRunRecords } from "@clawdbuilder/jig-daemon/runs-files";
 import type { RunRecord } from "@clawdbuilder/jig-protocol";
-import { fakeMode, installFakeClaude, jigProfile } from "../../../adapters/claude-code/test/launcher-support.ts";
+import {
+    fakeMode,
+    installFakeClaude,
+    installNodeShim,
+    jigProfile,
+} from "../../../adapters/claude-code/test/launcher-support.ts";
 import { CLI_VERSION } from "../src/version.ts";
 import { HEAVY_MODULES, loadedBy } from "./module-audit.ts";
 import { machine } from "./support.ts";
@@ -76,7 +81,7 @@ async function bench(
     const m = machine();
     stateDirs.push(m.stateDir);
     const claude = installFakeClaude(m.root);
-    m.env.PATH = [path.dirname(process.execPath), "/usr/bin", "/bin"].join(":");
+    m.env.PATH = [installNodeShim(m.root), "/usr/bin", "/bin"].join(":");
     m.env.JIG_CONFIG_DIR = m.configDir;
     m.settings({ agents: { "claude-code": { command: claude } } });
     jigProfile({

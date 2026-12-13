@@ -18,7 +18,7 @@ import {
 } from "../src/index.ts";
 import type { ProgramRunner } from "../src/index.ts";
 import { runProgram } from "../src/install.ts";
-import { FAKE_CLAUDE, fakeMode, installFakeClaude, jigProfile } from "./launcher-support.ts";
+import { FAKE_CLAUDE, fakeMode, installFakeClaude, installNodeShim, jigProfile } from "./launcher-support.ts";
 
 const roots: string[] = [];
 after(() => {
@@ -56,7 +56,7 @@ function place(change?: (settings: Record<string, any>) => void): Place {
     });
     const env = {
         HOME: home,
-        PATH: [path.dirname(process.execPath), "/usr/bin", "/bin"].join(":"),
+        PATH: [installNodeShim(root), "/usr/bin", "/bin"].join(":"),
         JIG_CONFIG_DIR: configDir,
         JIG_STATE_DIR: stateDir,
     };
