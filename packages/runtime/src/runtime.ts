@@ -107,6 +107,7 @@ function createState(options: RuntimeOptions): { state: RuntimeState; configFile
     };
     const store = createPolicyStore({
         file: configFile.file,
+        ...(options.sectionOverrides === undefined ? {} : { sectionOverrides: options.sectionOverrides }),
         transports,
         http: () => state.http,
     });

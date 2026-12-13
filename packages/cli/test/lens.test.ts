@@ -108,6 +108,7 @@ describe("reading records", () => {
             blocked: 2,
             errors: 1,
             turns: 1,
+            settings: 0,
             agents: { other: 1, unknown: 3, "claude-code": 1 },
         });
     });

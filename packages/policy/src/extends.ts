@@ -25,6 +25,7 @@ import {
 import type { Fail, Listed, PassSettings, PathLists, SecretSettings } from "./config-parse.ts";
 import { buildEnvironments } from "./environments.ts";
 import type { Environments, PolicyProblem } from "./environments.ts";
+import { lockProblems, parseLocks } from "./locks.ts";
 import { mergeSandbox, parseSandbox } from "./sandbox-config.ts";
 import type { SandboxLayer, SandboxPolicyConfig } from "./sandbox-config.ts";
 import { errorMessage, isObject } from "./values.ts";
@@ -38,6 +39,8 @@ export interface PolicyFileConfig {
     maskFields?: string[];
     secrets?: SecretSettings;
     sections?: Record<string, unknown>;
+    /** Sections, or paths inside one, that the person's own file may not set. Only an extended (company) file says it. */
+    locks?: string[];
     /** What jig-sandbox locks around the shell: merged only tighter (sandbox-config.ts). */
     sandbox?: unknown;
     /** Paths of files to build on: absolute, `~/...`, or relative to the file that says so. */
@@ -77,6 +80,9 @@ export interface LoadedPolicyConfig {
     sectionDefaults: Record<string, unknown>;
     /** Sections of your own file, as written. */
     sections: Record<string, unknown>;
+    /** What the extended files lock, as section names and dotted paths, added up. Your own file breaking one is a
+     *  problem, so a caller fails closed; a page shows a value under one as locked. */
+    locks: string[];
     /** What is wrong. While there is any, a caller fails closed; the valid entries still apply. */
     problems: PolicyProblem[];
 }
@@ -91,6 +97,7 @@ const POLICY_KEYS: ReadonlySet<string> = new Set([
     "maskFields",
     "secrets",
     "sections",
+    "locks",
     "sandbox",
     "extends",
     "$schema",
@@ -107,6 +114,8 @@ interface Reading {
     /** The parsed files, each after the files it extends: the weakest first. */
     sources: Source[];
     problems: PolicyProblem[];
+    /** The text to read as your own file in place of what is on disk (a save that has not been written yet). */
+    rootText?: string;
     /** The real paths already read, and those being read now (for cycles). */
     done: Set<string>;
     open: Set<string>;
@@ -150,7 +159,10 @@ function read(reading: Reading, file: string, depth: number, from: string): bool
     let text: string;
     try {
         // A byte-order mark, which some editors add, is not part of the JSON.
-        text = readFileSync(file, "utf8").replace(/^\u{feff}/u, "");
+        text = (depth === 0 && reading.rootText !== undefined ? reading.rootText : readFileSync(file, "utf8")).replace(
+            /^\u{feff}/u,
+            "",
+        );
     } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
         if (code === "ENOENT") {
@@ -192,6 +204,7 @@ interface Layer {
     maskFields: string[];
     secrets: SecretSettings;
     sections: Record<string, unknown>;
+    locks: string[];
     sandbox?: SandboxLayer;
 }
 
@@ -230,10 +243,15 @@ function parseLayer(source: Source, extended: boolean, problems: PolicyProblem[]
         maskFields: part("maskFields", parseMaskFields, []),
         secrets: part("secrets", parseSecrets, {}),
         sections: sectionsOf(value, fail),
+        locks: part("locks", (raw, report) => parseLocks(raw, report, POLICY_KEYS), []),
         ...(value.sandbox === undefined ? {} : { sandbox: parseSandbox(value.sandbox, fail) }),
     };
     if (extended && layer.secrets.disabledBackends !== undefined) {
         fail("secrets.disabledBackends", "only your own jig.json turns a backend off");
+    }
+    if (!extended && layer.locks.length > 0) {
+        fail("locks", "only a company file (one that jig.json extends) locks; remove it from your own jig.json");
+        layer.locks = [];
     }
     if (extended && Object.hasOwn(layer.sections, "startChecks")) {
         fail("startChecks", "only your own jig.json sets start checks");
@@ -273,6 +291,10 @@ function merge(
     );
     problems.push(...built.problems);
 
+    // A lock holds whatever the files it comes from say; the person's own sections are held to all of them.
+    const locks = unique(extended.flatMap((layer) => layer.locks));
+    if (personal !== undefined) problems.push(...lockProblems(locks, personal.sections, personal.file));
+
     const rules: Rule[] = [];
     for (const layer of firstMatchOrder) {
         for (const { index, item } of layer.rules) {
@@ -308,6 +330,7 @@ function merge(
             {},
         ),
         sections: personal?.sections ?? {},
+        locks,
         sandbox: mergeSandbox(
             extended.flatMap((layer) =>
                 layer.sandbox === undefined ? [] : [{ file: layer.file, layer: layer.sandbox }],
@@ -323,6 +346,11 @@ export function loadPolicyConfig(options: {
     file: string;
     maxDepth?: number;
     additions?: readonly PolicyAddition[];
+    /**
+     * What `file` holds, as text, in place of reading it: the file as a save would leave it. The files it extends are
+     * read as usual. It is how a change is checked (extends, locks and all) before anything is written.
+     */
+    text?: string;
 }): LoadedPolicyConfig {
     const configFile = resolve(options.file);
     const reading: Reading = {
@@ -330,6 +358,7 @@ export function loadPolicyConfig(options: {
         files: [],
         sources: [],
         problems: [],
+        ...(options.text === undefined ? {} : { rootText: options.text }),
         done: new Set(),
         open: new Set(),
     };

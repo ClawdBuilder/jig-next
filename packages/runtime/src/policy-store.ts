@@ -1,10 +1,10 @@
 // The configuration of one runtime: the files, what connectors added from code, the sections, and the relay transports the
 // `transports` section declares. It is read again only after code added something.
-import { loadPolicyConfig } from "@clawdbuilder/jig-policy";
+import { loadPolicyConfig, lockProblems } from "@clawdbuilder/jig-policy";
 import type { LoadedPolicyConfig, PolicyAddition } from "@clawdbuilder/jig-policy";
 import type { JigApi } from "@clawdbuilder/jig-protocol";
 import { createRelay } from "./relay.ts";
-import { createSectionRegistry } from "./sections.ts";
+import { createSectionRegistry, isPolicyKey } from "./sections.ts";
 import type { SectionReading, SectionRegistry } from "./sections.ts";
 import { relayNames, relayOf, TRANSPORTS_SECTION, validateTransportsSection } from "./transports-section.ts";
 import type { Transports } from "./transports.ts";
@@ -22,6 +22,8 @@ export interface PolicyStore {
 
 export interface PolicyStoreOptions {
     file: string;
+    /** Sections to read as the person's own file's, instead of what it holds (see `RuntimeOptions.sectionOverrides`). */
+    sectionOverrides?: Readonly<Record<string, Record<string, unknown>>>;
     transports: Transports;
     http: () => JigApi["http"];
 }
@@ -34,8 +36,24 @@ export function createPolicyStore(options: PolicyStoreOptions): PolicyStore {
     const clashes = new Map<string, string>();
     let config: LoadedPolicyConfig | undefined;
 
+    const overrides = Object.entries(options.sectionOverrides ?? {});
+    for (const [name] of overrides) {
+        if (isPolicyKey(name)) throw new Error(`sectionOverrides: "${name}" is Jig's own key, not a section`);
+    }
+
     const loaded = (): LoadedPolicyConfig => {
-        config ??= loadPolicyConfig({ file: options.file, additions });
+        if (config !== undefined) return config;
+        const read = loadPolicyConfig({ file: options.file, additions });
+        if (overrides.length === 0) {
+            config = read;
+            return read;
+        }
+        // The person's own sections, with the drafts in place of what the file holds. A lock is held against them as
+        // it is against the file, so a draft that breaks one is a problem here too.
+        const replaced = Object.fromEntries(overrides);
+        const sections = { ...read.sections, ...replaced };
+        const problems = [...read.problems, ...lockProblems(read.locks, replaced, read.configFile)];
+        config = { ...read, sections, problems };
         return config;
     };
 

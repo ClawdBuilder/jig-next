@@ -12,7 +12,9 @@ The first of these that is set:
 4. `${XDG_CONFIG_HOME:-~/.config}/jig`.
 
 Without a file the defaults apply, and that is not a problem. State (records, pins, the setup list) goes to
-`$JIG_STATE_DIR`, else `${XDG_STATE_HOME:-~/.local/state}/jig`.
+`$JIG_STATE_DIR`, else `${XDG_STATE_HOME:-~/.local/state}/jig`. That includes `settings-history/`: each time the
+workbench changes your `jig.json`, the file as it was is copied there first, as `<time>-jig.json` (private to you, and no
+file tool of an agent can write it). Jig never removes these copies.
 
 `jig doctor` checks the file, and `jig status` shows what was read. Every problem names its file and key. A wrong
 entry is left out and the valid ones are kept. **While there is any problem, only reads go on.**
@@ -43,7 +45,7 @@ entry is left out and the valid ones are kept. **While there is any problem, onl
 ```
 
 Top-level keys the policy engine knows: `extends`, `environments`, `rules`, `classify`, `protectedPaths`,
-`maskFields`, `secrets`, `sections` and `$schema`. **Every other key is a section**, read by the part of Jig it
+`maskFields`, `secrets`, `locks`, `sections` and `$schema`. **Every other key is a section**, read by the part of Jig it
 names (`git`, `logs`, `jira`, `workflow`, `review`, `mongo`, `api`, `ops`, `transports`, `upstreams`, `connectors`, `skills`). Sections can
 also be nested under `"sections": { … }`. Because any key may be a section, a misspelt policy key is not reported as
 one: check `jig status`.
@@ -56,13 +58,34 @@ them. An extended file can extend others, up to 8 deep. A missing file and a cyc
 | Setting | How layers combine |
 | --- | --- |
 | `environments` | Only tighter: production stays production, and a mask stays on |
-| `protectedPaths`, `maskFields` | Add up. Nothing removes one |
+| `protectedPaths`, `maskFields`, `locks` | Add up. Nothing removes one |
 | `rules`, `classify` | First match wins, **your file's first**, then the extended ones (a later file in a list before an earlier one) |
 | `secrets.backends`, `commands`, `pass` | Defaults you can change. Only your own file can turn a backend off (`disabledBackends`) |
 | sections | The extended files' are defaults, and yours is laid over them key by key. Some keys replace or add up instead (each connector's README says which) |
 | `startChecks` | Only your own file |
 
 [Company extensions](company-extensions.md) shows how an organization uses this.
+
+## `locks`
+
+A company file locks what a person's own file may not change. Without it, a person's value is laid over the company's
+(see the table above), so a company that must keep a value, such as the Jira site or a log store's sign-in, locks it:
+
+```json
+"locks": ["jira", "logs.backend", "mongo.connections.prod"]
+```
+
+- An entry is the name of a section, or a dotted path into one. Locks add up across every extended file.
+- **Only a company file locks**, one that `jig.json` extends. A `locks` key in your own `jig.json` is a problem, so a
+  person cannot lock (or unlock) anything for another file.
+- A value of yours under a locked path is a problem, whether the section is written at the top level or under
+  `sections`, and while there is a problem only reads go on. That covers a value set at or under the path, a `null` at or
+  above it (which would delete it), a value that replaces a parent object whole (a person's `jira.auth` replaces a
+  company's, so locking `jira.auth.token` locks `auth` for you), and a sibling that takes its place where a section
+  accepts one of several forms (the company locks `logs.backend.auth`, and your `logs.backend.transport` would replace it).
+- Taking a connection out of your own file is never refused for a lock: it only makes your file say less.
+- The workbench shows a locked value with a lock and gives no control to change it, and its forms leave it out.
+- The hook and the gateway read it too, so a hand edit is held to it as a page's save is.
 
 ## `environments`
 

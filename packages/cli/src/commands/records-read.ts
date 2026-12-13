@@ -7,7 +7,7 @@ import type { RecordLine } from "@clawdbuilder/jig-protocol";
 export const MAX_DAYS = 365;
 export const MAX_FILE_BYTES = 200 * 1024 * 1024;
 
-const KINDS: ReadonlySet<unknown> = new Set(["call", "decision", "turn"]);
+const KINDS: ReadonlySet<unknown> = new Set(["call", "decision", "turn", "settings"]);
 
 export interface ReadOptions {
     /** How many UTC days, today included. From 1 to `MAX_DAYS`. */
@@ -76,7 +76,7 @@ export function readRecords(stateDir: string, options: ReadOptions): ReadResult 
 
 /** A call that did not run because it was refused, or a decision that refused it. */
 export function isBlocked(record: RecordLine): boolean {
-    if (record.kind === "turn") return false;
+    if (record.kind === "turn" || record.kind === "settings") return false;
     return record.decision === "deny" || (record.kind === "call" && record.outcome === "blocked");
 }
 
@@ -94,18 +94,30 @@ export interface RecordSummary {
     blocked: number;
     errors: number;
     turns: number;
+    /** Changes of the person's settings. */
+    settings: number;
     /** Records by agent; `unknown` for those that name none. */
     agents: Record<string, number>;
 }
 
 export function summarizeRecords(records: readonly RecordLine[]): RecordSummary {
-    const summary: RecordSummary = { total: 0, calls: 0, decisions: 0, blocked: 0, errors: 0, turns: 0, agents: {} };
+    const summary: RecordSummary = {
+        total: 0,
+        calls: 0,
+        decisions: 0,
+        blocked: 0,
+        errors: 0,
+        turns: 0,
+        settings: 0,
+        agents: {},
+    };
     // A map, so that an agent named like a property of every object stays a name.
     const agents = new Map<string, number>();
     for (const record of records) {
         summary.total++;
         if (record.kind === "call") summary.calls++;
         else if (record.kind === "decision") summary.decisions++;
+        else if (record.kind === "settings") summary.settings++;
         else summary.turns++;
         if (record.kind === "call" && record.outcome === "error") summary.errors++;
         if (isBlocked(record)) summary.blocked++;

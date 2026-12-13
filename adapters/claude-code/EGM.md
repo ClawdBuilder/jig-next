@@ -62,7 +62,9 @@ MCP server entry) and Jig's `AgentAdapter` for Claude Code. Parent: [root](../..
 
 ## Verification
 
-- Run: `npm test` (includes `adapters/claude-code/test/*.test.ts`, which builds the bundles in a temporary folder)
+- Run: `npm test` (includes `adapters/claude-code/test/*.test.ts`, which builds the bundles in a temporary folder;
+  `lock-tables.test.ts` holds the lock tables in `packages/policy/src/locks.ts` to the combine rules of the sections of the
+  built-in connectors, so a connector that changes how its section is laid over a company's must change the table)
 - Run: `npm run build:claude` and `npm run check:claude`
 - Run: `npm run check`
 - Not run by any test: Claude Code itself. Check a change to a manifest with `claude plugin validate adapters/claude-code`.

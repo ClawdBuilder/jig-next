@@ -21,7 +21,9 @@ not set, so `jig.json` is never read from the working folder by accident; `~` is
   entry that calls it ([adapter](../../adapters/claude-code/EGM.md)). This package names no connector.
 - **Probe**: `runProbeMain(argv?, { connectors? })` (`probe-main.ts`) is `jig-gateway --probe`, how the workbench's "Test
   connection" reaches a connector without the CLI loading one. It reads one JSON object from standard input (at most
-  `MAX_PROBE_REQUEST_BYTES`, 4 KiB: `{ connector, environment?, cluster? }`), makes a runtime as the gateway does (the same
+  `MAX_PROBE_REQUEST_BYTES`, 20 KiB: `{ connector, environment?, cluster?, section?: { name, value } }`; the `section` is a draft
+  that is used in place of the one in the file for this one test and is never written; a policy key such as `rules`, or a
+  section that is not a connection, is refused as "not a connection"), makes a runtime as the gateway does (the same
   settings and state folder, `--config-dir`, the agent name `PROBE_AGENT`, "jig-ui"), registers the connectors it is given, has
   `runtime.probe` test the one named, stops the runtime, and prints exactly one JSON line, `{ ok, summary, detail?, environment?,
   ms }`. It starts no MCP server, upstream or sandbox, and the caller ends the process with status 0. Bad input or any fault is an

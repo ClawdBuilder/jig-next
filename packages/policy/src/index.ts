@@ -29,6 +29,7 @@ export { evaluateOperation } from "./evaluate.ts";
 export type { PolicyEvalContext, PolicyEvaluation } from "./evaluate.ts";
 export { loadPolicyConfig } from "./extends.ts";
 export type { LoadedPolicyConfig, PolicyAddition, PolicyFileConfig } from "./extends.ts";
+export { CHOICES, lockOf, lockProblems, REPLACED_WHOLE } from "./locks.ts";
 export { flavour } from "./path-forms.ts";
 export {
     appendPrivateLine,
@@ -76,6 +77,7 @@ export {
     oneLine,
     recordsDir,
     recordsFile,
+    settingsRecord,
     summarize,
     turnRecord,
     writeRecord,
@@ -90,6 +92,8 @@ export type {
     ErrorKind,
     Outcome,
     RecordLine,
+    SettingsInput,
+    SettingsRecord,
     Summary,
     TurnInput,
     TurnRecord,

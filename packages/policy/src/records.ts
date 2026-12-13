@@ -13,6 +13,8 @@ import type {
     DecisionRecord,
     Facts,
     RecordLine,
+    SettingsInput,
+    SettingsRecord,
     TurnInput,
     TurnRecord,
     Who,
@@ -28,6 +30,8 @@ export type {
     ErrorKind,
     Outcome,
     RecordLine,
+    SettingsInput,
+    SettingsRecord,
     TurnInput,
     TurnRecord,
     Who,
@@ -123,6 +127,22 @@ export function decisionRecord(input: DecisionInput, now: Date, env: NodeJS.Proc
         ...(input.enforcedBy === undefined ? {} : { enforcedBy: input.enforcedBy }),
         ...(input.agent === undefined ? {} : { agent: input.agent }),
         ...(input.reason === undefined ? {} : { reason: oneLine(input.reason) }),
+    };
+}
+
+/** A change of the person's settings, as a line. It holds names and digests only: there is no field for a value. */
+export function settingsRecord(input: SettingsInput, now: Date, env: NodeJS.ProcessEnv = process.env): SettingsRecord {
+    return {
+        ...header("settings", input, now, env),
+        kind: "settings",
+        file: input.file,
+        sections: [...input.sections],
+        action: input.action,
+        connection: input.connection,
+        proof: input.proof,
+        ...(input.before === undefined ? {} : { before: input.before }),
+        after: input.after,
+        ...(input.agent === undefined ? {} : { agent: input.agent }),
     };
 }
 

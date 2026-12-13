@@ -26,6 +26,8 @@ export interface InfoLine extends Line {
   label: string;
   /** Where its value came from, when it is one value of the settings: yours gets the same tag as in the lists. */
   origin?: Origin;
+  /** True when a company file locks the value: the page marks it with a lock. */
+  locked?: boolean;
 }
 
 /** One value, as "All settings" and the other lists show it. */
@@ -36,6 +38,8 @@ export interface SettingLine {
   text: string;
   origin: Origin;
   secret?: UiSecretState;
+  /** True when a company file locks the value: the page marks it with a lock. */
+  locked?: boolean;
 }
 
 export interface Group {
@@ -212,6 +216,7 @@ export function settingLine(section: string, one: Own, label?: string): SettingL
     origin: one.value.origin,
   };
   if (one.value.secret !== undefined) line.secret = one.value.secret;
+  if (one.value.locked === true) line.locked = true;
   return line;
 }
 
@@ -223,8 +228,11 @@ export function valueLine(label: string, value: UiSettingValue | undefined, rel 
 
 export function infoLine(label: string, value: UiSettingValue | undefined, rel = ""): InfoLine | undefined {
   if (value === undefined) return undefined;
-  return { label, origin: value.origin, ...say([m(settingText(rel, value.text))], value.secret) };
+  return { label, origin: value.origin, ...(value.locked === true ? { locked: true } : {}), ...say([m(settingText(rel, value.text))], value.secret) };
 }
+
+/** The lock a line carries when the value it shows is one the company locks. */
+const lockOf = (value: UiSettingValue): { locked?: true } => (value.locked === true ? { locked: true } : {});
 
 /** The environment's line of "How it connects": its name, then what its kind lets a call do. */
 export function environmentLine(environment: EnvironmentView): InfoLine {
@@ -249,7 +257,10 @@ export function signInOf(
   if (relay !== undefined) {
     return {
       facts: [say([t("Signs in through relay"), m(relay.text)])],
-      connects: [{ label: "Signs in", parts: [t("Through a relay")] }, { label: "Relay", parts: [m(relay.text)] }],
+      connects: [
+        { label: "Signs in", parts: [t("Through a relay")] },
+        { label: "Relay", ...lockOf(relay), parts: [m(relay.text)] },
+      ],
     };
   }
   const how: [string, string][] = [
@@ -267,8 +278,8 @@ export function signInOf(
     return {
       facts: [say([t(words), m(value.text)], value.secret), ...asLine],
       connects: [
-        { label: "Signs in", ...say([t(words), m(value.text)], value.secret) },
-        ...(account === undefined ? [] : [{ label: "Account", parts: [m(account.text)] }]),
+        { label: "Signs in", ...lockOf(value), ...say([t(words), m(value.text)], value.secret) },
+        ...(account === undefined ? [] : [{ label: "Account", ...lockOf(account), parts: [m(account.text)] }]),
       ],
     };
   }

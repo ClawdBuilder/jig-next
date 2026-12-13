@@ -36,6 +36,23 @@ Every change that matters to someone using Jig is written here. Versions follow 
   when. Jig judges it as a read in the connection's environment and records it as a call by `person` (a rule may name
   that origin); a refusal by Jig's rules or a connector with no test is said in plain words. It runs
   in `jig-gateway --probe`, which `jig ui` and `jig serve` start for the test, one at a time and for at most 30 seconds.
+- The Connections page can now **add, change and remove** a Jira site, a Mongo environment's connection and the log store.
+  **Add connection** on the overview and **Edit** on a connection's page open a form in place. A credential field takes
+  a secret reference and nothing else (what the file holds that is not a reference is never sent to the page, and stays as
+  it is unless you replace it), and an address with a user or password is refused as you type. **Test this draft** asks
+  the connection one small question with what is in the form, before anything is saved. **Review changes** shows the
+  change as a diff of your own `jig.json` with every credential hidden, and **Save** works only for that review: if the
+  file changed meanwhile, nothing is written. A save keeps the file's own indentation, key order and line endings, copies
+  the old file to `settings-history/` in the state folder first, writes only your `jig.json` (never a company file), and
+  leaves one `settings` record line that holds no value. Anyone who holds the page's session can save; a passkey can be
+  required later. A connection your company gives opens on what is in effect and writes only what you change, so the rest
+  keeps following the company's file; a sign-in of yours replaces the company's whole. Keys a form does not cover, such as Jira's `projects`, Mongo's `via` and `services` or a log
+  environment's `filter`, stay as they are and are changed by hand.
+- A company file can now **lock** parts of the settings with a top-level `locks` list (sections or dotted paths). A value
+  of yours under a locked path is a problem, at the hook and the gateway as well as on the page, which shows it with a lock
+  and no control to change it. See [configuration](docs/configuration.md#locks).
+- `jig lens` and `jig otel` read the new `settings` record line, and `jig-gateway --probe` accepts the section a draft holds in
+  its request.
 
 ## 0.2.0-beta.1 — 2026-12-11
 

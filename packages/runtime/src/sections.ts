@@ -37,10 +37,14 @@ const POLICY_KEYS: ReadonlySet<string> = new Set([
     "maskFields",
     "secrets",
     "sections",
+    "locks",
     "sandbox",
     "extends",
     "$schema",
 ]);
+
+/** Whether the policy engine reads this top-level key itself, so that no connector section may be named so. */
+export const isPolicyKey = (name: string): boolean => POLICY_KEYS.has(name);
 
 function checkName(call: string, name: unknown): asserts name is string {
     if (typeof name !== "string" || name === "") throw new TypeError(`${call}: the section needs a name`);

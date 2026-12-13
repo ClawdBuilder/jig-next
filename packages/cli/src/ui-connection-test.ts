@@ -78,15 +78,43 @@ export interface ConnectionTestOptions {
     timeoutMs?: number;
 }
 
+/** What the program is asked: a connector and where to test it, and, for a draft, the section to read as the person's own. */
+export interface ProbeRequest {
+    connector: string;
+    environment?: string;
+    section?: { name: string; value: unknown };
+}
+
+/** The most the program takes on its standard input (its own limit, written again). */
+const MAX_REQUEST_BYTES = 20_480;
+
 /** Tests the connection a card names. It never rejects: whatever goes wrong is `ok: false` with a plain line. */
 export async function testConnection(
     ctx: CliContext,
     id: string,
     options: ConnectionTestOptions = {},
 ): Promise<UiConnectionTest> {
-    const fail = (summary: string): UiConnectionTest => ({ ok: false, summary, at: ctx.now().toISOString() });
     const request = requestFor(id);
-    if (request === undefined) return fail("This connection cannot be tested yet.");
+    if (request === undefined) {
+        return { ok: false, summary: "This connection cannot be tested yet.", at: ctx.now().toISOString() };
+    }
+    return probeWith(ctx, request, options);
+}
+
+/**
+ * Starts the gateway program with `--probe`, gives it one request and returns its one line. It never rejects. A request
+ * with a `section` is a draft: the program reads that section in place of the person's own, and nothing is written.
+ */
+export async function probeWith(
+    ctx: CliContext,
+    request: ProbeRequest,
+    options: ConnectionTestOptions = {},
+): Promise<UiConnectionTest> {
+    const fail = (summary: string): UiConnectionTest => ({ ok: false, summary, at: ctx.now().toISOString() });
+    const body = JSON.stringify(request);
+    if (Buffer.byteLength(body) > MAX_REQUEST_BYTES) {
+        return fail("This connection's settings are too large to test here.");
+    }
     const entry = options.entry ?? ctx.gatewayEntry ?? (options.find ?? gatewayEntry)();
     if (entry === undefined)
         return fail("This install has no gateway program to test with, so it cannot test connections.");
@@ -127,6 +155,6 @@ export async function testConnection(
         child.on("close", () => finish(parseLine(output, ctx.now().toISOString()) ?? fail("The test could not run.")));
         // A program that ends before it reads the request closes the pipe: the exit says so.
         child.stdin.on("error", () => undefined);
-        child.stdin.end(JSON.stringify(request));
+        child.stdin.end(body);
     });
 }

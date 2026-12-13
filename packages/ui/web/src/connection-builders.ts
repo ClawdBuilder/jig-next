@@ -54,7 +54,7 @@ function jira(sec: Sec): Draft[] {
       facts: signIn.facts,
       environment,
       own: values,
-      connects: [...(site === undefined || address === "" ? [] : [{ label: "Address", origin: site.origin, parts: [m(address)] }]), ...signIn.connects, environmentLine(environment)],
+      connects: [...(site === undefined || address === "" ? [] : [{ label: "Address", origin: site.origin, ...(site.locked === true ? { locked: true } : {}), parts: [m(address)] }]), ...signIn.connects, environmentLine(environment)],
     },
   ];
 }
@@ -98,7 +98,7 @@ function mongoEntry(sec: Sec, name: string, row: Sec["rows"][number]): Draft {
     const label = (words: string) => (cluster === "" ? words : `${words} (${cluster})`);
     const uri = value(cluster, "uri");
     const lines = [
-      uri === undefined ? undefined : { label: label("Address"), origin: uri.origin, parts: [m(hostsOf(uri.text))] },
+      uri === undefined ? undefined : { label: label("Address"), origin: uri.origin, ...(uri.locked === true ? { locked: true } : {}), parts: [m(hostsOf(uri.text))] },
       infoLine(label("User"), value(cluster, "user")),
       infoLine(label("Password"), value(cluster, "password")),
       infoLine(label("Auth database"), value(cluster, "authSource")),

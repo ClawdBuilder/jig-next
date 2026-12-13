@@ -118,7 +118,7 @@ export interface UiTicketFile {
     updatedAt: string;
 }
 
-export type UiRecordKind = "call" | "decision" | "turn";
+export type UiRecordKind = "call" | "decision" | "turn" | "settings";
 
 export interface UiTraceQuery {
     /** UTC days, today included: 1 to 365. */
@@ -140,6 +140,8 @@ export interface UiTraceSummary {
     blocked: number;
     errors: number;
     turns: number;
+    /** Changes of the person's settings from the workbench. */
+    settings: number;
     agents: Record<string, number>;
     /** Over the calls that say how long they took. */
     durationMs: { p50: number | null; p95: number | null };
@@ -218,6 +220,8 @@ export interface UiSettingValue {
     origin: "company" | "yours" | "yours-over-company";
     /** Present when `text` is a secret reference. */
     secret?: UiSecretState;
+    /** True when a company file locks this value (or the section or key it sits under): your own file may not set it. */
+    locked?: boolean;
 }
 
 /** One line of the Connections page: a key of the section, or one entry of a map of named entries
@@ -302,7 +306,101 @@ export interface UiSource {
      * for one id at a time and only with an id of the shape the page makes.
      */
     testConnection?(id: string): UiConnectionTest | Promise<UiConnectionTest>;
+    /**
+     * What the form of one connection needs: the person's own values, the company's, what is locked, the environments.
+     * Left out, the workbench cannot change connections: the routes below answer 404 and the page shows no controls.
+     * `query` is a card id to change, or the kind of connection to add. Undefined when there is no form for it (404).
+     */
+    connectionForm?(query: UiConnectionFormQuery): UiConnectionForm | undefined | Promise<UiConnectionForm | undefined>;
+    /**
+     * Applies a draft to the text of the person's own `jig.json` and says what would change, without writing anything.
+     * `draft` is what the page sent, unchecked: the source checks it. The answer holds a single-use `token` only when the
+     * change is clean. A refusal is an answer with `problems`, never a throw.
+     */
+    previewConnection?(draft: unknown): UiConnectionPreview | Promise<UiConnectionPreview>;
+    /**
+     * Writes the change a preview offered, if the file is still what it was and the result is still clean. When it will not,
+     * the answer says why, with the status the server sends. It never throws for that.
+     */
+    saveConnection?(token: string): UiSaveResult | Promise<UiSaveResult>;
+    /**
+     * Tests a draft that is not saved, like `testConnection` does a saved connection. The draft's section goes to the test
+     * program by its standard input and is never written to a file. A failure is `ok: false` with plain words.
+     */
+    testConnectionDraft?(draft: unknown): UiConnectionTest | Promise<UiConnectionTest>;
 }
+
+/** The connectors the page has forms for. */
+export type UiConnectionKind = "jira" | "mongo" | "logs";
+
+/** What the page asks for to open a form: the card to change (`jira`, `mongo:staging`, `logs`), or a kind to add. */
+export type UiConnectionFormQuery = { id: string } | { connector: UiConnectionKind };
+
+/**
+ * One connection as a form holds it. `values` has these keys, each as the person's `jig.json` writes it:
+ * Jira `site`, `environment`, `auth`; Mongo `connection` (one connection, or several by cluster name) and `access`;
+ * Logs `backend` and `environments`. A credential that holds a value (not a secret reference) is `{ "keep": true }`: the
+ * page never receives it, and sends `{ "keep": true }` back to leave it as it is.
+ */
+export interface UiConnectionForm {
+    connector: UiConnectionKind;
+    /** The card, for one that exists. */
+    id?: string;
+    /** Mongo: the environment of the connection. */
+    environment?: string;
+    /** Whether a connection like this exists at all (your file or a company's). */
+    exists: boolean;
+    /** Whether your own `jig.json` defines it: only then can it be removed. */
+    own: boolean;
+    /** The person's own values. */
+    values: Record<string, unknown>;
+    /** What the extended files give, in the same shape: shown as defaults, and as what applies where there is no value. */
+    defaults: Record<string, unknown>;
+    /** The paths in `values` that a company file locks, dotted (`auth`, `backend.auth`). An empty text locks the whole form. */
+    locked: string[];
+    /** The environments that are defined, so that the form can pick one and say what it allows. */
+    environments: UiEnvironment[];
+    /** The secret backends that are on, so that the form can say what a reference may start with. */
+    secretBackends: string[];
+}
+
+/** What the page sends to preview, test or save: the values of one card's form. */
+export interface UiConnectionDraft {
+    /** The card that is changed or removed. Left out to add. */
+    id?: string;
+    connector: UiConnectionKind;
+    action: "add" | "edit" | "remove";
+    /** Mongo: the Jig environment of the connection. */
+    environment?: string;
+    /** Environments this change defines, each with its kind. */
+    newEnvironments?: { name: string; kind: "test" | "production" }[];
+    values: Record<string, unknown>;
+}
+
+/** What a change would do. `problems` stop a save; `warnings` do not. */
+export interface UiConnectionPreview {
+    /** The unified diff of the person's own `jig.json`, with every credential that is not a reference hidden. */
+    diff: string;
+    warnings: string[];
+    problems: string[];
+    /** Single use, short lived, and only for this change to this file as it is now. Present when there is no problem. */
+    token?: string;
+    /** The file that would be written. */
+    file: string;
+}
+
+export interface UiConnectionSaved {
+    /** What to tell the person. */
+    message: string;
+    file: string;
+    /** Where the file as it was is kept. Left out when there was no file. */
+    history?: string;
+}
+
+/** What a save came to: it was done, or it was refused with a status for the answer and words a person can read. */
+export type UiSaveResult =
+    | ({ ok: true } & UiConnectionSaved)
+    | { ok: false; status: 400 | 403 | 409 | 410 | 500; message: string };
 
 /** What a test of one connection found. `summary` and `detail` are already cleaned (no secret, short). */
 export interface UiConnectionTest {

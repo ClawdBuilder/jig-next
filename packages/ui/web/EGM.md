@@ -14,8 +14,24 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   with `POST /api/session`, keeps the session in `sessionStorage["jig-ui-session"]`), `getJson` (adds
   `Authorization: Bearer`; a 401 forgets the session), `listen` (reads `/api/events` with `fetch` and reconnects with
   backoff), `parseEvents`, `sectionsOf`, `bootTokenOf`, `getApprovals` and `answerApproval` (`POST` of the choice
-  and the assertion), and `postJson` with `testConnectionById` (`POST /api/connections/test` with `{ id }`). These
-  and the session are the only requests the page sends that are not a GET.
+  and the assertion), and `postJson` with `testConnectionById` (`POST /api/connections/test` with `{ id }`), `connectionFormPath`, `previewConnection`,
+  `saveConnection` and `testConnectionDraft` (the connection-edit routes; `ConnectionCapabilities` is what `/api/meta` says the
+  server can do). These and the session are the only requests the page sends that are not a GET.
+- **`src/connection-edit.ts`** (pure; `connection-edit.test.ts`): the form's model. `FormState` (`kind`, `action`, the typed
+  `text` by field key, `kept` credentials, `environment`, `created`, `rows` for a log store's environments), `startState` (from the
+  server's form), `fieldsOf` (what each connector's form shows, with its label, hint and whether a credential),
+  `problemsOf(form, state, strict)` (a pasted secret, an address with a user or password, a name spelled wrongly, what a new
+  connection must have; while typing only what is already wrong), `draftOf` and `removalOf` (what is sent: a credential not
+  replaced is `{ keep: true }`), `keyOf` (the signature that drops a review when the form changes), `isEditable`, `isLocked`,
+  `wasKept`, `keptFromCompany` and `defaultText`. A form opens on what is in effect (`effectiveValues`: the person's own
+  value, else the company's, laid as the sections are: a sign-in stands alone, a log store's sign-in and transport
+  exclude each other; `cli/test/settings-layer.test.ts` holds it to the runtime), and `draftOf` writes only what changed
+  from `startState`: a key the person's file does not set and that still says what the form opened with is left out. What
+  your company gives and a field empties, a "not set here" sign-in and a company secret that would have to be copied
+  into a sign-in of yours are said at review (`problemsOf`, strict).
+- **`src/connection-edit-flow.ts`** (`connection-edit-flow.test.ts`): `runReview`, `runSave` and `runDraftTest` over an injectable
+  `EditApi` (`serverApi` is the real one), each turning a server answer, a refusal or no server into plain words and never
+  rejecting; `wordsFor` says what a save did.
 - **`src/connection-tests.ts`**: `useConnectionTests()` (kept in `App`, so the last answer of each connection is still
   there when its page is opened again; one test at a time) and `runConnectionTest` (running, then the answer; a refusal,
   an unreadable answer or no server each become a failure with a plain line, and nothing rejects). `isTestable(id)` in
@@ -65,8 +81,8 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   with `jig doctor` to copy), `ConnectionPage` (one connection: how it connects, a log store's environments, a Mongo
   connection's read limits and services, all settings with a "yours" tag, the way back, `jig doctor` to copy and, for a
   testable connection, `TestConnection` in `ConnectionTest.tsx`: the "Test connection" button and what the last test
-  found;
-  `ConnectionParts` are the tile, line and chips the two share), `StatusBar` (live state, today's counts, theme), `Icon` (Lucide outlines, and `MarkIcon` with company logos from Simple Icons),
+  found; `ConnectionEditor.tsx`: the form in place of the lists for an Edit or an Add, the review (`Review`, `Diff`) and the
+  note after a save (`SavedNote`); `ConnectionParts` are the tile, line, lock mark and chips the two share), `StatusBar` (live state, today's counts, theme), `Icon` (Lucide outlines, and `MarkIcon` with company logos from Simple Icons),
   `ui.tsx` (`Chip`, `CopyButton`, `CopyCommand`, `Empty`, `ErrorNote` with an optional second line, `Loading`).
 - **`src/styles.css`**: the design language (see `../DESIGN.md`): dark and light tokens, Bricolage Grotesque and
   JetBrains Mono (self-hosted from `@fontsource-variable`, imported in `main.tsx`), square corners, 1 px rules.
@@ -85,9 +101,11 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   `Authorization` header of same-origin, relative requests (`credentials: "omit"`). The theme choice alone is in
   `localStorage["jig-theme"]`, shared with the review page. The open view and what was seen are in `sessionStorage`.
 - **CSP-compatible**: no inline script (the theme boot is a file), no external host, no image but `data:`.
-- **Changes are commands, apart from one.** The page GETs, and a change is a command shown with a Copy button. The one
-  exception is answering a waiting approval (and "Test connection", which asks one read and changes nothing, so its
-  words never speak of saving or changing): `POST /api/approvals/answer` with the choice and, for any choice but
+- **Changes are commands, apart from two.** The page GETs, and a change is a command shown with a Copy button. The
+  exceptions are changing a connection of the person's own `jig.json` (a form, `Review changes` that shows the diff, and `Save`,
+  which sends only the token of that review; the words say what was written and where the old file went, and nothing on the
+  page says "saved" before the server said so) and answering a waiting approval (and "Test connection" and "Test this draft",
+  which ask one read and change nothing, so their words never speak of saving or changing): `POST /api/approvals/answer` with the choice and, for any choice but
   Don't, a passkey assertion from `navigator.credentials.get`. The page never decides: it sends what the authenticator
   signed and shows what the gateway did. A click prompts one passkey at a time; a question is "sent" until it leaves
   the folder.

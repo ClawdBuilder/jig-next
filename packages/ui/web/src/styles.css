@@ -149,6 +149,7 @@ code, kbd, .mono { font-family: var(--mono); letter-spacing: 0; }
   transition: border-color 0.16s var(--ease);
 }
 .field:hover { border-color: var(--muted); }
+.field:disabled { cursor: not-allowed; opacity: 0.55; }
 .field::placeholder { color: var(--muted); }
 .check { align-items: center; display: inline-flex; font-size: 13px; gap: 7px; padding: 0 4px; white-space: nowrap; }
 .check input { accent-color: var(--accent); height: 14px; width: 14px; }
@@ -598,6 +599,41 @@ code, kbd, .mono { font-family: var(--mono); letter-spacing: 0; }
 .conn-footnote .cmd { margin: 0 2px; vertical-align: middle; }
 .conn-note { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
 .slot-later .conn-none-command { margin-top: 8px; }
+/* Changing a connection: the form, the review and the notes around them. Flat and square, with the pairs that exist already. */
+.view-actions { align-items: center; display: flex; gap: 8px; margin-left: auto; }
+.conn-tools { align-items: flex-start; display: flex; flex-wrap: wrap; gap: 8px 12px; }
+.conn-add { align-items: center; display: flex; flex-wrap: wrap; font-size: 13.5px; gap: 8px; margin: 18px 0 0; }
+.conn-lock { align-items: center; color: var(--muted); display: inline-flex; margin-left: 6px; vertical-align: middle; }
+.edit { max-width: 1180px; }
+.edit-rows { border-top: 1px solid var(--line); }
+.edit-row { border-bottom: 1px solid var(--line); display: grid; gap: 4px 20px; grid-template-columns: 200px minmax(0, 1fr); padding: 10px 0; }
+.edit-label { color: var(--muted); font-size: 13.5px; padding-top: 5px; }
+.edit-control { min-width: 0; }
+.edit-control select.field, .edit-input { max-width: 560px; width: 100%; }
+.edit-kept { align-items: center; display: flex; flex-wrap: wrap; font-size: 13.5px; gap: 8px 12px; }
+.edit-kept .edit-input { flex: 1 1 280px; width: auto; }
+.edit-hint { color: var(--muted); font-size: 13px; margin: 4px 0 0; max-width: 72ch; }
+.edit-hint .mono { font-size: 12.5px; }
+.edit-problem { color: var(--deny); font-size: 13px; margin: 4px 0 0; }
+.edit-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+.edit-remove { margin-left: auto; }
+.edit-add { margin: 10px 0 0; }
+.edit-table .field { min-width: 140px; width: 100%; }
+.edit-table td { vertical-align: top; }
+.edit-table .edit-problem { font-family: var(--sans); }
+.edit-review { margin-top: 26px; }
+.edit-diff { background: var(--code); border: 1px solid var(--line); font-family: var(--mono); font-size: 12.5px; letter-spacing: 0; line-height: 1.5; margin: 8px 0 0; max-height: 420px; overflow: auto; padding: 10px 12px; }
+.diff-line { display: block; white-space: pre; }
+.diff-meta { color: var(--muted); }
+.diff-add { color: var(--allow); }
+.diff-del { color: var(--deny); }
+.note-ask, .note-saved, .note-lock { align-items: flex-start; display: flex; font-size: 13.5px; gap: 10px; margin: 8px 0; padding: 10px 12px; }
+.note-ask { background: var(--ask-bg); border: 1px solid var(--ask-line); color: var(--ask); }
+.note-ask .icon { margin-top: 2px; }
+.note-saved { background: var(--surface); border: 1px solid var(--line); max-width: 1180px; }
+.note-saved .btn { flex: none; margin-left: auto; }
+.note-lock { align-items: center; border: 1px solid var(--line); color: var(--muted); max-width: 1180px; }
+
 
 /* Before a session: the address was used, or has expired. */
 .gatehouse { display: flex; flex-direction: column; justify-content: center; min-height: 100%; padding: 48px clamp(24px, 8vw, 120px); }
@@ -666,7 +702,7 @@ code, kbd, .mono { font-family: var(--mono); letter-spacing: 0; }
   .sb-note { display: none; }
   .row { grid-template-columns: 36px minmax(0, 1fr); }
   .row-slot { grid-column: 2; justify-content: flex-start; }
-  .conn-dl > div { grid-template-columns: minmax(0, 1fr); }
+  .conn-dl > div, .edit-row { grid-template-columns: minmax(0, 1fr); }
   .split { flex-direction: column; }
   .record { border-left: 0; border-top: 1px solid var(--line); width: auto; }
 }

@@ -6,7 +6,7 @@ import type { ConnectionCard, Line, Part } from "../connection-cards.ts";
 import { environmentChip } from "../connection-labels.ts";
 import type { EnvironmentView } from "../connection-labels.ts";
 import { needsAttention, SECRET_TONE, SECRET_WORD } from "../connections.ts";
-import { MarkIcon } from "./Icon.tsx";
+import { Icon, MarkIcon } from "./Icon.tsx";
 import { fillOf, monogram } from "./PluginRow.tsx";
 import { Chip } from "./ui.tsx";
 
@@ -46,6 +46,16 @@ export function SecretState({ secret }: { secret: UiSecretState | undefined }) {
   if (secret === undefined) return null;
   if (needsAttention(secret)) return <NeedChip secret={secret} />;
   return <span className={secret.state === "not-checked" ? "text-muted" : "state"}>{SECRET_WORD[secret.state]}</span>;
+}
+
+/** The mark of a value the company locks: your own jig.json may not set it. Said in words for a screen reader and on hover. */
+export function LockMark() {
+  return (
+    <span className="conn-lock" title="Locked by your company: your own jig.json cannot change this.">
+      <Icon name="lock" size={13} />
+      <span className="sr-only">Locked by your company</span>
+    </span>
+  );
 }
 
 /** One line of a card's facts: it is cut with an ellipsis, and its secret's chip stays. */

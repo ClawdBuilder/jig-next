@@ -4,6 +4,7 @@
 // file changes, and a real lookup would wake `gpg` and its PIN prompt, the Keychain or a person's own command each time.
 import { statSync } from "node:fs";
 import path from "node:path";
+import { lockOf } from "@clawdbuilder/jig-policy";
 import type { LoadedPolicyConfig } from "@clawdbuilder/jig-policy";
 import type {
     UiConnectionRow,
@@ -58,7 +59,7 @@ const plural = (count: number, one: string, many: string): string => `${count} $
 // Text ----------------------------------------------------------------------------------------------------------------
 
 /** A URL's user and password are a secret whatever the key says, so they never reach the page. */
-const USER_INFO = /([a-z][a-z0-9+.-]*:\/\/)[^\s/?#]*@/gi;
+export const USER_INFO = /([a-z][a-z0-9+.-]*:\/\/)[^\s/?#]*@/gi;
 
 function cut(text: string): string {
     if (text.length <= MAX_TEXT) return text;
@@ -85,7 +86,7 @@ const CREDENTIAL = /(password|passwd|pwd|secret|token|api[_-]?key|private[_-]?ke
 
 /** Whether the key, as the last name that is not a list position, is one that holds a credential. `key` alone is one,
  *  but `projectKey` is not. */
-function looksLikeCredential(at: readonly string[]): boolean {
+export function looksLikeCredential(at: readonly string[]): boolean {
     const key = at.findLast((one) => !/^\d+$/.test(one)) ?? "";
     return key.toLowerCase() === "key" || CREDENTIAL.test(key);
 }
@@ -207,7 +208,12 @@ const isHidden = (section: string, leaf: Leaf): boolean =>
     looksLikeCredential([section, ...leaf.path]);
 
 function settingOf(section: string, leaf: Leaf, parts: SectionParts, look: Look): UiSettingValue {
-    const base = { path: leaf.path.join("."), origin: originOf(parts, leaf.path) };
+    const locked = lockOf(look.jig.locks, [section, ...leaf.path]) !== undefined;
+    const base = {
+        path: leaf.path.join("."),
+        origin: originOf(parts, leaf.path),
+        ...(locked ? { locked: true as const } : {}),
+    };
     if (typeof leaf.value === "string" && isSecretReference(leaf.value)) {
         const text = tidy(leaf.value);
         return { ...base, text, secret: secretOf(leaf.value, text, look) };
@@ -277,7 +283,7 @@ function sectionNames(jig: LoadedPolicyConfig): { name: string; connector?: stri
 }
 
 /** The defined environments with their kinds, which is all the page needs to say what a connection's environment allows. */
-function environmentsOf(jig: LoadedPolicyConfig): UiEnvironment[] {
+export function environmentsOf(jig: LoadedPolicyConfig): UiEnvironment[] {
     const { environments } = jig;
     return environments.list().map(({ name, kind }) => ({ name, kind, masked: environments.masks(name) }));
 }

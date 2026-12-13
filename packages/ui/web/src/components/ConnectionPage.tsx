@@ -1,16 +1,20 @@
 // One connection's page, opened from its card: how it connects, a log store's environments, a Mongo connection's read limits and
 // services, then every setting with its label and where it came from. The page only looks, and can ask the connection one small
-// question that reads ("Test connection"); a change is made in jig.json, which is why it ends with the command that checks the file
-// and offers no control that writes.
-import { useMemo } from "react";
+// question that reads ("Test connection"). Where the workbench can change connections, "Edit" opens the form of the connection in
+// place of the lists (the form never writes by itself: see ConnectionEditor.tsx); where it cannot, a change is made in jig.json,
+// which is why the page then ends with the command that checks the file and offers no control that writes.
+import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import type { UiStatus } from "../../../src/types.ts";
+import type { UiConnectionSaved, UiStatus } from "../../../src/types.ts";
+import { isEditableId } from "../connection-edit.ts";
 import { cardsOf } from "../connection-cards.ts";
 import type { ConnectionCard, EnvironmentRow, InfoLine, SettingLine } from "../connection-cards.ts";
 import { kindWord, YOURS_TAG } from "../connection-labels.ts";
 import type { ConnectionTests } from "../connection-tests.ts";
 import type { Loaded } from "../hooks.ts";
-import { ConnectionTile, Parts, SecretState } from "./ConnectionParts.tsx";
+import { ConnectionEditor, SavedNote } from "./ConnectionEditor.tsx";
+import type { EditorHost } from "./ConnectionEditor.tsx";
+import { ConnectionTile, LockMark, Parts, SecretState } from "./ConnectionParts.tsx";
 import { TestConnection } from "./ConnectionTest.tsx";
 import { CopyCommand, Chip, Empty, ErrorNote, Loading } from "./ui.tsx";
 
@@ -53,6 +57,7 @@ function Connects({ lines }: { lines: readonly InfoLine[] }) {
           <dd>
             <Parts parts={line.parts} />
             {tag === undefined ? null : <span className="conn-yours">{tag}</span>}
+            {line.locked === true ? <LockMark /> : null}
             <SecretState secret={line.secret} />
           </dd>
         </div>
@@ -74,6 +79,7 @@ function Settings({ lines, label }: { lines: readonly SettingLine[]; label: stri
             <dd>
               <span className="mono">{line.text}</span>
               {tag === undefined ? null : <span className="conn-yours">{tag}</span>}
+              {line.locked === true ? <LockMark /> : null}
               <SecretState secret={line.secret} />
             </dd>
           </div>
@@ -118,7 +124,7 @@ function EnvironmentTable({ rows }: { rows: readonly EnvironmentRow[] }) {
   );
 }
 
-function Details({ card, doctor }: { card: ConnectionCard; doctor: string }) {
+function Details({ card, doctor, canEdit }: { card: ConnectionCard; doctor: string; canEdit: boolean }) {
   const { page } = card;
   return (
     <>
@@ -151,10 +157,21 @@ function Details({ card, doctor }: { card: ConnectionCard; doctor: string }) {
       </Group>
       )}
       <p className="conn-footnote">
-        These come from jig.json and the files it extends. To change one, edit the file; <CopyCommand command={doctor} /> checks it.
+        These come from jig.json and the files it extends. {canEdit ? "Edit changes your own jig.json and never the company's; " : "To change one, edit the file; "}
+        <CopyCommand command={doctor} /> checks it.
       </p>
     </>
   );
+}
+
+/** What a page needs where the workbench can change connections: left out, the page only looks. */
+export interface PageEdit {
+  /** Whether a draft that is not saved can be tested. */
+  canTestDraft: boolean;
+  /** The last save, said at the top until it is dismissed. */
+  saved: UiConnectionSaved | undefined;
+  onSaved(saved: UiConnectionSaved): void;
+  onDismiss(): void;
 }
 
 export function ConnectionPage({
@@ -162,16 +179,34 @@ export function ConnectionPage({
   id,
   tests,
   onBack,
+  edit,
 }: {
   status: Loaded<UiStatus>;
   id: string;
   tests: ConnectionTests;
   onBack: () => void;
+  edit?: PageEdit;
 }) {
+  const [editing, setEditing] = useState(false);
   const data = status.data;
   const connections = data?.connections;
   const card = useMemo(() => (connections === undefined ? undefined : cardsOf(connections).find((one) => one.id === id)), [connections, id]);
   const doctor = data?.commands.find((one) => one.command.startsWith("jig doctor"))?.command ?? "jig doctor";
+  const canEdit = edit !== undefined && card !== undefined && isEditableId(card.id);
+  const host: EditorHost | undefined =
+    edit === undefined
+      ? undefined
+      : {
+          canTestDraft: edit.canTestDraft,
+          testsBusy: tests.busy,
+          onSaved: (saved, removed) => {
+            setEditing(false);
+            edit.onSaved(saved);
+            // A connection that was removed has no page any more.
+            if (removed) onBack();
+          },
+          onCancel: () => setEditing(false),
+        };
   return (
     <div className="view">
       <header className="view-head conn-head">
@@ -186,12 +221,28 @@ export function ConnectionPage({
             </div>
           </div>
         )}
-        {card?.testable === true ? <TestConnection id={card.id} tests={tests} /> : null}
+        {canEdit ? (
+          <div className="conn-tools">
+            {editing ? null : (
+              <button type="button" className="btn" onClick={() => setEditing(true)}>
+                Edit
+              </button>
+            )}
+            {card.testable && !editing ? <TestConnection id={card.id} tests={tests} /> : null}
+          </div>
+        ) : card?.testable === true ? (
+          <TestConnection id={card.id} tests={tests} />
+        ) : null}
       </header>
       <div className="view-body">
         {status.error === undefined ? null : <ErrorNote message={status.error} />}
+        {edit?.saved === undefined ? null : <SavedNote saved={edit.saved} onDismiss={edit.onDismiss} />}
         {card !== undefined ? (
-          <Details card={card} doctor={doctor} />
+          editing && host !== undefined ? (
+            <ConnectionEditor query={{ id: card.id }} host={host} />
+          ) : (
+            <Details card={card} doctor={doctor} canEdit={canEdit} />
+          )
         ) : data === undefined ? (
           status.error === undefined ? (
             <Loading what="the connection" />

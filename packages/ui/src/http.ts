@@ -22,6 +22,10 @@ export const MAX_BODY_BYTES = 4 * 1024;
 export const MAX_ANSWER_BODY_BYTES = 64 * 1024;
 /** The body of `POST /api/connections/test`: `{ "id": "mongo:staging" }`. */
 export const MAX_TEST_BODY_BYTES = 1024;
+/** The body of a preview or a test of a draft: the values of one connection's form. */
+export const MAX_DRAFT_BODY_BYTES = 16 * 1024;
+/** The body of `POST /api/connections/save`: `{ "token": "..." }`. */
+export const MAX_SAVE_BODY_BYTES = 1024;
 
 /**
  * Sent with every response. The page loads only its own files and talks to nobody but this server, cannot be framed, and
