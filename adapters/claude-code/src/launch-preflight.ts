@@ -49,11 +49,13 @@ const isInside = (child: string, parent: string): boolean => {
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** A folder or program the run trusts: this user's or root's, and no one else can change it. */
-function ownedProblem(file: string, what: string, uid: number | undefined): string | undefined {
+/** A folder or program the run trusts: this user's or root's, and not writable outside that. A private profile folder
+ *  refuses group-write too (`0o022`); an installed program (`node`, `claude`) allows group-write (`0o002` only) so
+ *  common installs under user-private groups, Homebrew and CI toolcaches (`0775`) still work. */
+function ownedProblem(file: string, what: string, uid: number | undefined, forbiddenMode: number): string | undefined {
     const stat = statSync(file);
     if (uid !== undefined && stat.uid !== uid && stat.uid !== 0) return `${what} ${file} belongs to another user`;
-    if ((stat.mode & 0o022) !== 0) return `${what} ${file} can be changed by other users`;
+    if ((stat.mode & forbiddenMode) !== 0) return `${what} ${file} can be changed by other users`;
     return undefined;
 }
 
@@ -71,7 +73,7 @@ function profileOf(input: PreflightInput, problems: string[]): string | undefine
         problems.push(`the Claude Code profile ${named} is not a folder: ${message(error)}`);
         return undefined;
     }
-    const owned = ownedProblem(real, "the Claude Code profile", input.uid);
+    const owned = ownedProblem(real, "the Claude Code profile", input.uid, 0o022);
     if (owned !== undefined) problems.push(owned);
     if (isInside(real, input.spec.repo)) problems.push(`the Claude Code profile ${real} is inside the checkout`);
     const settings = join(real, "settings.json");
@@ -154,7 +156,7 @@ function programOf(
         problems.push(`${name} at ${found} cannot be used: ${message(error)}`);
         return undefined;
     }
-    const owned = ownedProblem(real, name, input.uid);
+    const owned = ownedProblem(real, name, input.uid, 0o002);
     if (owned !== undefined) problems.push(owned);
     if (isInside(real, input.spec.repo)) problems.push(`${name} at ${real} is inside the checkout`);
     return owned === undefined && !isInside(real, input.spec.repo) ? real : undefined;

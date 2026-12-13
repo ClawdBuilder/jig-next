@@ -343,6 +343,10 @@ describe("preflight", () => {
     test("claude: missing, writable by others, inside the checkout; node too old", async () => {
         const p = place();
         await refused(p, { command: path.join(p.root, "no-such-claude") }, /claude at .* cannot be used/);
+        const groupWritable = path.join(p.root, "claude-group-writable");
+        copyFileSync(FAKE_CLAUDE, groupWritable);
+        chmodSync(groupWritable, 0o775);
+        assert.deepEqual(await launcher(p, { command: groupWritable }).preflight(p.spec, p.env), []);
         const writable = path.join(p.root, "claude-writable");
         copyFileSync(FAKE_CLAUDE, writable);
         chmodSync(writable, 0o777);
