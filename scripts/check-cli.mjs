@@ -24,6 +24,7 @@
 //   node scripts/check-cli.mjs [--tarball <file>] [--keep]
 import { spawn, spawnSync } from "node:child_process";
 import {
+    chmodSync,
     existsSync,
     lstatSync,
     mkdirSync,
@@ -540,7 +541,8 @@ async function checkRuns(m, { bin, installed }) {
     const programs = path.join(m.root, "programs");
     mkdirSync(programs);
     const claude = path.join(programs, "claude");
-    writeFileSync(claude, readFileSync(FAKE_CLAUDE), { mode: 0o755 });
+    writeFileSync(claude, readFileSync(FAKE_CLAUDE), { mode: 0o700 });
+    chmodSync(claude, 0o700);
     const configFile = path.join(m.home, ".config", "jig", "jig.json");
     const config = JSON.parse(readFileSync(configFile, "utf8"));
     writeFileSync(

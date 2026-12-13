@@ -1,6 +1,7 @@
 // Runs from start to end with a fake agent: who may start, what an agent is given, how its output is read, and how it is
 // stopped. The agent is a Node script; the launcher is a test one, so nothing here knows a real agent.
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
@@ -225,13 +226,28 @@ describe("what an agent is given", () => {
     test("no descriptor of the daemon's: only standard input, output and error, each a file of the run", {
         skip: process.platform !== "linux",
     }, async () => {
+        // Measure what a bare child inherits from the test runner's own environment, so extra non-CLOEXEC fds from an
+        // outer harness do not hide or fake a daemon descriptor leak.
+        const probe = spawn("sleep", ["60"], { stdio: ["ignore", "ignore", "ignore"] });
+        let inherited: Set<string>;
+        try {
+            const probePid = probe.pid as number;
+            await waitFor("probe sleep", () =>
+                readFileSync(`/proc/${probePid}/comm`, "utf8").trim() === "sleep" ? true : undefined,
+            );
+            inherited = new Set(readdirSync(`/proc/${probePid}/fd`));
+        } finally {
+            probe.kill("SIGKILL");
+        }
         const state = stateFolder();
         const { client } = await runsDaemon(state);
         const repo = gitRepo(root(state), "repo");
         const run = await client.runs.start({ agent: "fake", ticket: "ABC-1", repo, profile: { mode: "fds" } });
         const pid = run.process?.pid as number;
         await waitFor("sleep", () => (readFileSync(`/proc/${pid}/comm`, "utf8").trim() === "sleep" ? true : undefined));
-        assert.deepEqual(readdirSync(`/proc/${pid}/fd`).sort(), ["0", "1", "2"]);
+        const open = readdirSync(`/proc/${pid}/fd`).sort();
+        const leaked = open.filter((fd) => fd !== "0" && fd !== "1" && fd !== "2" && !inherited.has(fd));
+        assert.deepEqual(leaked, [], `unexpected descriptors open in agent: ${leaked.join(", ")}`);
         const files = runStreamFiles(state, run.runId);
         assert.equal(readlinkSync(`/proc/${pid}/fd/0`), files.prompt);
         assert.equal(readlinkSync(`/proc/${pid}/fd/1`), files.stream);

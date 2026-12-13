@@ -10,7 +10,7 @@ import { startDaemon } from "@clawdbuilder/jig-daemon";
 import type { RunningDaemon, UiModule } from "@clawdbuilder/jig-daemon";
 import { readRunRecord, readRunRecords } from "@clawdbuilder/jig-daemon/runs-files";
 import type { RunRecord } from "@clawdbuilder/jig-protocol";
-import { FAKE_CLAUDE, fakeMode, jigProfile } from "../../../adapters/claude-code/test/launcher-support.ts";
+import { fakeMode, installFakeClaude, jigProfile } from "../../../adapters/claude-code/test/launcher-support.ts";
 import { CLI_VERSION } from "../src/version.ts";
 import { HEAVY_MODULES, loadedBy } from "./module-audit.ts";
 import { machine } from "./support.ts";
@@ -65,6 +65,7 @@ const fakeUi = {
 interface Bench {
     m: Machine;
     repo: string;
+    claude: string;
     /** Runs the CLI with the real clock: the daemon's records carry it. */
     run(argv: string[], options?: RunOptions): ReturnType<Machine["run"]>;
 }
@@ -74,9 +75,10 @@ async function bench(
 ): Promise<Bench> {
     const m = machine();
     stateDirs.push(m.stateDir);
+    const claude = installFakeClaude(m.root);
     m.env.PATH = [path.dirname(process.execPath), "/usr/bin", "/bin"].join(":");
     m.env.JIG_CONFIG_DIR = m.configDir;
-    m.settings({ agents: { "claude-code": { command: FAKE_CLAUDE } } });
+    m.settings({ agents: { "claude-code": { command: claude } } });
     jigProfile({
         profile: m.claudeDir,
         home: m.home,
@@ -115,7 +117,7 @@ async function bench(
     });
     daemons.push(daemon);
     const repo = checkout(m, "repo");
-    return { m, repo, run: (argv, over = {}) => m.run(argv, { now: () => new Date(), ...over }) };
+    return { m, repo, claude, run: (argv, over = {}) => m.run(argv, { now: () => new Date(), ...over }) };
 }
 
 async function ended(m: Machine, runId: string): Promise<RunRecord> {
@@ -265,7 +267,7 @@ describe("jig work", () => {
 
     test("a jig.json variable not on the list is refused at the start, without a daemon restart", async () => {
         const b = await bench();
-        b.m.settings({ agents: { "claude-code": { command: FAKE_CLAUDE, env: { NODE_OPTIONS: "--require x" } } } });
+        b.m.settings({ agents: { "claude-code": { command: b.claude, env: { NODE_OPTIONS: "--require x" } } } });
         const refused = await b.run(["work", "ABC-16", "--repo", b.repo]);
         assert.equal(refused.code, 1);
         assert.match(refused.stderr, /agents\.claude-code\.env\.NODE_OPTIONS: not allowed/);

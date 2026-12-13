@@ -18,7 +18,7 @@ import {
 } from "../src/index.ts";
 import type { ProgramRunner } from "../src/index.ts";
 import { runProgram } from "../src/install.ts";
-import { FAKE_CLAUDE, fakeMode, jigProfile } from "./launcher-support.ts";
+import { FAKE_CLAUDE, fakeMode, installFakeClaude, jigProfile } from "./launcher-support.ts";
 
 const roots: string[] = [];
 after(() => {
@@ -34,6 +34,7 @@ interface Place {
     configDir: string;
     stateDir: string;
     profile: string;
+    claude: string;
     env: Record<string, string>;
     spec: LaunchSpec;
 }
@@ -66,7 +67,8 @@ function place(change?: (settings: Record<string, any>) => void): Place {
         prompt: "go",
         profile: { claudeConfigDir: profile },
     };
-    return { root, home, repo, configDir, stateDir, profile, env, spec };
+    const claude = installFakeClaude(root);
+    return { root, home, repo, configDir, stateDir, profile, claude, env, spec };
 }
 
 function launcher(p: Place, over: { command?: string; managedDir?: string | null; run?: ProgramRunner } = {}) {
@@ -76,7 +78,7 @@ function launcher(p: Place, over: { command?: string; managedDir?: string | null
         home: p.home,
         managedDir: over.managedDir === undefined ? null : over.managedDir,
         ...(over.run === undefined ? {} : { runProgram: over.run }),
-        readSettings: () => ({ settings: { command: over.command ?? FAKE_CLAUDE, env: {} }, problems: [] }),
+        readSettings: () => ({ settings: { command: over.command ?? p.claude, env: {} }, problems: [] }),
     });
 }
 
@@ -146,7 +148,7 @@ describe("the launch", () => {
             home: p.home,
             managedDir: null,
             readSettings: () => ({
-                settings: { command: FAKE_CLAUDE, env: { AWS_REGION: "eu-west-1" } },
+                settings: { command: p.claude, env: { AWS_REGION: "eu-west-1" } },
                 problems: [],
             }),
         });
@@ -154,7 +156,7 @@ describe("the launch", () => {
         assert.equal(it.command(p.spec, {}).file, "/");
         assert.deepEqual(await it.preflight(p.spec, p.env), []);
         const made = it.command(p.spec, p.env);
-        assert.equal(made.file, realpathSync(FAKE_CLAUDE));
+        assert.equal(made.file, p.claude);
         assert.deepEqual(made.env, { AWS_REGION: "eu-west-1", CLAUDE_CONFIG_DIR: p.profile });
         assert.equal(made.sessionId, RUN_ID);
         assert.ok(!made.args.includes(p.spec.prompt));

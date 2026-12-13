@@ -1,12 +1,20 @@
 // A Claude Code profile with Jig set up in it, as `jig setup claude-code` and the plugin's install leave it, for the
 // launcher's tests here and the CLI's. Settings may be changed per test.
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { PLUGIN_ID } from "../src/plugin-install.ts";
 import { mergeSettings } from "../src/settings.ts";
 import { planFor } from "../src/setup.ts";
 
 export const FAKE_CLAUDE = path.join(import.meta.dirname, "fixtures", "fake-claude.mjs");
+
+/** Copies the fake `claude` into a test folder with mode 0700 so preflight's permission check does not depend on git's umask. */
+export function installFakeClaude(dir: string): string {
+    const target = path.join(dir, "fake-claude.mjs");
+    copyFileSync(FAKE_CLAUDE, target);
+    chmodSync(target, 0o700);
+    return realpathSync(target);
+}
 
 export interface ProfileInput {
     profile: string;
