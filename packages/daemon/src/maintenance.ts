@@ -1,12 +1,14 @@
 // The daemon's tidy-up, once at start and then every hour: spill files past their days, approval questions and answers
-// no one will read again, and a workbench presence note whose process is gone. Records are kept unless a person turned
+// no one will read again, a workbench presence note whose process is gone, and what ended runs wrote, past their days. Records are kept unless a person turned
 // their cleanup on with `daemon.maintenance.recordDays`: a ticket's records may be its only history for months.
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import { cleanupRecords, removeIfEmpty, removeOldFiles } from "@clawdbuilder/jig-policy";
-import { WORKBENCH_APPROVALS } from "@clawdbuilder/jig-protocol";
+import { isRunId, WORKBENCH_APPROVALS } from "@clawdbuilder/jig-protocol";
+import { runSettingsOf } from "./config.ts";
 import type { DaemonSettings } from "./config.ts";
 import { pidAlive } from "./files.ts";
+import { RUN_STREAMS_DIR } from "./runs-files.ts";
 import type { MaintenanceReport } from "./wire.ts";
 
 /** The spill folders, each `<folder>/<session>/<file>`: the runtime's (`packages/runtime/src/cap.ts`) and Jig for Pi's
@@ -27,6 +29,35 @@ export interface MaintenanceOptions {
     alive?: (pid: number) => boolean;
     /** Never removed as dead: this daemon's own presence note. */
     ownPid?: number;
+    /** The runs that have not ended: their output is never removed. */
+    activeRuns?: () => ReadonlySet<string>;
+}
+
+/** Deletes the files in `run-streams` of runs that are not going and were last written more than `days` ago. Only
+ *  files named for a run are looked at; links are never followed. */
+export function cleanupRunStreams(stateDir: string, days: number, now: number, active: ReadonlySet<string>): number {
+    const dir = path.join(stateDir, RUN_STREAMS_DIR);
+    let names: string[];
+    try {
+        names = readdirSync(dir);
+    } catch {
+        return 0;
+    }
+    let deleted = 0;
+    for (const name of names) {
+        const runId = name.slice(0, 36);
+        if (!isRunId(runId) || name[36] !== "." || active.has(runId)) continue;
+        const file = path.join(dir, name);
+        try {
+            const stat = lstatSync(file);
+            if (!stat.isFile() || now - stat.mtimeMs <= days * HOUR_MS * 24) continue;
+            unlinkSync(file);
+            deleted++;
+        } catch {
+            // Removed by someone else in the meantime.
+        }
+    }
+    return deleted;
 }
 
 /** A small JSON file, read without following a link, with the identity it had when read. */
@@ -187,6 +218,14 @@ export function runMaintenance(options: MaintenanceOptions): MaintenanceReport {
         cleanupApprovals(options.stateDir, now.getTime(), alive),
     );
     const presence = step("presence", 0, () => cleanupPresence(options.stateDir, alive, options.ownPid));
+    const streams = step("run streams", 0, () =>
+        cleanupRunStreams(
+            options.stateDir,
+            runSettingsOf(options.settings).streamDays,
+            now.getTime(),
+            options.activeRuns?.() ?? new Set(),
+        ),
+    );
     const recordDays = options.settings.maintenance.recordDays;
     const report: MaintenanceReport = {
         at: now.toISOString(),
@@ -194,6 +233,7 @@ export function runMaintenance(options: MaintenanceOptions): MaintenanceReport {
         questions: approvals.questions,
         answers: approvals.answers,
         presence,
+        streams,
         problems,
     };
     if (recordDays !== undefined) {

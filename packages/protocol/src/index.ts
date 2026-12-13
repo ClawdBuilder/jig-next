@@ -11,6 +11,7 @@ export type {
     SkillOverlay,
     SkillSource,
 } from "./adapter.ts";
+export type { AgentLauncher, LaunchCommand, LaunchSpec, RunEvent } from "./launcher.ts";
 export type { JigApi, NestedCall, NestedCallResult, ProfileRegistration, ProfileSelection } from "./api.ts";
 export type {
     HttpAuth,
@@ -101,6 +102,8 @@ export type {
     TurnRecord,
     Who,
 } from "./records.ts";
+export { canonicalTicketKey, isRunId, isTicketKey, ticketLockId } from "./runs.ts";
+export type { ActorRef, RunProcess, RunRecord, RunStatus, RunUsage, TicketRef } from "./runs.ts";
 export type { SandboxNetworkMode, SandboxProvider, SandboxRunOptions, SandboxRunResult } from "./sandbox.ts";
 export { isRefusal } from "./tool.ts";
 export type {

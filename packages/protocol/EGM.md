@@ -31,13 +31,20 @@ One entry point, `src/index.ts`, which names every export:
   a connector tests a saved connection with one read: `tool` (the tool whose rules judge it), `environment(target, api)` (the
   Jig environment it runs in; throws a plain `Error` when the target is not testable) and `run(target, api, signal)`, which
   gives a `ConnectorProbeResult` (`ok`, `summary`, `detail?`) for a `ConnectorProbeTarget` (`environment?`, `cluster?`).
-- **`records.ts`**: record line shapes (`CallRecord` with its optional `origin`, `DecisionRecord`, `TurnRecord`, and `SettingsRecord`, kind `settings`:
+- **`records.ts`**: record line shapes (`CallRecord` with its optional `origin`, `DecisionRecord`, `TurnRecord` with its optional `agent`, which the daemon's runs fill, and `SettingsRecord`, kind `settings`:
   that the workbench changed the person's `jig.json`: `file`, the top-level `sections` that changed, `action` (`add`, `edit`, `remove`),
   the `connection` by its card id, `proof` (`session` today, `passkey` later), SHA-256 digests `before` (none on a new file) and `after`, and `agent`;
   never a value or any text of the file). `jig-core`'s `records.ts` builds and writes
   Pi's lines; its `callRecord` does not write `opKind`, `enforcedBy` or `agent`. [`packages/policy`](../policy/EGM.md) writes them
   when given and builds `DecisionRecord` lines; nothing in a plugin writes one.
 - **`adapter.ts`**: `AgentAdapter` and what it is given and returns.
+- **`runs.ts`**: `TicketRef`, `ActorRef`, `RunRecord` (version 1: the daemon's `<stateDir>/runs/<runId>.json`, identities,
+  times and numbers only), `RunStatus`, `RunUsage`, `RunProcess`; and four pure guards: `isTicketKey` (the workbench's
+  ticket key shape, never with `..`), `canonicalTicketKey` (a tracker-shaped key in upper case), `ticketLockId` (the
+  identity two runs may not share: case folded, tracker kept apart) and `isRunId` (a lower-case UUID). Every record line
+  may carry `runId`.
+- **`launcher.ts`**: `AgentLauncher`, `LaunchSpec`, `LaunchCommand`, `RunEvent`: the seam between the daemon, which
+  owns runs and knows no agent, and one agent's launcher, which its caller hands in.
 
 `ConnectorModule` and `AgentAdapter` are contracts only: nothing loads either.
 
@@ -46,7 +53,8 @@ One entry point, `src/index.ts`, which names every export:
 - **No dependency of any kind** in `package.json`.
 - **`src/` imports only its own files**, type imports included: no package, no Node module, nothing of Pi, MCP or `node:http`.
   Ambient types (`AbortSignal`, `NodeJS.ProcessEnv`) are allowed.
-- **Types, plus minimal constants and guards.** At run time it exports `JIG_EVENTS`, `DETECTS` and `isRefusal`.
+- **Types, plus minimal constants and guards.** At run time it exports `JIG_EVENTS`, `DETECTS`, `WORKBENCH_APPROVALS`,
+  `isRefusal`, `isTicketKey`, `canonicalTicketKey`, `ticketLockId` and `isRunId`.
 - **Type-erasable TypeScript** (no enums, namespaces or parameter properties): Node runs the source as it is.
 - **The barrel is explicit**, never `export *`. A name added here does not join `jig-core`'s contract: that takes a line in
   `contract.ts` and in the pin in `surface.test.ts` so breaking changes stay explicit.

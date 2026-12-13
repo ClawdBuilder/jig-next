@@ -77,8 +77,17 @@ describe("the package", () => {
 });
 
 describe("what exists at run time", () => {
-    test("is three constants and one guard", () => {
-        assert.deepEqual(Object.keys(protocol).sort(), ["DETECTS", "JIG_EVENTS", "WORKBENCH_APPROVALS", "isRefusal"]);
+    test("is three constants, three guards and two ticket helpers", () => {
+        assert.deepEqual(Object.keys(protocol).sort(), [
+            "DETECTS",
+            "JIG_EVENTS",
+            "WORKBENCH_APPROVALS",
+            "canonicalTicketKey",
+            "isRefusal",
+            "isRunId",
+            "isTicketKey",
+            "ticketLockId",
+        ]);
         assert.equal(Object.isFrozen(protocol.WORKBENCH_APPROVALS), true);
         assert.equal(protocol.WORKBENCH_APPROVALS.dir, "approvals");
         assert.deepEqual(
@@ -100,6 +109,42 @@ describe("what exists at run time", () => {
         assert.equal(protocol.isRefusal(new Error("no")), false);
         assert.equal(protocol.isRefusal({ name: "RefusedError" }), false, "not an Error");
         assert.equal(protocol.isRefusal(undefined), false);
+    });
+});
+
+describe("tickets and runs", () => {
+    test("a ticket key is a tracker key or a plain name, never a path", () => {
+        for (const key of ["ABC-12", "abc-12", "orders-api-7", "fix_login", "v1.2", "A"]) {
+            assert.equal(protocol.isTicketKey(key), true, key);
+        }
+        const bad = ["", "..", "a..b", "../x", "a/b", "-x", ".x", "a b", "a\nb", "x".repeat(129), 12, undefined];
+        for (const key of bad) assert.equal(protocol.isTicketKey(key), false, String(key));
+    });
+
+    test("a tracker-shaped key is upper case, any other key stays as typed", () => {
+        assert.equal(protocol.canonicalTicketKey("abc-12"), "ABC-12");
+        assert.equal(protocol.canonicalTicketKey("Ab1-3"), "AB1-3");
+        assert.equal(protocol.canonicalTicketKey("ABC-12"), "ABC-12");
+        assert.equal(protocol.canonicalTicketKey("orders-api"), "orders-api");
+        assert.equal(protocol.canonicalTicketKey("Fix_Login"), "Fix_Login");
+        assert.equal(protocol.canonicalTicketKey("a..b"), undefined);
+        assert.equal(protocol.canonicalTicketKey(7), undefined);
+    });
+
+    test("two tickets that differ only in case share one lock, and a tracker keeps them apart", () => {
+        assert.equal(protocol.ticketLockId({ key: "fix-login" }), protocol.ticketLockId({ key: "FIX-LOGIN" }));
+        assert.notEqual(
+            protocol.ticketLockId({ key: "ABC-1", tracker: "jira" }),
+            protocol.ticketLockId({ key: "ABC-1", tracker: "github" }),
+        );
+        assert.equal(protocol.ticketLockId({ key: "ABC-1", tracker: "a:b" }), "a%3Ab:ABC-1");
+    });
+
+    test("a run id is a lower-case UUID", () => {
+        assert.equal(protocol.isRunId("0c4f3b8e-5f8a-4c1e-9d6b-1f0a2b3c4d5e"), true);
+        for (const id of ["0C4F3B8E-5F8A-4C1E-9D6B-1F0A2B3C4D5E", "x", "", "0c4f3b8e5f8a4c1e9d6b1f0a2b3c4d5e", 1]) {
+            assert.equal(protocol.isRunId(id), false, String(id));
+        }
     });
 });
 

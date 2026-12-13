@@ -190,7 +190,7 @@ describe("the state folder's secret folders that appear later", () => {
     test("are made private before the rules are computed, so bwrap hides them; nothing in the home folder is made", () => {
         const f = makeFixture();
         const rules = rulesWith(f, f.stateDir);
-        for (const name of ["daemon", "watches"]) {
+        for (const name of ["daemon", "watches", "run-streams"]) {
             const dir = path.join(f.stateDir, name);
             const stat = lstatSync(dir);
             assert.ok(stat.isDirectory(), name);

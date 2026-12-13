@@ -14,6 +14,8 @@ Commands:
   ui            Open the read-only browser workbench: tickets, the trace, plugins and agents
   serve         Run the Jig daemon in this terminal: the workbench stays up, and \`jig ui\` opens it at once
   daemon        Start, stop, restart or show the Jig daemon in the background
+  work          Have the daemon start a coding agent on a ticket, governed, in a checkout
+  runs          List, show, stop or resume the agents the daemon started
   help [cmd]    Show help for a command
 
 Flags of every command:
@@ -50,7 +52,7 @@ is set up. With no terminal to ask at, nothing changes without --yes.
 Shows the configuration file and what it extends, the state folder, the secret backends that are on, the detected
 agents, the upstreams and their pins, the connectors, and the counts of today's records (the day is UTC).`,
     lens: `Usage: jig lens [--days <n>] [--limit <n>] [--agent <name>] [--kind call|decision|turn] [--session <id>]
-                [--only-blocked] [--format table|json|jsonl|otel] [--config-dir <dir>]
+                [--run <id>] [--only-blocked] [--format table|json|jsonl|otel] [--config-dir <dir>]
 
 Reads the records under the state folder. They hold no tool arguments and no tool output.
 
@@ -59,6 +61,7 @@ Reads the records under the state folder. They hold no tool arguments and no too
   --agent <name>   Only records that name this agent
   --kind <kind>    Only calls, decisions or turns
   --session <id>   Only this session
+  --run <id>       Only what the daemon's run did (\`jig runs\`); attributed by the agent's environment, not proven
   --only-blocked   Only blocked calls and deny decisions
   --format <f>     table (default); json; jsonl, one record per line; otel, an OTLP/JSON ExportLogsServiceRequest,
                    which leaves out error and reason text
@@ -127,7 +130,10 @@ It is controlled over a socket in <state>/daemon that only you can open, and nev
   --json       { schema, pid, origin, port, stateDir } once it has started
   --daemon-child  How \`jig daemon start\` runs it: says it is ready over IPC, and ignores SIGHUP
 
-  "daemon": { "port": 4800, "maintenance": { "spillDays": 14, "recordDays": 180 } }`,
+  "daemon": { "port": 4800, "maintenance": { "spillDays": 14, "recordDays": 180 },
+              "runs": { "maxConcurrent": 1, "streamCapMiB": 512, "streamDays": 14 } }
+
+The daemon also starts the agents of \`jig work\`, and they keep running when it stops; a new daemon watches them again.`,
     daemon: `Usage: jig daemon start [--port <n>] [--json]
        jig daemon stop [--force] [--json]
        jig daemon restart [--port <n>] [--json]
@@ -143,6 +149,51 @@ PATH folder inside the folder you run it in), in <state>/daemon, and writes its 
   restart    Stop it, then start it: after an upgrade of jig
   status     Show whether it runs, from its files; exits 1 when it runs but does not answer
   --port <n> With start or restart: as \`jig serve --port\``,
+    work: `Usage: jig work <TICKET> --repo <path> [--agent claude-code] [--claude-config-dir <dir>] [--prompt <text>]
+                [--allow-dirty] [--config-dir <dir>] [--json]
+
+Asks the Jig daemon (\`jig daemon start\`) to start a coding agent on the ticket, in the checkout, and waits up to 30 s
+until the agent shows it runs governed. The agent goes on without this command, and without the daemon.
+
+The daemon refuses a checkout that is not the top folder of a git checkout of yours, one whose git settings would run a
+program, one with uncommitted changes (unless --allow-dirty), and a ticket or checkout another run is on. At most
+daemon.runs.maxConcurrent runs (1) go at a time. A run you start by hand is not seen.
+
+Claude Code runs headless with only your user settings (never the checkout's own .claude/settings.json or .mcp.json),
+Jig's plugin, hooks and sandbox pinned on, edits allowed, Jig's gateway tools allowed (the gateway asks for itself),
+and every other question answered no. The daemon refuses to start it when the profile does not have Jig set up as
+\`jig doctor\` wants it, or when managed settings turn hooks off.
+
+  --repo <path>              The top folder of the checkout
+  --agent <name>             The agent (default: claude-code)
+  --claude-config-dir <dir>  Claude Code's profile folder. Default: agents.claude-code.configDir in jig.json, else
+                             $CLAUDE_CONFIG_DIR, else ~/.claude. It is printed, and a resume uses it again
+  --prompt <text>            What to tell the agent (default: work on the ticket by its Jig workflow), at most 32 KiB
+  --allow-dirty              Start in a checkout with uncommitted changes
+  --json                     { schema, run, profile }
+
+Exits 0 when the agent runs governed (or has already completed), else 1.
+
+  "agents": { "claude-code": { "configDir": "~/.claude-jig", "command": "/usr/local/bin/claude",
+                               "env": { "CLAUDE_CODE_USE_BEDROCK": "1", "AWS_REGION": "eu-west-1" } } }
+
+command and env are read at every start. env takes only CLAUDE_CODE_USE_BEDROCK, AWS_REGION, AWS_PROFILE,
+CLAUDE_CODE_USE_VERTEX, CLOUD_ML_REGION, ANTHROPIC_VERTEX_PROJECT_ID, ANTHROPIC_MODEL, HTTPS_PROXY, NO_PROXY and
+NODE_EXTRA_CA_CERTS, as plain values.`,
+    runs: `Usage: jig runs [list] [--json]
+       jig runs show <run> [--json]
+       jig runs stop <run> [--json]
+       jig runs resume <run> [--prompt <text>] [--allow-dirty] [--json]
+
+The agents the Jig daemon started. <run> is a run's id, or its first 8 characters.
+
+  list     The runs, newest first, from the state folder: no daemon needed
+  show     One run: its record, and the agent's last words and errors (redacted) when there are any
+  stop     Ask the daemon to stop it: SIGTERM to the agent's processes, SIGKILL 10 s later
+  resume   Continue an ended run's agent session, in the same checkout with the same profile, as a new run. Uncommitted
+           changes are allowed while the checkout is still on the run's branch. After an hour the conversation is no
+           longer cached, so resuming sends all of it again: it is said, not refused
+  --prompt <text>  With resume: what to tell the agent (default: carry on with the ticket)`,
     help: `Usage: jig help [command]`,
 };
 

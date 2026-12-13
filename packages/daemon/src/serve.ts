@@ -1,6 +1,8 @@
 // `jig serve`: one daemon per state folder. It takes the lock, hosts the workbench on 127.0.0.1 for as long as it runs
-// (on a port the system picks unless one is asked for, and never another one silently), answers the control socket, and
-// tidies the state folder once at start and then every hour. It stops on request (the socket's `stop`, a signal the
+// (on a port the system picks unless one is asked for, and never another one silently), answers the control socket,
+// starts and watches agents through the launchers its caller hands in (run-host.ts), and tidies the state folder once
+// at start and then every hour. The agents it started are watched again before it says it is ready, and are never
+// stopped by its own stop: they outlive it. It stops on request (the socket's `stop`, a signal the
 // caller turns into `stop()`) and then removes what it made: the workbench's presence note, `state.json`, the socket,
 // the token, and the lock last, so that no second daemon can start before the first one is gone.
 //
@@ -8,12 +10,13 @@
 // running daemon, and a chunk it loaded only later would then be missing.
 import { randomBytes } from "node:crypto";
 import { unlinkSync } from "node:fs";
-import { createPrivateFile, replacePrivateFile } from "@clawdbuilder/jig-policy";
+import { createPrivateFile, privateDirIn, replacePrivateFile } from "@clawdbuilder/jig-policy";
 import { WORKBENCH_APPROVALS } from "@clawdbuilder/jig-protocol";
+import type { AgentLauncher } from "@clawdbuilder/jig-protocol";
 import path from "node:path";
 import type { UiOptions, UiServer } from "@clawdbuilder/jig-ui";
 import { connectDaemon, DaemonClientError } from "./client.ts";
-import { isPort } from "./config.ts";
+import { isPort, runSettingsOf } from "./config.ts";
 import type { DaemonSettings } from "./config.ts";
 import { ControlError, listenControl } from "./control.ts";
 import type { ControlServer } from "./control.ts";
@@ -24,6 +27,13 @@ import type { DaemonLock } from "./files.ts";
 import { createDaemonLog } from "./log.ts";
 import type { DaemonLog } from "./log.ts";
 import { MAINTENANCE_EVERY_MS, runMaintenance } from "./maintenance.ts";
+import { RunHost } from "./run-host.ts";
+import type { RunHostTuning } from "./run-host.ts";
+import { listRuns } from "./run-outcome.ts";
+import { RunRefusal } from "./run-refusal.ts";
+import { RunRegistry } from "./run-registry.ts";
+import { RUN_STREAMS_DIR } from "./runs-files.ts";
+import { DAEMON_METHODS } from "./wire.ts";
 import type { HelloReply, MaintenanceReport, MintReply, StatusReply } from "./wire.ts";
 
 export type UiModule = typeof import("@clawdbuilder/jig-ui");
@@ -65,6 +75,10 @@ export interface StartDaemonOptions {
     openUrl?: (ui: UiModule, url: string) => Promise<boolean>;
     /** More modules to load at start. */
     preload?: () => Promise<unknown>;
+    /** The agents the daemon can start, by name. None: `runs.start` says there is no launcher. */
+    launchers?: Readonly<Record<string, AgentLauncher>>;
+    /** How runs are watched; for tests. */
+    runHost?: RunHostTuning;
     now?: () => Date;
     platform?: NodeJS.Platform;
     alive?: (pid: number) => boolean;
@@ -160,10 +174,12 @@ export async function startDaemon(options: StartDaemonOptions): Promise<RunningD
         lock.release();
         throw error;
     }
-    const parts: { server?: UiServer; control?: ControlServer; timer?: ReturnType<typeof setInterval> } = {};
+    const parts: Parts = {};
 
     const teardown = async (why: string): Promise<void> => {
         if (parts.timer !== undefined) clearInterval(parts.timer);
+        // The agents go on running; only the watching stops.
+        parts.host?.close();
         await parts.control?.close().catch(() => {});
         await parts.server?.close().catch((error: Error) => log.write(`the workbench did not close: ${error.message}`));
         for (const file of [paths.state, paths.socket, paths.token]) removeQuietly(file);
@@ -181,14 +197,55 @@ export async function startDaemon(options: StartDaemonOptions): Promise<RunningD
     }
 }
 
+interface Parts {
+    server?: UiServer;
+    control?: ControlServer;
+    timer?: ReturnType<typeof setInterval>;
+    host?: RunHost;
+}
+
 interface Started {
     now: () => Date;
     alive: (pid: number) => boolean;
     port: number;
     log: DaemonLog;
     lock: { stillMine(): boolean; nonce: string };
-    parts: { server?: UiServer; control?: ControlServer; timer?: ReturnType<typeof setInterval> };
+    parts: Parts;
     teardown: (why: string) => Promise<void>;
+}
+
+/** A run's refusal as the socket answers it. */
+async function refusing<T>(work: () => T | Promise<T>): Promise<T> {
+    try {
+        return await work();
+    } catch (error) {
+        if (error instanceof RunRefusal) throw new ControlError("run-refused", error.message, error.code);
+        throw error;
+    }
+}
+
+/** The runs an earlier daemon left, watched again before this one is ready. */
+function startRuns(
+    options: StartDaemonOptions,
+    log: DaemonLog,
+    now: () => Date,
+): { registry: RunRegistry; host: RunHost } {
+    const settings = runSettingsOf(options.settings);
+    privateDirIn(options.stateDir, RUN_STREAMS_DIR);
+    const registry = new RunRegistry(options.stateDir, settings.maxConcurrent, now);
+    registry.load();
+    const host = new RunHost({
+        ...options.runHost,
+        stateDir: options.stateDir,
+        configDir: options.configDir,
+        settings,
+        launchers: options.launchers ?? {},
+        registry,
+        log: (message) => log.write(message),
+        now,
+    });
+    host.reattach();
+    return { registry, host };
 }
 
 async function run(options: StartDaemonOptions, started: Started): Promise<RunningDaemon> {
@@ -206,6 +263,8 @@ async function run(options: StartDaemonOptions, started: Started): Promise<Runni
             `a \`jig ui\` (pid ${open.pid}) is open${open.origin === "" ? "" : ` at ${open.origin}`}; close it first, then start the daemon`,
         );
     }
+    const { registry, host } = startRuns(options, log, now);
+    parts.host = host;
     const token = randomBytes(32).toString("base64url");
     log.secret(token);
     createPrivateFile(paths.token, token);
@@ -255,7 +314,10 @@ async function run(options: StartDaemonOptions, started: Started): Promise<Runni
     let lastReport: MaintenanceReport | undefined;
     const hello = (): HelloReply => {
         const { version: _version, ...rest } = state;
-        return rest;
+        return { ...rest, methods: [...DAEMON_METHODS] };
+    };
+    const accepting = (): void => {
+        if (stopping !== undefined) throw new ControlError("stopping", "the daemon is stopping");
     };
     parts.control = await listenControl(
         paths.socket,
@@ -267,6 +329,7 @@ async function run(options: StartDaemonOptions, started: Started): Promise<Runni
                 uptimeMs: now().getTime() - startedAt.getTime(),
                 listeners: server.listeners(),
                 ...(lastReport === undefined ? {} : { maintenance: lastReport }),
+                runs: { active: registry.active().length, total: registry.all().length },
             }),
             stop: () => {
                 if (stopping !== undefined) throw new ControlError("stopping", "the daemon is stopping");
@@ -280,6 +343,17 @@ async function run(options: StartDaemonOptions, started: Started): Promise<Runni
                 log.write(`a boot address was made${opened ? " and opened" : ""}`);
                 return { origin: server.origin, url, opened };
             },
+            "runs.start": (params) => {
+                accepting();
+                return refusing(() => host.start(params));
+            },
+            "runs.resume": (params) => {
+                accepting();
+                return refusing(() => host.resume(params));
+            },
+            "runs.list": (params) => refusing(() => listRuns(registry.all(), params)),
+            "runs.get": (params) => refusing(() => host.get(params)),
+            "runs.stop": (params) => refusing(() => host.stop(params)),
         },
         (message) => log.write(message),
     );
@@ -295,10 +369,11 @@ async function run(options: StartDaemonOptions, started: Started): Promise<Runni
             now,
             alive,
             ownPid: process.pid,
+            activeRuns: () => new Set(registry.active().map((run) => run.runId)),
         });
-        const { spills, questions, answers, presence, records, problems } = lastReport;
+        const { spills, questions, answers, presence, records, streams, problems } = lastReport;
         log.write(
-            `tidied: ${spills} spill files, ${questions} questions, ${answers} answers, ${presence} presence notes${records === undefined ? "" : `, ${records} record files`}${problems.length === 0 ? "" : `; problems: ${problems.join("; ")}`}`,
+            `tidied: ${spills} spill files, ${questions} questions, ${answers} answers, ${presence} presence notes, ${streams ?? 0} run output files${records === undefined ? "" : `, ${records} record files`}${problems.length === 0 ? "" : `; problems: ${problems.join("; ")}`}`,
         );
     };
     tidy();

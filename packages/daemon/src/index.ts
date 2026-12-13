@@ -1,7 +1,8 @@
 // `@clawdbuilder/jig-daemon`: the daemon behind `jig serve`. The CLI loads this with `import()` in `serve` and `daemon`
-// only. `./client` talks to a running daemon; `./files` reads its files without a socket, for the light commands.
-export { DEFAULT_SPILL_DAYS, isPort, parseDaemonSection } from "./config.ts";
-export type { DaemonSettings } from "./config.ts";
+// only. `./client` talks to a running daemon; `./files` reads its files without a socket, for the light commands, and
+// `./runs-files` reads its run records the same way.
+export { DEFAULT_RUN_SETTINGS, DEFAULT_SPILL_DAYS, isPort, parseDaemonSection, runSettingsOf } from "./config.ts";
+export type { DaemonSettings, RunSettings } from "./config.ts";
 export { scrubDaemonEnv, daemonSearchPath } from "./env.ts";
 export {
     DAEMON_DIR,
@@ -17,8 +18,42 @@ export type { DaemonFileStatus, DaemonLock, DaemonPaths, DaemonState } from "./f
 export { acquireLock, daemonDirProblem, DaemonFolderError, ensureDaemonDir } from "./lock.ts";
 export type { HeldLock, LockResult } from "./lock.ts";
 export { LOG_CAP_BYTES, openLogFd, rotateLogIfFull } from "./log.ts";
-export { cleanupApprovals, cleanupPresence, cleanupSpillFiles, runMaintenance, SPILL_DIRS } from "./maintenance.ts";
+export {
+    cleanupApprovals,
+    cleanupPresence,
+    cleanupRunStreams,
+    cleanupSpillFiles,
+    runMaintenance,
+    SPILL_DIRS,
+} from "./maintenance.ts";
 export type { MaintenanceOptions } from "./maintenance.ts";
+export { readProcessIdentity, sameProcess } from "./process-identity.ts";
+export type { IdentityReader } from "./process-identity.ts";
+export { AGENT_ENV_ADDITIONS, buildRunEnv } from "./run-env.ts";
+export type { RunHostTuning } from "./run-host.ts";
+export { MAX_PROMPT_BYTES } from "./run-params.ts";
+export { RunRefusal } from "./run-refusal.ts";
+export type { RunRefusalCode } from "./run-refusal.ts";
+export {
+    isActiveRun,
+    parseRunRecord,
+    readRunRecord,
+    readRunRecords,
+    RUN_STREAMS_DIR,
+    runRecordFile,
+    RUNS_DIR,
+    runStreamFiles,
+} from "./runs-files.ts";
+export type { RunStreamFiles } from "./runs-files.ts";
 export { DaemonStartError, startDaemon } from "./serve.ts";
 export type { DaemonStartErrorCode, RunningDaemon, StartDaemonOptions, StopReason, UiModule } from "./serve.ts";
-export type { HelloReply, MaintenanceReport, MintReply, StatusReply } from "./wire.ts";
+export type {
+    HelloReply,
+    MaintenanceReport,
+    MintReply,
+    RunListEntry,
+    RunListReply,
+    RunResumeParams,
+    RunStartParams,
+    StatusReply,
+} from "./wire.ts";

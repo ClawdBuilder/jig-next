@@ -25,12 +25,14 @@ written correctly, no agent could be chosen, or setup had no terminal and no `--
 | `doctor` | settings, sections, pins and each agent's `doctor` | `commands/doctor.ts` |
 | `setup` | plan, ask, apply; `--remove` from the recorded manifest | `commands/setup.ts` |
 | `status` | folders, backends, agents, upstreams, connectors, today's counts | `commands/status.ts` |
-| `lens` | records as `table`, `json`, `jsonl` or `otel` | `commands/lens.ts`, `records-read.ts`, `otel.ts` |
+| `lens` | records as `table`, `json`, `jsonl` or `otel`; `--run <id>` for one run's | `commands/lens.ts`, `records-read.ts`, `otel.ts` |
 | `skills sync` | `AgentAdapter.syncSkills` | `commands/skills.ts` |
 | `pin` | list, `--check`, `--accept` upstream tool pins | `commands/pin.ts` |
 | `ui` | the local browser workbench ([jig-ui](../ui/EGM.md)) until SIGINT, SIGTERM or `signal`; it reads, and writes only the person's own `jig.json` for a change they reviewed; with a daemon running, a fresh address from it, and the command ends (`--standalone` starts its own) | `commands/ui.ts`, `ui-attach.ts`, `ui-source.ts`, `ui-connection-test.ts`, `ui-connections.ts`, `ui-connection-form.ts`, `ui-connection-draft.ts`, `ui-connection-save.ts`, `ui-connection-shape.ts`, `ui-connection-diff.ts`, `json-text.ts`, `ui-trace.ts`, `workflow-read.ts` |
 | `serve` | the [daemon](../daemon/EGM.md) in the foreground until SIGINT, SIGTERM, SIGHUP or `signal`; with `--daemon-child`, as `daemon start`'s child: ready or failed over IPC, SIGHUP ignored | `commands/serve.ts` |
 | `daemon` | `start`, `stop [--force]`, `restart`, `status` of the daemon in the background | `commands/daemon.ts`, `commands/daemon-start.ts`, `daemon-report.ts` |
+| `work` | asks the daemon to start an agent on a ticket in a checkout (`runs.start`), with Claude Code's profile from `--claude-config-dir`, else `agents.claude-code.configDir`, else `CLAUDE_CONFIG_DIR`, else `~/.claude` (printed); waits up to 30 s for it to run governed | `commands/work.ts`, `runs-client.ts` |
+| `runs` | `list` and `show` from the files (`@clawdbuilder/jig-daemon/runs-files`, the summary from `run-streams/`); `stop` and `resume` through the daemon; `resume` says when the conversation is past the hour of the prompt cache | `commands/runs.ts`, `runs-client.ts` |
 
 The rest: `args.ts` (the parser; each command's flags are declared there), `help.ts`, `run.ts`, `context.ts` (everything a
 command is given, all injectable through `CliOptions`), `adapters.ts`, `settings.ts` and `pin-files.ts` (light readers),
@@ -102,7 +104,9 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
 - **Imports** : its own files, `node:` modules, the protocol, the policy engine and the Claude Code
   and Pi adapters. The gateway and the runtime only as `import type` or `await import()`; no Pi, `typebox` or plugin.
   `@clawdbuilder/jig-ui` only as `import type`, and as `await import()` inside `commands/ui.ts` and `commands/serve.ts`.
-  `@clawdbuilder/jig-daemon` and its `/client` only as `import type` or `await import()`; its `/files` anywhere.
+  `@clawdbuilder/jig-daemon` and its `/client` only as `import type` or `await import()`; its `/files` and
+  `/runs-files` anywhere. `commands/serve.ts` imports the Claude Code launcher statically, so the daemon has it from
+  its start and an upgrade under it cannot take it away.
 - **Only `pin --check` and `pin --accept` load the gateway and the runtime.** No other command loads
   `@modelcontextprotocol/*`, `node:http` or `marked`, and none loads Pi (`cli.test.ts` and `multi-agent.test.ts` audit
   the modules a new process loads, with `module-audit.ts`).
@@ -113,7 +117,9 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
 - **Only `ui` and `serve` load `@clawdbuilder/jig-ui` and `node:http`**, and neither loads `@modelcontextprotocol/*`,
   gateway, runtime, connector, Pi or `marked` (`ui.test.ts` audits both sides). `ui` attached to a daemon loads neither:
   only the daemon's client and `node:net`.
-- **Only `ui`, `serve` and `daemon` load the daemon's client and server.** `status`, `doctor` and `daemon status` with no
+- **Only `ui`, `serve`, `daemon`, `work`, `runs stop` and `runs resume` load the daemon's client and server.**
+  `runs`, `runs list`, `runs show` and `lens --run` read files and load no socket module (`runs.test.ts`,
+  `check-cli.mjs`). `status`, `doctor` and `daemon status` with no
   daemon running read its files with `@clawdbuilder/jig-daemon/files` and load no socket module (`daemon.test.ts`,
   `check-cli.mjs`).
 - **`ui` attaches only to the daemon of the same state folder, `jig.json` folder, protocol and version**, and exits 1
@@ -190,6 +196,9 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
   address only with `--print` or `--json`.
 - `serve`: the daemon's files in `<stateDir>/daemon/`, its workbench and control socket, and its tidy-up
   ([daemon](../daemon/EGM.md#side-effects)), until it stops; then none of its files but the log.
+- `work`, `runs stop`, `runs resume`: ask the daemon over its socket, which starts or signals the agent
+  ([daemon](../daemon/EGM.md#side-effects)). `runs list` and `runs show` read `<stateDir>/runs/` and
+  `<stateDir>/run-streams/<runId>.summary.json`.
 - `daemon start`: makes `<stateDir>/daemon/` and appends to `daemon.log`; starts a detached `serve --daemon-child`.
   `daemon stop`: asks the daemon to stop; with `--force`, reads the process's command line and may send it SIGTERM.
 

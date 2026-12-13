@@ -18,6 +18,8 @@ MCP server entry) and Jig's `AgentAdapter` for Claude Code. Parent: [root](../..
   the plugin; `skills/jig/SKILL.md` says when to use the four tools.
 - **Hook**: `handleHook(stdinText, { env?, home?, now? })` gives `{ stdout?, exitCode }`; `hook-main.ts` wraps it.
   `PreToolUse` prints a `deny` or an `ask`, and nothing for an allow, so Claude Code's own permissions still apply.
+  In an agent the daemon started (`JIG_RUN_ID` is a UUID) nobody is at a screen, so it judges with `hasUI: false`: an
+  ask becomes a `deny` (floor `no-screen`), and the record says so instead of claiming a question was asked.
   `PostToolUse` replaces `Bash` output and MCP results only when redaction changed them.
 - **Translation** (`translate.ts`): Claude Code's tools as `Operation`s, with `rawTool` always Claude Code's own name.
   `claudeDeclarations()` declares its session tools; every other tool call is unknown and asks.
@@ -26,6 +28,26 @@ MCP server entry) and Jig's `AgentAdapter` for Claude Code. Parent: [root](../..
   `syncSkills`. `readSetupManifest(stateDir)` gives what `removeSetup` takes. `ctx.configDir` is the folder of
   `jig.json`; Claude Code's folder is `CLAUDE_CONFIG_DIR`, else `~/.claude`.
 - **Settings** (`settings.ts`, `plan.ts`): `mergeSettings`, `unmergeSettings`, `buildClaudePlan`.
+- **Launcher** (`launcher.ts`, `launch-preflight.ts`, `launch-config.ts`): `createClaudeCodeLauncher({ configDir,
+  stateDir, home?, runProgram?, managedDir?, uid?, readSettings? })` is the protocol's `AgentLauncher` for the daemon,
+  handed in by `jig serve`.
+  - `launchArgs(spec)`: the fixed launch, `-p --output-format stream-json --verbose --permission-mode acceptEdits
+    --permission-prompts none --setting-sources user --settings <LAUNCH_PIN> --allowedTools mcp__plugin_jig_gateway__*
+    --no-chrome` and `--session-id <runId>` or `--resume <agentSessionId>`. `LAUNCH_PIN` keeps hooks on, the plugin
+    enabled and the sandbox on with no way out. The prompt goes on standard input.
+  - `preflight`: reads `agents.claude-code` (`readClaudeLaunchSettings`) again, then refuses a profile
+    (`spec.profile.claudeConfigDir`) that is not a folder of this user's or root's that others cannot write, outside
+    the checkout, with a `settings.json` that is a JSON object; managed settings with `disableAllHooks` or
+    `allowManagedHooksOnly` (`managedProblems`); a `claude` or `node` (>= `MINIMUM_NODE`, 22.19.0) that is missing,
+    others can write or lies in the checkout; and every `doctor` error, and its warnings about Claude Code, the
+    sandbox, the deny rules and the plugin.
+  - `command`: what preflight prepared, with `CLAUDE_CONFIG_DIR` and `agents.claude-code.env` as the only additions.
+  - `parseClaudeLine`: `system/init` (session, cwd, permission mode, sandbox, plugins, MCP servers, version, model)
+    and `result` (usage, cost, turns, denials, `startup_failure_reason`; the text redacted).
+  - `attestClaudeInit`: `session`, `cwd`, `permission-mode`, `sandbox`, `plugin`, `project-mcp`, `gateway`,
+    `version`, or undefined.
+  - `parseClaudeLaunchSection`: `configDir`, `command` (absolute) and `env` (names in `LAUNCH_ENV_NAMES` only, plain
+    values); a problem names a key, never a value.
 
 ## Invariants
 
@@ -51,6 +73,12 @@ MCP server entry) and Jig's `AgentAdapter` for Claude Code. Parent: [root](../..
 - **A path whose write asks** (skills, agents, commands, toolchains) gets no deny rule.
 - **The gateway's allow rule and sandbox network domains are opt-in** (`allowGatewayTools`, `allowedDomains`).
 - **Skills**: a folder without the `.jig-skill` mark that holds another text is never replaced.
+- **The launcher is never reached from `hook-main.ts`** (`check:claude` holds the hook bundle free of
+  `node:child_process`). Nothing a socket client sends reaches the launch's arguments but the run's UUID, and the
+  program is never named by an environment variable.
+- **The launch never passes** `--bare`, `--dangerously-skip-permissions`, `--mcp-config`, `--plugin-dir`,
+  `--add-dir` or `--strict-mcp-config` (`launcher.test.ts`). Whether a plugin's MCP server keeps the name
+  `plugin:jig:gateway` under `--setting-sources user` has to be confirmed on a real run.
 
 ## Side effects
 
@@ -59,6 +87,8 @@ MCP server entry) and Jig's `AgentAdapter` for Claude Code. Parent: [root](../..
 - **`applySetup`**: writes `jig.json` when there is none, merges Claude Code's user `settings.json`, and records both in
   `<stateDir>/setup-list.json`.
 - **`detect` and `doctor`**: run `claude --version`, with relative `PATH` entries left out. They write nothing.
+- **Launcher `preflight`**: reads `jig.json`, the profile's `settings.json` and the managed settings, and runs
+  `claude --version` and `node --version` with the run's environment. It writes nothing.
 
 ## Verification
 
@@ -67,4 +97,6 @@ MCP server entry) and Jig's `AgentAdapter` for Claude Code. Parent: [root](../..
   built-in connectors, so a connector that changes how its section is laid over a company's must change the table)
 - Run: `npm run build:claude` and `npm run check:claude`
 - Run: `npm run check`
+- The launcher runs `test/fixtures/fake-claude.mjs` (never packed) in `launcher.test.ts`, the CLI's `runs.test.ts`
+  and `check:cli`.
 - Not run by any test: Claude Code itself. Check a change to a manifest with `claude plugin validate adapters/claude-code`.

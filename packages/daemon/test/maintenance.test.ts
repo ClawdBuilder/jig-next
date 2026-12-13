@@ -110,6 +110,7 @@ describe("the tidy-up", () => {
             questions: 0,
             answers: 0,
             presence: 0,
+            streams: 0,
             problems: [],
         });
     });

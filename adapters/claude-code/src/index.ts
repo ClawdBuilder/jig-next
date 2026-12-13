@@ -4,6 +4,18 @@ export { createClaudeCodeAdapter } from "./adapter.ts";
 export type { ClaudeCodeAdapterOptions } from "./adapter.ts";
 export { MINIMUM_CLAUDE_CODE } from "./doctor.ts";
 export { handleHook } from "./hook-runtime.ts";
+export { LAUNCH_ENV_NAMES, parseClaudeLaunchSection, readClaudeLaunchSettings } from "./launch-config.ts";
+export type { ClaudeLaunchSettings } from "./launch-config.ts";
+export { managedProblems, MINIMUM_NODE } from "./launch-preflight.ts";
+export {
+    attestClaudeInit,
+    createClaudeCodeLauncher,
+    LAUNCH_PIN,
+    LAUNCHER_AGENT,
+    launchArgs,
+    parseClaudeLine,
+} from "./launcher.ts";
+export type { ClaudeCodeLauncherOptions } from "./launcher.ts";
 export type { HookOptions, HookResult } from "./hook-runtime.ts";
 export type { ProgramRunner } from "./install.ts";
 export { buildClaudePlan, GATEWAY_ALLOW_RULE } from "./plan.ts";

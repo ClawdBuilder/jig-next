@@ -2,14 +2,16 @@
 
 * **Author:** Jig maintainers
 * **Date:** 2026-12-11
-* **Status:** Phase 1 built (the daemon core); later phases proposed
+* **Status:** Phase 1 built (the daemon core); Phase 2 built (runs: the registry, the Claude Code launcher, `jig work`
+  and `jig runs`), not yet checked with a paid Claude Code run; later phases proposed
 
 ## Overview
 
 `jig ui` starts a workbench, and it stops when its terminal closes. Approval questions wait in the workbench, so
 when nothing is open they have nowhere to go. The daemon is one long-lived process per state folder. It keeps the
 workbench up on `127.0.0.1`, so `jig ui` opens it at once, and it tidies the state folder. Later phases give it the
-runs of agents it starts and the watches of the ops connector. This page records what Phase 1 does and why.
+runs of agents it starts and the watches of the ops connector. This page records what Phase 1 does and why, and what
+Phase 2's runs do.
 
 ## What Phase 1 is
 
@@ -29,6 +31,68 @@ Not in Phase 1: the run registry and `jig work`, watches, `jig daemon install` (
 not offer a shared HTTP MCP gateway, in this phase or any later one. A gateway's state belongs to its session: the
 folder, the agent, the session's yeses and its masks. And a token for one session would be readable by that session's
 agent, which could use it against another session.
+
+## Phase 2: runs
+
+A run is one coding agent the daemon starts on one ticket in one checkout. The daemon owns runs and knows no agent: its
+caller hands it launchers (`AgentLauncher`, in the protocol), each of which says how to start its agent governed, how
+to read its output, and whether the agent's first line shows it governed. `jig serve` hands it the Claude Code
+launcher; `jig work` starts a run and `jig runs` lists, shows, stops and resumes them.
+
+- **Requests are checked in the daemon.** `runs.start` takes exactly `agent`, `ticket`, `repo`, `prompt`, `profile`,
+  `allowDirty` and `via`. The checkout must be the top of a git checkout of this user's, not `/` or home, and hold no
+  Jig folder, profile or secret store.
+- **Git configuration before git.** `git status` runs `core.fsmonitor` and `filter.*.clean` from the repository's
+  own configuration, in the unsandboxed daemon that holds the control token. So `git config --list` comes first, and a
+  setting that runs a program refuses the run, by the same list the runtime uses (now in the policy package).
+- **One truth for who runs where.** The daemon lock makes the daemon the only writer of `runs/`, so exclusivity (one
+  run per ticket, case folded; one per checkout; at most `daemon.runs.maxConcurrent`, default 1) is a check of the
+  daemon's map under one lock, not lock files that could go stale. A worktree is its own checkout.
+- **Output to files, not pipes.** The agent's standard output and error are files the daemon opened for it in
+  `run-streams/`, a secret folder that sandboxes hide (made before any sandbox, like `daemon/`). A daemon that stops
+  or dies loses no line, and the agent never waits on the daemon. `runs/<runId>.json` holds numbers and identities
+  only, since agents can read `runs/`: one ticket's agent must not read another's transcript.
+- **Built from nothing.** The agent's environment passes identity, locale, the SSH agent and Jig's folders, a `PATH`
+  with nothing inside the checkout, and a launcher's additions from a fixed list. A parent agent's labels and any
+  session token stay out.
+- **Governed before running.** A run is `starting` until its first line passes the launcher's check, and fails if it
+  does not within 30 s. Output past `daemon.runs.streamCapMiB` (512) stops it.
+- **Signals only to the agent.** A run keeps the agent's pid, start time and boot id; every signal is sent to its
+  process group only after all three are checked again. A stop is SIGTERM, then SIGKILL after 10 s.
+- **The daemon's stop never stops an agent.** A new daemon watches each going agent again before it is ready, by the
+  same three, and reads its output from the start. `DAEMON_PROTOCOL` is 2, and `hello` lists its methods, so a client
+  tells a daemon without runs apart and says to restart it: running agents keep running.
+
+**The Claude Code launch.** `claude -p --output-format stream-json --verbose --permission-mode acceptEdits
+--permission-prompts none --setting-sources user --settings <pin> --allowedTools mcp__plugin_jig_gateway__* --no-chrome`,
+with `--session-id <runId>` or `--resume <session>`, and the prompt on standard input.
+
+- `--setting-sources user`: under `-p` a checkout's `.claude/settings.json` hooks and `.mcp.json` servers would run
+  as the person with no trust question, and its `disableAllHooks` would turn Jig off. A trusted repository's team
+  settings are dropped too; a list of trusted checkouts in `jig.json` could bring them back later.
+- The pin (`{ disableAllHooks: false, enabledPlugins: { "jig@clawdbuilder": true }, sandbox: { enabled: true,
+  allowUnsandboxedCommands: false } }`) beats user, project and local settings; managed settings beat it, so preflight
+  reads them.
+- `acceptEdits` with `--permission-prompts none`, not `dontAsk`: Jig's hook says nothing on an allow, so `dontAsk`
+  would refuse every edit and shell command. Gateway tools are allowed by name because the gateway judges them itself.
+- The profile (`CLAUDE_CONFIG_DIR`) is chosen by `jig work`, never inherited by the daemon: `--claude-config-dir`,
+  `agents.claude-code.configDir`, the caller's `CLAUDE_CONFIG_DIR`, `~/.claude`. It is kept on the run, and a resume
+  uses it again with the same checkout, where Claude Code keeps the session.
+- The program is `agents.claude-code.command` (absolute; this user's or root's; others cannot write it; outside the
+  checkout) or `claude` on the agent's `PATH`. Never an environment variable: `JIG_*` reaches the daemon from
+  whoever started it.
+- `agents.claude-code` is read again at every start, so a fixed setting applies without a restart.
+- Preflight and attestation are in the adapter's EGM. The init line comes before the first model call, so the check
+  almost always comes before the first tool call; it is a tripwire behind the flags and preflight, not the gate.
+
+**To check with one paid run** before Phase 2 is called done: an edit in the checkout passes, a protected path is
+denied with Jig's reason, a Jig ask is a `no-screen` deny, sandboxed Bash and `workflow status` pass; the plugin and
+its gateway (`plugin:jig:gateway`) appear in init under `--setting-sources user`; the pin's `enabledPlugins` merges
+with the user's; SIGTERM and SIGKILL to the group leave no sandbox or gateway processes; `--resume` keeps the session
+id; and the `result` line's usage fields.
+
+Not covered: an agent a person started by hand on the same ticket or checkout. A launched agent's hook judges with no
+screen, so what would ask is denied. Records carry `runId` and `ticket` from the environment: attributed, not proven.
 
 ## Security model
 

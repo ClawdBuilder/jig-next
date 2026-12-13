@@ -1,8 +1,10 @@
 // The shell rules Jig ships: forge writes made with `gh` and `glab` are refused, because Jig's own `pr` and `release`
 // tools show the change before it is sent. Reading with either program is left alone. Starting, stopping or opening
-// Jig's own workbench and daemon (`jig serve`, `jig daemon`, `jig ui`) asks a person: whoever gets a workbench address
-// can answer approval questions in it, and a daemon outlives the agent that started it. They only ever make a decision
-// stricter (see decide.ts), and a person's rule that names the command wins over them.
+// Jig's own workbench and daemon (`jig serve`, `jig daemon`, `jig ui`), and starting, stopping or resuming an agent
+// through it (`jig work`, `jig runs stop`, `jig runs resume`) asks a person: whoever gets a workbench address can
+// answer approval questions in it, a daemon outlives the agent that started it, and an agent must not start agents.
+// Listing and reading runs is left alone. They only ever make a decision stricter (see decide.ts), and a person's rule
+// that names the command wins over them.
 
 export interface ShippedRule {
     /** The program, by its base name: `gh`. */
@@ -35,15 +37,22 @@ function refuse(program: string, noun: string, verbs: string, tool: string): Shi
     });
 }
 
-/** Jig's own command (`jig`, installed as `jig-v2`) running the workbench or the daemon. */
+/** Jig's own command (`jig`, installed as `jig-v2`) running the workbench or the daemon, or starting an agent. */
 function askForJig(program: string): ShippedRule {
     return Object.freeze({
         program,
-        sequences: Object.freeze([Object.freeze(["serve"]), Object.freeze(["daemon"]), Object.freeze(["ui"])]),
+        sequences: Object.freeze([
+            Object.freeze(["serve"]),
+            Object.freeze(["daemon"]),
+            Object.freeze(["ui"]),
+            Object.freeze(["work"]),
+            Object.freeze(["runs", "stop"]),
+            Object.freeze(["runs", "resume"]),
+        ]),
         decision: "ask",
         tool: "ui",
         pointer:
-            "Jig's workbench can approve calls, and its daemon outlives this session: a person starts, stops and opens them.",
+            "Jig's workbench can approve calls, and its daemon outlives this session and starts agents: a person starts, stops and opens them.",
         valueFlags: Object.freeze(["--config-dir"]),
     });
 }

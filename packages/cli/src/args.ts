@@ -29,12 +29,21 @@ export const COMMAND_FLAGS: Readonly<Record<string, FlagSpec>> = {
         session: "string",
         "only-blocked": "boolean",
         format: "string",
+        run: "string",
     },
     skills: { agent: "string", source: "list", overlay: "list" },
     pin: { check: "boolean", accept: "boolean" },
     ui: { "no-open": "boolean", standalone: "boolean", print: "boolean" },
     serve: { port: "string", "daemon-child": "boolean" },
     daemon: { port: "string", force: "boolean" },
+    work: {
+        repo: "string",
+        agent: "string",
+        "claude-config-dir": "string",
+        prompt: "string",
+        "allow-dirty": "boolean",
+    },
+    runs: { prompt: "string", "allow-dirty": "boolean" },
     help: {},
 };
 
@@ -49,6 +58,8 @@ const MAX_POSITIONALS: Readonly<Record<string, number>> = {
     ui: 0,
     serve: 0,
     daemon: 1,
+    work: 1,
+    runs: 2,
     help: 2,
 };
 

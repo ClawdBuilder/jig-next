@@ -72,6 +72,8 @@ export function tarballProblems(pkgDir, entries, folder, root = ROOT) {
     for (const entry of entries) {
         if (/\.(?:[cm]?ts|tsx)$/.test(entry)) problems.push(`TypeScript is packed: ${entry}`);
         if (/(?:^|\/)(?:test|src)\//.test(entry) || entry.endsWith("EGM.md")) problems.push(`not for users: ${entry}`);
+        // The stand-in for Claude Code that tests and `check:cli` run: never something a user could start by mistake.
+        if (/fake-claude/.test(entry)) problems.push(`a test's fake agent is packed: ${entry}`);
     }
     const manifest = JSON.parse(readFileSync(path.join(pkgDir, "package.json"), "utf8"));
     problems.push(...manifestProblems(manifest, folder));

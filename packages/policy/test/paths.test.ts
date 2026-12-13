@@ -111,10 +111,14 @@ describe("the state folder", () => {
 });
 
 describe("the secret state folders made before a sandbox", () => {
-    test("are the daemon's and the watches', each a secret of the state folder, and none for an empty or relative one", () => {
+    test("are the daemon's, the watches' and the run streams', each a secret of the state folder, and none for an empty or relative one", () => {
         const state = path.join(root, "early-state");
         const folders = earlyStateSecretFolders(state);
-        assert.deepEqual(folders, [path.join(state, "daemon"), path.join(state, "watches")]);
+        assert.deepEqual(folders, [
+            path.join(state, "daemon"),
+            path.join(state, "watches"),
+            path.join(state, "run-streams"),
+        ]);
         const secrets = stateFolderPaths({ stateDir: state, home: homedir() })
             .filter((entry) => entry.kind === "secret")
             .map((entry) => entry.path);

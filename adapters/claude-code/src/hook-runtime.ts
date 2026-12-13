@@ -9,6 +9,7 @@ import {
     evaluateOperation,
     loadPolicyConfig,
     resolveConfigFile,
+    runIdOf,
     stateDir,
     writeRecord,
 } from "@clawdbuilder/jig-policy";
@@ -86,7 +87,10 @@ function judge(payload: HookPayload, event: ToolEvent, options: Required<HookOpt
             home,
         }),
         declarations: claudeDeclarations(),
-        hasUI: true,
+        // An agent the daemon started (`JIG_RUN_ID` set) has nobody at a screen: Claude Code is told to deny every
+        // prompt there, so an ask is decided as a deny here, and the record says so. A forged id only makes a session
+        // stricter.
+        hasUI: runIdOf(env) === undefined,
         agentName: "Claude Code",
         rulesHint: "jig doctor",
     });

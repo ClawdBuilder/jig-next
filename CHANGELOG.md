@@ -16,7 +16,27 @@ Every change that matters to someone using Jig is written here. Versions follow 
 - `jig ui` attaches to a running daemon of the same settings and version and ends, printing the full address only with
   `--print` or `--json`; `--standalone` starts a workbench of its own. `jig status` and `jig doctor` report the
   daemon, and `doctor` warns when it runs another version.
-- An agent's shell that runs `jig` or `jig-v2` with `serve`, `daemon` or `ui` now asks a person first.
+- An agent's shell that runs `jig` or `jig-v2` with `serve`, `daemon` or `ui` now asks a person first, and so does
+  `work`, `runs stop` and `runs resume`.
+
+### Runs: agents the daemon starts
+
+- `jig work <TICKET> --repo <path>` has the daemon start Claude Code on a ticket, headless, in a checkout, and waits
+  until it shows it runs governed. The agent keeps going after the command and after the daemon; a new daemon watches
+  it again. One run per ticket and per checkout, and at most `daemon.runs.maxConcurrent` (1) at a time.
+- Claude Code runs with only your user settings (never the checkout's `.claude/settings.json` hooks or `.mcp.json`
+  servers), Jig's plugin, hooks and sandbox pinned on, edits allowed, and every question answered no: Jig's asks are
+  refused with `no-screen`. The daemon refuses to start it when the profile does not have Jig set up as `jig doctor`
+  wants it or managed settings turn hooks off, and stops it when its first line does not show it governed.
+- Which Claude Code profile a run uses: `--claude-config-dir`, else `agents.claude-code.configDir` in `jig.json`, else
+  `CLAUDE_CONFIG_DIR`, else `~/.claude`; `jig work` prints it. `agents.claude-code.command` names the `claude` program,
+  and `agents.claude-code.env` a few provider and proxy variables, as plain values.
+- `jig runs` lists the runs; `jig runs show` shows one with the agent's last words and errors (redacted); `jig runs
+  stop` stops one; `jig runs resume` continues its session as a new run, and says when the conversation is no longer
+  cached. Settings: `daemon.runs.maxConcurrent`, `streamCapMiB` (512) and `streamDays` (14).
+- Every record a launched agent writes carries `runId` and `ticket`, and `jig lens --run <id>` shows one run's. A run
+  that finishes writes a `turn` record with its model, tokens and cost, so a ticket's Claude Code cost adds up.
+- The daemon's protocol is now 2: `jig daemon restart` after upgrading; running agents keep running.
 
 ### Workbench
 

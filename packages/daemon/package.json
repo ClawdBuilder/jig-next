@@ -11,7 +11,8 @@
     "exports": {
         ".": "./src/index.ts",
         "./client": "./src/client.ts",
-        "./files": "./src/files.ts"
+        "./files": "./src/files.ts",
+        "./runs-files": "./src/runs-files.ts"
     },
     "dependencies": {
         "@clawdbuilder/jig-policy": "0.2.0-beta.1",
