@@ -15,7 +15,7 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   `Authorization: Bearer`; a 401 forgets the session), `listen` (reads `/api/events` with `fetch` and reconnects with
   backoff), `parseEvents`, `sectionsOf`, `bootTokenOf`, `getApprovals` and `answerApproval` (`POST` of the choice
   and the assertion), and `postJson` with `testConnectionById` (`POST /api/connections/test` with `{ id }`), `connectionFormPath`, `previewConnection`,
-  `saveConnection` and `testConnectionDraft` (the connection-edit routes; `ConnectionCapabilities` is what `/api/meta` says the
+  `saveConnection`, `testConnectionDraft` and `explainGitRule` (the connection-edit routes; `ConnectionCapabilities` is what `/api/meta` says the
   server can do). These and the session are the only requests the page sends that are not a GET.
 - **`src/connection-edit.ts`** (pure; `connection-edit.test.ts`): the form's model. `FormState` (`kind`, `action`, the typed
   `text` by field key, `kept` credentials, `environment`, `created`, `rows` for a log store's environments), `startState` (from the
@@ -32,6 +32,18 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
 - **`src/connection-edit-flow.ts`** (`connection-edit-flow.test.ts`): `runReview`, `runSave` and `runDraftTest` over an injectable
   `EditApi` (`serverApi` is the real one), each turning a server answer, a refusal or no server into plain words and never
   rejecting; `wordsFor` says what a save did.
+- **`src/connection-git.ts`** (pure; `connection-git.test.ts`): the git form's model, the git section being rules, lists and a
+  table rather than fields. `GitState` (`startState` from the server's form: what is in effect; each rule is `none`, a `template`
+  of formats, a ticket toggle and forbidden lines, or a `custom` pattern), `ruleValue`/`valueOf` (the section as written),
+  `draftOf` (only what changed: a rule laid over a company's writes only the keys that changed; a null takes out what is
+  yours; nothing a company locks), `removalOf`, `problemsOf(form, state, strict)` (what needs no policy: a branch name, a ticket
+  key, a remote, a regular expression, a duplicate; the server says the rest at review), `explainRequestFor` (what to ask the
+  server to explain) and the setters. `connection-git-flow.ts` is `useExplanation`: one debounced request for a rule, the last
+  answer kept while the next is on its way. The page holds no policy code: what a rule means (sentence, examples, what is
+  wrong with it) comes from `POST /api/connections/explain-git`; `GitRules.tsx` (the Git page: sentences, ✓/✗ examples,
+  chips, the protected list, the accounts table, "Custom pattern" with the expression folded away, "Try a name") and
+  `GitEditor.tsx` (the form) render it, and `ConnectionReview.tsx` holds the review, the saved note and `EditorHost` that the
+  two forms share.
 - **`src/connection-tests.ts`**: `useConnectionTests()` (kept in `App`, so the last answer of each connection is still
   there when its page is opened again; one test at a time) and `runConnectionTest` (running, then the answer; a refusal,
   an unreadable answer or no server each become a failure with a plain line, and nothing rejects). `isTestable(id)` in
@@ -81,8 +93,8 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   with `jig doctor` to copy), `ConnectionPage` (one connection: how it connects, a log store's environments, a Mongo
   connection's read limits and services, all settings with a "yours" tag, the way back, `jig doctor` to copy and, for a
   testable connection, `TestConnection` in `ConnectionTest.tsx`: the "Test connection" button and what the last test
-  found; `ConnectionEditor.tsx`: the form in place of the lists for an Edit or an Add, the review (`Review`, `Diff`) and the
-  note after a save (`SavedNote`); `ConnectionParts` are the tile, line, lock mark and chips the two share), `StatusBar` (live state, today's counts, theme), `Icon` (Lucide outlines, and `MarkIcon` with company logos from Simple Icons),
+  found; `ConnectionEditor.tsx`: the form in place of the lists for an Edit or an Add (the git section's is `GitEditor.tsx`), and
+  `ConnectionReview.tsx`: the review (`Review`, `Diff`) and the note after a save (`SavedNote`); `ConnectionParts` are the tile, line, lock mark and chips the two share), `StatusBar` (live state, today's counts, theme), `Icon` (Lucide outlines, and `MarkIcon` with company logos from Simple Icons),
   `ui.tsx` (`Chip`, `CopyButton`, `CopyCommand`, `Empty`, `ErrorNote` with an optional second line, `Loading`).
 - **`src/styles.css`**: the design language (see `../DESIGN.md`): dark and light tokens, Bricolage Grotesque and
   JetBrains Mono (self-hosted from `@fontsource-variable`, imported in `main.tsx`), square corners, 1 px rules.

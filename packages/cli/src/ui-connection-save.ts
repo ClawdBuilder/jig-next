@@ -254,6 +254,10 @@ export function createConnectionEditor(ctx: CliContext): ConnectionEditor {
             if (!("applied" in built)) return fail(built.problems[0] as string);
             const { draft } = built;
             if (draft.action === "remove") return fail("A connection that is being removed cannot be tested.");
+            if (draft.connector === "git")
+                return fail(
+                    "The git rules are read, not connected to, so there is nothing to test. Review the change to see what it does.",
+                );
             if (built.problems.length > 0) return fail(`These settings would not load: ${built.problems[0]}`);
             // A draft that leaves everything to the company's file has no section of the person's: the connection is
             // tested as it stands.

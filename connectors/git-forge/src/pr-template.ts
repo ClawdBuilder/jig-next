@@ -1,5 +1,6 @@
 // What opening a pull request and a merge request share: the title's rule, the body template, and the checks made before
 // anyone is asked (the branch exists, it is pushed at its tip, and it is not the base).
+import { ruleAllows, ruleRefusal } from "@clawdbuilder/jig-policy";
 import { InputError } from "@clawdbuilder/jig-runtime";
 import fs from "node:fs";
 import os from "node:os";
@@ -48,12 +49,12 @@ function readTemplate(
     return undefined;
 }
 
-/** A title that is one line, and that matches `git.prTitle` when the configuration sets one. */
+/** A title that is one line, and that follows `git.prTitle` when the configuration sets one; the refusal says the rule in words. */
 export function ruledTitle(value: unknown, settings: GitSettings): string {
     const title = checkTitle(value);
-    const pattern = settings.prTitle;
-    if (pattern !== undefined && !new RegExp(pattern).test(title)) {
-        throw new InputError(`the pull request title does not match git.prTitle (${pattern})`);
+    const rule = settings.prTitle;
+    if (rule !== undefined && !ruleAllows(rule, title)) {
+        throw new InputError(ruleRefusal(rule, title, "this pull request title"));
     }
     return title;
 }

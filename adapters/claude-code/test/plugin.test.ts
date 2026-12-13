@@ -164,7 +164,8 @@ describe("the bundles", () => {
         for (const word of [...connectors, ...jira, ...workflow, ...review, "query_range", "runGatewayMain"]) {
             assert.ok(!text.includes(word), word);
         }
-        assert.ok(Buffer.byteLength(text) < 128 * 1024, `the hook bundle is ${Buffer.byteLength(text)} bytes`);
+        // 128 KiB until the git rules (templates, git command reading, protected branches) joined the hook: they are about 55 KiB.
+        assert.ok(Buffer.byteLength(text) < 192 * 1024, `the hook bundle is ${Buffer.byteLength(text)} bytes`);
     });
 
     function runHook(tool: string, input: Record<string, unknown>) {
@@ -209,6 +210,47 @@ describe("the bundles", () => {
         const fastest = Math.min(...reads.map((read) => read.ms));
         t.diagnostic(`cold start: ${Math.round(fastest)} ms`);
         assert.ok(fastest < 1500, `the hook took ${Math.round(fastest)} ms to start and answer`);
+    });
+
+    test("the built hook holds the agent to the git rules of jig.json", () => {
+        const file = path.join(root, "home", ".config", "jig", "jig.json");
+        mkdirSync(path.dirname(file), { recursive: true });
+        writeFileSync(
+            file,
+            JSON.stringify({
+                git: {
+                    ticketKeys: ["ABC"],
+                    protected: ["main"],
+                    commitMessage: { startsWith: "ticket" },
+                    branchName: { formats: ["feature/{ticket}"] },
+                },
+            }),
+        );
+        try {
+            const refused = (command: string): string => {
+                const result = runHook("Bash", { command });
+                assert.equal(result.status, 0, result.stderr);
+                const out = JSON.parse(result.stdout) as {
+                    hookSpecificOutput: { permissionDecision: string; permissionDecisionReason: string };
+                };
+                assert.equal(out.hookSpecificOutput.permissionDecision, "deny", command);
+                return out.hookSpecificOutput.permissionDecisionReason;
+            };
+            assert.match(
+                refused('git commit -m "wip"'),
+                /^Jig refuses this commit: a commit message starts with a ticket, such as ABC-123/,
+            );
+            assert.match(
+                refused("git checkout -b fix-login"),
+                /^Jig refuses this new branch: a branch is feature\/<ticket>/,
+            );
+            assert.match(refused("git push origin main"), /main is a protected branch/);
+            const fine = runHook("Bash", { command: 'git commit -m "ABC-1 Fix login"' });
+            assert.equal(fine.status, 0, fine.stderr);
+            assert.equal(fine.stdout, "");
+        } finally {
+            rmSync(file, { force: true });
+        }
     });
 
     interface Message {

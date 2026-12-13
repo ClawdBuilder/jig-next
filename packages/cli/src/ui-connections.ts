@@ -18,6 +18,7 @@ import { BUILT_INS } from "./built-ins.ts";
 import { expandHome } from "./context.ts";
 import { isRecord, isSecretReference, mergedSection, sectionParts } from "./settings.ts";
 import type { SectionParts } from "./settings.ts";
+import { gitViewOf } from "./ui-connection-git.ts";
 
 const MAX_ROWS = 60;
 const MAX_VALUES = 40;
@@ -141,7 +142,7 @@ function valueAt(root: unknown, at: readonly string[]): { value: unknown } | und
 }
 
 /** Where a leaf of the merged section came from, by looking at the two parts it was merged from. */
-function originOf(parts: SectionParts, at: readonly string[]): Origin {
+export function originOf(parts: SectionParts, at: readonly string[]): Origin {
     const mine = valueAt(parts.own, at);
     if (mine === undefined) return "company";
     const theirs = valueAt(parts.defaults, at);
@@ -300,8 +301,10 @@ export function connectionsOf(
     touched?: string[],
 ): UiConnections {
     const look: Look = { jig, env, home, touched };
+    const git = gitViewOf(jig);
     return {
         sections: sectionNames(jig).flatMap(({ name, connector }) => sectionOf(name, connector, look) ?? []),
         environments: environmentsOf(jig),
+        ...(git === undefined ? {} : { git }),
     };
 }

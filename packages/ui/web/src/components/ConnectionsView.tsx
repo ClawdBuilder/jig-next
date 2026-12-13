@@ -8,13 +8,15 @@ import { cardsOf } from "../connection-cards.ts";
 import { connectionsMeta } from "../connections.ts";
 import type { Loaded } from "../hooks.ts";
 import { ConnectionCardView } from "./ConnectionCardView.tsx";
-import { ConnectionEditor, SavedNote } from "./ConnectionEditor.tsx";
+import { ConnectionEditor } from "./ConnectionEditor.tsx";
+import { SavedNote } from "./ConnectionReview.tsx";
 import { Icon } from "./Icon.tsx";
 import { CopyCommand, Empty, ErrorNote, Loading } from "./ui.tsx";
 
 /** What the overview needs where the workbench can change connections: left out, the overview only looks. */
 export interface ViewEdit {
   canTestDraft: boolean;
+  canExplain: boolean;
   /** One test runs at a time: true while any connection is tested. */
   testsBusy: boolean;
   saved: UiConnectionSaved | undefined;
@@ -26,9 +28,10 @@ const KINDS: readonly { kind: UiConnectionKind; label: string }[] = [
   { kind: "jira", label: "Jira site" },
   { kind: "mongo", label: "Mongo database" },
   { kind: "logs", label: "Log store" },
+  { kind: "git", label: "Git rules" },
 ];
 
-/** The three kinds of connection that have a form. */
+/** The kinds of connection that have a form. */
 function Chooser({ onChoose }: { onChoose: (kind: UiConnectionKind) => void }) {
   return (
     <div className="conn-add" role="group" aria-label="What to add">
@@ -111,6 +114,7 @@ export function ConnectionsView({
             query={{ connector: adding }}
             host={{
               canTestDraft: edit.canTestDraft,
+              canExplain: edit.canExplain,
               testsBusy: edit.testsBusy,
               onSaved: (saved) => {
                 setAdding("closed");

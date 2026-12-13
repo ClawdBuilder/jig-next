@@ -373,6 +373,37 @@ describe("create.before", () => {
     });
 });
 
+describe("the git rules of jig.json", () => {
+    const git = { ticketKeys: ["ABC"], protected: ["main"], commitMessage: { startsWith: "ticket" } };
+
+    test("refuse a commit message that breaks the rule, and a push to a protected branch, before the shell runs", async () => {
+        const { host, blocked } = await started({ jig: { git } });
+        assert.match(
+            await blocked("shell", { command: 'git commit -m "wip"' }),
+            /^Jig refuses this commit: a commit message starts with a ticket/,
+        );
+        assert.match(await blocked("shell", { command: "git push origin main" }), /main is a protected branch/);
+        await host.before({ tool: "shell", input: { command: 'git commit -m "ABC-1 Fix login"' }, sessionID: "s-1" });
+        const none = await started();
+        await none.host.before({ tool: "shell", input: { command: 'git commit -m "wip"' }, sessionID: "s-1" });
+    });
+
+    test("deny a permission question that OpenCode's own rules allowed, and never loosen one", async () => {
+        const { host } = await started({ jig: { git } });
+        const allowed: PermissionEvaluate = { action: "shell", resources: ['git commit -m "wip"'], effect: "allow" };
+        await host.evaluate(allowed);
+        assert.equal(allowed.effect, "deny");
+        assert.match(allowed.message ?? "", /Jig refuses this commit/);
+        const fine: PermissionEvaluate = {
+            action: "shell",
+            resources: ['git commit -m "ABC-1 Fix login"'],
+            effect: "allow",
+        };
+        await host.evaluate(fine);
+        assert.equal(fine.effect, "allow");
+    });
+});
+
 describe("permission.evaluate", () => {
     const question = (action: string, resources: string[], effect: PermissionEvaluate["effect"] = "allow") => ({
         action,

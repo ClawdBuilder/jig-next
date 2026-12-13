@@ -210,8 +210,36 @@ describe("git", () => {
       ),
     ]);
     expect(card).toMatchObject({ id: "git", title: "Git", address: "base main" });
-    expect(card.mark).toEqual({ icon: "forge" });
+    expect(card.mark).toEqual({ brand: "git" });
     expect(facts(card)).toEqual(["2 protected branches", "2 accounts", "Branch, commit and PR title rules"]);
+  });
+
+  test("counts the ticket keys, and counts a rule written as a template as set", () => {
+    const card = one([
+      section("git", [
+        row("ticketKeys", vals("", { ticketKeys: "ABC, XYZ" })),
+        row("branchName", vals("branchName", { formats: "feature/{ticket}[-{word}]" })),
+        row("commitMessage", vals("commitMessage", { startsWith: "ticket", forbid: "Co-authored-by" })),
+        row("prTitle", vals("prTitle", { startsWith: "ticket" })),
+      ]),
+    ]);
+    expect(facts(card)).toEqual(["2 ticket keys", "Branch, commit and PR title rules"]);
+  });
+
+  test("leaves out of the settings what the rules block says in words, but only when the server sent the words", () => {
+    const sec = section("git", [
+      row("base", vals("", { base: "main" })),
+      row("protected", vals("", { protected: "main" })),
+      row("branchName", vals("branchName", { formats: "feature/{ticket}" })),
+      row("accounts", vals("accounts", { "github.com:acme/*": "acme-work" })),
+    ]);
+    const view = { rules: [], accounts: [], protected: { items: ["main"], origin: "yours" as const } };
+    const withWords = cardsOf({ sections: [sec], environments: ENVIRONMENTS, git: view })[0];
+    expect(withWords?.page.git).toEqual(view);
+    expect(withWords?.page.settings.map((line) => line.rel)).toEqual(["base"]);
+    const without = cardsOf({ sections: [sec], environments: ENVIRONMENTS })[0];
+    expect(without?.page.git).toBeUndefined();
+    expect(without?.page.settings.map((line) => line.rel)).toEqual(["base", "protected", "branchName.formats", "accounts.github.com:acme/*"]);
   });
 
   test("names only the rules that are set, and leaves out what is not", () => {

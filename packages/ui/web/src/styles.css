@@ -743,3 +743,35 @@ code, kbd, .mono { font-family: var(--mono); letter-spacing: 0; }
 .card-repo { display: flex; flex-wrap: wrap; font-size: 12.5px; gap: 0 8px; justify-content: space-between; min-width: 0; }
 .card-repo-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-meter { align-items: center; display: flex; gap: 8px; justify-content: space-between; }
+
+/* The git rules: names that fit and names that do not, ticket keys as chips, the list of protected branches, the accounts. */
+.git-rule { border-bottom: 1px solid var(--line); padding: 12px 0; }
+.git-rule-title { font-size: 13.5px; font-weight: 600; margin: 0; }
+.git-sentence { font-size: 13.5px; margin: 6px 0 0; max-width: 72ch; }
+.git-examples { display: grid; gap: 2px; list-style: none; margin: 6px 0 0; padding: 0; }
+.git-examples li { align-items: baseline; display: flex; font-size: 13px; gap: 8px; }
+.git-examples .mono { font-size: 12.5px; }
+.git-yes { color: var(--allow); display: inline-flex; flex: none; transform: translateY(2px); }
+.git-no { color: var(--deny); display: inline-flex; flex: none; transform: translateY(2px); }
+.git-tried { align-items: baseline; display: flex; font-size: 13px; gap: 8px; margin: 6px 0 0; }
+.git-pattern { font-size: 13px; margin: 6px 0 0; }
+.git-pattern summary { color: var(--muted); cursor: pointer; }
+.git-pattern pre { background: var(--code); border: 1px solid var(--line); font-size: 12.5px; letter-spacing: 0; margin: 6px 0 0; overflow: auto; padding: 8px 10px; white-space: pre-wrap; word-break: break-all; }
+.git-try { margin-top: 10px; }
+.git-try-label { color: var(--muted); display: block; font-size: 13px; margin-bottom: 4px; }
+.git-try .edit-input { max-width: 560px; }
+.git-chips { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.git-chip { align-items: center; border: 1px solid var(--line-strong); display: inline-flex; font-family: var(--mono); font-size: 12.5px; gap: 2px; height: 24px; letter-spacing: 0; padding: 0 8px; }
+.git-chip .btn-icon { height: 20px; width: 20px; }
+.git-list { font-size: 12.5px; list-style: none; margin: 0; padding: 0; }
+.git-list li { border-bottom: 1px solid var(--line); letter-spacing: 0; padding: 6px 0; }
+.git-list li:first-child { border-top: 1px solid var(--line); }
+.git-add { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.git-add .edit-input { flex: 1 1 200px; max-width: 320px; width: auto; }
+.git-rows { display: grid; gap: 6px; margin: 0; padding: 0; }
+.git-row { align-items: flex-start; display: flex; gap: 8px; }
+.git-row .edit-input { flex: 1; }
+.git-modes { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.field.mono { font-family: var(--mono); font-size: 12.5px; letter-spacing: 0; }
+.group-title .conn-yours { letter-spacing: 0; text-transform: none; }
+.git-check { align-items: center; display: inline-flex; font-size: 13.5px; gap: 8px; }

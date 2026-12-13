@@ -7,15 +7,19 @@ import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import type { UiConnectionSaved, UiStatus } from "../../../src/types.ts";
 import { isEditableId } from "../connection-edit.ts";
+import { serverApi } from "../connection-edit-flow.ts";
+import type { Explain } from "../connection-git-flow.ts";
 import { cardsOf } from "../connection-cards.ts";
 import type { ConnectionCard, EnvironmentRow, InfoLine, SettingLine } from "../connection-cards.ts";
 import { kindWord, YOURS_TAG } from "../connection-labels.ts";
 import type { ConnectionTests } from "../connection-tests.ts";
 import type { Loaded } from "../hooks.ts";
-import { ConnectionEditor, SavedNote } from "./ConnectionEditor.tsx";
-import type { EditorHost } from "./ConnectionEditor.tsx";
+import { ConnectionEditor } from "./ConnectionEditor.tsx";
+import { SavedNote } from "./ConnectionReview.tsx";
+import type { EditorHost } from "./ConnectionReview.tsx";
 import { ConnectionTile, LockMark, Parts, SecretState } from "./ConnectionParts.tsx";
 import { TestConnection } from "./ConnectionTest.tsx";
+import { GitRules } from "./GitRules.tsx";
 import { CopyCommand, Chip, Empty, ErrorNote, Loading } from "./ui.tsx";
 
 function BackLink({ onBack }: { onBack: () => void }) {
@@ -124,8 +128,9 @@ function EnvironmentTable({ rows }: { rows: readonly EnvironmentRow[] }) {
   );
 }
 
-function Details({ card, doctor, canEdit }: { card: ConnectionCard; doctor: string; canEdit: boolean }) {
+function Details({ card, doctor, canEdit, explain }: { card: ConnectionCard; doctor: string; canEdit: boolean; explain: Explain | undefined }) {
   const { page } = card;
+  const other = page.connects.length > 0 || page.git !== undefined;
   return (
     <>
       {page.errors.map((error) => (
@@ -136,6 +141,7 @@ function Details({ card, doctor, canEdit }: { card: ConnectionCard; doctor: stri
           <Connects lines={page.connects} />
         </Group>
       )}
+      {page.git === undefined ? null : <GitRules view={page.git} explain={explain} />}
       {page.environments.length === 0 ? null : (
         <Group title="Environments" count={page.environments.length}>
           <EnvironmentTable rows={page.environments} />
@@ -147,8 +153,8 @@ function Details({ card, doctor, canEdit }: { card: ConnectionCard; doctor: stri
         </Group>
       ))}
       {page.settings.length === 0 && page.cut.length === 0 ? null : (
-      <Group title={page.connects.length === 0 ? "All settings" : "Other settings"} count={page.settings.length}>
-        <Settings lines={page.settings} label={page.connects.length === 0 ? "All settings" : "Other settings"} />
+      <Group title={other ? "Other settings" : "All settings"} count={page.settings.length}>
+        <Settings lines={page.settings} label={other ? "Other settings" : "All settings"} />
         {page.cut.map((note) => (
           <p key={note} className="conn-note">
             {note}
@@ -168,6 +174,8 @@ function Details({ card, doctor, canEdit }: { card: ConnectionCard; doctor: stri
 export interface PageEdit {
   /** Whether a draft that is not saved can be tested. */
   canTestDraft: boolean;
+  /** Whether a git rule can be explained while it is typed. */
+  canExplain: boolean;
   /** The last save, said at the top until it is dismissed. */
   saved: UiConnectionSaved | undefined;
   onSaved(saved: UiConnectionSaved): void;
@@ -198,6 +206,7 @@ export function ConnectionPage({
       ? undefined
       : {
           canTestDraft: edit.canTestDraft,
+          canExplain: edit.canExplain,
           testsBusy: tests.busy,
           onSaved: (saved, removed) => {
             setEditing(false);
@@ -241,7 +250,7 @@ export function ConnectionPage({
           editing && host !== undefined ? (
             <ConnectionEditor query={{ id: card.id }} host={host} />
           ) : (
-            <Details card={card} doctor={doctor} canEdit={canEdit} />
+            <Details card={card} doctor={doctor} canEdit={canEdit} explain={edit?.canExplain === true ? serverApi.explain : undefined} />
           )
         ) : data === undefined ? (
           status.error === undefined ? (

@@ -9,12 +9,14 @@ import {
     PR_ACTIONS,
     RELEASE_ACTIONS,
     resolveRepo,
+    settingsFrom,
     validateGitSection,
 } from "@clawdbuilder/jig-git-forge";
 import type { EngineTool } from "@clawdbuilder/jig-protocol";
 import { createRuntime, InputError } from "@clawdbuilder/jig-runtime";
 import { fromJsonSchema } from "@modelcontextprotocol/server";
 import type { JsonSchemaType } from "@modelcontextprotocol/server";
+import { ruledTitle } from "../src/pr-template.ts";
 import { folder, realRepo } from "./support.ts";
 
 const PACKAGE = path.resolve(import.meta.dirname, "..");
@@ -167,6 +169,63 @@ describe("the git section", () => {
         assert.match(wrong.join("\n"), /git\.prTitle is not a valid regular expression/);
         assert.match(wrong.join("\n"), /remote pattern/);
         assert.match(wrong.join("\n"), /git\.watch moved to ops\.watch/);
+    });
+
+    test("accepts the rules as templates, and reports a bad one by name, with the same words the hook uses", () => {
+        const templates = {
+            ticketKeys: ["ABC", "XYZ"],
+            protected: ["main"],
+            branchName: { formats: ["feature/{ticket}[-{word}]", "INTEG_{ticket}[-{number}]..."] },
+            commitMessage: { startsWith: "ticket", forbid: ["Co-authored-by"] },
+            prTitle: { startsWith: "ticket" },
+        };
+        assert.deepEqual(validateGitSection(templates), []);
+        const wrong = validateGitSection({
+            ticketKeys: ["abc"],
+            branchName: { formats: ["feature/{tikcet}"] },
+            commitMessage: { startsWith: "word" },
+            prTitle: {},
+            protected: "main",
+        }).join("\n");
+        assert.match(wrong, /git\.ticketKeys/);
+        assert.match(wrong, /git\.branchName\.formats\[0\].*{tikcet}.*not a placeholder/);
+        assert.match(wrong, /git\.commitMessage/);
+        assert.match(wrong, /git\.prTitle/);
+        assert.match(wrong, /git\.protected must be a list of branch names/);
+        // With no ticket keys, a ticket is any KEY-123.
+        assert.deepEqual(validateGitSection({ prTitle: { startsWith: "ticket" } }), []);
+    });
+});
+
+describe("the pull request title rule", () => {
+    const settings = (section: unknown) => settingsFrom(section);
+
+    test("a template is compiled, and the refusal says the rule in words", () => {
+        const given = settings({ ticketKeys: ["ABC", "XYZ"], prTitle: { startsWith: "ticket" } });
+        assert.equal(given.prTitle?.kind, "template");
+        assert.equal(ruledTitle("ABC-123 Fix login", given), "ABC-123 Fix login");
+        assert.throws(
+            () => ruledTitle("Fix login", given),
+            (error: unknown) =>
+                error instanceof InputError &&
+                /^Jig refuses this pull request title: a pull request title starts with a ticket, such as ABC-123 Fix login\. A ticket is ABC-123 or XYZ-123\. Yours starts with 'Fix'\.$/.test(
+                    error.message,
+                ),
+        );
+    });
+
+    test("a plain regular expression still works, and is called a custom pattern", () => {
+        const given = settings({ prTitle: "^PROJ-\\d+" });
+        assert.equal(given.prTitle?.kind, "custom");
+        assert.equal(given.prTitle?.sentence, "Custom pattern");
+        assert.equal(ruledTitle("PROJ-12 Fix", given), "PROJ-12 Fix");
+        assert.throws(() => ruledTitle("Fix", given), InputError);
+    });
+
+    test("no rule, or a section with errors, accepts any one-line title; a title is always one line", () => {
+        assert.equal(ruledTitle("anything", settings({})), "anything");
+        assert.equal(ruledTitle("anything", settings({ prTitle: { startsWith: "word" } })), "anything");
+        assert.throws(() => ruledTitle("two\nlines", settings({})), InputError);
     });
 });
 

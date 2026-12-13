@@ -1,5 +1,6 @@
 // The routes that touch connections: testing a saved one, and the four that change one (a form to fill, a preview of the
-// change, its save, and a test of a draft). They are held to the same rules, in this order, so that the page itself is
+// change, its save, and a test of a draft), and one that only says a git rule in words while it is typed (it reads nothing
+// and writes nothing, but it runs the person's own pattern, so it is held to the same rules). They are held to the same rules, in this order, so that the page itself is
 // the only thing that can reach them:
 //   1. the exact Origin `http://localhost:<port>` (a page on any other origin is refused, and a preflight is a 405);
 //   2. a session token, which only this server's own page is given;
@@ -25,21 +26,23 @@ export const TEST_DRAFT_PATH = "/api/connections/test-draft";
 export const PREVIEW_PATH = "/api/connections/preview";
 export const SAVE_PATH = "/api/connections/save";
 export const FORM_PATH = "/api/connections/form";
-const POST_PATHS: ReadonlySet<string> = new Set([TEST_PATH, TEST_DRAFT_PATH, PREVIEW_PATH, SAVE_PATH]);
+export const EXPLAIN_PATH = "/api/connections/explain-git";
+const POST_PATHS: ReadonlySet<string> = new Set([TEST_PATH, TEST_DRAFT_PATH, PREVIEW_PATH, SAVE_PATH, EXPLAIN_PATH]);
 
 const MAX_TOKEN_CHARS = 200;
 
 /** The id of a connection card: a name, and for a connection of one environment its name (`mongo:staging`). */
 const CONNECTION_ID = /^[a-z][a-z0-9-]{0,31}(:[A-Za-z0-9_.-]{1,64})?$/;
-const FORM_KINDS: readonly UiConnectionKind[] = ["jira", "mongo", "logs"];
+const FORM_KINDS: readonly UiConnectionKind[] = ["jira", "mongo", "logs", "git"];
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
     typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** What the page may be told about this source: whether it can change connections, and test a draft. */
+/** What the page may be told about this source: whether it can change connections, test a draft, and explain a git rule. */
 export interface ConnectionCapabilities {
     edit: boolean;
     testDraft: boolean;
+    explain: boolean;
 }
 
 export class ConnectionsApi {
@@ -66,6 +69,7 @@ export class ConnectionsApi {
                 source.previewConnection !== undefined &&
                 source.saveConnection !== undefined,
             testDraft: source.testConnectionDraft !== undefined,
+            explain: source.explainGitRule !== undefined,
         };
     }
 
@@ -92,6 +96,7 @@ export class ConnectionsApi {
         const { source } = this;
         if (pathname === TEST_PATH) return this.test(req, res, source.testConnection?.bind(source));
         if (pathname === TEST_DRAFT_PATH) return this.testDraft(req, res, source.testConnectionDraft?.bind(source));
+        if (pathname === EXPLAIN_PATH) return this.explain(req, res);
         const available = this.capabilities().edit;
         if (pathname === PREVIEW_PATH) return this.preview(req, res, available);
         return this.save(req, res, available);
@@ -133,6 +138,21 @@ export class ConnectionsApi {
             throw new HttpError(500, "The test could not run.");
         } finally {
             this.testing = false;
+        }
+    }
+
+    /** Says a git rule in words, for the form while it is typed. Nothing is read, written or kept. */
+    private async explain(req: IncomingMessage, res: ServerResponse): Promise<void> {
+        const { explainGitRule } = this.source;
+        const read = await this.body(req, res, explainGitRule !== undefined, MAX_DRAFT_BODY_BYTES);
+        if (read === undefined || explainGitRule === undefined) return;
+        const body = (read as { json: unknown }).json;
+        const request = isObject(body) ? body.request : undefined;
+        if (!isObject(request)) throw new HttpError(400, "That is not a rule to explain.");
+        try {
+            return sendJson(res, 200, await explainGitRule.call(this.source, request));
+        } catch {
+            throw new HttpError(500, "The rule could not be explained.");
         }
     }
 

@@ -1,7 +1,7 @@
 // The Connections overview and each connection's page are drawn from these cards: the server's sections of rows of values,
 // turned into one card for each thing a person would call a connection (the Jira site, a Mongo database, the log store, a
 // relay). Pure functions, so connection-cards.test.ts checks them in Node.
-import type { UiConnections } from "../../src/types.ts";
+import type { UiConnections, UiGitView } from "../../src/types.ts";
 import { connectorMark } from "./components/Icon.tsx";
 import { draftsOf } from "./connection-builders.ts";
 import { originSummary } from "./connection-labels.ts";
@@ -29,8 +29,13 @@ const SHOWN_ABOVE: Readonly<Record<string, readonly string[]>> = {
   transports: ["url", "token", "client", "kind", "services"],
 };
 
+/** The git keys the rules block says in words, so that "Other settings" does not list them twice. The base branch stays in the list. */
+const SHOWN_IN_WORDS: readonly string[] = ["protected", "ticketKeys", "branchName", "commitMessage", "prTitle", "accounts"];
+
 const shownAbove = (section: string, rel: string): boolean =>
   (SHOWN_ABOVE[section] ?? []).some((key) => rel === key || rel.startsWith(`${key}.`));
+
+const inWords = (rel: string): boolean => SHOWN_IN_WORDS.some((key) => rel === key || rel.startsWith(`${key}.`));
 
 /** Systems an agent reaches come first, then the rules for repositories and work, then anything else. */
 const ORDER = ["jira", "mongo", "logs", "api", "ops", "transports", "git", "workflow"];
@@ -49,7 +54,9 @@ function problemsFor(sec: Sec, draft: Draft, all: readonly Draft[]): string[] {
   return sec.problems.filter((problem) => mine.some((prefix) => about(problem, prefix)) || !others.some((prefix) => about(problem, prefix)));
 }
 
-function cardOf(sec: Sec, draft: Draft, all: readonly Draft[]): ConnectionCard {
+function cardOf(sec: Sec, draft: Draft, all: readonly Draft[], git: UiGitView | undefined): ConnectionCard {
+  // An older CLI sends no words for the git rules: its values stay in the list.
+  const words = sec.name === "git" && git !== undefined;
   const values = draft.own.map((one) => one.value);
   const problems = problemsFor(sec, draft, all);
   const need = secretNeed(values);
@@ -76,9 +83,12 @@ function cardOf(sec: Sec, draft: Draft, all: readonly Draft[]): ConnectionCard {
       connects: draft.connects,
       environments: draft.environments ?? [],
       groups: draft.groups ?? [],
-      settings: settings.filter((line) => !(draft.connects.length > 0 && shownAbove(sec.name, line.rel)) && !inGroups.has(line.rel)),
+      settings: settings.filter(
+        (line) => !(draft.connects.length > 0 && shownAbove(sec.name, line.rel)) && !(words && inWords(line.rel)) && !inGroups.has(line.rel),
+      ),
       errors: [...problems, ...notReady],
       cut: sec.cut,
+      ...(words ? { git } : {}),
     },
   };
 }
@@ -89,6 +99,6 @@ export function cardsOf(connections: UiConnections): ConnectionCard[] {
   return sections.flatMap((section) => {
     const sec = secOf(section, connections.environments);
     const drafts = draftsOf(sec);
-    return drafts.map((draft) => cardOf(sec, draft, drafts));
+    return drafts.map((draft) => cardOf(sec, draft, drafts, connections.git));
   });
 }

@@ -250,10 +250,76 @@ export interface UiEnvironment {
     masked: boolean;
 }
 
+/** The three rules of the `git` section that say how things are named. */
+export type UiRuleName = "branchName" | "commitMessage" | "prTitle";
+
+/** One naming rule as the page shows it: in a sentence, with names that pass and names that do not. */
+export interface UiGitRuleView {
+    name: UiRuleName;
+    /** `template`: written as a template. `custom`: a regular expression written by hand. `invalid`: set, and cannot be read. */
+    kind: "template" | "custom" | "invalid";
+    /** The rule in one plain sentence; "Custom pattern" for a custom one; empty for one that cannot be read. */
+    sentence: string;
+    /** Made from a template: two or three that pass and one or two that do not. None for a custom pattern. */
+    pass: string[];
+    fail: string[];
+    /** The regular expression of a custom pattern. */
+    pattern?: string;
+    /** The rule as the section writes it, for trying a name against it; left out when it cannot be read. */
+    value?: unknown;
+    /** Why a rule cannot be read, one message each; empty when it can. */
+    problems: string[];
+    origin: UiSettingValue["origin"];
+    /** True when a company file locks it. */
+    locked?: boolean;
+}
+
+/** A list of the `git` section (ticket keys, protected branches) with where it came from. */
+export interface UiGitList {
+    items: string[];
+    origin: UiSettingValue["origin"];
+    locked?: boolean;
+    /** Why the list cannot be read, when it cannot. */
+    problem?: string;
+}
+
+/** What the page shows of the `git` section besides plain values: the rules in words, the lists, the accounts. The
+ *  page cannot read rules itself (the bundle holds no policy code), so the CLI says them. */
+export interface UiGitView {
+    ticketKeys?: UiGitList;
+    protected?: UiGitList;
+    /** The rules that are set, in the order branch, commit message, pull request title. */
+    rules: UiGitRuleView[];
+    /** Which `gh` account a remote is used with: yours first, then the company's; the first match wins. */
+    accounts: { remote: string; account: string; origin: UiSettingValue["origin"]; locked?: boolean }[];
+}
+
+/** What the page asks to have explained while a rule is typed: the rule's value (a template object, or a custom pattern as
+ *  text), the ticket keys it may use, and optionally a name or message to try. Unchecked: the source checks it. */
+export interface UiRuleExplainRequest {
+    name: UiRuleName;
+    value: unknown;
+    ticketKeys: unknown;
+    attempt?: string;
+}
+
+/** The answer: the sentence and examples of what can be read so far, why a part cannot, and how an attempt fares. */
+export interface UiRuleExplanation {
+    sentence?: string;
+    pass: string[];
+    fail: string[];
+    /** For a branch rule: for each format, why it cannot be read, or null. */
+    formatProblems?: (string | null)[];
+    problem?: string;
+    tried?: { fits: boolean; words: string };
+}
+
 /** The settings sections that connectors read, with where each value came from. Not `upstreams`, `connectors` or
  *  `skills`, which the plugins show. */
 export interface UiConnections {
     sections: UiConnectionSection[];
+    /** The `git` section's rules said in words, when the section is set. Missing from a CLI older than the page. */
+    git?: UiGitView;
     /** Every environment that is defined, the built-in ones first, so that the page can say what a connection's
      *  environment allows. A name that is not in the list counts as production. Missing from a CLI older than the page. */
     environments?: UiEnvironment[];
@@ -328,10 +394,16 @@ export interface UiSource {
      * program by its standard input and is never written to a file. A failure is `ok: false` with plain words.
      */
     testConnectionDraft?(draft: unknown): UiConnectionTest | Promise<UiConnectionTest>;
+    /**
+     * Says a git rule as it is typed: its sentence, examples, what is wrong with it, and how a name tried against it fares.
+     * It reads nothing and writes nothing. `request` is what the page sent, unchecked: the source checks it. Left out, the
+     * form still works and shows no examples (the route answers 404).
+     */
+    explainGitRule?(request: unknown): UiRuleExplanation | Promise<UiRuleExplanation>;
 }
 
-/** The connectors the page has forms for. */
-export type UiConnectionKind = "jira" | "mongo" | "logs";
+/** The connectors the page has forms for. `git` is the git section: its rules, protected branches and accounts. */
+export type UiConnectionKind = "jira" | "mongo" | "logs" | "git";
 
 /** What the page asks for to open a form: the card to change (`jira`, `mongo:staging`, `logs`), or a kind to add. */
 export type UiConnectionFormQuery = { id: string } | { connector: UiConnectionKind };
@@ -339,7 +411,8 @@ export type UiConnectionFormQuery = { id: string } | { connector: UiConnectionKi
 /**
  * One connection as a form holds it. `values` has these keys, each as the person's `jig.json` writes it:
  * Jira `site`, `environment`, `auth`; Mongo `connection` (one connection, or several by cluster name) and `access`;
- * Logs `backend` and `environments`. A credential that holds a value (not a secret reference) is `{ "keep": true }`: the
+ * Logs `backend` and `environments`; Git `base`, `protected`, `ticketKeys`, `branchName`, `commitMessage`, `prTitle` and
+ * `accounts` (the git section has no credential in it). A credential that holds a value (not a secret reference) is `{ "keep": true }`: the
  * page never receives it, and sends `{ "keep": true }` back to leave it as it is.
  */
 export interface UiConnectionForm {

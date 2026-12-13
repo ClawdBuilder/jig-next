@@ -5,7 +5,7 @@
 // takes no user or password, and what the company locks is read-only with a lock. Text from the server is rendered as text.
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import type { UiConnectionForm, UiConnectionFormQuery, UiConnectionSaved } from "../../../src/types.ts";
+import type { UiConnectionForm, UiConnectionFormQuery } from "../../../src/types.ts";
 import { connectionFormPath } from "../api.ts";
 import { runDraftTest, runReview, runSave, serverApi } from "../connection-edit-flow.ts";
 import type { DraftTestEntry, EditApi, ReviewEntry, SaveEntry } from "../connection-edit-flow.ts";
@@ -38,44 +38,14 @@ import {
 import type { Field, FormState } from "../connection-edit.ts";
 import { useJson, useNow } from "../hooks.ts";
 import { LockMark } from "./ConnectionParts.tsx";
+import { Review } from "./ConnectionReview.tsx";
+import type { EditorHost } from "./ConnectionReview.tsx";
 import { TestResult } from "./ConnectionTest.tsx";
 import { Icon } from "./Icon.tsx";
+import { GitEditorForm } from "./GitEditor.tsx";
 import { ErrorNote, Loading } from "./ui.tsx";
 
-/** What the page that holds the editor does with its outcome. */
-export interface EditorHost {
-  /** Whether a draft that is not saved can be tested here. */
-  canTestDraft: boolean;
-  /** Another connection's test is running: one test runs at a time. */
-  testsBusy: boolean;
-  /** The change was saved; `removed` when the connection is gone, so its page has nothing left to show. */
-  onSaved(saved: UiConnectionSaved, removed: boolean): void;
-  onCancel(): void;
-}
-
 const NEW_ENVIRONMENT = "+new";
-
-/** The note that tells where a save went: what was written and where the old file is kept. Shown until it is dismissed. */
-export function SavedNote({ saved, onDismiss }: { saved: UiConnectionSaved; onDismiss: () => void }) {
-  return (
-    <div className="note-saved" role="status">
-      <span className="conn-test-ok">
-        <Icon name="check" size={16} />
-      </span>
-      <span>
-        {saved.message}
-        {saved.history === undefined ? null : (
-          <span className="note-more">
-            The file as it was is kept in <span className="mono">{saved.history}</span>.
-          </span>
-        )}
-      </span>
-      <button type="button" className="btn btn-icon" aria-label="Dismiss" title="Dismiss" onClick={onDismiss}>
-        <Icon name="close" size={14} />
-      </button>
-    </div>
-  );
-}
 
 /** The mark of a field a new connection needs: an asterisk to the eye, and a word to a screen reader. */
 function Required() {
@@ -84,84 +54,6 @@ function Required() {
       <span aria-hidden="true"> *</span>
       <span className="sr-only"> (required)</span>
     </>
-  );
-}
-
-/** One line of a diff, by what it starts with. A header or hunk line is quiet; a removed line and an added one carry their sign in colour. */
-function diffClass(line: string): string {
-  if (line.startsWith("+++") || line.startsWith("---") || line.startsWith("@@")) return "diff-meta";
-  if (line.startsWith("+")) return "diff-add";
-  if (line.startsWith("-")) return "diff-del";
-  return "diff-same";
-}
-
-export function Diff({ text }: { text: string }) {
-  const lines = text.split("\n");
-  if (lines[lines.length - 1] === "") lines.pop();
-  return (
-    <pre className="edit-diff" aria-label="The changes to jig.json" tabIndex={0}>
-      {lines.map((line, index) => (
-        <span key={index} className={`diff-line ${diffClass(line)}`}>
-          {line === "" ? " " : line}
-        </span>
-      ))}
-    </pre>
-  );
-}
-
-/** What a review found: why a save is refused, what to know before it, the diff, and the Save that belongs to it. */
-export function Review({
-  entry,
-  removing,
-  save,
-  canSave,
-  onSave,
-  onBack,
-}: {
-  entry: ReviewEntry;
-  removing: boolean;
-  save: SaveEntry;
-  canSave: boolean;
-  onSave: () => void;
-  onBack: () => void;
-}) {
-  const preview = entry.preview;
-  return (
-    <section className="group edit-review" aria-label="Review changes" aria-busy={entry.running}>
-      <h2 className="label group-title">{removing ? "Review: remove this connection" : "Review changes"}</h2>
-      {entry.running ? <Loading what="the changes" /> : null}
-      <ErrorNote message={entry.error} />
-      {entry.unchanged === true ? <p className="edit-hint">Nothing to save: the form says what your settings already say.</p> : null}
-      {preview === undefined
-        ? null
-        : preview.problems.map((problem) => (
-            <ErrorNote key={problem} message={problem} />
-          ))}
-      {preview === undefined
-        ? null
-        : preview.warnings.map((warning) => (
-            <p key={warning} className="note-ask">
-              <Icon name="alert" size={16} />
-              <span>{warning}</span>
-            </p>
-          ))}
-      {preview === undefined || preview.diff === "" ? null : <Diff text={preview.diff} />}
-      {preview === undefined ? null : (
-        <p className="edit-hint">
-          Save writes <span className="mono">{preview.file}</span>. The file as it is now is copied to the settings history first, and nothing
-          else is changed.
-        </p>
-      )}
-      <ErrorNote message={save.error} />
-      <div className="edit-actions">
-        <button type="button" className="btn btn-primary" disabled={!canSave} aria-busy={save.running} onClick={onSave}>
-          {save.running ? "Saving…" : "Save"}
-        </button>
-        <button type="button" className="btn" disabled={save.running} onClick={onBack}>
-          Back to editing
-        </button>
-      </div>
-    </section>
   );
 }
 
@@ -489,7 +381,7 @@ function LogEnvironments({
 
 // The form -----------------------------------------------------------------------------------------------------------------------
 
-const TITLES = { jira: "Jira site", mongo: "Mongo database", logs: "Log store" } as const;
+const TITLES = { jira: "Jira site", mongo: "Mongo database", logs: "Log store", git: "Git rules" } as const;
 
 /** The form of one connection, once the server has given it. */
 export function EditorForm({ form, host, api = serverApi }: { form: UiConnectionForm; host: EditorHost; api?: EditApi }) {
@@ -650,5 +542,7 @@ export function ConnectionEditor({ query, host, api }: { query: UiConnectionForm
       </div>
     );
   }
-  return <EditorForm form={found.data} host={host} {...(api === undefined ? {} : { api })} />;
+  const given = api === undefined ? {} : { api };
+  if (found.data.connector === "git") return <GitEditorForm form={found.data} host={host} {...given} />;
+  return <EditorForm form={found.data} host={host} {...given} />;
 }

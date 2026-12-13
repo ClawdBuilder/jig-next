@@ -85,8 +85,8 @@ describe("what the page counts as a secret reference", () => {
   });
 
   test("knows which cards have a form", () => {
-    for (const id of ["jira", "logs", "mongo:staging", "mongo:prod-2"]) expect(isEditableId(id), id).toBe(true);
-    for (const id of ["git", "mongo:", "mongo:1x", "transports:corp", "mongo:a/b", "jira:x"]) expect(isEditableId(id), id).toBe(false);
+    for (const id of ["jira", "logs", "git", "mongo:staging", "mongo:prod-2"]) expect(isEditableId(id), id).toBe(true);
+    for (const id of ["workflow", "mongo:", "mongo:1x", "transports:corp", "mongo:a/b", "jira:x"]) expect(isEditableId(id), id).toBe(false);
   });
 });
 

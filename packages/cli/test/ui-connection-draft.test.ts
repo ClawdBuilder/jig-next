@@ -87,7 +87,7 @@ describe("reading the draft the page sent", () => {
             "x",
             {},
             { ...edit({}), extra: 1 },
-            { ...edit({}), connector: "git" },
+            { ...edit({}), connector: "workflow" },
             { ...edit({}), action: "drop" },
             { ...edit({}), values: [] },
         ]) {

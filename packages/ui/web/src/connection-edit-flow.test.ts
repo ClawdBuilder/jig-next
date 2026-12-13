@@ -28,6 +28,7 @@ function api(patch: Partial<EditApi> = {}) {
       seen.push(["test", draft]);
       return FOUND;
     },
+    explain: async () => ({ pass: [], fail: [], formatProblems: [] }),
     ...patch,
   };
   return { seen, server };

@@ -1,6 +1,12 @@
 // `jig doctor`: what is wrong with the settings and with each agent's setup, and what to do about each thing. It changes
 // nothing, starts no upstream server and imports no connector.
-import { conditionProblem, describeProblem, loadPolicyConfig } from "@clawdbuilder/jig-policy";
+import {
+    conditionProblem,
+    describeProblem,
+    gitSectionOf,
+    loadPolicyConfig,
+    readGitRules,
+} from "@clawdbuilder/jig-policy";
 import type { LoadedPolicyConfig } from "@clawdbuilder/jig-policy";
 import type { DoctorLine } from "@clawdbuilder/jig-protocol";
 import { adapterNamed, adapterNames, agentReport, detectAll } from "../adapters.ts";
@@ -49,6 +55,31 @@ function sectionProblemLines(label: string, report: SectionReport<unknown>): Doc
         detail,
         fix: "Fix the section; until then the gateway leaves all of it out",
     }));
+}
+
+/**
+ * The git rules the hook enforces: what is set, or why a rule cannot be read. A rule that cannot be read refuses the git
+ * commands it would judge, so it is an error here and not a quiet pass.
+ */
+function gitRuleLines(jig: LoadedPolicyConfig): DoctorLine[] {
+    const rules = readGitRules(gitSectionOf(jig));
+    const problems = Object.values(rules.problems).flat();
+    if (problems.length > 0) {
+        return problems.map((detail) => ({
+            status: "error",
+            label: "Git rules",
+            detail,
+            fix: "Fix it in the git section of jig.json. Until then Jig refuses the git commands this rule would judge",
+        }));
+    }
+    const set: string[] = [];
+    if (rules.rules.branchName !== undefined) set.push("branch names");
+    if (rules.rules.commitMessage !== undefined) set.push("commit messages");
+    if (rules.rules.prTitle !== undefined) set.push("pull request titles (by the pr tool)");
+    if (rules.protected.length > 0) set.push(count(rules.protected.length, "protected branch", "protected branches"));
+    return set.length === 0
+        ? []
+        : [{ status: "ok", label: "Git rules", detail: `enforced for agents: ${set.join(", ")}` }];
 }
 
 function pinLine({ name, pinMode, pin }: UpstreamReport): DoctorLine {
@@ -126,6 +157,7 @@ export async function collectDoctor(ctx: CliContext, agents: readonly Detection[
     const condition = conditionProblem(ctx.env);
     if (condition !== undefined) lines.push({ status: "warn", label: "JIG_CONDITION", detail: condition });
     lines.push(...sectionLines(jig, ctx.stateDir));
+    lines.push(...gitRuleLines(jig));
     lines.push(...daemonDoctorLines(jig, ctx.stateDir));
     if (agents.length === 0) {
         const detail = `no supported agent was detected (looked for: ${adapterNames(ctx.adapters)})`;

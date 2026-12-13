@@ -197,7 +197,9 @@ const RULES: [string, string][] = [
 
 /** "Branch, commit and PR title rules": the naming rules that are set. */
 function rulesWords(values: readonly Own[]): string | undefined {
-  const names = RULES.filter(([key]) => find(values, key) !== undefined).map(([, words]) => words);
+  // A rule is one value (a custom pattern) or a few under its name (a template: `branchName.formats`).
+  const set = (key: string): boolean => values.some((one) => one.rel === key || one.rel.startsWith(`${key}.`));
+  const names = RULES.filter(([key]) => set(key)).map(([, words]) => words);
   if (names.length === 0) return undefined;
   const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
   return capital(`${list} ${names.length === 1 ? "rule" : "rules"}`);
@@ -209,6 +211,7 @@ function git(sec: Sec): Draft[] {
   const protectedCount = countOf(find(values, "protected"));
   const accounts = sec.values.filter((one) => one.path.startsWith("accounts.")).length;
   const rules = rulesWords(values);
+  const keys = countOf(find(values, "ticketKeys"));
   return [
     {
       id: "git",
@@ -217,6 +220,7 @@ function git(sec: Sec): Draft[] {
       facts: present([
         protectedCount === 0 ? undefined : say([t(plural(protectedCount, "protected branch", "protected branches"))]),
         accounts === 0 ? undefined : say([t(plural(accounts, "account", "accounts"))]),
+        keys === 0 ? undefined : say([t(plural(keys, "ticket key", "ticket keys"))]),
         rules === undefined ? undefined : say([t(rules)]),
       ]),
       own: values,

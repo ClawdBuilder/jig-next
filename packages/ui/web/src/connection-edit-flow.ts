@@ -1,20 +1,30 @@
 // How the form's three requests run, and what the page shows while they do: a review of a draft (a preview, and the token
 // that lets it be saved), a save, and a test of a draft. Each reports where it stands through `set`, and none rejects: what
 // goes wrong becomes words for the person. The server is passed in, so connection-edit-flow.test.ts needs no network.
-import type { UiConnectionDraft, UiConnectionPreview, UiConnectionSaved, UiConnectionTest } from "../../src/types.ts";
-import { ApiError, previewConnection, saveConnection, testConnectionDraft } from "./api.ts";
+import type {
+  UiConnectionDraft,
+  UiConnectionPreview,
+  UiConnectionSaved,
+  UiConnectionTest,
+  UiRuleExplainRequest,
+  UiRuleExplanation,
+} from "../../src/types.ts";
+import { ApiError, explainGitRule, previewConnection, saveConnection, testConnectionDraft } from "./api.ts";
 import { keyOf } from "./connection-edit.ts";
 
 export interface EditApi {
   preview(draft: UiConnectionDraft): Promise<UiConnectionPreview>;
   save(token: string): Promise<UiConnectionSaved>;
   testDraft(draft: UiConnectionDraft): Promise<UiConnectionTest>;
+  /** Says a git rule in words while it is typed. */
+  explain(request: UiRuleExplainRequest): Promise<UiRuleExplanation>;
 }
 
 export const serverApi: EditApi = {
   preview: (draft) => previewConnection(draft),
   save: (token) => saveConnection(token),
   testDraft: (draft) => testConnectionDraft(draft),
+  explain: (request) => explainGitRule(request),
 };
 
 /** A review: running, or the preview of the draft whose key it holds, or why none came. */

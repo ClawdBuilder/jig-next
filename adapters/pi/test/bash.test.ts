@@ -150,6 +150,26 @@ describe("Jig's bash", () => {
         await pi.emit("session_shutdown", {});
     });
 
+    test("holds the agent's git to the rules of jig.json: a commit message and a protected branch", async () => {
+        const pi = fakePi({
+            jig: { git: { ticketKeys: ["ABC"], protected: ["main"], commitMessage: { startsWith: "ticket" } } },
+        });
+        await pi.emit("session_start", { reason: "startup" });
+        const call = (id: string, command: string) =>
+            pi.emit("tool_call", { toolName: "bash", toolCallId: id, input: { command } });
+        const refused = await call("g1", 'git commit -m "wip"');
+        assert.equal(refused?.block, true);
+        assert.match(
+            String(refused?.reason),
+            /^Jig refuses this commit: a commit message starts with a ticket, such as ABC-123/,
+        );
+        const pushed = await call("g2", "git push origin main");
+        assert.equal(pushed?.block, true);
+        assert.match(String(pushed?.reason), /main is a protected branch/);
+        assert.equal(await call("g3", 'git commit -m "ABC-1 Fix login"'), undefined);
+        await pi.emit("session_shutdown", {});
+    });
+
     test("judges a bash that another extension put in its place as one that leaves the sandbox", async () => {
         const other = { name: "bash", sourceInfo: { path: "/elsewhere/bash.ts", source: "local" } };
         const pi = fakePi({ otherTools: [other] });

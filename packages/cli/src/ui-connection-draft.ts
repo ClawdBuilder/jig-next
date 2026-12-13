@@ -15,6 +15,7 @@ import type { LoadedPolicyConfig } from "@clawdbuilder/jig-policy";
 import type { UiConnectionDraft, UiConnectionKind } from "@clawdbuilder/jig-ui";
 import { holds, removeAt, rewrite, scanObject, setAt, styleOf } from "./json-text.ts";
 import { isRecord, mergedSection } from "./settings.ts";
+import { newGitProblem } from "./ui-connection-git.ts";
 import {
     ACTIONS,
     cardId,
@@ -142,7 +143,8 @@ function valueProblems(values: Record<string, unknown>, kind: UiConnectionKind):
             problems.push(`${where}: is not a name the form can write.`);
             return;
         }
-        const credential = isCredentialPath(path);
+        // The git section holds no credential: a remote that ends in "token" is a name.
+        const credential = kind !== "git" && isCredentialPath(path);
         if (isKeep(value)) {
             if (!credential) problems.push(`${where}: is not a credential, so it has nothing to keep.`);
             return;
@@ -430,7 +432,9 @@ export function applyDraft(
     for (const one of added) if (one.kind === "test") warnings.push(NEW_TEST_WARNING(one.name));
     if (draft.action === "remove") {
         warnings.push(
-            "Every agent that starts from now on loses this connection. A session that is running keeps it until it restarts.",
+            draft.connector === "git"
+                ? "Agents that start from now on are no longer held to your own git rules, such as commit messages and protected branches. A session that is running keeps them until it restarts."
+                : "Every agent that starts from now on loses this connection. A session that is running keeps it until it restarts.",
         );
     }
 
@@ -469,6 +473,12 @@ export function applyDraft(
         }
         const shapeProblem = connectionShapeProblem(draft, after, loc, jig);
         if (shapeProblem !== undefined) return failed(shapeProblem);
+        // The git section is read by the hook that enforces it, so what is saved must be something it can read.
+        const gitProblem =
+            draft.connector === "git"
+                ? newGitProblem(getIn(own, loc), getIn(after, loc), jig.sectionDefaults.git)
+                : undefined;
+        if (gitProblem !== undefined) return failed(gitProblem);
     }
     for (const one of added) {
         setIn(after, ["environments", one.name], { kind: one.kind });
@@ -521,7 +531,7 @@ function requiredPresent(draft: UiConnectionDraft): boolean {
     const has = (key: string): boolean => draft.values[key] !== undefined && draft.values[key] !== null;
     if (draft.connector === "jira") return has("site") && has("auth");
     if (draft.connector === "mongo") return has("connection");
-    return has("backend");
+    return draft.connector === "git" || has("backend");
 }
 
 const requiredWords = (kind: UiConnectionKind): string =>

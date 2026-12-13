@@ -24,8 +24,11 @@ can register. It knows no agent. See [README](README.md) for usage and configura
 ## Settings (`jig.json`)
 
 The `git` section, the same one jig-git reads, so every key of it is accepted. These tools read `base`, `prTitle`,
-`prTemplate`, `cloneHost`, `forges` and `accounts` (an ordered map, `first`). An invalid section is not used at all, and the
-host reports why.
+`prTemplate`, `cloneHost`, `forges` and `accounts` (an ordered map, `first`). `ticketKeys`, `protected`, `branchName` and
+`commitMessage` are checked here (`validateGitSection` asks the policy package's `gitSectionProblems`, the one reading of a
+rule, which the hook, `jig doctor` and the workbench use too) and enforced by Jig's hook on the agent's shell, not by these
+tools. `prTitle` is a template or a custom pattern (`GitSettings.prTitle` is a compiled `GitRule`); a title that breaks it is
+refused with the rule in words (`pr-template.ts`). An invalid section is not used at all, and the host reports why.
 
 ## Layout
 
