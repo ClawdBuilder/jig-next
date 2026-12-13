@@ -28,7 +28,7 @@ written correctly, no agent could be chosen, or setup had no terminal and no `--
 | `lens` | records as `table`, `json`, `jsonl` or `otel`; `--run <id>` for one run's | `commands/lens.ts`, `records-read.ts`, `otel.ts` |
 | `skills sync` | `AgentAdapter.syncSkills` | `commands/skills.ts` |
 | `pin` | list, `--check`, `--accept` upstream tool pins | `commands/pin.ts` |
-| `ui` | the local browser workbench ([jig-ui](../ui/EGM.md)) until SIGINT, SIGTERM or `signal`; it reads, and writes only the person's own `jig.json` for a change they reviewed; with a daemon running, a fresh address from it, and the command ends (`--standalone` starts its own) | `commands/ui.ts`, `ui-attach.ts`, `ui-source.ts`, `ui-connection-test.ts`, `ui-connections.ts`, `ui-connection-form.ts`, `ui-connection-draft.ts`, `ui-connection-save.ts`, `ui-connection-shape.ts`, `ui-connection-diff.ts`, `json-text.ts`, `ui-trace.ts`, `workflow-read.ts` |
+| `ui` | the local browser workbench ([jig-ui](../ui/EGM.md)) until SIGINT, SIGTERM or `signal`; it reads, and writes only the person's own `jig.json` for a change they reviewed; with a daemon running, a fresh address from it, and the command ends (`--standalone` starts its own) | `commands/ui.ts`, `ui-attach.ts`, `ui-source.ts`, `ui-connection-test.ts`, `ui-connections.ts`, `ui-connection-form.ts`, `ui-connection-draft.ts`, `ui-connection-save.ts`, `ui-connection-shape.ts`, `ui-connection-git.ts`, `ui-connection-diff.ts`, `json-text.ts`, `ui-trace.ts`, `workflow-read.ts` |
 | `serve` | the [daemon](../daemon/EGM.md) in the foreground until SIGINT, SIGTERM, SIGHUP or `signal`; with `--daemon-child`, as `daemon start`'s child: ready or failed over IPC, SIGHUP ignored | `commands/serve.ts` |
 | `daemon` | `start`, `stop [--force]`, `restart`, `status` of the daemon in the background | `commands/daemon.ts`, `commands/daemon-start.ts`, `daemon-report.ts` |
 | `work` | asks the daemon to start an agent on a ticket in a checkout (`runs.start`), with Claude Code's profile from `--claude-config-dir`, else `agents.claude-code.configDir`, else `CLAUDE_CONFIG_DIR`, else `~/.claude` (printed); waits up to 30 s for it to run governed | `commands/work.ts`, `runs-client.ts` |
@@ -67,6 +67,11 @@ through `rulesOf`; `mergedSection` uses it for the page's values and for what a 
 built-in connectors (`BUILT_INS`: name, package, description, when its skill is on) and finds each one's skill folder
 through the package's `./skills/*` export (`builtInSkillDir`), resolving and never loading it. `CliOptions.resolvePackageFile`
 replaces Node's resolver there, for a test.
+**The git rules** have a part of their own, `ui-connection-git.ts`: `gitViewOf` says the section in words for the Git page (each
+rule's sentence and examples, the lists, the accounts in the order they are tried, with their origin and lock), `explainRequest`
+answers the form while a rule is typed (the value and a name are checked and size-limited; the words are the policy package's),
+and `newGitProblem` is the one check a save adds for git: only a problem the change *brings* stops it, through the policy
+package's `gitSectionProblems`. `doctor` reports the rules it cannot read (`gitRuleLines`).
 
 **Agents.** `defaultAdapters(options)` gives [Claude Code](../../adapters/claude-code/EGM.md) (`claude-code`) and
 [Pi](../../adapters/pi/EGM.md) (`pi`), in that order, sharing `env`, `home`, `now` and `runProgram` (which is told which
@@ -212,5 +217,7 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
   also tests a connection through the bundled gateway)
 - Run: `node --test packages/cli/test/ui-connection-test.test.ts` (the id mapping, the child process and its failures, with a
   stand-in program)
+- Run: `node --test packages/cli/test/ui-connection-git.test.ts` (the page's words for the git section, the explain request, a draft and a save of the
+  git rules with the locks)
 - Run: `node --test packages/cli/test/ui-connection-draft.test.ts packages/cli/test/ui-connection-save.test.ts packages/cli/test/json-text.test.ts packages/cli/test/ui-connection-diff.test.ts packages/cli/test/settings-records.test.ts`
   (what a draft may hold and do, the edit of a file's text, the review, the single-use token, the history copy, the record, and a draft test with a stand-in program)

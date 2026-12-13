@@ -1,6 +1,6 @@
 // The shapes the Connections pages are drawn from, and the small helpers the builders share. A connection is turned from the
 // server's rows of values into a ConnectionCard by connection-builders.ts and connection-cards.ts; nothing here knows React.
-import type { UiConnectionSection, UiEnvironment, UiSecretState, UiSettingValue } from "../../src/types.ts";
+import type { UiConnectionSection, UiEnvironment, UiGitView, UiSecretState, UiSettingValue } from "../../src/types.ts";
 import type { Mark } from "./components/Icon.tsx";
 import { settingText, labelOf } from "./connection-labels.ts";
 import type { EnvironmentView } from "./connection-labels.ts";
@@ -93,6 +93,8 @@ export interface ConnectionCard {
     errors: string[];
     /** What the server says it left out. */
     cut: string[];
+    /** The git section's rules, lists and accounts said in words, for the Git connection; none for any other. */
+    git?: UiGitView;
   };
 }
 

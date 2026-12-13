@@ -50,7 +50,7 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
   const [version, setVersion] = useState<string | undefined>();
   const [lookAgain, setLookAgain] = useState(0);
   // What this workbench can do with connections besides showing them; `/api/meta` says, and nothing is offered before it has.
-  const [capabilities, setCapabilities] = useState<ConnectionCapabilities>({ edit: false, testDraft: false });
+  const [capabilities, setCapabilities] = useState<ConnectionCapabilities>({ edit: false, testDraft: false, explain: false });
   // The last save of a connection, said at the top of the Connections pages until it is dismissed.
   const [saved, setSaved] = useState<UiConnectionSaved | undefined>();
   const overview = useJson<UiOverview>("/api/overview", revisions.tickets + revisions.trace + revisions.status);
@@ -70,7 +70,11 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
     getJson<{ version: string; connections?: Partial<ConnectionCapabilities> }>("/api/meta", controller.signal).then(
       (meta) => {
         setVersion(meta.version);
-        setCapabilities({ edit: meta.connections?.edit === true, testDraft: meta.connections?.testDraft === true });
+        setCapabilities({
+          edit: meta.connections?.edit === true,
+          testDraft: meta.connections?.testDraft === true,
+          explain: meta.connections?.explain === true,
+        });
       },
       () => undefined,
     );
@@ -105,7 +109,14 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
     setLookAgain((n) => n + 1);
   }, []);
   const editing = capabilities.edit
-    ? { canTestDraft: capabilities.testDraft, testsBusy: connectionTests.busy, saved, onSaved: saveDone, onDismiss: () => setSaved(undefined) }
+    ? {
+        canTestDraft: capabilities.testDraft,
+        canExplain: capabilities.explain,
+        testsBusy: connectionTests.busy,
+        saved,
+        onSaved: saveDone,
+        onDismiss: () => setSaved(undefined),
+      }
     : undefined;
   useEffect(() => {
     document.title = pageTitle(waiting.length);

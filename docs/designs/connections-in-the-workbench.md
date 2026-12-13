@@ -338,7 +338,8 @@ Answers, as the owner decided them for Phase C on 2026-12-12:
 
 What Phase C does, and where it stops, so a hand edit is never a surprise:
 
-- **Scope.** Add, edit and remove for the Jira site, each Mongo environment and the log store. A removal takes out only
+- **Scope.** Add, edit and remove for the Jira site, each Mongo environment and the log store, and, since the git rules
+  (the last section below), the `git` section. A removal takes out only
   what the person's own file defines; a connection only a company file gives cannot be removed here, but it can be
   edited (next point).
 - **A connection the company gives is edited as what is in effect.** The form opens on the connection as it works now:
@@ -390,3 +391,37 @@ What Phase C does, and where it stops, so a hand edit is never a surprise:
 - **A symlinked `jig.json`** is refused, as is a file that is not the user's own, not a plain file, or over 1 MiB.
 - **One form read** is added to the routes, `GET /api/connections/form`, so the page gets the person's values, the
   company's, the locks, the environments and the backends that are on in one answer.
+
+## As built (the git rules)
+
+The `git` section is the fourth thing with a form. It has no credential, nothing to test, and a part nobody else has:
+rules written as templates, which the page cannot read, because the web bundle holds no policy code.
+
+- **Scope.** The form covers `base`, `protected`, `ticketKeys`, `branchName`, `commitMessage`, `prTitle` and `accounts`. It
+  leaves `forges`, `cloneHost`, `prTemplate` and the watch keys for a hand edit and never sends them. It goes through
+  the same guards, review, token, save, splice, history copy, locks and `settings` record as the others; `git` is a kind
+  the draft route accepts (`connector=git`, a card `id` of `git`), and a locked key is read-only in the form and left out
+  of the draft. A company's `accounts` stay the company's: the form edits yours and shows theirs beneath. Like the
+  others, it opens on what is in effect and writes only what changed, so a rule a company gives keeps following it. A
+  rule is laid over the company's key by key, a list replaces the company's list, and what only a company gives cannot
+  be left out from here (the same "Your company sets this" refusal).
+- **Words come from the server, and only from the policy package.** What a rule means, its examples and what is wrong
+  with it are said by `explainGitRule` in `packages/policy`, the code the hook, the connector and `jig doctor` use, so
+  the sentence on the page is the rule that is enforced. Two surfaces use it. The status carries `connections.git`: each
+  rule's sentence, examples and (for a custom pattern) its expression, the lists and the accounts in order. And a
+  form types a rule while the server answers: `POST /api/connections/explain-git` (advertised as `connections.explain`
+  in `/api/meta`) takes a rule, the ticket keys and optionally a name to try, and returns the sentence, 2 to 3 names
+  that pass, 1 to 2 that fail, which format cannot be read and how the name fared. The live examples are
+  therefore **server-computed**, not computed in the browser: the policy package may not be bundled into the page, and
+  a second copy of the compiler in the page would be a second reading of the rule. The route reads, writes and keeps
+  nothing; it shares the other POST routes' guards (exact Origin, session token, capability, JSON body), caps a request
+  at 6000 characters of rule and a tried text at 300, and a workbench without the route (an older jig, an embedder) shows
+  the form without examples and says so; the review still checks the rule.
+- **What the form checks itself.** Only what needs no policy: that a base branch, a protected name, a ticket key and a
+  remote look like one, that a pattern is a regular expression, that nothing is listed twice. The server checks the whole
+  at review, with the same `gitSectionProblems` that `jig doctor` and the connector use, and only a problem the change
+  *brings* blocks it: a rule that was already broken does not stop a person fixing the base branch.
+- **The words for the Git page** are in the status, so an older jig that does not send them still shows the values in
+  the list as before.
+- **Enforcement is not in the page.** The rules apply to an agent's shell commands in the hook
+  (`packages/policy/src/git-enforce.ts`); see [Git rules](../configuration.md#git-rules).

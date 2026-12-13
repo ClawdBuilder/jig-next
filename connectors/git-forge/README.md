@@ -19,7 +19,7 @@ In Claude Code the tools are built into the plugin's gateway as `mcp__plugin_jig
 | Action | Effect | Notes |
 | --- | --- | --- |
 | `view`, `list`, `comments` | read | Run at once |
-| `create` | write | Checks that the branch is pushed at its tip and is not the base, and that the title matches `git.prTitle` when set |
+| `create` | write | Checks that the branch is pushed at its tip and is not the base, and that the title follows `git.prTitle` when set; a refusal says the rule in words |
 | `edit`, `ready` | write | |
 | `comment`, `reply`, `resolve` | write | |
 | `review` | write | Comments or requests changes. **Never approves** |
@@ -41,7 +41,8 @@ Both tools take `dir`, the absolute path of the repository, when it is not the f
 ```json
 "git": {
   "base": "main",
-  "prTitle": "^[A-Z]+-\\d+ .+",
+  "ticketKeys": ["ABC", "XYZ"],
+  "prTitle": { "startsWith": "ticket" },
   "prTemplate": "~/templates/pull-request.md",
   "cloneHost": "github.com",
   "forges": {
@@ -58,16 +59,35 @@ Both tools take `dir`, the absolute path of the repository, when it is not the f
 | Key | Meaning |
 | --- | --- |
 | `base` | The default base branch for `pr create` |
-| `prTitle` | A regular expression every pull request title must match |
+| `ticketKeys` | The project keys a ticket may start with (`["ABC", "XYZ"]`). With none, any capital-letter key counts |
+| `prTitle` | The rule every pull request title must follow: a template (`{ "startsWith": "ticket" }`) or a custom pattern, a regular expression as text |
 | `prTemplate` | A Markdown file for the body template. Without it, a template in the repository is used, which must resolve inside the repository |
 | `cloneHost` | The host a bare `owner/name` refers to. Default `github.com` |
 | `forges` | Hosts other than `github.com` and `gitlab.com`: `"github"`, `"gitlab"`, or `{ "forge", "host" }` for an SSH alias of a real host |
 | `accounts` | Which `gh` account a remote is used with (below) |
 
-The section is shared with other git tooling, so these keys are also accepted and checked, though `pr` and
-`release` do not act on them: `protected` (branch names, `*` for any characters), `commitMessage` and
-`branchName` (regular expressions), `watchComments` (`"after-create"` or `"off"`) and `watchBots`. An unknown
-key, or a bad value, makes the whole section unused, and the tool says why.
+The section is shared with other git tooling, so these keys are also accepted and checked: `protected` (branch names,
+`*` for any characters), `branchName` and `commitMessage` (rules, as `prTitle` is) and `watchComments` (`"after-create"` or
+`"off"`) and `watchBots`. `pr` and `release` act only on `prTitle`; **Jig's hook enforces `protected`, `branchName` and
+`commitMessage` on the agent's shell** (see [Git rules](../../docs/configuration.md#git-rules)), so what is written here
+is what the Git page of the workbench shows and edits. An unknown key, or a bad value, makes the whole section unused, and
+the tool says why.
+
+### Rules: `branchName`, `commitMessage`, `prTitle`
+
+A rule is a **template** that Jig compiles to a regular expression, or a **custom pattern**: a plain string that is a
+regular expression. Templates are read the same way by the tool, the hook, `jig doctor` and the workbench, so each rule
+can be said as a sentence with names that fit and names that do not:
+
+```json
+"branchName": { "formats": ["feature/{ticket}[-{word}]", "INTEG_{ticket}[-{number}]..."] },
+"commitMessage": { "startsWith": "ticket", "forbid": ["Co-authored-by"] },
+"prTitle": { "startsWith": "ticket" }
+```
+
+A format is text with `{ticket}`, `{number}`, `{word}` and `{words}`; `[ ... ]` is optional and `[ ... ]...` may repeat;
+`forbid` text is refused anywhere in a message, in any case. The full grammar, what the hook refuses and when, and how
+the rules layer are in [Git rules](../../docs/configuration.md#git-rules).
 
 ### `git.accounts`
 

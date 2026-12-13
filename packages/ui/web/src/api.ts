@@ -10,6 +10,8 @@ import type {
   UiConnectionPreview,
   UiConnectionSaved,
   UiConnectionTest,
+  UiRuleExplainRequest,
+  UiRuleExplanation,
   UiSection,
 } from "../../src/types.ts";
 
@@ -136,6 +138,8 @@ export interface ConnectionCapabilities {
   edit: boolean;
   /** Whether a draft that is not saved can be tested. */
   testDraft: boolean;
+  /** Whether a git rule can be explained while it is typed (its sentence and examples come from the server). */
+  explain: boolean;
 }
 
 /** The path that opens the form of a card (`id`), or of a new connection of a kind (`connector`). */
@@ -162,6 +166,14 @@ export function saveConnection(token: string, signal?: AbortSignal): Promise<UiC
 /** Tests a draft that is not saved, like `testConnectionById` tests a saved connection. Nothing is written. */
 export function testConnectionDraft(draft: UiConnectionDraft, signal?: AbortSignal): Promise<UiConnectionTest> {
   return postJson<UiConnectionTest>("/api/connections/test-draft", { draft }, signal);
+}
+
+/**
+ * Says a git rule in words: its sentence, the names that pass and those that do not, what is wrong with it, and how a name
+ * tried against it fares. It reads and writes nothing. Rejects with an `ApiError`: 404 (this workbench cannot), 400, 401.
+ */
+export function explainGitRule(request: UiRuleExplainRequest, signal?: AbortSignal): Promise<UiRuleExplanation> {
+  return postJson<UiRuleExplanation>("/api/connections/explain-git", { request }, signal);
 }
 
 /** The questions that wait for the person here, and how many passkeys are registered. A 404 means this host has no approvals. */

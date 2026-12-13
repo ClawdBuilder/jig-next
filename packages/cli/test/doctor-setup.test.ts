@@ -108,6 +108,35 @@ describe("doctor", () => {
         assert.equal(found.code, 1);
     });
 
+    test("says which git rules are enforced, and names each one that cannot be read", async () => {
+        const m = machine();
+        assert.deepEqual((await doctor(m)).labelled("Git rules"), []);
+        m.settings({
+            git: {
+                ticketKeys: ["ABC"],
+                protected: ["main", "release/*"],
+                branchName: { formats: ["feature/{ticket}"] },
+                commitMessage: { startsWith: "ticket" },
+            },
+        });
+        const fine = (await doctor(m)).labelled("Git rules");
+        assert.deepEqual(fine, [
+            {
+                status: "ok",
+                label: "Git rules",
+                detail: "enforced for agents: branch names, commit messages, 2 protected branches",
+            },
+        ]);
+        m.settings({ git: { branchName: { formats: ["feature/{tikcet}"] }, commitMessage: { startsWith: "word" } } });
+        const broken = await doctor(m);
+        const lines = broken.labelled("Git rules");
+        assert.equal(lines.length, 2);
+        assert.ok(lines.every((line) => line.status === "error" && /jig\.json/.test(line.fix ?? "")));
+        assert.match(lines.map((line) => line.detail).join("\n"), /git\.branchName\.formats\[0\].*{tikcet}/);
+        assert.match(lines.map((line) => line.detail).join("\n"), /git\.commitMessage/);
+        assert.equal(broken.code, 1);
+    });
+
     test("warns about a JIG_CONDITION that records would drop", async () => {
         const m = machine();
         m.env.JIG_CONDITION = "has spaces";

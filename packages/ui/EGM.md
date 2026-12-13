@@ -47,8 +47,10 @@ Routes (`server.ts`): `GET /` and the page's files (unknown extension-less paths
 409, 413, 415), `POST /api/connections/test` (200 with the `UiConnectionTest`; 400, 401, 403, 404 when the source has
 no `testConnection`, 409 while another test runs, 413, 415, 500), and, when the source has the methods,
 `GET /api/connections/form?id=|connector=&environment=`, `POST /api/connections/preview`, `POST /api/connections/save` and
-`POST /api/connections/test-draft` (`connections-api.ts`, one class, `ConnectionsApi`, for all five connection routes).
-`GET /api/meta` also says which of them exist (`connections: { edit, testDraft }`).
+`POST /api/connections/test-draft` and `POST /api/connections/explain-git` (a git rule said in words while it is typed; the
+source's `explainGitRule`; reads and writes nothing; 404 when the source has none) (`connections-api.ts`, one class,
+`ConnectionsApi`, for all six connection routes; `git` is a kind the form routes accept, with no secrets and no test).
+`GET /api/meta` also says which of them exist (`connections: { edit, testDraft, explain }`).
 
 The rest: `auth.ts` (boot and session tokens), `events.ts` (the poll-driven stream, with an "approvals" section polled
 about once a second), `http.ts` (headers, JSON, static files), **`approvals.ts`** (`Approvals`: `claim(origin)`,
@@ -128,6 +130,6 @@ size capped. The folders must be plain (not links) and private.
 ## Verification
 
 - `node --test packages/ui/test/*.test.ts` (server security, the approvals channel and its routes, the connection test
-  route, the confined reader, the `web/dist` parity check)
+  and explain routes, the confined reader, the `web/dist` parity check)
 - `npm --prefix packages/ui/web run check` and `npm --prefix packages/ui/web test`
 - `node --test packages/cli/test/ui.test.ts` (`jig ui` end to end, and its module audit)

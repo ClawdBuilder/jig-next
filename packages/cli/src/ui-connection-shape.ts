@@ -7,7 +7,7 @@ import type { UiConnectionKind } from "@clawdbuilder/jig-ui";
 import { isRecord, isSecretReference } from "./settings.ts";
 import { looksLikeCredential } from "./ui-connections.ts";
 
-export const KINDS: readonly UiConnectionKind[] = ["jira", "mongo", "logs"];
+export const KINDS: readonly UiConnectionKind[] = ["jira", "mongo", "logs", "git"];
 export const ACTIONS = ["add", "edit", "remove"] as const;
 
 /** A Jig environment's name, as the Mongo and Jira sections write one. */
@@ -32,18 +32,19 @@ export const VALUE_KEYS: Readonly<Record<UiConnectionKind, readonly string[]>> =
     jira: ["site", "environment", "auth"],
     mongo: ["connection", "access"],
     logs: ["backend", "environments"],
+    git: ["base", "protected", "ticketKeys", "branchName", "commitMessage", "prTitle", "accounts"],
 };
 
 /** The key of `jig.json` that a connector reads. */
 export const sectionOf = (kind: UiConnectionKind): string => kind;
 
-/** The id of a connection's card: `jira`, `logs`, `mongo:<environment>`. */
+/** The id of a connection's card: `jira`, `logs`, `git`, `mongo:<environment>`. */
 export const cardId = (kind: UiConnectionKind, environment?: string): string =>
     kind === "mongo" ? `mongo:${environment ?? ""}` : kind;
 
 /** The kind and environment a card id names, or undefined when it is not one a form covers. */
 export function parseCardId(id: string): { kind: UiConnectionKind; environment?: string } | undefined {
-    if (id === "jira" || id === "logs") return { kind: id };
+    if (id === "jira" || id === "logs" || id === "git") return { kind: id };
     const mongo = /^mongo:([A-Za-z][A-Za-z0-9_-]{0,39})$/.exec(id);
     return mongo === null ? undefined : { kind: "mongo", environment: mongo[1] as string };
 }
@@ -57,6 +58,7 @@ export function sectionPaths(kind: UiConnectionKind, environment?: string): Reco
         return { connection: ["connections", environment ?? ""], access: ["access", environment ?? ""] };
     }
     if (kind === "jira") return { site: ["site"], environment: ["environment"], auth: ["auth"] };
+    if (kind === "git") return Object.fromEntries(VALUE_KEYS.git.map((key) => [key, [key]]));
     return { backend: ["backend"], environments: ["environments"] };
 }
 

@@ -1,11 +1,13 @@
 // The `git` section of jig.json: what it may hold, how it is checked, and the defaults that fill the gaps. The section is
 // shared with other Jig git tooling, so every key it may hold is accepted here, also those these two tools do not read.
 // With errors Jig hands out no section, and the tools run on the defaults, so a typo never leaves one half configured.
+// The rules that name things (branchName, commitMessage, prTitle, ticketKeys, protected) are read by the policy package.
 import type { JigApi } from "@clawdbuilder/jig-protocol";
-import { isObject, validateAccounts } from "@clawdbuilder/jig-runtime";
+import { gitSectionProblems, readGitRules } from "@clawdbuilder/jig-policy";
+import type { GitRule } from "@clawdbuilder/jig-policy";
+import { isObject } from "@clawdbuilder/jig-runtime";
 import type { AccountMap } from "@clawdbuilder/jig-runtime";
 import { unknownField } from "./kit.ts";
-import { checkBranch } from "./names.ts";
 
 /** The kinds of forge the tools can talk to: GitHub through `gh`, GitLab through `glab`. */
 export type Forge = "github" | "gitlab";
@@ -16,7 +18,8 @@ export type ForgeEntry = Forge | { forge: Forge; host?: string };
 /** The settings `pr` and `release` read. */
 export interface GitSettings {
     base?: string;
-    prTitle?: string;
+    /** The rule for a pull request title, compiled: a template or a custom pattern (see the policy package's git rules). */
+    prTitle?: GitRule;
     prTemplate?: string;
     cloneHost: string;
     /** Hosts that are not github.com or gitlab.com, and the forge each one is. */
@@ -30,6 +33,7 @@ const DEFAULT_CLONE_HOST = "github.com";
 const TOP = [
     "base",
     "protected",
+    "ticketKeys",
     "commitMessage",
     "branchName",
     "prTitle",
@@ -42,24 +46,11 @@ const TOP = [
 ];
 /** Settings that moved to another section, and where they are now. */
 const MOVED: Readonly<Record<string, string>> = { watch: "ops.watch", artifacts: "ops.artifacts" };
-const BRANCH_PATTERN = /^[A-Za-z0-9._/*-]+$/;
 const HOST = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 const isHost = (value: unknown): value is string =>
     typeof value === "string" && HOST.test(value) && value.length <= 100;
 const isForge = (value: unknown): value is Forge => value === "github" || value === "gitlab";
-
-function checkRegExp(value: unknown, key: string, errors: string[]): void {
-    if (typeof value !== "string" || value === "") {
-        errors.push(`${key} must be a non-empty regular expression`);
-        return;
-    }
-    try {
-        new RegExp(value);
-    } catch (error) {
-        errors.push(`${key} is not a valid regular expression: ${(error as Error).message}`);
-    }
-}
 
 /** A word, or `{ forge, host? }` where `host` is a bare host name, since it is put in a command line. */
 function validForgeEntry(entry: unknown): boolean {
@@ -72,21 +63,6 @@ function validForgeEntry(entry: unknown): boolean {
 const validForges = (value: unknown): boolean =>
     isObject(value) && Object.entries(value).every(([host, entry]) => isHost(host) && validForgeEntry(entry));
 
-function checkBranches(raw: Record<string, unknown>, errors: string[]): void {
-    if (raw.base !== undefined) {
-        try {
-            checkBranch(raw.base);
-        } catch {
-            errors.push("git.base must be a branch name");
-        }
-    }
-    const list = raw.protected;
-    if (list === undefined) return;
-    if (!Array.isArray(list) || list.some((item) => typeof item !== "string" || !BRANCH_PATTERN.test(item))) {
-        errors.push("git.protected must be a list of branch names, where * matches any characters");
-    }
-}
-
 /** The error messages for a `git` section, each naming the key. Empty when the section is fine. */
 export function validateGitSection(raw: unknown): string[] {
     if (!isObject(raw)) return ["git must be an object"];
@@ -95,10 +71,10 @@ export function validateGitSection(raw: unknown): string[] {
         if (Object.hasOwn(MOVED, key)) errors.push(`git.${key} moved to ${MOVED[key]}`);
         else if (!TOP.includes(key)) errors.push(unknownField("git", key, TOP));
     }
-    checkBranches(raw, errors);
-    for (const key of ["commitMessage", "branchName", "prTitle"]) {
-        if (raw[key] !== undefined) checkRegExp(raw[key], `git.${key}`, errors);
-    }
+    // The base branch, the rules (templates or custom patterns), the ticket keys, the protected branches and the accounts are
+    // read by the same code that enforces them and that the workbench edits them with, so what is accepted here is what the
+    // hook and the workbench understand.
+    errors.push(...gitSectionProblems(raw));
     if (raw.prTemplate !== undefined && (typeof raw.prTemplate !== "string" || raw.prTemplate === "")) {
         errors.push("git.prTemplate must be the path of a Markdown file");
     }
@@ -111,7 +87,6 @@ export function validateGitSection(raw: unknown): string[] {
     if (raw.watchBots !== undefined && typeof raw.watchBots !== "boolean") {
         errors.push("git.watchBots must be true or false");
     }
-    if (raw.accounts !== undefined) errors.push(...validateAccounts(raw.accounts, "git.accounts"));
     if (raw.forges !== undefined && !validForges(raw.forges)) {
         errors.push(
             'git.forges must map host names to "github" or "gitlab", such as { "gitlab.example.com": "gitlab" }, ' +
@@ -139,9 +114,10 @@ export function settingsFrom(raw: unknown): GitSettings {
     const section: Record<string, unknown> = isObject(raw) && validateGitSection(raw).length === 0 ? raw : {};
     const forges = forgesFrom(section.forges);
     const accounts = section.accounts as AccountMap | undefined;
+    const prTitle = readGitRules(section).rules.prTitle;
     return {
         base: section.base as string | undefined,
-        prTitle: section.prTitle as string | undefined,
+        ...(prTitle === undefined ? {} : { prTitle }),
         prTemplate: section.prTemplate as string | undefined,
         cloneHost: (section.cloneHost as string | undefined) ?? DEFAULT_CLONE_HOST,
         ...(forges === undefined ? {} : { forges }),

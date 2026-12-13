@@ -57,6 +57,20 @@ One entry point, `src/index.ts`, which names every export.
   (`records.ts`: calls, decisions and `settingsRecord` for a change of `jig.json` from the workbench; every line's header takes `runId` from `$JIG_RUN_ID` and `ticket` from `$JIG_TICKET` (canonical; a
   ticket the caller names wins), `parentSession` and `agentRole` from `$JIG_PARENT_SESSION` and `$JIG_AGENT_ROLE`, each
   only when it has its shape; `runIdOf` and `ticketOf` read the first two), renamed actions (`action-names.ts`).
+- **Git rules** (the `git` section's naming and protection rules, pure): `git-templates.ts` parses a template (`{ticket}`
+  `{number}` `{word}` `{words}`, `[ ]`, `...`) and compiles it to a `RegExp`, says it in a sentence (`describeFormat`) and makes
+  names that pass and names that fail (`sampleName`); `git-rules.ts` reads the section (`readGitRules`: a template object or a custom
+  pattern string for `branchName`, `commitMessage` and `prTitle`, plus `ticketKeys` and `protected`, with the problems by key
+  and never a silent pass), `ruleAllows`/`ruleRefusal`/`ruleBreach` judge a text and say why in words, `explainGitRule` is what the
+  workbench shows while a rule is typed, `gitRuleProblems` and `gitSectionProblems` are what `jig doctor`, the connector and
+  a save check, and `layerSection` lays a company's section under yours as the runtime does; `git-accounts.ts`
+  (`validateAccounts`, moved from the runtime so the CLI can use it). **Enforcement** is `git-enforce.ts`
+  (`checkGitRules(op, ctx)`, run by `evaluateOperation` after the workflow hold as a gate, `PolicyEvaluation.gitRule`):
+  `shell-walk.ts` (`walkShell`: `cd`, `pushd`, `git -C`, `sh -c` and heredoc-aware substitutions, shared with the workflow
+  holds), `git-commands.ts` (a tokenizer that knows what the shell fills in, and the intent of each git command: commit,
+  create, delete, rename, switch, push, advance) and `git-files.ts` (a repository's `HEAD`, refs and worktree links read
+  from git's own files). It judges only an agent's shell commands, asks where a message or name cannot be seen, and
+  never throws.
 - **Git settings** (`git-settings.ts`): `isDangerousGitSetting` and `refusalFromList`, the one list of repository git
   settings that run a program or redirect a remote. Pure; the runtime and the daemon read the configuration and ask.
 
@@ -91,7 +105,8 @@ One entry point, `src/index.ts`, which names every export.
 ## Side Effects
 
 - Reads `jig.json` and the files it extends; reads folder entries and links to match paths; reads the workflow holds
-  file and, for a hold met at a commit, the repository's `HEAD` and refs.
+  file and, for a hold met at a commit, the repository's `HEAD` and refs; for the git rules, the repository's `HEAD`, refs,
+  worktree links and a `-F` message file inside the repository (small files only).
 - Writes only when a caller asks: the private file helpers, `writeRecord` and `cleanupRecords`.
 - No network, no child process.
 

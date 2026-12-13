@@ -128,17 +128,17 @@ describe("who may change connections", () => {
         }
         assert.equal((await ask(port, { path: "/api/connections/form?id=jira", headers: bearer(token) })).status, 404);
         const meta = await ask(port, { path: "/api/meta", headers: bearer(token) });
-        assert.deepEqual(meta.json().connections, { edit: false, testDraft: false });
+        assert.deepEqual(meta.json().connections, { edit: false, testDraft: false, explain: false });
     });
 
     test("says in /api/meta what the source can do", async () => {
         const full = await startedWith({ source: editing().source });
         const all = await ask(full.port, { path: "/api/meta", headers: bearer(full.token) });
-        assert.deepEqual(all.json().connections, { edit: true, testDraft: true });
+        assert.deepEqual(all.json().connections, { edit: true, testDraft: true, explain: false });
         const { connectionForm: _form, ...noForm } = editing().source;
         const partial = await startedWith({ source: noForm as UiSource });
         const some = await ask(partial.port, { path: "/api/meta", headers: bearer(partial.token) });
-        assert.deepEqual(some.json().connections, { edit: false, testDraft: true });
+        assert.deepEqual(some.json().connections, { edit: false, testDraft: true, explain: false });
     });
 
     test("is by POST only: the other methods are 405 with Allow: POST", async () => {
@@ -278,7 +278,14 @@ describe("GET /api/connections/form", () => {
         assert.equal(one.status, 200);
         assert.deepEqual(one.json(), FORM);
         assert.equal((await form(port, token, "connector=logs")).status, 200);
-        assert.deepEqual(asked.forms, [{ id: "mongo:staging" }, { connector: "logs" }]);
+        assert.equal((await form(port, token, "id=git")).status, 200);
+        assert.equal((await form(port, token, "connector=git")).status, 200);
+        assert.deepEqual(asked.forms, [
+            { id: "mongo:staging" },
+            { connector: "logs" },
+            { id: "git" },
+            { connector: "git" },
+        ]);
     });
 
     test("wants one thing, of the shape a card has or a kind the page has a form for", async () => {
@@ -289,7 +296,7 @@ describe("GET /api/connections/form", () => {
             "id=",
             "id=Jira",
             "id=mongo:../x",
-            "connector=git",
+            "connector=workflow",
             "connector=",
             "id=jira&connector=jira",
             "id=a%20b",

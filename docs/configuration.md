@@ -328,6 +328,88 @@ jig pin db --accept     # start the server and pin its tools as they are now
 Review a change before you accept it. Changing `readTools` or `writeTools` needs a new pin too. A pin covers what a
 tool says, never what it does. `--check` and `--accept` run the server's command with its secrets, as the gateway does.
 
+## Git rules
+
+The `git` section can say how an agent names a branch, words a commit message and titles a pull request, and which
+branches it may not change. A rule is written as a **template**: a few readable words that Jig turns into a regular
+expression itself, so the same rule is shown on the Git page of the workbench in a sentence, with names that fit and
+names that do not, and can be edited there. The reference for the connector's other keys is
+[connectors/git-forge](../connectors/git-forge/README.md).
+
+```json
+"git": {
+  "ticketKeys": ["ABC", "XYZ"],
+  "protected": ["main", "release/*"],
+  "branchName": { "formats": ["feature/{ticket}[-{word}]", "INTEG_{ticket}[-{number}]..."] },
+  "commitMessage": { "startsWith": "ticket", "forbid": ["Co-authored-by"] },
+  "prTitle": { "startsWith": "ticket" }
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `ticketKeys` | The project keys a ticket may start with, such as `["ABC", "XYZ"]`: capital letters and digits, starting with a letter. With none, any capital-letter key counts (`ABC-123`) |
+| `protected` | Branch names an agent may not change, `*` for any characters (`release/*`) |
+| `branchName` | `{ "formats": [...] }`: a branch name must match one of the formats (up to 10, 200 characters each) |
+| `commitMessage` | `{ "startsWith": "ticket", "forbid": [...] }`: what a message must start with, and text it must not contain anywhere, in any case (up to 10) |
+| `prTitle` | `{ "startsWith": "ticket" }`: what a pull request title must start with |
+
+**Formats.** A branch format is plain text with these parts. Everything else is the text itself (letters, digits and
+`. _ / + # = @ , -`), so a name must match whole.
+
+| Part | Matches |
+| --- | --- |
+| `{ticket}` | A ticket: a key of `ticketKeys`, a dash and digits (`ABC-123`) |
+| `{number}` | Digits |
+| `{word}` | Letters and digits |
+| `{words}` | Letters, digits and dashes |
+| `[ ... ]` | An optional part |
+| `[ ... ]...` | An optional part that may repeat. It starts with a separator (`-`, `_`, `.` or `/`) and holds only `{number}` or `{word}`, so a name can only be matched one way |
+
+`feature/{ticket}[-{word}]` is `feature/ABC-123` and `feature/ABC-123-login`. `INTEG_{ticket}[-{number}]...` is
+`INTEG_ABC-7` and `INTEG_ABC-7-14-3`. Together, the two formats above, with the keys `ABC` and `XYZ`, are the
+expression `^(?:feature/(?:ABC|XYZ)-\d+(?:-[A-Za-z0-9]+)?|INTEG_(?:ABC|XYZ)-\d+(?:-\d+)*)$`. `"startsWith": "ticket"` is `^(?:ABC|XYZ)-\d+\b`, and
+`"forbid": ["Co-authored-by"]` refuses a message that has that text anywhere, whatever its case.
+
+**A custom pattern.** A rule may also be a plain string, which is a regular expression tested against the whole name,
+message or title (`"prTitle": "^[A-Z]+-\\d+ .+"`). It is called a *custom pattern* and shown as such, with the expression
+folded away and a box to try a name against it. A template is better where it can say the rule, because it can be read
+and shown in a sentence; a custom pattern has no sentence and no examples.
+
+A rule that cannot be read (an unknown placeholder, an unclosed `[`, a bad expression) is a configuration problem:
+`jig doctor` says which key and why, the connector refuses the section, and the hook below refuses the git it would
+have judged, naming the key, rather than letting it through.
+
+Layering follows the other sections: your `protected`, `ticketKeys` and `formats` replace a company's list, a rule
+object is laid over the company's key by key, a string replaces an object, and `null` takes a rule out of what you inherit.
+
+### What Jig enforces
+
+The pull request tool checks `prTitle` and says the rule in words when it refuses. For the agent's **shell**, the
+hook that judges every command also reads the git it asks for, in the folder the command works in (it follows
+`cd`, `git -C`, `sh -c` and `bash -c`, and a worktree has a branch of its own). A rule applies only when the
+section sets it. Your own terminal is never affected: this holds the agent, and it is not a sandbox. A command that is
+a script, an alias or a name built from variables is not read, and where a message or name is not in the command
+(`"$MESSAGE"`, `-F` of a file outside the repository, a standard input) Jig asks, which with no screen is a refusal.
+
+| Command | What is checked |
+| --- | --- |
+| `git commit -m`, `--message`, a here-document message, `-F`/`--file` of a file inside the repository | The whole message against `commitMessage` (paragraphs joined, as git does) |
+| `git commit` with no message of its own (it would open an editor), `--amend`, `-c` | Refused when `commitMessage` is set: give the message with `-m` or `-F` |
+| `git commit --amend --no-edit`, `-C`, `--fixup`, `--squash` | The message is one that exists and was judged when it was made, so it goes |
+| `git checkout -b/-B`, `git switch -c/-C`, `git branch <name>`, `git worktree add -b` (or a new folder's name) | A new branch name against `branchName`. Existing names, lists and deletions are not judged |
+| `git push <remote> <ref>:<name>` | A new name on the remote against `branchName`; a branch pushed as it is is not judged |
+| `git commit` while HEAD is on a protected branch | Refused, whatever the message |
+| `git merge`, `rebase`, `cherry-pick`, `revert`, `am` (and `--continue`) on a protected branch | Refused. `--abort`, `pull` and `fetch` go |
+| `git push` to a protected name (explicit, `HEAD:name`, or the current branch with no branch given), `--force` to one, `--delete` or `:name` of one, `--all`, `--mirror`, a pattern refspec | Refused |
+| `git branch -d/-D/-m/-M/-f` and `checkout -B`, `switch -C` of a protected name | Refused |
+| Reading, `checkout` and `switch` to a protected branch | Fine |
+
+A refusal is one plain sentence with the rule in words and an example, such as *"Jig refuses this commit: a commit
+message starts with a ticket, such as ABC-123 Fix login. A ticket is ABC-123 or XYZ-123. Yours starts with 'wip'."*, and is
+recorded like any other refusal (the record names the gate). Claude Code, OpenCode and the pi extension all get it from
+the same hook; a run that `jig work` starts has it too.
+
 ## `connectors`
 
 Connectors beyond the built-in ones, by any name:

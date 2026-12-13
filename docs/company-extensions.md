@@ -91,6 +91,7 @@ differently, because an object there is one choice, or a list must add up:
 | `jira` | `auth` | The person's replaces the company's whole |
 | `jira` | `privateNames` | Add up, the company's first |
 | `git` | `accounts` | Ordered: the person's patterns are tried before the company's |
+| `git` | `protected`, `ticketKeys`, a rule's `formats` or `forbid` | The person's list replaces the company's; a rule is laid over key by key. A company can [lock](configuration.md#locks) `git.branchName` and the others so a person cannot weaken them |
 | `workflow` | `folders`, `disabled` | Add up, the company's first |
 
 So the company says where things are, and the person says who they are:

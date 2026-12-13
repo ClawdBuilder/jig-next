@@ -22,7 +22,8 @@ function valuesOf(kind: UiConnectionKind, section: unknown, environment: string 
     const values: Record<string, unknown> = {};
     for (const [key, path] of Object.entries(sectionPaths(kind, environment))) {
         const found = getIn(section, path);
-        if (found !== undefined) values[key] = forPage(found, path);
+        // The git section holds no credential, and a remote that ends in "token" is a name, not a secret.
+        if (found !== undefined) values[key] = kind === "git" ? found : forPage(found, path);
     }
     return values;
 }

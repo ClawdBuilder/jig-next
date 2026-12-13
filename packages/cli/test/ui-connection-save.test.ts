@@ -115,8 +115,8 @@ describe("a connection's form", () => {
         const { editor } = setup(null);
         const add = editor.form({ connector: "mongo" });
         assert.deepEqual([add?.exists, add?.own, add?.values, add?.id], [false, false, {}, undefined]);
-        assert.equal(editor.form({ id: "git" })?.connector, undefined);
-        assert.equal(editor.form({ connector: "git" as "jira" }), undefined);
+        assert.equal(editor.form({ id: "workflow" })?.connector, undefined);
+        assert.equal(editor.form({ connector: "workflow" as "jira" }), undefined);
         assert.equal(editor.form({ id: "mongo:" }), undefined);
     });
 

@@ -11,8 +11,9 @@ import { ConnectionPage } from "./ConnectionPage.tsx";
 import type { PageEdit } from "./ConnectionPage.tsx";
 import { ConnectionsView } from "./ConnectionsView.tsx";
 import type { ViewEdit } from "./ConnectionsView.tsx";
-import { Diff, EditorForm, Review, SavedNote } from "./ConnectionEditor.tsx";
-import type { EditorHost } from "./ConnectionEditor.tsx";
+import { EditorForm } from "./ConnectionEditor.tsx";
+import { Diff, Review, SavedNote } from "./ConnectionReview.tsx";
+import type { EditorHost } from "./ConnectionReview.tsx";
 
 const ENVIRONMENTS: UiEnvironment[] = [
   { name: "local", kind: "local", masked: false },
@@ -383,7 +384,7 @@ describe("the note after a save", () => {
 // Where the form is reached from ----------------------------------------------------------------------------------------------
 
 const testsOf = (busy = false): ConnectionTests => ({ states: {}, busy, run: () => undefined });
-const PAGE_EDIT: PageEdit = { canTestDraft: true, saved: undefined, onSaved: () => undefined, onDismiss: () => undefined };
+const PAGE_EDIT: PageEdit = { canTestDraft: true, canExplain: false, saved: undefined, onSaved: () => undefined, onDismiss: () => undefined };
 const VIEW_EDIT: ViewEdit = { ...PAGE_EDIT, testsBusy: false };
 const page = (id: string, edit?: PageEdit): string =>
   renderToStaticMarkup(<ConnectionPage status={loaded(status())} id={id} tests={testsOf()} onBack={() => undefined} {...(edit === undefined ? {} : { edit })} />);
@@ -398,8 +399,8 @@ describe("a connection's page where the workbench can change connections", () =>
     expect(page("jira")).not.toContain(">Edit</button>");
     const other = renderToStaticMarkup(
       <ConnectionPage
-        status={loaded(status({}, [section("git", [row("protectedBranches", vals("", { protectedBranches: "main" }))])]))}
-        id="git"
+        status={loaded(status({}, [section("workflow", [row("ticketsDir", vals("", { ticketsDir: "/srv/tickets" }))])]))}
+        id="workflow"
         tests={testsOf()}
         onBack={() => undefined}
         edit={PAGE_EDIT}

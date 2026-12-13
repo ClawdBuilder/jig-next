@@ -164,14 +164,16 @@ export function guardCall(
     for (const evaluation of allowed) record(settings, session, factsOf(evaluation), "allow", evaluation.finalReason);
 }
 
-/** Whether a judgement refuses for a protected path or a workflow's hold: what a permission question must not pass. */
+/** Whether a judgement refuses for a protected path, a workflow's hold or a git rule: what a permission question must not pass. */
 const protectedOrHeld = (evaluation: PolicyEvaluation): boolean =>
     evaluation.finalDecision !== "allow" &&
-    (evaluation.verdict.floor === "protected-path" || evaluation.workflowHold !== undefined);
+    (evaluation.verdict.floor === "protected-path" ||
+        evaluation.workflowHold !== undefined ||
+        evaluation.gitRule?.decision === "deny");
 
 /**
  * A second look at a permission question, after OpenCode's rules answered it and with the input as OpenCode repaired it.
- * It only tightens: a path that is protected, or a change a workflow holds, is denied whatever OpenCode's rules said.
+ * It only tightens: a path that is protected, or a change a workflow holds or a git rule refuses, is denied whatever OpenCode's rules said.
  * OpenCode's own denial stays.
  */
 export function tightenPermission(settings: GuardSettings, event: PermissionEvaluate, cwd: string): void {

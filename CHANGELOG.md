@@ -74,6 +74,32 @@ Every change that matters to someone using Jig is written here. Versions follow 
 - `jig lens` and `jig otel` read the new `settings` record line, and `jig-gateway --probe` accepts the section a draft holds in
   its request.
 
+### Git rules
+
+- Branch name, commit message and pull request title rules in the `git` section are now written as **templates** that Jig
+  compiles to regular expressions, and read in words. A branch rule is a list of formats such as
+  `feature/{ticket}[-{word}]` (`{ticket}`, `{number}`, `{word}`, `{words}`; `[ ]` optional; `...` after an optional part
+  lets it repeat); a commit message or title rule is `{ "startsWith": "ticket" }`, and a commit message may also
+  `forbid` text anywhere in it, in any case. The new `git.ticketKeys` names the ticket keys (`["ABC", "XYZ"]`). A plain
+  string is still a regular expression and is shown as a **custom pattern**. A rule that cannot be read is a problem
+  that `jig doctor` names, not a silent pass. See [Git rules](docs/configuration.md#git-rules).
+- **Jig now enforces** `git.branchName`, `git.commitMessage` and `git.protected` on an agent's shell commands (before,
+  only `prTitle` and `base` did anything). It follows `cd`, `git -C`, `sh -c` and worktrees and refuses, in a plain
+  sentence with the rule and an example: a commit whose message breaks the rule (`-m`, `-F`, a here-document; one
+  that would open an editor is refused too), a new branch name that breaks it (`checkout -b`, `switch -c`, `branch`,
+  `worktree add -b`, a push to a new name), and, on a protected branch, a commit, a push, a force push, a merge or rebase,
+  a rename, a delete and `push --delete`. Reading and checking out a protected branch is fine. It holds the agent and
+  never your own terminal, and applies only to a rule the section sets.
+- The pull request tool checks the title against the compiled rule and refuses in words.
+- The **Git** connection page shows each rule as a sentence with names that fit and names that do not, the ticket keys as
+  chips, the protected branches as a list and the accounts as a table; a custom pattern shows its expression folded away,
+  and a box tries a name against any rule. Git can now be **edited** in the workbench like the other connections (the same
+  review, save, locks and records): the base branch, protected branches, ticket keys, format lists with the examples as
+  you type (the server says them, so the page never holds the policy code), a commit message's toggle and forbidden
+  lines, a custom pattern, and the accounts. It has no **Test**. The Git card and page now use Git's own logo.
+- `jig-ui` has a new `POST /api/connections/explain-git` (named in `/api/meta` as `connections.explain`) that reads
+  and writes nothing.
+
 ## 0.2.0-beta.1 — 2026-12-11
 
 The first beta on npm: `npm install -g @clawdbuilder/jig-cli@beta`.

@@ -39,6 +39,7 @@ import { messageOf } from "./errors.ts";
 import { connectorReport, mergedSection, sectionParts, upstreamReport } from "./settings.ts";
 import type { UpstreamReport } from "./settings.ts";
 import { createConnectionEditor } from "./ui-connection-save.ts";
+import { explainRequest } from "./ui-connection-git.ts";
 import { testConnection } from "./ui-connection-test.ts";
 import { connectionsOf } from "./ui-connections.ts";
 import { readTrace } from "./ui-trace.ts";
@@ -425,5 +426,6 @@ export function createUiSource(ctx: CliContext, readers: UiReaders): UiSource {
         previewConnection: (draft) => editor.preview(draft),
         saveConnection: (token) => editor.save(token),
         testConnectionDraft: (draft) => editor.testDraft(draft),
+        explainGitRule: (request) => explainRequest(request),
     };
 }

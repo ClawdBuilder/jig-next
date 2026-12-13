@@ -11,11 +11,13 @@
 //     `git -C <dir>` and inside `sh -c`; `pr create` and `release create` are also `gh` and `glab`'s own commands;
 //   - any other `<tool>` or `<tool> <action>`: that tool's calls, by the folder they work on.
 // Where the reading of a command is unsure, such as a folder built from a variable, it errs toward a hold.
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { statSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { Effect, GateVerdict, Operation } from "@clawdbuilder/jig-protocol";
+import { containingRepo, gitDirOf, readSmall } from "./git-files.ts";
 import { coversHome } from "./protected-paths.ts";
-import { commandOf, isShell, joinedLines, MAX_DEPTH, shellText, subcommands, wordsOf } from "./shipped-match.ts";
+import { subcommands } from "./shipped-match.ts";
+import { gitPlace, isInside, pathFrom, realOrResolved, walkShell } from "./shell-walk.ts";
 import { errorMessage, isObject } from "./values.ts";
 
 export const WORKFLOW_HOLDS_FILE = "workflow-holds.json";
@@ -67,10 +69,6 @@ const MAX_HOLDS = 1000;
 /** The words of `calls` that a file tool that writes answers to, and a shell command. */
 const FILE_WRITE = ["write", "edit"];
 const SHELL = "bash";
-/** git's options before the subcommand that take the next word as their value. */
-const GIT_VALUE_FLAGS: ReadonlySet<string> = new Set(["-c", "--namespace", "--config-env", "--super-prefix"]);
-/** git's options that move where it works, alone or with `=`. */
-const GIT_PLACE_FLAGS: ReadonlySet<string> = new Set(["-C", "--work-tree", "--git-dir"]);
 /** The forge commands of `gh` and `glab`, as the tool that does the same. */
 const FORGE_NOUNS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     gh: { pr: "pr", release: "release" },
@@ -166,43 +164,6 @@ export function readWorkflowHolds(stateDir: string): WorkflowHoldsFile | undefin
 
 // ---- where a call acts ---------------------------------------------------------------------------------------------
 
-/** The real form of a path: the links of the part that exists followed, and the rest added as written. */
-function realOrResolved(target: string): string {
-    let current = path.resolve(target);
-    const missing: string[] = [];
-    for (;;) {
-        try {
-            return path.join(realpathSync(current), ...missing);
-        } catch {
-            const parent = path.dirname(current);
-            if (parent === current) return path.resolve(target);
-            missing.unshift(path.basename(current));
-            current = parent;
-        }
-    }
-}
-
-function isInside(child: string, parent: string): boolean {
-    const relative = path.relative(parent, child);
-    return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
-}
-
-/** A path as a call wrote it, from the folder it starts in, with `~` as the home folder. */
-function pathFrom(base: string, written: string, home: string | undefined): string | undefined {
-    if (written === "~" || written.startsWith("~/")) {
-        return home === undefined ? undefined : path.join(home, written.slice(1));
-    }
-    if (written.startsWith("~")) return undefined;
-    return path.resolve(base, written);
-}
-
-/** A folder a shell command names. Undefined when it cannot be told: a variable, a substitution or a pattern. */
-function shellFolder(base: string | undefined, word: string, home: string | undefined): string | undefined {
-    if (/[$`*?[]/.test(word)) return undefined;
-    if (base === undefined && !path.isAbsolute(word) && !word.startsWith("~")) return undefined;
-    return pathFrom(base ?? "/", word, home);
-}
-
 /** Something a call does: the words of `calls` that hold it, and where it happens (undefined: a folder Jig cannot tell). */
 interface Act {
     names: readonly string[];
@@ -211,19 +172,9 @@ interface Act {
 
 /** Where git works after its options before the subcommand, and the subcommand. */
 function gitAct(args: readonly string[], dir: string | undefined, home: string | undefined): Act {
-    let where = dir;
-    let index = 0;
-    for (; index < args.length; index++) {
-        const arg = args[index] as string;
-        const joined = /^(--work-tree|--git-dir)=(.*)$/.exec(arg);
-        if (GIT_PLACE_FLAGS.has(arg) || joined !== null) {
-            const value = joined === null ? args[++index] : joined[2];
-            where = value === undefined ? where : shellFolder(where, value, home);
-        } else if (GIT_VALUE_FLAGS.has(arg)) index++;
-        else if (!arg.startsWith("-")) break;
-    }
-    const sub = args[index];
-    return { names: ["git", ...(sub === undefined ? [] : [`git ${sub}`]), SHELL], where };
+    const { where, sub } = gitPlace(args, dir, home);
+    const name = args[sub];
+    return { names: ["git", ...(name === undefined ? [] : [`git ${name}`]), SHELL], where };
 }
 
 /** The words of `calls` one program run answers to: the program, its first word, and for `gh` and `glab` the tool. */
@@ -240,110 +191,15 @@ function programAct(program: string, args: readonly string[], dir: string | unde
     return { names, where: dir };
 }
 
-/** Where `cd` or `pushd` goes: its folder, the home folder without one, and a folder Jig cannot tell for `-`. */
-function changedFolder(dir: string | undefined, args: readonly string[], home: string | undefined): string | undefined {
-    const target = args.find((arg) => !/^-[LPe@]+$/.test(arg));
-    if (target === undefined) return home;
-    return target === "-" ? undefined : shellFolder(dir, target, home);
-}
-
-/** One simple command of a command line, with the command substitutions written in it. */
-interface Segment {
-    text: string;
-    substitutions: string[];
-}
-
-/** Where a command substitution ends, given where it opens (a backquote, or the `(` of `$(`): the index after it. */
-function substitutionEnd(command: string, start: number): number {
-    if (command[start] === "`") {
-        const end = command.indexOf("`", start + 1);
-        return end < 0 ? command.length : end + 1;
-    }
-    let depth = 1;
-    let quote: string | undefined;
-    for (let i = start + 1; i < command.length; i++) {
-        const char = command[i];
-        if (quote !== undefined) {
-            if (char === quote) quote = undefined;
-        } else if (char === "'" || char === '"') quote = char;
-        else if (char === "(") depth++;
-        else if (char === ")" && --depth === 0) return i + 1;
-    }
-    return command.length;
-}
-
-/** A separator between simple commands, outside quotes: a list, a pipe, a group or a redirection. */
-const SEPARATOR = /[;&|<>(){}\r\n]/;
-
-/**
- * The simple commands of a command line, split at separators outside quotes. A command substitution (`$(...)` or a
- * backquote, also inside double quotes) is taken out of its segment and read as a command of its own; in the segment it
- * leaves `$_`, a value Jig cannot tell.
- */
-function segmentsOf(command: string): Segment[] {
-    const segments: Segment[] = [];
-    let current: Segment = { text: "", substitutions: [] };
-    let quote: string | undefined;
-    for (let i = 0; i < command.length; i++) {
-        const char = command[i] as string;
-        if (char === "\\" && quote !== "'") {
-            current.text += command.slice(i, i + 2);
-            i++;
-        } else if (quote === "'") {
-            current.text += char;
-            if (char === "'") quote = undefined;
-        } else if (char === "`" || (char === "$" && command[i + 1] === "(")) {
-            const end = substitutionEnd(command, i + (char === "$" ? 1 : 0));
-            current.substitutions.push(command.slice(i + (char === "$" ? 2 : 1), end - 1));
-            current.text += "$_";
-            i = end - 1;
-        } else if (quote === '"') {
-            current.text += char;
-            if (char === '"') quote = undefined;
-        } else if (char === "'" || char === '"') {
-            quote = char;
-            current.text += char;
-        } else if (SEPARATOR.test(char)) {
-            segments.push(current);
-            current = { text: "", substitutions: [] };
-        } else current.text += char;
-    }
-    segments.push(current);
-    return segments;
-}
-
 /** What a shell command does, segment by segment, each where it runs: `cd` moves the segments after it. */
-function shellActs(command: string, start: string | undefined, home: string | undefined, depth = 0): Act[] {
-    if (depth > MAX_DEPTH) return [{ names: [SHELL], where: undefined }];
-    const acts: Act[] = [];
-    let dir = start;
-    for (const segment of segmentsOf(joinedLines(command))) {
-        for (const inner of segment.substitutions) acts.push(...shellActs(inner, dir, home, depth + 1));
-        const run = commandOf(wordsOf(segment.text));
-        if (run === undefined) continue;
-        const nested =
-            run.text ??
-            (run.program === "eval" ? run.args.join(" ") : isShell(run.program) ? shellText(run.args) : undefined);
-        if (nested !== undefined) {
-            // Text nested too deep to read is a command Jig cannot tell, which a hold on the shell holds.
-            acts.push(...shellActs(nested, dir, home, depth + 1));
-            continue;
-        }
-        if (run.program === "cd" || run.program === "pushd") {
-            dir = changedFolder(dir, run.args, home);
-            acts.push({ names: [SHELL], where: dir });
-        } else if (run.program === "git") acts.push(gitAct(run.args, dir, home));
-        else acts.push(programAct(run.program, run.args, dir));
-    }
-    return acts;
-}
-
-/** The nearest folder at or above `dir` that holds a `.git`, or undefined. */
-function containingRepo(dir: string): string | undefined {
-    for (let current = realOrResolved(dir); ; current = path.dirname(current)) {
-        if (existsSync(path.join(current, ".git"))) return current;
-        if (path.dirname(current) === current) return undefined;
-    }
+function shellActs(command: string, start: string | undefined, home: string | undefined): Act[] {
+    return walkShell(command, start, home).map((run): Act => {
+        // Text nested too deep to read is a command Jig cannot tell, which a hold on the shell holds.
+        if (run.unreadable === true) return { names: [SHELL], where: undefined };
+        if (run.program === "cd" || run.program === "pushd") return { names: [SHELL], where: run.where };
+        if (run.program === "git") return gitAct(run.args, run.where, home);
+        return programAct(run.program, run.args, run.where);
+    });
 }
 
 /** The folder a tool call works on: its `repo` when it names one, else its `dir`, else its working folder. */
@@ -378,26 +234,6 @@ function actsOf(op: Operation, ctx: WorkflowHoldsContext): Act[] {
 }
 
 // ---- a repository's HEAD, read from its files -------------------------------------------------------------------
-
-function readSmall(file: string): string | undefined {
-    try {
-        return statSync(file).size > 64 * 1024 ? undefined : readFileSync(file, "utf8");
-    } catch {
-        return undefined;
-    }
-}
-
-/** The git folder of a work tree: `.git` itself, or the folder a worktree's `.git` file points to. */
-function gitDirOf(repo: string): string | undefined {
-    const dotGit = path.join(repo, ".git");
-    try {
-        if (statSync(dotGit).isDirectory()) return dotGit;
-    } catch {
-        return undefined;
-    }
-    const pointer = /^gitdir:\s*(.+?)\s*$/m.exec(readSmall(dotGit) ?? "")?.[1];
-    return pointer === undefined ? undefined : path.resolve(repo, pointer);
-}
 
 /**
  * The commit a repository's HEAD is at, read from its files as git keeps them: a detached HEAD, a loose ref, or a packed

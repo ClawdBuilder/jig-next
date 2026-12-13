@@ -29,7 +29,28 @@ export { evaluateOperation } from "./evaluate.ts";
 export type { PolicyEvalContext, PolicyEvaluation } from "./evaluate.ts";
 export { loadPolicyConfig } from "./extends.ts";
 export type { LoadedPolicyConfig, PolicyAddition, PolicyFileConfig } from "./extends.ts";
+export { validateAccounts } from "./git-accounts.ts";
+export { checkGitRules, gitRulesOf, gitSectionOf } from "./git-enforce.ts";
+export type { GitRulesContext } from "./git-enforce.ts";
+export {
+    explainGitRule,
+    GIT_RULE_KEYS,
+    gitRuleProblems,
+    gitSectionProblems,
+    baseProblem,
+    layerSection,
+    protectedMatcher,
+    protectedProblem,
+    readGitRule,
+    readGitRules,
+    RULE_NAMES,
+    ruleAllows,
+    ruleBreach,
+    ruleRefusal,
+} from "./git-rules.ts";
+export type { GitRule, GitRules, ReadRule, RuleExplanation, RuleKey, RuleName } from "./git-rules.ts";
 export { isDangerousGitSetting, refusalFromList } from "./git-settings.ts";
+export { readTicketKeys, ticketSentence } from "./git-templates.ts";
 export { CHOICES, lockOf, lockProblems, REPLACED_WHOLE } from "./locks.ts";
 export { flavour } from "./path-forms.ts";
 export {

@@ -135,13 +135,14 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS;
 
-/** Company marks as their owners draw them (paths from Simple Icons 16.39.0, OpenCode's from 16.40.0; CC0). The page
- *  gives them its own colours. */
+/** Company and product marks as their owners draw them (paths from Simple Icons 16.39.0: Claude Code, Pi, Jira and Git;
+ *  OpenCode's from 16.40.0; CC0). The page gives them its own colours. */
 const BRANDS = {
   claudeCode: "M21 10.5h3v3h-3v3h-1.5v3H18v-3h-1.5v3H15v-3H9v3H7.5v-3H6v3H4.5v-3H3v-3H0v-3h3v-6h18Zm-15 0h1.5v-3H6Zm10.5 0H18v-3h-1.5z",
   pi: "M0 0v24h6v-6h6v-6H6V6h6v6h6V0Zm18 12v12h6V12Z",
   opencode: "M22 24H2V0h20zM17 4.8H7v14.4h10z",
   jira: "M11.571 11.513H0a5.218 5.218 0 0 0 5.232 5.215h2.13v2.057A5.215 5.215 0 0 0 12.575 24V12.518a1.005 1.005 0 0 0-1.005-1.005zm5.723-5.756H5.736a5.215 5.215 0 0 0 5.215 5.214h2.129v2.058a5.218 5.218 0 0 0 5.215 5.214V6.758a1.001 1.001 0 0 0-1.001-1.001zM23.013 0H11.455a5.215 5.215 0 0 0 5.215 5.215h2.129v2.057A5.215 5.215 0 0 0 24 12.483V1.005A1.001 1.001 0 0 0 23.013 0Z",
+  git: "M13.09 23.549a1.54 1.54 0 0 1-2.18 0L.451 13.089a1.54 1.54 0 0 1 0-2.179l7.191-7.19 2.733 2.733a1.85 1.85 0 0 0 .964 2.326v6.66a1.849 1.849 0 1 0 1.54 0V8.957l2.508 2.508a1.85 1.85 0 1 0 1.09-1.09l-2.634-2.634a1.85 1.85 0 0 0-2.378-2.377L8.73 2.63 10.91.451a1.54 1.54 0 0 1 2.179 0l10.459 10.46a1.54 1.54 0 0 1 0 2.179z",
 } as const;
 
 /** What a plugin is drawn with: its company's mark when it has one, else one of the page's icons. */
@@ -153,7 +154,7 @@ const AGENT_MARKS: Readonly<Record<string, Mark>> = {
   opencode: { brand: "opencode" },
 };
 const CONNECTOR_MARKS: Readonly<Record<string, Mark>> = {
-  "git-forge": { icon: "forge" },
+  "git-forge": { brand: "git" },
   jira: { brand: "jira" },
   logs: { icon: "logs" },
   review: { icon: "eye" },

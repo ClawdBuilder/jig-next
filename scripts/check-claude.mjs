@@ -29,7 +29,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { checkArguments, tarballOf, tarballProblems } from "./published.mjs";
 
-const MAX_HOOK_BYTES = 128 * 1024;
+// 128 KiB until the git rules (templates, reading git commands, protected branches) joined the hook: about 55 KiB more,
+// a few milliseconds to load next to Node's own start. adapters/claude-code/test/plugin.test.ts holds the same limit.
+const MAX_HOOK_BYTES = 192 * 1024;
 const REQUIRED_FILES = [
     ".claude-plugin/plugin.json",
     ".claude-plugin/marketplace.json",

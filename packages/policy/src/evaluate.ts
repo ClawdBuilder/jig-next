@@ -18,6 +18,7 @@ import { decide } from "./decide.ts";
 import type { DecidedCall, Verdict } from "./decide.ts";
 import { describeProblem } from "./environments.ts";
 import type { LoadedPolicyConfig } from "./extends.ts";
+import { checkGitRules, gitSectionOf } from "./git-enforce.ts";
 import { flavour } from "./path-forms.ts";
 import { stateDir } from "./paths.ts";
 import { defaultProtectedPaths } from "./protected-defaults.ts";
@@ -70,6 +71,8 @@ export interface PolicyEvaluation {
     roleVerdict?: GateVerdict;
     /** Set when a workflow's hold denied the call. */
     workflowHold?: GateVerdict;
+    /** Set when the `git` section's rules (a commit message, a branch name, a protected branch) refused or asked about the call. */
+    gitRule?: GateVerdict;
     finalDecision: Decision;
     finalSource: DecisionSource;
     finalReason?: string;
@@ -208,6 +211,19 @@ function writableFor(ctx: PolicyEvalContext, env: NodeJS.ProcessEnv): string[] {
     return [...folders];
 }
 
+/** `final`, made as strict as a later stage's verdict (a stage can only make it stricter). An ask with no screen is a refusal. */
+function stricter(final: Final, stage: GateVerdict, hasUI: boolean): Final {
+    if (STRICTNESS[stage.decision] <= STRICTNESS[final.decision]) return final;
+    if (stage.decision === "ask" && !hasUI) {
+        return {
+            decision: "deny",
+            source: "floor",
+            reason: `this call needs approval and there is no screen to ask on: ${stage.reason}`,
+        };
+    }
+    return { decision: stage.decision, source: "gate", reason: stage.reason };
+}
+
 function judge(op: Operation, ctx: PolicyEvalContext): PolicyEvaluation {
     const env = ctx.env ?? process.env;
     const { config } = ctx;
@@ -261,16 +277,7 @@ function judge(op: Operation, ctx: PolicyEvalContext): PolicyEvaluation {
     };
 
     const role = verdict.decision === "deny" ? undefined : roleFor(op, call, verdict.decision, ctx, env);
-    if (role !== undefined && STRICTNESS[role.decision] > STRICTNESS[final.decision]) {
-        final =
-            role.decision === "ask" && !hasUI
-                ? {
-                      decision: "deny",
-                      source: "floor",
-                      reason: `this call needs approval and there is no screen to ask on: ${role.reason}`,
-                  }
-                : { decision: role.decision, source: "gate", reason: role.reason };
-    }
+    if (role !== undefined) final = stricter(final, role, hasUI);
 
     // A workflow's hold, which another process may have put in force, as the workflow connector's gate would.
     const hold =
@@ -284,6 +291,13 @@ function judge(op: Operation, ctx: PolicyEvalContext): PolicyEvaluation {
                   ...(classification.action === undefined ? {} : { action: classification.action }),
               });
     if (hold !== undefined) final = { decision: "deny", source: "gate", reason: hold.reason };
+
+    // The git rules of the `git` section: the shell command's commit messages, new branch names and protected branches.
+    const gitRule =
+        final.decision === "deny"
+            ? undefined
+            : checkGitRules(op, { section: gitSectionOf(config), cwd: ctx.cwd, home: ctx.home });
+    if (gitRule !== undefined) final = stricter(final, gitRule, hasUI);
 
     const problem = config.problems[0];
     const reads = classification.effect === "read" && op.kind !== "shell.exec" && op.kind !== "file.write";
@@ -303,6 +317,7 @@ function judge(op: Operation, ctx: PolicyEvalContext): PolicyEvaluation {
         verdict,
         ...(role === undefined ? {} : { roleVerdict: role }),
         ...(hold === undefined ? {} : { workflowHold: hold }),
+        ...(gitRule === undefined ? {} : { gitRule }),
         finalDecision: final.decision,
         finalSource: final.source,
         ...(final.reason === undefined ? {} : { finalReason: final.reason }),

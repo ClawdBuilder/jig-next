@@ -211,7 +211,7 @@ export function effectiveValues(form: UiConnectionForm): Record<string, unknown>
 }
 
 /** Two values that say the same thing. */
-function same(a: unknown, b: unknown): boolean {
+export function same(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (!isRecord(a) || !isRecord(b)) return Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((one, i) => same(one, b[i])) : false;
   const keys = Object.keys(a);
@@ -698,8 +698,8 @@ export const keptFromCompany = (form: UiConnectionForm, path: string): boolean =
 /** Whether a Mongo environment holds several connections by name, which the form leaves for a hand edit. */
 export const isNamedForm = (form: UiConnectionForm): boolean => form.connector === "mongo" && isNamedConnections(effectiveValues(form).connection);
 
-/** Whether a card is one that has a form: the Jira site, the log store and a Mongo environment. */
-export const isEditableId = (id: string): boolean => /^(?:jira|logs|mongo:[A-Za-z][A-Za-z0-9_-]{0,39})$/.test(id);
+/** Whether a card is one that has a form: the Jira site, the log store, the git rules and a Mongo environment. */
+export const isEditableId = (id: string): boolean => /^(?:jira|logs|git|mongo:[A-Za-z][A-Za-z0-9_-]{0,39})$/.test(id);
 
 /** What a form may be changed at all: not when the company locks all of it, nor when it holds what only a hand edit covers. */
 export function isEditable(form: UiConnectionForm): boolean {
