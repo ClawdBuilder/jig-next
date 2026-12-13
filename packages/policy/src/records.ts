@@ -159,6 +159,7 @@ export function turnRecord(input: TurnInput, now: Date, env: NodeJS.ProcessEnv =
     return {
         ...header("turn", input, now, env),
         kind: "turn",
+        ...(input.agent === undefined ? {} : { agent: input.agent }),
         model: input.model,
         input: input.input,
         output: input.output,

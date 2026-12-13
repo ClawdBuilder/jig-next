@@ -51,6 +51,8 @@ function queryOf(args: ParsedArgs): Query {
     const agent = stringFlag(args, "agent");
     const kind = choice(args, "kind", KINDS);
     const session = stringFlag(args, "session");
+    const run = stringFlag(args, "run")?.toLowerCase();
+    if (run !== undefined && !/^[0-9a-f-]{1,36}$/.test(run)) throw new UsageError("--run must be a run id");
     const onlyBlocked = booleanFlag(args, "only-blocked");
     return {
         days: wholeNumber(args, "days", MAX_DAYS) ?? 1,
@@ -60,6 +62,7 @@ function queryOf(args: ParsedArgs): Query {
             (agent === undefined || agentOf(record) === agent) &&
             (kind === undefined || record.kind === kind) &&
             (session === undefined || record.session === session) &&
+            (run === undefined || record.runId === run) &&
             (!onlyBlocked || isBlocked(record)),
     };
 }

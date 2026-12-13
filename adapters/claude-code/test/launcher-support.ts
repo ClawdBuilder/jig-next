@@ -1,0 +1,38 @@
+// A Claude Code profile with Jig set up in it, as `jig setup claude-code` and the plugin's install leave it, for the
+// launcher's tests here and the CLI's. Settings may be changed per test.
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { PLUGIN_ID } from "../src/plugin-install.ts";
+import { mergeSettings } from "../src/settings.ts";
+import { planFor } from "../src/setup.ts";
+
+export const FAKE_CLAUDE = path.join(import.meta.dirname, "fixtures", "fake-claude.mjs");
+
+export interface ProfileInput {
+    profile: string;
+    home: string;
+    configDir: string;
+    stateDir: string;
+    /** Changes the settings before they are written. */
+    change?: (settings: Record<string, any>) => void;
+    /** The fake's mode, in `fake-claude.json`. */
+    mode?: string;
+}
+
+export function jigProfile(input: ProfileInput): string {
+    const { profile, home, configDir, stateDir } = input;
+    mkdirSync(profile, { recursive: true, mode: 0o700 });
+    chmodSync(profile, 0o700);
+    const env = { HOME: home, CLAUDE_CONFIG_DIR: profile, JIG_CONFIG_DIR: configDir, JIG_STATE_DIR: stateDir };
+    const { plan } = planFor({ env, cwd: home, configDir, stateDir }, home);
+    const settings = JSON.parse(mergeSettings(undefined, { ...plan.wants }).text) as Record<string, any>;
+    settings.enabledPlugins = { [PLUGIN_ID]: true };
+    input.change?.(settings);
+    writeFileSync(path.join(profile, "settings.json"), JSON.stringify(settings, null, 2));
+    fakeMode(profile, input.mode ?? "complete");
+    return profile;
+}
+
+export function fakeMode(profile: string, mode: string): void {
+    writeFileSync(path.join(profile, "fake-claude.json"), JSON.stringify({ mode }));
+}

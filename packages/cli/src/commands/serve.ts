@@ -4,6 +4,7 @@
 // SIGINT and SIGTERM, ignores SIGHUP, and tells its parent once, over IPC, that it is ready or why it is not.
 //
 // The signals are listened for before anything else, so a stop while it starts still removes every file it made.
+import { createClaudeCodeLauncher, LAUNCHER_AGENT } from "@clawdbuilder/jig-claude-code";
 import { loadPolicyConfig } from "@clawdbuilder/jig-policy";
 import { parseDaemonSection } from "@clawdbuilder/jig-daemon/files";
 import { booleanFlag, stringFlag } from "../args.ts";
@@ -75,6 +76,16 @@ export async function serveCommand(ctx: CliContext, args: ParsedArgs): Promise<n
                 source: (ui) => createUiSource(ctx, ui),
                 // No opener is looked for in the folder the command was run in, which an agent may write to.
                 openUrl: (ui, url) => ui.openBrowserUrl(url, { env: ctx.env, agentFolders: [ctx.cwd] }),
+                // Loaded with the daemon, so an upgrade under a running daemon never leaves it without its launcher.
+                // It reads `agents.claude-code` in jig.json again at every start.
+                launchers: {
+                    [LAUNCHER_AGENT]: createClaudeCodeLauncher({
+                        configDir: ctx.configDir,
+                        stateDir: ctx.stateDir,
+                        home: ctx.home,
+                    }),
+                },
+                runHost: { env: ctx.env, startCwd: ctx.cwd, home: ctx.home },
             });
         } catch (error) {
             if (error instanceof daemon.DaemonStartError) return fail(error.message);

@@ -82,6 +82,39 @@ an error when the agent's sandbox is off.
   the browser opener's arguments could answer it. Hosts keep the address out of tool results, records and logs, and the
   sandbox keeps the agent's shell from seeing it. See [docs/approvals.md](docs/approvals.md).
 
+## Agents the daemon starts
+
+`jig work` has the Jig daemon start Claude Code on a ticket, headless, in a checkout; it goes on after the command and
+after the daemon. No person is at a screen, so the launch is fixed and checked:
+
+- **Only the user's settings.** Claude Code runs with `--setting-sources user`: a checkout's own `.claude/settings.json`
+  (its hooks, its `disableAllHooks`) and `.mcp.json` (its servers) are not read, since under `-p` they would run as you,
+  outside any sandbox, with no question. A checkout's `CLAUDE.md`, skills, agents and commands still load: they are text
+  the model reads, not code it runs, and Jig's hook judges every call they lead to.
+- **A pinned settings layer** (`--settings`) keeps hooks on, Jig's plugin enabled, and the sandbox on with no way out.
+  Managed settings beat it, so the daemon refuses to start when they turn hooks off or allow only managed ones.
+- **No questions.** `--permission-mode acceptEdits` and `--permission-prompts none`: Jig's deny is a deny, an ask
+  becomes a deny (the hook judges with no screen, `no-screen`), and what Claude Code itself would ask is refused.
+  Jig's gateway tools are allowed at Claude Code's level (`--allowedTools mcp__plugin_jig_gateway__*`); the gateway
+  asks for itself, and with no screen refuses.
+- **Checked before and after the start.** Before every start and resume the daemon checks the profile as `jig doctor`
+  does and refuses an error, a plugin not enabled, a sandbox with a way out, missing deny rules or a plugin reading
+  another `jig.json`; and `claude` and `node` must be programs of yours or root's, outside the checkout. The run counts
+  as running only once Claude Code's first `init` line shows the session, folder, permission mode, sandbox, Jig's plugin
+  and gateway it was started with, and no server from the checkout; otherwise it is stopped. That check is a tripwire,
+  not the gate: the flags and the preflight are.
+- **The checkout and its git settings.** The daemon reads the checkout's git configuration before any other git
+  command and refuses a setting that runs a program (`core.fsmonitor`, a filter, ...), since `git status` would run it
+  in the daemon. The agent's environment is built from nothing; `agents.claude-code.env` in `jig.json` adds only
+  listed names, as plain values. The program is `agents.claude-code.command` or `claude` on `PATH`, never an
+  environment variable.
+- **Transcripts are secret.** What the agent writes goes to files in `<state>/run-streams/`, a secret folder the sandbox
+  hides from every agent, made before any sandbox starts. `<state>/runs/` holds identities, times and numbers only.
+- **Signals only to the agent.** A stop goes to the agent's process group, and only after its pid, start time and boot
+  are checked again.
+- **Not covered.** An agent you start by hand on the same ticket or checkout is not seen. Records carry `runId` and
+  `ticket` from the agent's environment: attributed, not proven.
+
 ## Upstream MCP servers
 
 Only tools listed in `readTools` or `writeTools` are exposed. Each exposed tool's name, description and input schema

@@ -106,6 +106,8 @@ export interface DecisionRecord extends Line {
 
 export interface TurnRecord extends Line {
     kind: "turn";
+    /** The agent the turn was billed to, when the writer knows it: the daemon's runs say which launcher ran. */
+    agent?: string;
     model: string;
     input: number;
     output: number;

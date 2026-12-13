@@ -187,6 +187,28 @@ export function readRunRecord(stateDir: string, runId: string): RunRecord | unde
     }
 }
 
+export interface RunSummary {
+    /** The agent's last words, redacted, one line. */
+    readonly summary?: string;
+    /** Its errors, redacted, one line each. */
+    readonly errors: readonly string[];
+}
+
+/** What `run-streams/<runId>.summary.json` says, or undefined when there is none. Readable only outside the sandbox. */
+export function readRunSummary(stateDir: string, runId: string): RunSummary | undefined {
+    if (!isRunId(runId)) return undefined;
+    const text = readPrivateText(runStreamFiles(stateDir, runId).summary, MAX_RUN_RECORD_BYTES);
+    if (text === undefined) return undefined;
+    try {
+        const value = JSON.parse(text) as Record<string, unknown>;
+        if (value?.runId !== runId) return undefined;
+        const errors = Array.isArray(value.errors) ? value.errors.filter((one) => isLine(one, 1000)).slice(0, 20) : [];
+        return { ...(isLine(value.summary, 1000) ? { summary: value.summary } : {}), errors };
+    } catch {
+        return undefined;
+    }
+}
+
 /** Newest first, by when they were made. */
 export function newestFirst(a: RunRecord, b: RunRecord): number {
     return b.createdAt.localeCompare(a.createdAt) || b.runId.localeCompare(a.runId);

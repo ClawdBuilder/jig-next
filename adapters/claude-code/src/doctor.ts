@@ -23,7 +23,8 @@ const objectAt = (value: unknown, key: string): Json => {
     return typeof found === "object" && found !== null ? (found as Json) : {};
 };
 
-function isOlder(version: string, than: string): boolean {
+/** Whether a dotted version is older than another, by its first three numbers. */
+export function isOlder(version: string, than: string): boolean {
     const [left, right] = [version, than].map((text) => text.split(".").map(Number)) as [number[], number[]];
     const differs = [0, 1, 2].find((index) => left[index] !== right[index]);
     return differs !== undefined && (left[differs] ?? 0) < (right[differs] ?? 0);

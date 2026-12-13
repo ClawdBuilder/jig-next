@@ -5,11 +5,13 @@ import { daemonCommand } from "./commands/daemon.ts";
 import { doctorCommand } from "./commands/doctor.ts";
 import { lensCommand } from "./commands/lens.ts";
 import { pinCommand } from "./commands/pin.ts";
+import { runsCommand } from "./commands/runs.ts";
 import { serveCommand } from "./commands/serve.ts";
 import { setupCommand } from "./commands/setup.ts";
 import { skillsCommand } from "./commands/skills.ts";
 import { statusCommand } from "./commands/status.ts";
 import { uiCommand } from "./commands/ui.ts";
+import { workCommand } from "./commands/work.ts";
 import { createContext, createIo } from "./context.ts";
 import type { CliContext, CliIo, CliOptions } from "./context.ts";
 import { messageOf, UsageError } from "./errors.ts";
@@ -29,6 +31,8 @@ const COMMANDS: Readonly<Record<string, Command>> = {
     ui: uiCommand,
     serve: serveCommand,
     daemon: daemonCommand,
+    work: workCommand,
+    runs: runsCommand,
 };
 
 /** The command that help is asked about: `jig help <cmd>` or `jig <cmd> --help`. */

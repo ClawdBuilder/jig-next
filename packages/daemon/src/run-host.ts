@@ -21,6 +21,7 @@ import { RunRefusal } from "./run-refusal.ts";
 import type { RunPatch, RunRegistry } from "./run-registry.ts";
 import { spawnAgent, writeSummary } from "./run-spawn.ts";
 import { StreamTail } from "./run-stream.ts";
+import { writeRunTurn } from "./run-turn.ts";
 import { cleanUsage, commandOf, defaultSignal, end, reasonCode, specOfRecord } from "./run-outcome.ts";
 import { isActiveRun, runStreamFiles, SESSION_ID } from "./runs-files.ts";
 
@@ -63,6 +64,8 @@ interface Watch {
     child?: ChildProcess;
     exit?: { code: number | null; signal: NodeJS.Signals | null };
     result?: RunEvent;
+    /** The model the agent's first line named, for the turn record. */
+    model?: unknown;
     halted?: { status: "stopped" | "failed"; exitReason: string };
     killTimer?: ReturnType<typeof setTimeout>;
     startedMs: number;
@@ -386,6 +389,7 @@ export class RunHost {
             return;
         }
         if (event?.kind === "result") watch.result = event;
+        if (event?.kind === "init") watch.model = event.detail?.model;
         if (event?.kind !== "init" || watch.launcher === undefined || watch.halted !== undefined) return;
         if (this.registry.get(watch.runId)?.status !== "starting") return;
         let problem: string | undefined;
@@ -460,11 +464,14 @@ export class RunHost {
                 : {}),
             ...(watch.tail.skipped > 0 ? { skippedLines: watch.tail.skipped } : {}),
         };
-        this.registry.update(watch.runId, patch);
+        const ended = this.registry.update(watch.runId, patch);
         try {
             writeSummary(this.options.stateDir, watch.runId, result);
+            if (ended !== undefined && usage !== undefined) {
+                writeRunTurn(this.options.stateDir, ended, usage, watch.model, this.options.now());
+            }
         } catch (error) {
-            this.log(watch.runId, `its summary was not written: ${(error as Error).message}`);
+            this.log(watch.runId, `its summary or turn record was not written: ${(error as Error).message}`);
         }
         this.log(watch.runId, `${outcome.status}${outcome.exitReason === undefined ? "" : ` (${outcome.exitReason})`}`);
     }

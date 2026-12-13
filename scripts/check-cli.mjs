@@ -17,8 +17,9 @@
 //      answer is a plain no), and on SIGINT exits 0 within 5 s with its presence note gone;
 //   8. the daemon: `daemon status --json` with none running loads no socket module; `daemon start` runs it in the
 //      background, `ui --json` attaches to it (with no HTTP module and none of the UI's code) and gives an address whose
-//      token opens a session on the daemon's workbench; `daemon stop` ends its process and leaves none of its files and
-//      no presence note.
+//      token opens a session on the daemon's workbench; `jig work` starts the tests' fake `claude` (named in jig.json's
+//      agents.claude-code.command, never in any tarball) governed, `runs list` and `runs show` read it with no socket
+//      module, and `runs stop` ends it; `daemon stop` ends its process and leaves none of its files and no presence note.
 // With JIG_REQUIRE_SANDBOX=1 a machine with no working OS sandbox fails, since the gateway then offers no review.
 //   node scripts/check-cli.mjs [--tarball <file>] [--keep]
 import { spawn, spawnSync } from "node:child_process";
@@ -508,6 +509,91 @@ async function checkUi(m, { bin, installed }, version) {
     return checkLoads(loads, installed, "jig-v2 ui", { ui: true });
 }
 
+/** The fake `claude` of the tests. Never packed (`tarballProblems`); copied here as a user would install a program. */
+const FAKE_CLAUDE = path.join(REPO, "adapters", "claude-code", "test", "fixtures", "fake-claude.mjs");
+
+/** Reads a run's record from the state folder until `done` says yes, for up to 15 s. */
+async function runRecord(m, runId, done) {
+    const file = path.join(m.stateDir, "runs", `${runId}.json`);
+    const end = Date.now() + 15_000;
+    for (;;) {
+        const record = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
+        if (record !== undefined && done(record)) return record;
+        if (Date.now() > end) fail(`run ${runId} is ${record?.status ?? "missing"}`);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+}
+
+/** `jig work` against the fake `claude` named in jig.json, then `runs list`, `runs show` (with no socket module) and
+ *  `runs stop`, with the daemon `daemon start` started from the installed package. */
+async function checkRuns(m, { bin, installed }) {
+    const tarballs = [path.join(installed, "dist")];
+    for (const dir of tarballs) {
+        for (const name of readdirSync(dir, { recursive: true })) {
+            const file = path.join(dir, String(name));
+            if (/fake-claude/.test(String(name))) fail(`the installed package holds ${file}`);
+            if (statSync(file).isFile() && /\.m?js$/.test(file) && readFileSync(file, "utf8").includes("fake-claude")) {
+                fail(`${file} names the tests' fake claude`);
+            }
+        }
+    }
+    const programs = path.join(m.root, "programs");
+    mkdirSync(programs);
+    const claude = path.join(programs, "claude");
+    writeFileSync(claude, readFileSync(FAKE_CLAUDE), { mode: 0o755 });
+    const configFile = path.join(m.home, ".config", "jig", "jig.json");
+    const config = JSON.parse(readFileSync(configFile, "utf8"));
+    writeFileSync(
+        configFile,
+        `${JSON.stringify({ ...config, agents: { "claude-code": { command: claude } } }, null, 4)}\n`,
+    );
+    jig(m, installed, bin, ["setup", "claude-code", "--yes", "--json"]);
+    const profile = m.env.CLAUDE_CONFIG_DIR;
+    const settingsFile = path.join(profile, "settings.json");
+    const settings = JSON.parse(readFileSync(settingsFile, "utf8"));
+    writeFileSync(settingsFile, JSON.stringify({ ...settings, enabledPlugins: { "jig@clawdbuilder": true } }, null, 2));
+    writeFileSync(path.join(profile, "fake-claude.json"), JSON.stringify({ mode: "hang" }));
+    const checkout = path.join(m.root, "checkout");
+    mkdirSync(checkout);
+    run("git", ["init", "-q", "-b", "main"], { cwd: checkout });
+    run(
+        "git",
+        ["-c", "user.name=Check", "-c", "user.email=check@example.com", "commit", "-q", "--allow-empty", "-m", "start"],
+        {
+            cwd: checkout,
+        },
+    );
+
+    const work = json(
+        jig(m, installed, bin, ["work", "CHK-1", "--repo", checkout, "--json"], { socket: true }),
+        "work --json",
+    );
+    const runId = work.run?.runId;
+    if (work.run?.status !== "running" || work.profile?.dir !== realpathSync(profile)) {
+        fail(`work --json did not start a governed run: ${JSON.stringify(work)}`);
+    }
+    const listed = json(jig(m, installed, bin, ["runs", "list", "--json"]), "runs list --json");
+    if (!listed.runs?.some((one) => one.runId === runId && one.status === "running")) {
+        fail(`runs list --json does not show run ${runId} running: ${JSON.stringify(listed)}`);
+    }
+    const shown = json(jig(m, installed, bin, ["runs", "show", runId, "--json"]), "runs show --json");
+    if (shown.run?.runId !== runId || shown.run?.ticket?.key !== "CHK-1")
+        fail(`runs show --json: ${JSON.stringify(shown)}`);
+    const pid = shown.run?.process?.pid;
+    json(jig(m, installed, bin, ["runs", "stop", runId, "--json"], { socket: true }), "runs stop --json");
+    const stopped = await runRecord(m, runId, (record) => record.endedAt !== undefined);
+    if (stopped.status !== "stopped" || stopped.exitReason !== "stopped") {
+        fail(`runs stop left run ${runId} ${stopped.status} (${stopped.exitReason})`);
+    }
+    try {
+        process.kill(pid, 0);
+        fail(`the fake claude (pid ${pid}) still runs after runs stop`);
+    } catch (error) {
+        if (error instanceof CheckError) throw error;
+    }
+    return runId;
+}
+
 /** The daemon in the background: started, attached to by `ui`, its workbench used, and stopped with nothing left. */
 async function checkDaemon(m, { bin, installed }) {
     const dir = path.join(m.stateDir, "daemon");
@@ -557,6 +643,7 @@ async function checkDaemon(m, { bin, installed }) {
         const status = await fetch(new URL("/api/status", origin), { headers: { authorization: `Bearer ${bearer}` } });
         if (status.status !== 200) fail(`/api/status on the daemon's workbench answered ${status.status}`);
         if (!existsSync(presence)) fail(`no presence note at ${presence} while the daemon runs`);
+        await checkRuns(m, { bin, installed });
         const stopped = json(
             jig(m, installed, bin, ["daemon", "stop", "--json"], { socket: true }),
             "daemon stop --json",
@@ -599,7 +686,7 @@ async function main() {
         await checkDaemon(m, installation);
         const mib = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
         console.log(
-            `ok: installed ${NAME} ${version} from its tarball (${packed.files} files, ${mib(packed.packed)} packed, ${mib(packed.unpacked)} unpacked); ${runs} runs loaded only its own files; ${skills} skills synced; gateway tools: ${tools.join(", ")}; ui served the page and its API (${loaded} modules), tested a connection through the gateway bundle and stopped on SIGINT; the daemon started, ui attached to it, and it stopped leaving no files`,
+            `ok: installed ${NAME} ${version} from its tarball (${packed.files} files, ${mib(packed.packed)} packed, ${mib(packed.unpacked)} unpacked); ${runs} runs loaded only its own files; ${skills} skills synced; gateway tools: ${tools.join(", ")}; ui served the page and its API (${loaded} modules), tested a connection through the gateway bundle and stopped on SIGINT; the daemon started, ui attached to it, ran the fake claude through work, runs list, show and stop, and it stopped leaving no files`,
         );
     } catch (error) {
         failed = true;

@@ -20,7 +20,8 @@ Four entry points, so that what a light command loads stays light:
   Linux, 104 on macOS), `DAEMON_PROTOCOL` (2), `NONCE`; `parseDaemonSection`, `isPort`, `DEFAULT_SPILL_DAYS` (14),
   `runSettingsOf`, `DEFAULT_RUN_SETTINGS`.
 - **`./runs-files`** (`src/runs-files.ts`): the run records without a socket, for `jig status` and `jig runs`.
-  `readRunRecord(stateDir, runId)`, `readRunRecords(stateDir)` (newest first), `parseRunRecord` (field by field; an
+  `readRunRecord(stateDir, runId)`, `readRunRecords(stateDir)` (newest first), `readRunSummary(stateDir, runId)` (the
+  agent's last words and errors, redacted, from the secret `run-streams/`), `parseRunRecord` (field by field; an
   unknown field is dropped, a wrong one refuses the record), `runRecordFile`, `runStreamFiles`, `isActiveRun`,
   `RUNS_DIR`, `RUN_STREAMS_DIR`. `node:fs` and `node:path` only: it starts no program.
 - **`./client`** (`src/client.ts`, `src/wire.ts`): `connectDaemon(stateDir, { timeoutMs })` checks the folder (this
@@ -150,7 +151,9 @@ read at start: a change needs `jig daemon restart`.
   workbench that is gone, with `recordDays` the old record files, and the files in `run-streams/` of runs that have
   ended, past `runs.streamDays`. It makes `runs/` and `run-streams/` (0700) and watches the runs left going.
 - `runs.start` and `runs.resume`: run git in the checkout (with fixed flags), the launcher's preflight, then the agent,
-  detached, with the files above. `runs.stop`: signals the agent's process group.
+  detached, with the files above. A run that ends with the agent's result appends one `turn` record (`run-turn.ts`):
+  the model from its first line, tokens and cost from its result, with `runId`, `ticket` and `agent`, so
+  `jig lens --run` and a ticket's cost count it. `runs.stop`: signals the agent's process group.
 - `mint-boot-url` with `open`: starts the person's browser through the UI's opener.
 - `connectDaemon`: reads the files, connects to the socket.
 
