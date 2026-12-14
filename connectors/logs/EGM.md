@@ -57,7 +57,8 @@ The `logs` section, with the same keys as jig-logs reads: `backend` (`type` `ela
 - **No credential here.** Settings hold references; `jig.http.request` reads and attaches them, through a transport or a
   relay when one is named. A redirect is an error. No error repeats a reply's body, which may repeat the query.
 - **Cuts stay readable to the masker** (`clip.ts`): a cut never leaves half a JSON body or quoted value, because a masked
-  line that cannot be read is withheld. The header and filter lines never repeat the model's `match` or `exclude` terms.
+  line that cannot be read is withheld. JSON counts as readable the way the runtime's `readsAsJson` says. The header
+  and filter lines never repeat the model's `match` or `exclude` terms.
 - **No state between calls**: no module-level mutable value and no global `jig()`. `execute` uses `call.jig`; only the
   connector instance keeps the registered API. Settings are read on every call.
 - Bounded: 200 hits, 20 lines a page, 16 MiB a reply, 64 requests (more for a window of many buckets), no new request

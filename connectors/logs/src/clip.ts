@@ -5,6 +5,8 @@
 // a long request body would therefore hide the whole hit. So a cut never leaves such a structure behind: a structure
 // still open at the limit is dropped whole and shown as `{…}` or `[…]`, and the complete message stays in the backend.
 
+import { readsAsJson } from "@clawdbuilder/jig-runtime";
+
 /** A word cut at the limit is dropped whole if it starts this close: a phone number or `key=value` stays intact. */
 const WORD_BACKOFF = 64;
 
@@ -157,12 +159,7 @@ const KEY_VALUE = /(?<![^\s"'])([A-Za-z_][A-Za-z0-9_]*)=("[^"\\]*(?:\\.[^"\\]*)*
 /** Whether the masker cannot read this balanced segment: JSON that does not parse (`{\"a\":1}` is unescaped first). */
 function unreadable(chunk: string): boolean {
     if (!chunk.includes('":')) return false;
-    try {
-        JSON.parse(chunk.startsWith('{\\"') || chunk.startsWith('[\\"') ? chunk.replaceAll('\\"', '"') : chunk);
-        return false;
-    } catch {
-        return true;
-    }
+    return !readsAsJson(chunk.startsWith('{\\"') || chunk.startsWith('[\\"') ? chunk.replaceAll('\\"', '"') : chunk);
 }
 
 /**

@@ -34,6 +34,15 @@ Every change that matters to someone using Jig is written here. Versions follow 
 - A transcript holds a little less than what Claude Code's own cost total adds up (a few calls, such as a session's title, are not
   written to it), so the figure is a close count and not an invoice. Budgets are not part of this.
 
+### Fixed
+
+- Masking withheld a whole text as `[removed:unparseable]` when it held a JSON body whose indentation was made of
+  no-break spaces, as copied from a web page (a Jira description with example requests, say). The masker now reads
+  JSON with no-break spaces and the other space characters JSON does not allow (U+00A0, U+2000 to U+200A, U+202F,
+  U+3000, U+FEFF and a few more) between its tokens as if they were ordinary spaces, and masks it by its field rules. A
+  space inside a string is data and is left as it is, and JSON that is wrong in any other way (a missing comma or quote,
+  a cut-off body) is still withheld. Cutting a log message for a hit line applies the same reading.
+
 ## 0.2.0-beta.2 — 2026-12-14
 
 ### The daemon

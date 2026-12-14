@@ -48,7 +48,12 @@ One entry point, `src/index.ts`, which names every export.
   only absolute paths without NUL) before the provider sees them, and `api.sandbox.register` lets a host hand in its
   provider after the runtime is made.
 - **Secrets**: `createSecrets` (`secrets.ts`, `secret-refs.ts`, `secret-backends.ts`).
-- **Masking and capping**: `createMasker` (`mask/`), `capResult`, `cleanupSpills` (`cap.ts`).
+- **Masking and capping**: `createMasker` (`mask/`), `capResult`, `cleanupSpills` (`cap.ts`). JSON inside text is masked by
+  its field rules; JSON that cannot be read is withheld, and the string that holds it becomes `[removed:unparseable]`.
+  Text is read as JSON as it is, or else once more with the space characters JSON does not allow between tokens (a
+  no-break space, a byte order mark, an ideographic space) turned into ASCII spaces; characters inside a string are never
+  touched. `readsAsJson(text)` answers whether the masker reads a piece of text that way, so a connector that cuts text
+  judges it as the masker will (the logs connector's `clip.ts`).
 - **Passkeys** (`passkey/`): WebAuthn on `node:crypto` and nothing else. `verifyAssertion` and `verifyRegistration`
   (`webauthn.ts`), a strict CBOR reader (`cbor.ts`), `PasskeyStore` over `<stateDir>/review/passkeys.json` and
   `passkeysFile(stateDir)`, the one place that path is named (`store.ts`), and `ChallengeBook` (`challenges.ts`). The review

@@ -10,7 +10,7 @@ export { createHttp } from "./http.ts";
 export type { HttpDeps } from "./http-auth.ts";
 export { HttpError, isHttpError, isTransportRefusal, TransportRefusal } from "./http-error.ts";
 export { DEFAULT_MAX_BYTES, DEFAULT_TIMEOUT_MS, MAX_MAX_BYTES, MAX_TIMEOUT_MS } from "./http-wire.ts";
-export { createMasker, MaskError } from "./mask/index.ts";
+export { createMasker, MaskError, readsAsJson } from "./mask/index.ts";
 export type { Masker, MaskerOptions } from "./mask/index.ts";
 export { createTokens } from "./oauth.ts";
 export type { Login, Token, Tokens } from "./oauth.ts";
