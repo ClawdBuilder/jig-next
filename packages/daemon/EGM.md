@@ -153,7 +153,8 @@ read at start: a change needs `jig daemon restart`.
 - `runs.start` and `runs.resume`: run git in the checkout (with fixed flags), the launcher's preflight, then the agent,
   detached, with the files above. A run that ends with the agent's result appends one `turn` record (`run-turn.ts`):
   the model from its first line, tokens and cost from its result, with `runId`, `ticket` and `agent`, so
-  `jig lens --run` and a ticket's cost count it. `runs.stop`: signals the agent's process group.
+  `jig lens --run` and a ticket's cost count it. It is marked `costFrom: "agent"` and `runTotal: true`: `jig usage` leaves it out when the
+  run's session has a `turn` line for each message (the Claude Code hook writes those), so a run is counted once. `runs.stop`: signals the agent's process group.
 - `mint-boot-url` with `open`: starts the person's browser through the UI's opener.
 - `connectDaemon`: reads the files, connects to the socket.
 

@@ -1,7 +1,7 @@
 // Reading record lines: `<state>/records/YYYY-MM-DD.jsonl`, one file per UTC day. A file is another program's work and
 // may hold a cut line, so a line that is not a record is counted and skipped, never an error.
 import { readFileSync, statSync } from "node:fs";
-import { recordsFile } from "@clawdbuilder/jig-policy";
+import { daysOfMonth, recordsFile } from "@clawdbuilder/jig-policy";
 import type { RecordLine } from "@clawdbuilder/jig-protocol";
 
 export const MAX_DAYS = 365;
@@ -52,14 +52,15 @@ function textOf(file: string, maxBytes: number): string | null | undefined {
     }
 }
 
-export function readRecords(stateDir: string, options: ReadOptions): ReadResult {
-    const { days, now, filter, maxFileBytes = MAX_FILE_BYTES } = options;
-    if (!Number.isInteger(days) || days < 1 || days > MAX_DAYS) {
-        throw new RangeError(`days must be a whole number from 1 to ${MAX_DAYS}`);
-    }
+/** The records of these day files, oldest first. A file that is not there is no records, and one that cannot be read is
+ *  said so in `skippedFiles`. */
+function readFiles(
+    files: readonly string[],
+    filter: ((record: RecordLine) => boolean) | undefined,
+    maxFileBytes: number,
+): ReadResult {
     const result: ReadResult = { records: [], skippedLines: 0, skippedFiles: [] };
-    for (let ago = days - 1; ago >= 0; ago--) {
-        const file = recordsFile(new Date(now.getTime() - ago * 86_400_000), {}, stateDir);
+    for (const file of files) {
         const text = textOf(file, maxFileBytes);
         if (text === null) result.skippedFiles.push(file);
         for (const line of text?.split("\n") ?? []) {
@@ -72,6 +73,28 @@ export function readRecords(stateDir: string, options: ReadOptions): ReadResult 
     // Processes append as they finish, so the lines of a file are not quite in order of time.
     result.records.sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
     return result;
+}
+
+export function readRecords(stateDir: string, options: ReadOptions): ReadResult {
+    const { days, now, filter, maxFileBytes = MAX_FILE_BYTES } = options;
+    if (!Number.isInteger(days) || days < 1 || days > MAX_DAYS) {
+        throw new RangeError(`days must be a whole number from 1 to ${MAX_DAYS}`);
+    }
+    const files = Array.from({ length: days }, (_, index) =>
+        recordsFile(new Date(now.getTime() - (days - 1 - index) * 86_400_000), {}, stateDir),
+    );
+    return readFiles(files, filter, maxFileBytes);
+}
+
+export interface MonthOptions {
+    filter?: (record: RecordLine) => boolean;
+    maxFileBytes?: number;
+}
+
+/** The records of one UTC month (`YYYY-MM`): only that month's day files are opened. */
+export function readMonth(stateDir: string, month: string, options: MonthOptions = {}): ReadResult {
+    const files = daysOfMonth(month).map((day) => recordsFile(new Date(`${day}T00:00:00.000Z`), {}, stateDir));
+    return readFiles(files, options.filter, options.maxFileBytes ?? MAX_FILE_BYTES);
 }
 
 /** A call that did not run because it was refused, or a decision that refused it. */

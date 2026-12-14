@@ -6,6 +6,7 @@ import {
     gitSectionOf,
     loadPolicyConfig,
     readGitRules,
+    usagePricesOf,
 } from "@clawdbuilder/jig-policy";
 import type { LoadedPolicyConfig } from "@clawdbuilder/jig-policy";
 import type { DoctorLine } from "@clawdbuilder/jig-protocol";
@@ -80,6 +81,23 @@ function gitRuleLines(jig: LoadedPolicyConfig): DoctorLine[] {
     return set.length === 0
         ? []
         : [{ status: "ok", label: "Git rules", detail: `enforced for agents: ${set.join(", ")}` }];
+}
+
+/** The prices `usage` in jig.json adds. An entry that is wrong is left out of the price table: its model is counted as unpriced. */
+function usageLines(jig: LoadedPolicyConfig): DoctorLine[] {
+    const { overrides, problems } = usagePricesOf(jig);
+    if (problems.length > 0) {
+        return problems.map((problem) => ({
+            status: "warn",
+            label: "Usage prices",
+            detail: `${problem.key}: ${problem.message}`,
+            fix: "Fix the entry in the usage section of jig.json. Until then Jig leaves it out and counts that model's turns as unpriced",
+        }));
+    }
+    const named = Object.keys(overrides).length;
+    return named === 0
+        ? []
+        : [{ status: "ok", label: "Usage prices", detail: `${count(named, "model")} priced by jig.json` }];
 }
 
 function pinLine({ name, pinMode, pin }: UpstreamReport): DoctorLine {
@@ -158,6 +176,7 @@ export async function collectDoctor(ctx: CliContext, agents: readonly Detection[
     if (condition !== undefined) lines.push({ status: "warn", label: "JIG_CONDITION", detail: condition });
     lines.push(...sectionLines(jig, ctx.stateDir));
     lines.push(...gitRuleLines(jig));
+    lines.push(...usageLines(jig));
     lines.push(...daemonDoctorLines(jig, ctx.stateDir));
     if (agents.length === 0) {
         const detail = `no supported agent was detected (looked for: ${adapterNames(ctx.adapters)})`;

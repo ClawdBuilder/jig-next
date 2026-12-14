@@ -775,3 +775,17 @@ code, kbd, .mono { font-family: var(--mono); letter-spacing: 0; }
 .field.mono { font-family: var(--mono); font-size: 12.5px; letter-spacing: 0; }
 .group-title .conn-yours { letter-spacing: 0; text-transform: none; }
 .git-check { align-items: center; display: inline-flex; font-size: 13.5px; gap: 8px; }
+
+/* Usage: tables of the same kind as the records, with the numbers on the right and nothing to open. */
+.usage-scroll { flex: 1; min-height: 0; overflow: auto; padding: 0 32px 32px; }
+.usage-legend { color: var(--muted); font-size: 12.5px; margin: 14px 0 0; max-width: 90ch; }
+.usage-note { font-size: 13px; margin: 8px 0 0; max-width: 90ch; }
+.usage-block { margin-top: 22px; }
+.usage-block > .label { margin: 0 0 2px; }
+.usage-table { border-collapse: collapse; font-size: 13px; width: 100%; }
+.usage-table th { border-bottom: 1px solid var(--line); padding: 10px 14px 8px 0; text-align: left; }
+.usage-table td { border-bottom: 1px solid var(--line); height: 32px; padding: 0 14px 0 0; vertical-align: middle; white-space: nowrap; }
+.usage-table th.r, .usage-table td.r { text-align: right; }
+.usage-table tbody tr:hover { background: var(--surface); }
+.usage-star { color: var(--ask); font-weight: 700; margin-left: 2px; }
+.usage-more { height: auto !important; padding: 10px 0 !important; }

@@ -31,12 +31,13 @@ One entry point, `src/index.ts`, which names every export:
   a connector tests a saved connection with one read: `tool` (the tool whose rules judge it), `environment(target, api)` (the
   Jig environment it runs in; throws a plain `Error` when the target is not testable) and `run(target, api, signal)`, which
   gives a `ConnectorProbeResult` (`ok`, `summary`, `detail?`) for a `ConnectorProbeTarget` (`environment?`, `cluster?`).
-- **`records.ts`**: record line shapes (`CallRecord` with its optional `origin`, `DecisionRecord`, `TurnRecord` with its optional `agent`, which the daemon's runs fill, and `SettingsRecord`, kind `settings`:
+- **`records.ts`**: record line shapes (`CallRecord` with its optional `origin`, `DecisionRecord`, `TurnRecord` with its optional `agent` (every writer sets it: `pi`, `claude-code`, `opencode`, and the daemon's runs) and its optional usage fields (`cacheWrite1h`, the part of `cacheWrite` with the 1-hour lifetime; `costFrom`, `agent` when the agent counted the cost and `prices` when Jig did; `priced: false`, a cost of 0 that means not known; `messageId`, so a message is counted once; `subagent`; `runTotal`, the daemon's one line for a whole run), and `SettingsRecord`, kind `settings`:
   that the workbench changed the person's `jig.json`: `file`, the top-level `sections` that changed, `action` (`add`, `edit`, `remove`),
   the `connection` by its card id, `proof` (`session` today, `passkey` later), SHA-256 digests `before` (none on a new file) and `after`, and `agent`;
   never a value or any text of the file). `jig-core`'s `records.ts` builds and writes
   Pi's lines; its `callRecord` does not write `opKind`, `enforcedBy` or `agent`. [`packages/policy`](../policy/EGM.md) writes them
   when given and builds `DecisionRecord` lines; nothing in a plugin writes one.
+- **`usage.ts`**: `UsageReport`, what `jig usage --format json` prints and `GET /api/usage` serves: a month's `total`, `byModel`, `byAgent`, `byTicket`, `byDay`, `bySession` (`UsageSession`), `unpricedModels` and what was skipped; each row is `UsageTotals`, whose `input` is only what was not cached (`input`, `cacheWrite`, `cacheRead` and `output` do not overlap), `UsageBy`.
 - **`adapter.ts`**: `AgentAdapter` and what it is given and returns.
 - **`runs.ts`**: `TicketRef`, `ActorRef`, `RunRecord` (version 1: the daemon's `<stateDir>/runs/<runId>.json`, identities,
   times and numbers only), `RunStatus`, `RunUsage`, `RunProcess`; and four pure guards: `isTicketKey` (the workbench's

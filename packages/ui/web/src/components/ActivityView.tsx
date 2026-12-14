@@ -55,7 +55,7 @@ function detailOf(record: RecordLine): string {
   return [record.durationMs === undefined ? "" : formatDuration(record.durationMs), record.error ?? ""].filter(Boolean).join("  ");
 }
 
-function AgentName({ agent }: { agent: string | undefined }) {
+export function AgentName({ agent }: { agent: string | undefined }) {
   if (agent === undefined) return <>–</>;
   const mark = agentMark(agent);
   return (

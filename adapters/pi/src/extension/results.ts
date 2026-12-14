@@ -2,7 +2,7 @@
 //
 // Pi forwards a tool's raw output when a `tool_result` handler throws, so the whole handler is one `try`: a result that
 // cannot be checked is withheld whole, images and structured content included.
-import { createRedactor, turnRecord, writeRecord } from "@clawdbuilder/jig-policy";
+import { costFor, createRedactor, priceTable, turnRecord, usagePricesOf, writeRecord } from "@clawdbuilder/jig-policy";
 import type { HookDeps } from "./judge.ts";
 import type { PiContent, PiToolResultEvent, PiToolResultEventResult, PiTurnEndEvent } from "./pi-types.ts";
 import { ownsTool, toolIndex } from "./session.ts";
@@ -112,15 +112,31 @@ export function createTurnEndHandler(deps: HookDeps) {
             const { usage } = message;
             const { env, now } = deps.settings;
             const at = now();
+            const model = typeof message.model === "string" && message.model !== "" ? message.model : "unknown";
+            const tokens = {
+                input: count(usage.input),
+                output: count(usage.output),
+                cacheRead: count(usage.cacheRead),
+                cacheWrite: count(usage.cacheWrite),
+            };
+            // Pi works out the cost of a turn itself. Where it gives none (a model it has no prices for), Jig's table does.
+            const agentCost =
+                isRecord(usage.cost) && typeof usage.cost.total === "number" ? count(usage.cost.total) : undefined;
+            const { cost, costFrom, priced } = costFor(
+                priceTable(usagePricesOf(session.runtime.config).overrides),
+                model,
+                tokens,
+                agentCost,
+            );
             const line = turnRecord(
                 {
                     session: session.runtime.sessionId,
-                    model: typeof message.model === "string" && message.model !== "" ? message.model : "unknown",
-                    input: count(usage.input),
-                    output: count(usage.output),
-                    cacheRead: count(usage.cacheRead),
-                    cacheWrite: count(usage.cacheWrite),
-                    cost: isRecord(usage.cost) ? count(usage.cost.total) : 0,
+                    agent: "pi",
+                    model,
+                    ...tokens,
+                    cost,
+                    costFrom,
+                    ...(priced === false ? { priced } : {}),
                 },
                 at,
                 env,

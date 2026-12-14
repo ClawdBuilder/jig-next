@@ -19,7 +19,7 @@ Nothing here needs Pi, OpenCode, a Jig home folder or a company's code. A compan
 | `packages/runtime` | `@clawdbuilder/jig-runtime` | The stateful engine: one call from judgement to record, secrets, relays and transports, HTTP, programs, masking and capping, the preview server | [EGM](packages/runtime/EGM.md) |
 | `packages/gateway` | `@clawdbuilder/jig-gateway` | The MCP server: connectors, upstream MCP proxy with SHA-256 tool pins, native approval forms and the browser "Look" | [EGM](packages/gateway/EGM.md) |
 | `packages/sandbox` | `@clawdbuilder/jig-sandbox` | The OS sandbox around an agent's shell: bubblewrap on Linux, Seatbelt on macOS, the workspace audit, and the filtered-network proxy. No npm dependency | [EGM](packages/sandbox/EGM.md) · [README](packages/sandbox/README.md) |
-| `packages/cli` | `@clawdbuilder/jig-cli` | The `jig` command (installed as `jig-v2`): `doctor`, `setup`, `status`, `lens`, `skills sync`, `pin`, `ui`, `serve`, `daemon` | [EGM](packages/cli/EGM.md) |
+| `packages/cli` | `@clawdbuilder/jig-cli` | The `jig` command (installed as `jig-v2`): `doctor`, `setup`, `status`, `lens`, `usage`, `skills sync`, `pin`, `ui`, `serve`, `daemon` | [EGM](packages/cli/EGM.md) |
 | `packages/ui` | `@clawdbuilder/jig-ui` | The read-only browser workbench behind `jig ui`: a `127.0.0.1` server with fragment-token sessions, a confined ticket-file reader and a committed React page | [EGM](packages/ui/EGM.md) · [README](packages/ui/README.md) |
 | `packages/daemon` | `@clawdbuilder/jig-daemon` | The daemon behind `jig serve` and `jig daemon`: one per state folder, it keeps the workbench up, answers a private control socket and tidies the state folder | [EGM](packages/daemon/EGM.md) · [design](docs/designs/daemon.md) |
 | `connectors/git-forge` | `@clawdbuilder/jig-git-forge` | `pr` and `release` on GitHub and GitLab | [EGM](connectors/git-forge/EGM.md) · [README](connectors/git-forge/README.md) |
@@ -122,7 +122,7 @@ The packages write only under the folders they are given:
 
 - `jig.json` and what it extends: `--config-dir`, else `$JIG_CONFIG_DIR`, else `$JIG_HOME`, else
   `${XDG_CONFIG_HOME:-~/.config}/jig`.
-- State: `$JIG_STATE_DIR`, else `${XDG_STATE_HOME:-~/.local/state}/jig`. It holds `records/`, spill files, the mask key,
+- State: `$JIG_STATE_DIR`, else `${XDG_STATE_HOME:-~/.local/state}/jig`. It holds `records/`, `usage/` (where each agent's transcripts were read to), spill files, the mask key,
   `connector-pins/`, `setup-list.json`, `workflow-holds.json` and `review/` (reviews, page settings and passkeys).
 - While a review is open, a server on `127.0.0.1` and a random port, and the person's browser opened at its page.
 - While `jig ui` runs, a read-only server on `127.0.0.1` and a random port, and the browser opened at its page.

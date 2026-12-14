@@ -89,6 +89,15 @@ export function formatStamp(iso: string, now: number = Date.now()): string {
     : `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+/** A whole number with thousands separators: 1,234,567. */
+export const formatCount = (n: number): string => Math.round(n).toLocaleString("en-US");
+
+/** A share of 0 to 100 with one decimal, or a dash when there is nothing to divide. */
+export const formatPercent = (pct: number | null): string => (pct === null ? "–" : `${pct.toFixed(1)}%`);
+
+/** Dollars: two decimals, four when the amount is below a cent but not nothing. */
+export const formatMoney = (dollars: number): string => (dollars === 0 || dollars >= 0.01 ? `$${dollars.toFixed(2)}` : `$${dollars.toFixed(4)}`);
+
 export const shortCommit = (commit: string | undefined): string => (commit === undefined ? "–" : commit.slice(0, 7));
 
 /** The last part of a path. */

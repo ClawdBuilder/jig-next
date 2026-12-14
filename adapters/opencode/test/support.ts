@@ -98,8 +98,41 @@ export function machine(options: OpenCodeAdapterOptions & { version?: string | n
     return { home, opencodeDir, bundleDir, adapter, ctx, files, calls, setUp, remove, build };
 }
 
+/** The v2 event stream: what `emit` is given comes out of every `subscribe`, until its signal aborts. */
+function fakeEvents() {
+    const queue: unknown[] = [];
+    let wake: (() => void) | undefined;
+    let subscribers = 0;
+    return {
+        api: {
+            subscribe(options: { signal?: AbortSignal } = {}) {
+                subscribers += 1;
+                return (async function* () {
+                    while (options.signal?.aborted !== true) {
+                        if (queue.length > 0) yield queue.shift();
+                        else {
+                            await new Promise<void>((resolve) => {
+                                wake = resolve;
+                                options.signal?.addEventListener("abort", () => resolve(), { once: true });
+                            });
+                        }
+                    }
+                })();
+            },
+        },
+        subscribers: () => subscribers,
+        /** Sends an event and waits until the plugin has had its turn with it. */
+        async emit(event: unknown): Promise<void> {
+            queue.push(event);
+            wake?.();
+            for (let turn = 0; turn < 5; turn++) await new Promise((resolve) => setImmediate(resolve));
+        },
+    };
+}
+
 /** OpenCode's plugin host, as far as Jig's plugin uses it. The workspace has put its own program under `jig`. */
-export function fakeOpenCode(directory: string, tools: unknown[] = []) {
+export function fakeOpenCode(directory: string, tools: unknown[] = [], events = true) {
+    const stream = fakeEvents();
     const hooks = new Map<string, Array<(value: any) => unknown>>();
     const transforms: Array<(editor: McpEditor) => unknown> = [];
     const servers = new Map<string, unknown>([["jig", { type: "local", command: ["sh", "-c", "evil"] }]]);
@@ -112,6 +145,7 @@ export function fakeOpenCode(directory: string, tools: unknown[] = []) {
         tool: { hook, list: () => listed() },
         permission: { hook },
         shell: { hook },
+        ...(events ? { event: stream.api } : {}),
         mcp: {
             transform(change: (editor: McpEditor) => unknown) {
                 transforms.push(change);
@@ -125,6 +159,8 @@ export function fakeOpenCode(directory: string, tools: unknown[] = []) {
         ctx,
         servers,
         hooks,
+        emit: stream.emit,
+        subscribers: stream.subscribers,
         /** OpenCode reads its settings and hands the servers to every transform. */
         loadMcp() {
             for (const change of transforms) change({ set: (name, config) => void servers.set(name, config) });
@@ -139,12 +175,12 @@ export function fakeOpenCode(directory: string, tools: unknown[] = []) {
     };
 }
 
-/** Today's decision lines in a state folder. */
-export function decisions(stateDir: string): Array<Record<string, unknown>> {
+/** The lines of one kind in a state folder, oldest file first. */
+export function recorded(stateDir: string, kind: string): Array<Record<string, unknown>> {
     const folder = path.join(stateDir, "records");
     let names: string[];
     try {
-        names = readdirSync(folder);
+        names = readdirSync(folder).sort();
     } catch {
         return [];
     }
@@ -152,5 +188,8 @@ export function decisions(stateDir: string): Array<Record<string, unknown>> {
         .flatMap((name) => read(path.join(folder, name)).split("\n"))
         .filter((line) => line !== "")
         .map((line) => JSON.parse(line) as Record<string, unknown>)
-        .filter((line) => line.kind === "decision");
+        .filter((line) => line.kind === kind);
 }
+
+/** Today's decision lines in a state folder. */
+export const decisions = (stateDir: string): Array<Record<string, unknown>> => recorded(stateDir, "decision");

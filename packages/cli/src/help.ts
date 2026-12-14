@@ -9,6 +9,7 @@ Commands:
   setup         Set Jig up in an agent, or take it out again
   status        Show the settings, agents, upstreams, connectors and today's records
   lens          Read the records: a table, JSON, JSON lines or OpenTelemetry logs
+  usage         What the agents cost in a month: per model, agent and session, cached tokens kept apart
   skills sync   Copy skills and their overlays into each agent
   pin           List, check or accept the pinned tools of upstream MCP servers
   ui            Open the read-only browser workbench: tickets, the trace, plugins and agents
@@ -68,6 +69,34 @@ Reads the records under the state folder. They hold no tool arguments and no too
   --json           The same as --format json
 
 The counts above the table, and the summary in JSON, cover every matching record, whatever --limit says.`,
+    usage: `Usage: jig usage [--month <YYYY-MM>] [--by model|agent|session|day|ticket] [--agent <name>] [--session <id>]
+                 [--format table|json] [--config-dir <dir>]
+       jig usage import claude-code [--claude-config-dir <dir>] [--since <YYYY-MM-DD>] [--yes]
+
+Adds up the turn records of one UTC month (the current one by default) and prices them. Every agent records its turns
+as it works once \`jig setup\` has run for it: Claude Code on Stop, SubagentStop and SessionEnd, OpenCode from its event
+stream, Pi on each turn. The token columns do not overlap: "input" is only what was not cached, "cache write" and
+"cache read" are what the cache took and gave, and "cache hit" is cache read over input + cache write + cache read.
+
+  --month <m>      The month, UTC: 2026-12. Default: this month
+  --by <view>      Only this cut under the total: model, agent, session, day or ticket. Default: model, agent and the
+                   ten dearest sessions
+  --agent <name>   Only this agent's turns
+  --session <id>   Only this session's turns
+  --format <f>     table (default) or json: the report the workbench shows at /api/usage. --json is the same
+
+Costs come from the agent when it counts them itself (Pi, OpenCode), else from Jig's price table, in dollars per million
+tokens. A model with no price adds its tokens and no cost; it is marked * and named. Add or change a price in jig.json:
+  "usage": { "prices": { "<model>": { "input": 3, "output": 15, "cacheRead": 0.3, "cacheWrite": 3.75 } } }
+
+jig usage import claude-code reads the transcripts under <profile>/projects (default: CLAUDE_CONFIG_DIR, else ~/.claude)
+and records what the hook has not counted: messages from before it was set up. It shows what it would add and asks, unless
+--yes. Nothing is counted twice, whether it runs again or the hook ran first. Sessions changed in the last two minutes are
+left to the hook.
+
+  --claude-config-dir <dir>  The Claude Code profile to read (--config-dir is Jig's own folder)
+  --since <day>              Leave out messages before this day (UTC)
+  -y, --yes                  Add without asking`,
     skills: `Usage: jig skills sync [--agent <name>] [--source <name=dir>]... [--overlay <skill:displayName=file>]...
                        [--config-dir <dir>] [--json]
 

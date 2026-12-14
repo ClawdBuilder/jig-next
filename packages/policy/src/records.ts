@@ -26,6 +26,7 @@ export type {
     Answer,
     CallInput,
     CallRecord,
+    CostFrom,
     DecisionRecord,
     EnforcedBy,
     ErrorKind,
@@ -185,8 +186,19 @@ export function turnRecord(input: TurnInput, now: Date, env: NodeJS.ProcessEnv =
         output: input.output,
         cacheRead: input.cacheRead,
         cacheWrite: input.cacheWrite,
+        ...(input.cacheWrite1h === undefined ? {} : { cacheWrite1h: input.cacheWrite1h }),
         cost: input.cost,
+        ...(input.costFrom === undefined ? {} : { costFrom: input.costFrom }),
+        ...(input.priced === false ? { priced: false as const } : {}),
+        ...(input.messageId === undefined ? {} : { messageId: label(input.messageId) }),
+        ...(input.subagent === undefined ? {} : { subagent: label(input.subagent) }),
+        ...(input.runTotal === true ? { runTotal: true as const } : {}),
     };
+}
+
+/** A provider's message id or a subagent's name: at most 128 characters of one line, so a line never grows from it. */
+function label(text: string): string {
+    return oneLine(text, 128);
 }
 
 // ---- cleaning what goes into a line ----------------------------------------------------------------------------------------

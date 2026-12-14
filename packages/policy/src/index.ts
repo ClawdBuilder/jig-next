@@ -124,6 +124,33 @@ export type {
     Who,
 } from "./records.ts";
 export { createRedactor, mapStrings, REDACTED, RedactionError, secretForms } from "./redact.ts";
+export {
+    aggregateUsage,
+    daysOfMonth,
+    MONTH,
+    monthOf,
+    turnsToCount,
+} from "./usage-report.ts";
+export type { UsageOptions } from "./usage-report.ts";
+export {
+    costFor,
+    costOf,
+    DEFAULT_PRICES,
+    normalizeModel,
+    priceTable,
+    priceTokens,
+    readPriceOverrides,
+    usagePricesOf,
+} from "./usage-prices.ts";
+export type {
+    ModelPrice,
+    PriceEntry,
+    PriceOverride,
+    PriceTable,
+    TokenCounts,
+    TurnCost,
+    UsageProblem,
+} from "./usage-prices.ts";
 export type { Redactor } from "./redact.ts";
 export { GATE_NAME, roleGate, roleVerdict } from "./role-gate.ts";
 export {

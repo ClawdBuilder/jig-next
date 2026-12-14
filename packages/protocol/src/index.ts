@@ -89,6 +89,7 @@ export type {
     Answer,
     CallInput,
     CallRecord,
+    CostFrom,
     DecisionRecord,
     EnforcedBy,
     ErrorKind,
@@ -104,6 +105,7 @@ export type {
 } from "./records.ts";
 export { canonicalTicketKey, isRunId, isTicketKey, ticketLockId } from "./runs.ts";
 export type { ActorRef, RunProcess, RunRecord, RunStatus, RunUsage, TicketRef } from "./runs.ts";
+export type { UsageBy, UsageReport, UsageRow, UsageSession, UsageTotals } from "./usage.ts";
 export type { SandboxNetworkMode, SandboxProvider, SandboxRunOptions, SandboxRunResult } from "./sandbox.ts";
 export { isRefusal } from "./tool.ts";
 export type {

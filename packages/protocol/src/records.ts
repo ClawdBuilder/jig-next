@@ -104,17 +104,41 @@ export interface DecisionRecord extends Line {
     reason?: string;
 }
 
+/** Who worked out a turn's `cost`: the agent itself (its own usage data), or Jig from its price table. */
+export type CostFrom = "agent" | "prices";
+
+/**
+ * What one model message used and cost. The four token counts do not overlap: `input` is only what was neither read
+ * from nor written to the cache, so the prompt's size is `input + cacheRead + cacheWrite`. A writer names its `agent`,
+ * and a message that an agent writes in several lines is one record (`messageId`).
+ */
 export interface TurnRecord extends Line {
     kind: "turn";
-    /** The agent the turn was billed to, when the writer knows it: the daemon's runs say which launcher ran. */
+    /** The agent the turn was billed to: `claude-code`, `opencode`, `pi`. Older lines may name none. */
     agent?: string;
     model: string;
+    /** Input tokens that were not cached: neither read from the cache nor written to it. */
     input: number;
+    /** Output tokens, including the ones the model spent thinking, which are billed as output. */
     output: number;
     cacheRead: number;
+    /** Tokens written to the cache, whatever their lifetime. */
     cacheWrite: number;
-    /** The total cost of the turn, in dollars, as Pi's usage data reports it. */
+    /** The part of `cacheWrite` that used the 1-hour lifetime, which costs more. Left out when the agent does not say. */
+    cacheWrite1h?: number;
+    /** The cost of the turn, in dollars: what the agent reported, or what Jig's price table makes of the tokens. */
     cost: number;
+    /** Who worked `cost` out. Left out in a line written before this field existed. */
+    costFrom?: CostFrom;
+    /** Present, and false, when no price was known for `model`: `cost` is then 0, not free. */
+    priced?: false;
+    /** The provider's id of the message, so that a writer reading the same transcript twice writes it once. */
+    messageId?: string;
+    /** For Claude Code: the kind or id of the subagent that made the turn, so its spend can be told from the main agent's. */
+    subagent?: string;
+    /** The line is the total of a whole run, written by the daemon when the run ended, not one message. A report leaves
+     *  it out when the same session has a line for each of its messages, so nothing is counted twice. */
+    runTotal?: true;
 }
 
 /** How a change of the settings was proven. Every change today is proven by the workbench's own session; a passkey can be
