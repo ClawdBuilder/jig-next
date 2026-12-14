@@ -50,7 +50,7 @@ export function StatusBar(props: {
           </span>
         </span>
       )}
-      <span className="sb-note">Changes run in your terminal; approvals here need your passkey</span>
+      <span className="sb-note">Agents' changes run in your terminal; an approval here needs a passkey</span>
       <span className="sb-theme" role="radiogroup" aria-label="Theme">
         {THEMES.map((one) => (
           <button

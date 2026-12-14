@@ -4,6 +4,8 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
+## 0.2.0-beta.2 — 2026-12-14
+
 ### The daemon
 
 - `jig serve` runs the Jig daemon for a state folder, and `jig daemon start | stop | restart | status` runs it in the
@@ -99,6 +101,13 @@ Every change that matters to someone using Jig is written here. Versions follow 
   lines, a custom pattern, and the accounts. It has no **Test**. The Git card and page now use Git's own logo.
 - `jig-ui` has a new `POST /api/connections/explain-git` (named in `/api/meta` as `connections.explain`) that reads
   and writes nothing.
+
+### Fixed
+
+- A git refusal named `jig.json` as the place of a rule even when the rule came from the company file it extends; it now
+  says Jig's settings.
+- The workbench's status bar said every change runs in your terminal. Settings are now saved from the page, so it says
+  that agents' changes run in your terminal.
 
 ## 0.2.0-beta.1 — 2026-12-11
 

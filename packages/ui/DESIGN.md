@@ -372,7 +372,7 @@ The Phase 1 stand-in for every write: the command in mono 12.5px in a 1 px ruled
 An ask-bg box with a 1 px dashed ask-line border, 13.5px text: "Held" in ask at 600, the held calls in mono, "waits for" and the condition in ask at 600, the repositories in muted. Its node on the line is a 13 by 3 px ask bar, so the line visibly stops at the gate.
 
 ### Status Bar
-30 px, page ground, 1 px top rule, 12.5px muted. A 7 px square live dot (lime rule when live, ask while connecting, deny when down) with its word, today's UTC counts with numbers in ink (in ask or deny only when above zero), the promise about changes (they run in your terminal; approvals here need your passkey), a three-way theme switch (system, light, dark) as a 1 px boxed radio group, and the version in mono.
+30 px, page ground, 1 px top rule, 12.5px muted. A 7 px square live dot (lime rule when live, ask while connecting, deny when down) with its word, today's UTC counts with numbers in ink (in ask or deny only when above zero), the promise about changes (agents' changes run in your terminal; an approval here needs a passkey), a three-way theme switch (system, light, dark) as a 1 px boxed radio group, and the version in mono.
 
 ### Motion
 Transitions are 160 ms on background, border and text colour, and 180 ms on the plugin chevron's quarter turn, all on `cubic-bezier(0.22, 1, 0.36, 1)`. Motion is for hover and selection only; nothing enters, pulses or loops. Under `prefers-reduced-motion: reduce` every transition and animation is off.
