@@ -26,6 +26,7 @@ written correctly, no agent could be chosen, or setup had no terminal and no `--
 | `setup` | plan, ask, apply; `--remove` from the recorded manifest | `commands/setup.ts` |
 | `status` | folders, backends, agents, upstreams, connectors, today's counts | `commands/status.ts` |
 | `lens` | records as `table`, `json`, `jsonl` or `otel`; `--run <id>` for one run's | `commands/lens.ts`, `records-read.ts`, `otel.ts` |
+| `usage` | a UTC month of `turn` records added up per model, agent, session, day and ticket, cached and not cached apart, as a `table` or the `UsageReport` JSON; `usage import claude-code` counts a profile's transcripts once (`--claude-config-dir`, `--since`, asks unless `--yes`, skips sessions changed in the last two minutes, which their hook counts) | `commands/usage.ts`, `records-read.ts` (`readMonth`) |
 | `skills sync` | `AgentAdapter.syncSkills` | `commands/skills.ts` |
 | `pin` | list, `--check`, `--accept` upstream tool pins | `commands/pin.ts` |
 | `ui` | the local browser workbench ([jig-ui](../ui/EGM.md)) until SIGINT, SIGTERM or `signal`; it reads, and writes only the person's own `jig.json` for a change they reviewed; with a daemon running, a fresh address from it, and the command ends (`--standalone` starts its own) | `commands/ui.ts`, `ui-attach.ts`, `ui-source.ts`, `ui-connection-test.ts`, `ui-connections.ts`, `ui-connection-form.ts`, `ui-connection-draft.ts`, `ui-connection-save.ts`, `ui-connection-shape.ts`, `ui-connection-git.ts`, `ui-connection-diff.ts`, `json-text.ts`, `ui-trace.ts`, `workflow-read.ts` |
@@ -191,6 +192,9 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
 - `pin --accept`: `<stateDir>/connector-pins/<name>.json`. Both `--accept` and `--check` start the upstream's command with
   its secrets, as the gateway does, with the working folder left off `PATH`.
 - `lens`: reads `<stateDir>/records/YYYY-MM-DD.jsonl` for 1 to 365 UTC days; a file over 200 MB is skipped with a warning.
+- `usage`: reads only the month's day files (`readMonth`), and the `usage` section of `jig.json` for prices. `usage import claude-code` reads
+  the transcripts under `<profile>/projects` and, after a yes, appends `turn` records and writes `<stateDir>/usage/claude-code/<session>.json`,
+  the same state the Claude Code hook keeps, so nothing is counted twice. It writes nothing for a no, or with no terminal and no `--yes`.
 - `ui`: a server on `127.0.0.1` and a random port while it runs; prints the one-time boot address to standard output;
   opens the browser unless `--no-open`. Writes nothing on its own; a connection test starts one short-lived `jig-gateway --probe`
   process, which reads the connection's system (a saved one's, or a draft's, with the draft on its standard input) and writes one

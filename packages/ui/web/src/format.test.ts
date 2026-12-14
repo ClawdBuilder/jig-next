@@ -4,9 +4,12 @@ import {
   formatAgo,
   formatBytes,
   formatClock,
+  formatCount,
   formatDay,
   formatDuration,
   formatHourMinute,
+  formatMoney,
+  formatPercent,
   formatSince,
   formatStamp,
 } from "./format.ts";
@@ -24,6 +27,19 @@ describe("formatting", () => {
     expect(formatAgo("2026-03-04T11:00:00Z", now)).toBe("1 h ago");
     expect(formatAgo("not a date", now)).toBe("–");
     expect(baseName("/home/dev/work/orders-api")).toBe("orders-api");
+  });
+
+  test("counts, shares and dollars", () => {
+    expect(formatCount(1234567)).toBe("1,234,567");
+    expect(formatCount(0)).toBe("0");
+    expect(formatCount(12.6)).toBe("13");
+    expect(formatPercent(null)).toBe("–");
+    expect(formatPercent(66.666)).toBe("66.7%");
+    expect(formatPercent(0)).toBe("0.0%");
+    expect(formatMoney(0)).toBe("$0.00");
+    expect(formatMoney(7.4123)).toBe("$7.41");
+    expect(formatMoney(0.0085)).toBe("$0.0085");
+    expect(formatMoney(0.01)).toBe("$0.01");
   });
 
   test("times on a timeline and in a table", () => {

@@ -36,9 +36,14 @@ Every event runs `node dist/jig-hook.mjs`, a new process that loads only the pol
 | `PreToolUse` (every tool, 10 s, `onFailure: "block"`) | Translates the call to an `Operation`, judges it, and prints `deny` or `ask` with the reason. Says nothing for an allow, so Claude Code's own permissions still apply. Writes one `decision` record |
 | `PostToolUse` | Replaces `Bash` output and MCP results only when redaction changed them |
 | `SessionStart`, `PostToolUseFailure` | Nothing yet |
+| `Stop`, `SubagentStop`, `SessionEnd` (no matcher, 10 s) | Counts what the session cost: reads the transcript (and the subagents' ones) from where the last read stopped and writes one `turn` record for each message, with the tokens, cached and not cached, and the cost from Jig's price table. Prints nothing, never blocks, and exits 0 whatever it finds |
 
 Unreadable input, or any error while judging, prints a deny. Claude Code reads `onFailure: "block"` from 2.1.295 on,
 so `jig doctor` reports an older Claude Code as an error.
+
+The usage events are part of the plugin, so `jig setup claude-code` needs nothing more for them. Where each transcript was read to is
+kept in `<state folder>/usage/claude-code/<session>.json`, which `jig usage import claude-code` shares, so sessions from before can be counted
+once, and nothing twice. `jig usage` shows the result ([Getting started](../../docs/getting-started.md#see-what-your-agents-cost)).
 
 Not judged by the hook: `REPL`, whose inner calls fire the hook themselves, and the tools of this plugin's own
 gateway, which judges them. Those are recognized by the server's source (`plugin`) and name (`plugin:jig:gateway`),

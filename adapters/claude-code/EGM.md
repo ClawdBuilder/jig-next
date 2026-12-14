@@ -21,6 +21,14 @@ MCP server entry) and Jig's `AgentAdapter` for Claude Code. Parent: [root](../..
   In an agent the daemon started (`JIG_RUN_ID` is a UUID) nobody is at a screen, so it judges with `hasUI: false`: an
   ask becomes a `deny` (floor `no-screen`), and the record says so instead of claiming a question was asked.
   `PostToolUse` replaces `Bash` output and MCP results only when redaction changed them.
+- **Usage** (`usage-hook.ts`, `usage-transcript.ts`, `usage-sync.ts`): the hook events `Stop`, `SubagentStop` and `SessionEnd` (`USAGE_EVENTS`)
+  call `recordUsage`, which reads the session's transcript, the `<session>/subagents/*.jsonl` beside it and a subagent's `agent_transcript_path`
+  from where the last read stopped, and appends one `turn` record for each message (`agent: "claude-code"`, `costFrom: "prices"`, the
+  message's own time, `subagent` when a subagent wrote it). `parseMessages` and `readTranscript` read a transcript's lines (a message is written
+  in several lines with one `message.id`: the last wins; `<synthetic>` and empty usage are left out; a half-written last line is not passed).
+  `syncSession` keeps where each file was read to, and the ids seen, in `<stateDir>/usage/claude-code/<session>.json`, under a lock, so the hook
+  and `jig usage import claude-code` (`projectTranscripts`) share one count. The plugin's `hooks.json` has the three events, so a person who ran
+  `jig setup` gets them with the plugin and no step of their own.
 - **Translation** (`translate.ts`): Claude Code's tools as `Operation`s, with `rawTool` always Claude Code's own name.
   `claudeDeclarations()` declares its session tools; every other tool call is unknown and asks.
 - **Protected paths** (`protected.ts`): `claudeCodeProtectedPaths()`, added to the policy engine's defaults.
@@ -55,7 +63,10 @@ MCP server entry) and Jig's `AgentAdapter` for Claude Code. Parent: [root](../..
   The one exception is `gateway-main.ts`, which may also import `@clawdbuilder/jig-gateway`,
   `@clawdbuilder/jig-git-forge`, `@clawdbuilder/jig-jira` and `@clawdbuilder/jig-logs`. No file imports it, and `index.ts` does not export it. The hook bundle holds no
   connector, MCP or HTTP code (`plugin.test.ts`).
-- **The hook depends only on `policy`** (and the protocol's types). `translate.ts`, `protected.ts`, `hook-runtime.ts` and
+- **The usage events never answer Claude Code.** They print nothing, exit 0 and block nothing, whatever the transcript holds: missing, a
+  folder, garbage, a state file that cannot be read (that session is then not counted, rather than counted again) or a full disk. They have
+  a 10 second limit, read at most 32 MiB of one transcript a time (the rest next time) and keep at most 2000 message ids a session.
+- **The hook depends only on `policy`** (and the protocol's types). `translate.ts`, `protected.ts`, `usage-*.ts`, `hook-runtime.ts` and
   `hook-main.ts` import each other, those two packages and `node:fs`, `node:os` and `node:path`: no network, no child process.
 - **Zero `bin/`**, anywhere in this folder: Claude Code puts a plugin's `bin` on its shell's `PATH`.
 - **`dist/` is never committed.** It is gitignored and built by `prepack`, with no `node_modules` needed to run it. A source
@@ -84,6 +95,9 @@ MCP server entry) and Jig's `AgentAdapter` for Claude Code. Parent: [root](../..
 
 - **Hook**: reads `jig.json` and what it extends; appends one `decision` record under the state folder for each judged call
   (`enforcedBy: "hook"`, `agent: "claude-code"`, never arguments or output). A record that cannot be written changes nothing.
+  On `Stop`, `SubagentStop` and `SessionEnd` it reads transcripts (only the ones Claude Code names, and the subagents' folder beside the
+  session's), appends `turn` records, and writes `<stateDir>/usage/claude-code/<session>.json` and its `.lock`. A transcript's text is
+  never copied: a turn record holds counts, the model, ids and times.
 - **`applySetup`**: writes `jig.json` when there is none, merges Claude Code's user `settings.json`, and records both in
   `<stateDir>/setup-list.json`.
 - **`detect` and `doctor`**: run `claude --version`, with relative `PATH` entries left out. They write nothing.

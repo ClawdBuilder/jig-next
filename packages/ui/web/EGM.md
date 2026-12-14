@@ -79,7 +79,7 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
 - **`src/seen.ts`**: `useChanged`, the tickets that changed since they were last open, kept in
   `sessionStorage["jig-ui-seen"]`. **`src/view.ts`**: the open view, kept in `sessionStorage["jig-ui-view"]`; a
   `connection` view holds the id of the card it opened (a short string; one that is not valid goes back to Connections).
-- **`src/components/`**: `Sidebar` (Inbox, Board, Activity, Connections, Plugins, the ticket tree with the open ticket's documents),
+- **`src/components/`**: `Sidebar` (Inbox, Board, Activity, Usage, Connections, Plugins, the ticket tree with the open ticket's documents),
   `TicketView` (folder tab, stage stepper, repository facts, scenarios, the timeline with holds as gates, "Waiting for
   you" for the questions in its repositories, the reading pane), `InboxView` ("Approvals and reviews" first when a
   question waits, otherwise last with its dashed empty place; problems, holds, blocked calls), `ApprovalRow` (a row per
@@ -87,7 +87,10 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   line), `BoardView` (a column per
   stage of each workflow, a card per ticket with the tracker's status beside its key and a warning "!" where the ticket and
   the work disagree, empty stages narrow and dashed), `ActivityView` (one-line
-  filters, counts, the records table with keyboard-openable rows, record detail), `PluginsView` (one row per plugin with
+  filters, counts, the records table with keyboard-openable rows, record detail), `UsageView` (a month picker of UTC months, the
+  month's cost, turns, sessions and cache hit, and tables by model, agent, ticket and session with input, cache write, cache read,
+  output, total, cache hit and cost side by side; a `*` on a cost that leaves unpriced turns out; the sessions cut at 25 until asked;
+  `src/usage.ts` holds the month choices and the notes), `PluginsView` (one row per plugin with
   a right-hand slot for state and command; the row itself is `PluginRow`), `ConnectionsView` (a grid of
   `ConnectionCardView` buttons, one per connection; an older CLI gets a note to update, and no connection a dashed note
   with `jig doctor` to copy), `ConnectionPage` (one connection: how it connects, a log store's environments, a Mongo

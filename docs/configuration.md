@@ -455,6 +455,31 @@ and nothing is copied into that agent. Sync never removes a folder: after renami
 yourself. The built-in skills come from the CLI's own install; an agent whose Jig plugin is another version may have
 tools that differ a little from what its skills say, until both are updated.
 
+## `usage`: prices
+
+`jig usage` and the workbench's Usage page price each model message from Jig's own table, in dollars per million tokens,
+unless the agent counted the cost itself (Pi and OpenCode do). A model Jig has no price for adds its tokens and no cost, and
+is named as unpriced. Give it one here, or give one a better price than the default:
+
+```json
+{
+  "usage": {
+    "prices": {
+      "acme-model-1": { "input": 3, "output": 15, "cacheRead": 0.3, "cacheWrite": 3.75, "cacheWrite1h": 6 }
+    }
+  }
+}
+```
+
+- **Keys** are model names, as the agent writes them. A name that matches exactly wins; otherwise the name is compared
+  with a provider prefix (`anthropic/`, `us.anthropic.`), a Bedrock version (`-v1:0`), `[1m]`, `-global` and a date taken off.
+- **`input`** and **`output`** are needed. **`cacheRead`**, **`cacheWrite`** (5 minutes) and **`cacheWrite1h`** are optional: left
+  out, they are 0.1, 1.25 and 2 times `input`. For a model Jig already prices, a field you leave out keeps the default.
+- Every number is a non-negative, finite number, and there are at most 200 models. An entry that is wrong is left out and
+  `jig doctor` says which key; it never makes the rest of `jig.json` fail.
+- A company's `usage` section in an extended file is read first and yours is laid over it, model by model. Prices only add or
+  replace; they never remove a default.
+
 ## Connector sections
 
 | Section | Connector | Reference |

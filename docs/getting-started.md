@@ -202,6 +202,29 @@ jig lens --format otel > jig-logs.json   # an OTLP/JSON ExportLogsServiceRequest
 
 Records hold no tool arguments and no tool output. The OpenTelemetry export also leaves out error and reason text.
 
+## See what your agents cost
+
+```bash
+jig usage                        # this month (UTC): total, by model, by agent, the ten dearest sessions
+jig usage --month 2026-11 --by day
+jig usage --agent claude-code --by session
+jig usage --format json          # the report the workbench's Usage page shows
+```
+
+Every agent records each model message as a `turn` record once `jig setup` has run for it, with nothing more to switch on: Claude Code
+when a turn, a subagent or the session ends, OpenCode from its own events, and Pi at each turn. The columns do not overlap: *input*
+is only what was not cached, *cache write* and *cache read* are what the cache took and gave, and *cache hit* is cache read over
+the whole prompt. Pi and OpenCode report their own cost; for Claude Code Jig works it out from a price table, which
+`usage.prices` in `jig.json` can add to ([Configuration](configuration.md#usage-prices)). A transcript holds a little less than Claude
+Code's own total (a few calls, such as a session's title, are not in it), so the figure is a close count and not an invoice.
+
+Claude Code sessions from before Jig recorded them can be counted once:
+
+```bash
+jig usage import claude-code --since 2026-12-01      # shows what it would add, then asks
+jig usage import claude-code --claude-config-dir ~/.claude-work --yes
+```
+
 ## The workbench
 
 ```bash

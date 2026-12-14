@@ -75,9 +75,29 @@ export interface OpenCodeToolApi {
     list(): unknown;
 }
 
+/**
+ * One event of OpenCode's v2 event stream, as `ctx.event.subscribe()` gives it: `type`, and the fields of the event in
+ * `data`. A model step that ended is `session.step.ended`, with `data.assistantMessageID`, `data.cost` (dollars) and
+ * `data.tokens` (`input`, `output`, `reasoning`, `cache: { read, write }`); the `session.step.started` before it names the
+ * `model` (`{ id, providerID, variant }`). A title, a compaction or a generation outside a step is `session.usage.recorded`,
+ * with `cost` and `tokens` and no model. The first events of OpenCode 1.x put these fields in `properties`, so both are read.
+ */
+export interface OpenCodeEvent {
+    readonly type?: unknown;
+    readonly data?: unknown;
+    readonly properties?: unknown;
+}
+
+export interface OpenCodeEventApi {
+    /** Every event of the server, until `signal` aborts. It ends when OpenCode shuts down. */
+    subscribe(options?: { readonly signal?: AbortSignal }): AsyncIterable<OpenCodeEvent>;
+}
+
 export interface OpenCodePluginContext {
     /** Where the session works. */
     readonly location?: { readonly directory?: unknown } | null;
+    /** The event stream. A version of OpenCode without it is only not counted. */
+    readonly event?: OpenCodeEventApi;
     readonly tool: OpenCodeToolApi;
     readonly permission: { hook(name: "evaluate", handler: (event: PermissionEvaluate) => unknown): unknown };
     readonly shell: { hook(name: "create.before", handler: (shell: ShellCreateBefore) => unknown): unknown };

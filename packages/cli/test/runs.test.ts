@@ -178,6 +178,8 @@ describe("jig work", () => {
                 cacheRead: 5000,
                 cacheWrite: 800,
                 cost: 0.0123,
+                costFrom: "agent",
+                runTotal: true,
             },
         );
         const other = await b.run(["lens", "--run", "00000000-0000-4000-8000-000000000000", "--json"]);

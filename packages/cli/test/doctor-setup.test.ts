@@ -137,6 +137,34 @@ describe("doctor", () => {
         assert.equal(broken.code, 1);
     });
 
+    test("says how many models jig.json prices, and warns about a price it leaves out, without failing", async () => {
+        const m = machine();
+        assert.deepEqual((await doctor(m)).labelled("Usage prices"), []);
+        m.settings({
+            usage: { prices: { "acme-model-1": { input: 3, output: 15 }, "acme-model-2": { input: 1, output: 2 } } },
+        });
+        assert.deepEqual((await doctor(m)).labelled("Usage prices"), [
+            { status: "ok", label: "Usage prices", detail: "2 models priced by jig.json" },
+        ]);
+        m.settings({
+            usage: {
+                prices: { "acme-model-1": { input: -3, output: "free" }, "acme-model-2": { input: 1, output: 2 } },
+            },
+        });
+        const broken = await doctor(m);
+        const lines = broken.labelled("Usage prices");
+        assert.ok(
+            lines.length >= 1 &&
+                lines.every((line) => line.status === "warn" && /usage section of jig\.json/.test(line.fix ?? "")),
+        );
+        assert.match(lines.map((line) => line.detail).join("\n"), /usage\.prices\.acme-model-1\.input/);
+        // A warning is not an error: the rest of Jig works, and that model is counted as unpriced.
+        assert.deepEqual(
+            broken.labelled("Jig configuration").map((line) => line.status),
+            ["ok"],
+        );
+    });
+
     test("warns about a JIG_CONDITION that records would drop", async () => {
         const m = machine();
         m.env.JIG_CONDITION = "has spaces";

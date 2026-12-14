@@ -78,7 +78,7 @@ Parent: [root](../../EGM.md).
 
 ## Side effects
 
-- **The extension**: writes `records/` under the state folder and `spills/<session>/` (mode 0600 in a 0700 folder), sets
+- **The extension**: writes `records/` under the state folder (a `turn` record at each turn's end, `agent: "pi"`, with Pi's own cost, else the price of Jig's table, else `priced: false`) and `spills/<session>/` (mode 0600 in a 0700 folder), sets
   and clears the `jig` status in Pi's footer, starts jig-sandbox for the session (a private `/tmp`, `bwrap` or
   `sandbox-exec` per command, the filtered-network proxy when asked) and stops it at `session_shutdown`, may open
   a loopback preview page and a browser, and through its connectors runs `gh`, `glab`, `git` and reaches the services

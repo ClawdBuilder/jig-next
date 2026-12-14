@@ -59,6 +59,11 @@ saved connection for the workbench (`runProbeMain`, with the same connectors but
 - **`review` only beside an active sandbox.** The gateway's `prepare` starts jig-sandbox for the session's folder before
   it serves, and builds in `review` only while that sandbox is active with a network that is not `open`; otherwise a
   startup note says why.
+- **Usage is counted from OpenCode's own event stream.** `plugin/usage.ts` subscribes to `ctx.event` (v2 events; a version without it is not
+  counted, and nothing fails) and writes a `turn` record when a step ends or fails (`session.step.started` names the model; `output` includes
+  reasoning), and for `session.usage.recorded` (a title or a compaction, model `unknown`). `costFrom` is `agent` when OpenCode gave a cost above 0,
+  else Jig's price table (`usage.prices` in `jig.json` read then), else `priced: false`. A step is counted once by its message id. The types are
+  written out in `plugin/opencode-types.ts`; no event ever disturbs a session.
 - **The pinned server is Jig's.** `mcp.transform` replaces any `jig` entry with the gateway next to the bundle,
   `codemode: false`, so codemode cannot wrap Jig's tools in `execute`.
 - **No Look approval in OpenCode.** The gateway runs with `--no-look-approval`: `Look in browser` opens a view-only page
@@ -71,7 +76,7 @@ saved connection for the workbench (`runProbeMain`, with the same connectors but
 
 The adapter writes `opencode.json`, `plugins/jig.js`, `jig-sh` (0755) and skills in OpenCode's config folder,
 `jig.json`, and `setup-list.json`; it runs `opencode --version`, and its doctor the sandbox probe. The plugin writes
-decision records and reads `jig.json` and the workflow holds on every call; for shells it runs the sandbox probe, makes
+decision records and, for each model step, a `turn` record, and reads `jig.json` and the workflow holds on every call; for shells it runs the sandbox probe, makes
 a private `/tmp` (`jig-oc-<uid>-<random>`), runs the workspace audit, and in `filtered` mode starts the proxy as a child
 Node process. OpenCode starts the gateway, which starts its own jig-sandbox.
 

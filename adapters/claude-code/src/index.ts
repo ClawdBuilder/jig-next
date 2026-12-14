@@ -33,6 +33,17 @@ export type { ClaudeProtectedInput } from "./protected.ts";
 export { mergeSettings, SettingsError, unmergeSettings } from "./settings.ts";
 export type { SettingsEntry, SettingsRecord } from "./settings.ts";
 export { ADAPTER_VERSION, readSetupManifest } from "./setup.ts";
+export {
+    MAX_READ_BYTES,
+    projectTranscripts,
+    stateFileOf,
+    subagentTranscripts,
+    syncSession,
+    USAGE_AGENT,
+} from "./usage-sync.ts";
+export type { SessionTranscripts, TranscriptSource, UsageSyncOptions } from "./usage-sync.ts";
+export { parseMessages, readTranscript } from "./usage-transcript.ts";
+export type { TranscriptMessage, TranscriptRead } from "./usage-transcript.ts";
 export { SKILL_MARKER } from "./skills.ts";
 export {
     askOutput,

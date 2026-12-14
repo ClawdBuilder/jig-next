@@ -61,5 +61,6 @@ export type {
     UiTraceQuery,
     UiTraceSummary,
     UiUpstream,
+    UiUsage,
 } from "./types.ts";
 export { UI_VERSION } from "./version.ts";

@@ -105,7 +105,8 @@ can change them.
 
 | File | Written by | Read by |
 | --- | --- | --- |
-| `records/YYYY-MM-DD.jsonl` | hook, runtime | `jig lens`, `jig status`, `jig` status tool |
+| `records/YYYY-MM-DD.jsonl` | hook, runtime | `jig lens`, `jig usage`, `jig status`, `jig` status tool |
+| `usage/claude-code/<session>.json` | the Claude Code hook, `jig usage import` | the same two, so a transcript is read from where it was left and no message is counted twice |
 | `workflow-holds.json` | the `workflow` connector, in the gateway | every judgement, in the hook and the gateway |
 | `review/` | the `review` connector, in the gateway: reviews, page settings, passkeys | the `review` connector; the gateway (passkeys) |
 | `approvals/` | the gateway (questions), `jig ui` or the daemon (where it is open, answers) | `jig ui`, the gateway ([Approvals](approvals.md#the-workbench)) |

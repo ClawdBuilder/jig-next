@@ -4,6 +4,7 @@
 import type {
     DoctorLine,
     RecordLine,
+    UsageReport,
     WorkbenchAssertion,
     WorkbenchChoice,
     WorkbenchQuestion,
@@ -355,12 +356,20 @@ export interface UiStatus {
  * Where everything the workbench shows comes from. Each method may answer at once or with a promise. The server calls
  * them only for a request that carried a valid session, and never with input it has not checked.
  */
+/** What the agents cost in one UTC month: the report `jig usage --format json` prints, so the two always agree. */
+export type UiUsage = UsageReport;
+
 export interface UiSource {
     overview(): UiOverview | Promise<UiOverview>;
     tickets(): UiTickets | Promise<UiTickets>;
     /** One file of a ticket's folder. Throws a `UiFileError` (`readConfinedTextFile`) when it cannot be shown. */
     ticketFile(key: string, name: string): UiTicketFile | Promise<UiTicketFile>;
     trace(query: UiTraceQuery): UiTrace | Promise<UiTrace>;
+    /**
+     * What the agents cost in one month, `YYYY-MM` (UTC, already checked). Left out, the route answers 404 and the page
+     * says this workbench cannot show usage.
+     */
+    usage?(month: string): UiUsage | Promise<UiUsage>;
     /** `refresh` looks again at what is slow to find, such as the agents. */
     status(options?: { refresh?: boolean }): UiStatus | Promise<UiStatus>;
     /** Called every poll while a page listens: keep it to a few `stat` calls. */

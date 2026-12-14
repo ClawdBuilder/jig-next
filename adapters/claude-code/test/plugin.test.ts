@@ -85,14 +85,27 @@ describe("the plugin's files", () => {
 
     test("every hook runs the bundle without a shell, and a failing PreToolUse hook blocks", () => {
         const { hooks } = json("hooks/hooks.json");
-        assert.deepEqual(Object.keys(hooks), ["SessionStart", "PreToolUse", "PostToolUse", "PostToolUseFailure"]);
+        assert.deepEqual(Object.keys(hooks), [
+            "SessionStart",
+            "PreToolUse",
+            "PostToolUse",
+            "PostToolUseFailure",
+            "Stop",
+            "SubagentStop",
+            "SessionEnd",
+        ]);
         for (const [event, groups] of Object.entries<any[]>(hooks)) {
             assert.equal(groups.length, 1);
             const handler = groups[0].hooks[0];
             assert.partialDeepStrictEqual(handler, { type: "command", command: "node", args: [HOOK] }, event);
             assert.equal(handler.onFailure, event === "PreToolUse" ? "block" : undefined, event);
             if (event === "SessionStart") continue;
-            assert.equal(groups[0].matcher, "*", event);
+            // The events that count a session's cost run on no tool, so they have no matcher, and they are short.
+            assert.equal(
+                groups[0].matcher,
+                ["Stop", "SubagentStop", "SessionEnd"].includes(event) ? undefined : "*",
+                event,
+            );
             assert.equal(handler.timeout, 10, event);
         }
     });
@@ -165,6 +178,7 @@ describe("the bundles", () => {
             assert.ok(!text.includes(word), word);
         }
         // 128 KiB until the git rules (templates, git command reading, protected branches) joined the hook: they are about 55 KiB.
+        // The usage events (the price table, the transcript reader and its state) are about 16 KiB of it.
         assert.ok(Buffer.byteLength(text) < 192 * 1024, `the hook bundle is ${Buffer.byteLength(text)} bytes`);
     });
 
@@ -376,6 +390,60 @@ describe("the bundles", () => {
             const ops = tools[index]?.inputSchema.properties;
             assert.ok(ops?.action && ops.service, `the ${name} schema travels with the bundle`);
             assert.equal(ops?.dir, undefined, name);
+        }
+    });
+
+    test("the built hook records a finished session's cost on Stop, once, and says nothing", () => {
+        const transcript = path.join(root, "home", "claude", "projects", "-work", "bundle.jsonl");
+        mkdirSync(path.dirname(transcript), { recursive: true });
+        const line = {
+            type: "assistant",
+            timestamp: "2026-12-11T06:32:45.443Z",
+            sessionId: "bundle",
+            message: {
+                id: "msg_1",
+                model: "claude-sonnet-5-5",
+                usage: {
+                    input_tokens: 1000,
+                    output_tokens: 100,
+                    cache_read_input_tokens: 5000,
+                    cache_creation_input_tokens: 2000,
+                },
+            },
+        };
+        writeFileSync(transcript, `${JSON.stringify(line)}\n`);
+        const stop = () =>
+            spawnSync(process.execPath, [path.join(dist, "jig-hook.mjs")], {
+                cwd: project(),
+                env: environment(),
+                input: JSON.stringify({ hook_event_name: "Stop", session_id: "bundle", transcript_path: transcript }),
+                encoding: "utf8",
+                timeout: 10_000,
+            });
+        try {
+            for (const result of [stop(), stop()]) {
+                assert.equal(result.status, 0, result.stderr);
+                assert.equal(result.stdout, "");
+                assert.equal(result.stderr, "");
+            }
+            const turns = readdirSync(path.join(environment().JIG_STATE_DIR, "records"))
+                .filter((name) => name === "2026-12-11.jsonl")
+                .flatMap((name) =>
+                    readFileSync(path.join(environment().JIG_STATE_DIR, "records", name), "utf8")
+                        .trim()
+                        .split("\n"),
+                )
+                .map((text) => JSON.parse(text))
+                .filter((record) => record.kind === "turn");
+            assert.equal(turns.length, 1);
+            // 1000 input and 100 output at 2 and 10 dollars, 5000 read at 0.10 and 2000 written at 2.50 per million.
+            assert.deepEqual(
+                [turns[0].agent, turns[0].model, turns[0].messageId, turns[0].costFrom, turns[0].cost],
+                ["claude-code", "claude-sonnet-5-5", "msg_1", "prices", 0.0085],
+            );
+        } finally {
+            rmSync(path.join(environment().JIG_STATE_DIR, "records"), { recursive: true, force: true });
+            rmSync(path.join(environment().JIG_STATE_DIR, "usage"), { recursive: true, force: true });
         }
     });
 
