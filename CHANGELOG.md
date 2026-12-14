@@ -4,6 +4,36 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
+### Usage: what your agents cost
+
+- `jig usage` adds up a UTC month (this one by default) per model, agent, session, day or ticket (`--month YYYY-MM`,
+  `--by model|agent|session|day|ticket`, `--agent`, `--session`, `--format table|json`). Input that was not cached, cache write,
+  cache read and output are separate columns, with the total, the cache hit share (cache read over the whole prompt) and the cost.
+  The default view is the month's total, by model, by agent and the ten dearest sessions. A model with no price adds its tokens
+  and no cost, is marked `*` and is named. Only the month's day files are read.
+- Every agent records its model messages as `turn` records as it works, set up by the usual `jig setup`:
+  - **Claude Code**: the plugin's new `Stop`, `SubagentStop` and `SessionEnd` hooks read the session's transcript and its
+    subagents' from where the last read stopped, once for each message, with the cost from Jig's price table. They print nothing,
+    never block and exit 0 whatever they find. Where each transcript was read to is kept in `<state folder>/usage/claude-code/`.
+  - **OpenCode**: the plugin counts each model step from OpenCode's own event stream, with OpenCode's cost (else the price table).
+    A version of OpenCode without that stream is not counted.
+  - **Pi**: each turn names `agent: "pi"`, with Pi's cost, else the price table.
+- `jig usage import claude-code [--claude-config-dir <dir>] [--since YYYY-MM-DD] [--yes]` counts the transcripts under a Claude
+  Code profile that the hook has not seen (default: `CLAUDE_CONFIG_DIR`, else `~/.claude`). It shows what it would add per month
+  and asks first, unless `--yes`. It shares the hook's state, so nothing is counted twice, and it leaves a session that is still
+  going to its hook. (`--config-dir` is the folder of `jig.json`, so the profile flag is `--claude-config-dir`, as in `jig work`.)
+- `usage.prices` in `jig.json` adds a model's price or replaces a default, in dollars per million tokens (`input`, `output`,
+  `cacheRead`, `cacheWrite`, `cacheWrite1h`). Jig's table covers the Claude models, with the long-prompt tier of Haiku. Entries are
+  validated and a wrong one is left out; `jig doctor` names it ([Configuration](docs/configuration.md#usage-prices)).
+- The workbench has a **Usage** page and `GET /api/usage?month=YYYY-MM`, behind the same session as every other read. The page has
+  a month picker, the totals, and tables by model, agent, ticket and session with the cached and not cached columns and the cost.
+  The route returns exactly what `jig usage --format json` prints.
+- Records: `turn` lines name their agent (`pi`, `claude-code`, `opencode`) and may carry `cacheWrite1h`, `costFrom` (`agent` or
+  `prices`), `priced: false` (the cost 0 means not known), `messageId`, `subagent` and `runTotal`. The daemon's one line for a whole
+  run is marked `runTotal` and left out of `jig usage` once the run's session has a line for each message.
+- A transcript holds a little less than what Claude Code's own cost total adds up (a few calls, such as a session's title, are not
+  written to it), so the figure is a close count and not an invoice. Budgets are not part of this.
+
 ## 0.2.0-beta.2 — 2026-12-14
 
 ### The daemon

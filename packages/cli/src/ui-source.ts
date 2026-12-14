@@ -32,6 +32,7 @@ import { detectAll } from "./adapters.ts";
 import type { Detection } from "./adapters.ts";
 import { collectDoctor } from "./commands/doctor.ts";
 import { readRecords, summarizeRecords } from "./commands/records-read.ts";
+import { priceTableOf, usageReport } from "./commands/usage.ts";
 import { BUILT_INS } from "./built-ins.ts";
 import { skillsInEffect } from "./commands/skills.ts";
 import type { CliContext } from "./context.ts";
@@ -413,6 +414,8 @@ export function createUiSource(ctx: CliContext, readers: UiReaders): UiSource {
             return readers.readConfinedTextFile(dir, key, name);
         },
         trace: (query) => readTrace(ctx.stateDir, ctx.now(), query),
+        // The same report `jig usage --format json` prints. A price entry that is wrong is said by `jig usage` and `jig doctor`.
+        usage: (month) => usageReport(ctx, month, {}, priceTableOf(ctx).table),
         status: async (options = {}) => {
             const now = statusRevision();
             if (options.refresh === true || status === undefined || status.revision !== now) {

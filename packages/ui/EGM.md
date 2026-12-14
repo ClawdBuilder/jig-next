@@ -42,7 +42,8 @@ what it found. The CLI's `jig ui` is its one host today, and `jig serve` the oth
 
 Routes (`server.ts`): `GET /` and the page's files (unknown extension-less paths get `index.html`);
 `POST /api/session`; and, with a session, `GET /api/events`, `/api/meta`, `/api/overview`, `/api/tickets`,
-`/api/ticket-file?key=&name=`, `/api/trace?days=&limit=&kind=&agent=&session=&q=&blocked=1`, `/api/status?refresh=1`,
+`/api/ticket-file?key=&name=`, `/api/trace?days=&limit=&kind=&agent=&session=&q=&blocked=1`, `/api/usage?month=YYYY-MM` (the `UiUsage` report `jig usage --format json` prints, for the
+month of the clock when none is named; 400 for a month that is not `YYYY-MM`, 404 when the source has no `usage`), `/api/status?refresh=1`,
 `/api/approvals` (`{ questions, passkeys }`), `POST /api/approvals/answer` (202 `{ ok: true }`; 400, 401, 403, 404,
 409, 413, 415), `POST /api/connections/test` (200 with the `UiConnectionTest`; 400, 401, 403, 404 when the source has
 no `testConnection`, 409 while another test runs, 413, 415, 500), and, when the source has the methods,

@@ -18,6 +18,7 @@ import { PluginsView } from "./components/PluginsView.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { StatusBar } from "./components/StatusBar.tsx";
 import { TicketView } from "./components/TicketView.tsx";
+import { UsageView } from "./components/UsageView.tsx";
 import { Empty, ErrorNote, Loading } from "./components/ui.tsx";
 import { useJson } from "./hooks.ts";
 import { announcementOf, inboxOf, newQuestions, pageTitle, questionsInside, waitingQuestions } from "./model.ts";
@@ -177,6 +178,7 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
               days={view.days}
             />
           ) : null}
+          {view.kind === "usage" ? <UsageView revision={revisions.trace} /> : null}
           {view.kind === "connections" ? (
             <ConnectionsView
               status={status}

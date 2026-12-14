@@ -106,7 +106,20 @@ describe("one session", () => {
                 usage: { input: 3, output: 4, cost: { total: 0.5 } },
             },
         });
-        await pi.emit("turn_end", { turnIndex: 1, message: { role: "user", content: "hello" } });
+        // A model Pi has no price for gives no cost: Jig's table prices it, and a model it has none for is marked.
+        await pi.emit("turn_end", {
+            turnIndex: 1,
+            message: {
+                role: "assistant",
+                model: "claude-sonnet-5-5",
+                usage: { input: 1_000_000, output: 0, cacheRead: 0 },
+            },
+        });
+        await pi.emit("turn_end", {
+            turnIndex: 2,
+            message: { role: "assistant", model: "acme-model-1", usage: { input: 10, output: 5 } },
+        });
+        await pi.emit("turn_end", { turnIndex: 3, message: { role: "user", content: "hello" } });
         await pi.emit("session_shutdown", { reason: "quit" });
 
         const lines = records(pi.stateDir);
@@ -124,8 +137,20 @@ describe("one session", () => {
         assert.deepEqual(
             lines
                 .filter((line) => line.kind === "turn")
-                .map((line) => [line.model, line.input, line.output, line.cost]),
-            [["example-model", 3, 4, 0.5]],
+                .map((line) => [
+                    line.model,
+                    line.input,
+                    line.output,
+                    line.cost,
+                    line.agent,
+                    line.costFrom,
+                    line.priced,
+                ]),
+            [
+                ["example-model", 3, 4, 0.5, "pi", "agent", undefined],
+                ["claude-sonnet-5-5", 1_000_000, 0, 2, "pi", "prices", undefined],
+                ["acme-model-1", 10, 5, 0, "pi", "prices", false],
+            ],
         );
         assert.deepEqual(await pi.execute("jig", { action: "status" }).then((result) => result.isError), true);
     });

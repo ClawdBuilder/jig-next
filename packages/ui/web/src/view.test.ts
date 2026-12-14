@@ -6,6 +6,7 @@ describe("a stored view", () => {
     expect(viewOf({ kind: "inbox" })).toEqual({ kind: "inbox" });
     expect(viewOf({ kind: "activity", blockedOnly: true })).toEqual({ kind: "activity", blockedOnly: true });
     expect(viewOf({ kind: "board" })).toEqual({ kind: "board" });
+    expect(viewOf({ kind: "usage", month: "2026-03" })).toEqual({ kind: "usage" });
     expect(viewOf({ kind: "connections" })).toEqual({ kind: "connections" });
     expect(viewOf({ kind: "connection", id: "mongo:staging" })).toEqual({ kind: "connection", id: "mongo:staging" });
     expect(viewOf({ kind: "connection", id: "transports:acme-relay", extra: 1 })).toEqual({ kind: "connection", id: "transports:acme-relay" });

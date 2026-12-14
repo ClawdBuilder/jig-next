@@ -57,6 +57,14 @@ One entry point, `src/index.ts`, which names every export.
   (`records.ts`: calls, decisions and `settingsRecord` for a change of `jig.json` from the workbench; every line's header takes `runId` from `$JIG_RUN_ID` and `ticket` from `$JIG_TICKET` (canonical; a
   ticket the caller names wins), `parentSession` and `agentRole` from `$JIG_PARENT_SESSION` and `$JIG_AGENT_ROLE`, each
   only when it has its shape; `runIdOf` and `ticketOf` read the first two), renamed actions (`action-names.ts`).
+- **Usage** (pure arithmetic over records, no I/O): `usage-prices.ts` holds `DEFAULT_PRICES` (dollars per million tokens by model, with Haiku's
+  long-prompt tier), `normalizeModel` (a provider prefix, a region, `-v1:0`, `[1m]`, `-global` and a date taken off), `readPriceOverrides` and
+  `usagePricesOf` (the `usage.prices` section of `jig.json`: each field a non-negative finite number, at most 200 models, a company's
+  default under yours; a problem names a key and never a value), `priceTable` (an exact name wins, then the normalised one; an override
+  adds to or replaces a default and never removes one), `costOf`, `priceTokens` and `costFor` (an agent's own cost when it is more than
+  0, else the table's, else marked unpriced). `usage-report.ts`: `turnsToCount` (a message once, the later line; a daemon's `runTotal`
+  line left out when its session or run has a line for each message) and `aggregateUsage(records, { month, table })`, the `UsageReport`;
+  a turn marked `priced: false` is priced again with the table it is given.
 - **Git rules** (the `git` section's naming and protection rules, pure): `git-templates.ts` parses a template (`{ticket}`
   `{number}` `{word}` `{words}`, `[ ]`, `...`) and compiles it to a `RegExp`, says it in a sentence (`describeFormat`) and makes
   names that pass and names that fail (`sampleName`); `git-rules.ts` reads the section (`readGitRules`: a template object or a custom
@@ -99,6 +107,8 @@ One entry point, `src/index.ts`, which names every export.
   key is therefore not reported here.
 - **The shipped rules are a pointer, not a sandbox**: a script file, an alias or a command built from variables is not seen.
 - **Records hold no arguments or output**: each line is built from named fields.
+- **Prices only add.** `usage.prices` can give a model a price and change one, never take a default away, and every number is validated
+  before it is used; nothing in the table names a company.
 - **Type-erasable TypeScript**, an explicit barrel (no `export *`), and shipped inside the root package (`dependencies` and
   `bundledDependencies`, at this package's exact version).
 

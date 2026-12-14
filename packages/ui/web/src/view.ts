@@ -4,6 +4,7 @@ export type View =
   | { kind: "inbox" }
   | { kind: "board" }
   | { kind: "activity"; blockedOnly?: boolean; days?: number }
+  | { kind: "usage" }
   | { kind: "connections" }
   | { kind: "connection"; id: string }
   | { kind: "plugins" };
@@ -15,7 +16,7 @@ const MAX_ID = 120;
 export function viewOf(value: unknown): View {
   if (typeof value !== "object" || value === null) return { kind: "ticket" };
   const view = value as Record<string, unknown>;
-  if (view.kind === "inbox" || view.kind === "board" || view.kind === "connections" || view.kind === "plugins") {
+  if (view.kind === "inbox" || view.kind === "board" || view.kind === "usage" || view.kind === "connections" || view.kind === "plugins") {
     return { kind: view.kind };
   }
   if (view.kind === "connection") {

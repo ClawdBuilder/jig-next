@@ -4,7 +4,7 @@
 // and no network. Anything that stops a call from being judged blocks it.
 import { homedir } from "node:os";
 import { isAbsolute } from "node:path";
-import { createRedactor } from "@clawdbuilder/jig-policy";
+import { createRedactor, loadPolicyConfig, resolveConfigFile } from "@clawdbuilder/jig-policy";
 import { JIG_SERVER_NAME, jigServerEntry } from "../mcp-entry.ts";
 import { guardCall, Refusal, tightenPermission } from "./guard.ts";
 import type { GuardSettings } from "./guard.ts";
@@ -13,6 +13,7 @@ import { cleanResult, redactorFor, stripShellEnv, WITHHELD } from "./results.ts"
 import { createShellSandbox } from "./sandbox.ts";
 import type { ShellSandboxOptions } from "./sandbox.ts";
 import { createJigTools } from "./tools.ts";
+import { recordUsage } from "./usage.ts";
 
 export const PLUGIN_ID = "jig";
 const NOT_CHECKED = "Jig could not check this permission, so it is denied";
@@ -149,7 +150,23 @@ export function createPlugin(options: OpenCodePluginOptions): OpenCodePlugin {
                 cleanResult(call, redactor);
             });
 
-            return () => sandbox.cleanup();
+            // What each model message cost, for `jig usage`: counted from OpenCode's event stream, with no setup of its own.
+            const stopCounting = recordUsage(ctx, {
+                env,
+                now: settings.now,
+                config: () =>
+                    loadPolicyConfig({
+                        file: resolveConfigFile({
+                            env,
+                            ...(settings.configDir === undefined ? {} : { explicitDir: settings.configDir }),
+                        }).file,
+                    }),
+            });
+
+            return () => {
+                stopCounting();
+                return sandbox.cleanup();
+            };
         },
     };
 }

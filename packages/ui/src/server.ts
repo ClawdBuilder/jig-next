@@ -70,6 +70,16 @@ export function traceQuery(params: URLSearchParams): UiTraceQuery {
     return query;
 }
 
+const MONTH = /^\d{4}-(?:0[1-9]|1[0-2])$/;
+
+/** The month a usage request names (`YYYY-MM`), else the one of `now`. */
+export function usageMonth(params: URLSearchParams, now: number): string {
+    const month = params.get("month");
+    if (month === null || month === "") return new Date(now).toISOString().slice(0, 7);
+    if (!MONTH.test(month)) throw new HttpError(400, "month must be written YYYY-MM.");
+    return month;
+}
+
 class Workbench {
     private readonly server: Server;
     private readonly source: UiSource;
@@ -78,12 +88,14 @@ class Workbench {
     private readonly approvals: Approvals | undefined;
     private readonly webRoot: string | undefined;
     private readonly requestedPort: number;
+    private readonly now: () => number;
     private readonly connections: ConnectionsApi;
     public port = 0;
 
     public constructor(options: UiOptions) {
         this.source = options.source;
         this.requestedPort = options.port ?? 0;
+        this.now = options.now ?? Date.now;
         this.tokens = new Tokens(options.now);
         const approvals = options.approvals;
         this.approvals =
@@ -231,6 +243,11 @@ class Workbench {
             }
             case "/api/trace":
                 return sendJson(res, 200, await s.trace(traceQuery(params)));
+            case "/api/usage": {
+                const month = usageMonth(params, this.now());
+                if (s.usage === undefined) return sendJson(res, 404, { error: "Not found" });
+                return sendJson(res, 200, await s.usage(month));
+            }
             case "/api/status":
                 return sendJson(res, 200, await s.status({ refresh: params.get("refresh") === "1" }));
             case "/api/approvals":

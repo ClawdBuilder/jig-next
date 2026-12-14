@@ -22,6 +22,8 @@ Jig is plain configuration (`jig.json`) plus a small engine that any agent can h
   attaches credentials itself. Results from production are masked before the agent sees them.
 - **Records, not transcripts.** Every decision is logged without arguments or output. `jig lens` reads the records,
   and can export them as OpenTelemetry logs.
+- **What your agents cost.** Each agent records its model turns as it works, with cached and not cached tokens apart.
+  `jig usage` and the workbench's Usage page show a month per model, agent, session and ticket.
 - **A read-only workbench for any agent.** `jig ui` opens a local browser page with the active tickets and their notes,
   the records as they arrive, and the plugins, upstream pins and agents. It changes nothing: every change is a command
   it shows you to run.

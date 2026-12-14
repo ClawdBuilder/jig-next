@@ -26,6 +26,7 @@ import {
     translateOperation,
 } from "./translate.ts";
 import type { HookPayload, ToolEvent } from "./translate.ts";
+import { recordUsage, USAGE_EVENTS } from "./usage-hook.ts";
 
 export interface HookOptions {
     /** Default: this process's environment. */
@@ -127,6 +128,15 @@ function judge(payload: HookPayload, event: ToolEvent, options: Required<HookOpt
 export function handleHook(stdinText: string, options: HookOptions = {}): HookResult {
     try {
         const payload = parsePayload(stdinText);
+        if (USAGE_EVENTS.has(payload.hook_event_name)) {
+            // These events only count what a session cost. They never answer, so they cannot refuse or hold anything up.
+            recordUsage(payload, {
+                env: options.env ?? process.env,
+                home: options.home ?? homedir(),
+                now: options.now ?? (() => new Date()),
+            });
+            return SILENT;
+        }
         switch (payload.hook_event_name) {
             case "SessionStart":
             case "PostToolUseFailure":

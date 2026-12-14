@@ -15,6 +15,7 @@ describe("the sidebar", () => {
     expect(current(sidebar({ kind: "board" }))).toEqual(["Board"]);
     expect(current(sidebar({ kind: "connections" }))).toEqual(["Connections"]);
     expect(current(sidebar({ kind: "plugins" }))).toEqual(["Plugins"]);
+    expect(current(sidebar({ kind: "usage" }))).toEqual(["Usage"]);
   });
 
   test("keeps Connections current while one connection's page is open", () => {

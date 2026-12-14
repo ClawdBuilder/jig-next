@@ -17,6 +17,7 @@ The command is `jig-v2` during the beta, so that it does not take over the `jig`
 | `jig-v2 setup <agent>` | shows what it will change, asks, then changes it; `--remove` takes it out again |
 | `jig-v2 status` | folders, backends, agents, upstreams, connectors and today's counts |
 | `jig-v2 lens` | the records, as a table, JSON, JSON Lines or OpenTelemetry logs |
+| `jig-v2 usage` | what the agents cost in a month, per model, agent, session, day or ticket; `usage import claude-code` counts transcripts from before |
 | `jig-v2 skills sync` | copies the skills in effect into each agent |
 | `jig-v2 pin` | lists, checks and accepts the pinned tools of upstream MCP servers |
 | `jig-v2 ui` | the read-only workbench in your browser, on localhost, until you stop it |
