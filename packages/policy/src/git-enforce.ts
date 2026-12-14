@@ -56,7 +56,7 @@ const hasRule = (st: State, name: RuleName): boolean =>
 function unreadable(key: string, what: string, st: State): GateVerdict {
     const problem = (st.rules.problems[key as keyof GitRules["problems"]] ?? [])[0] ?? "";
     return deny(
-        `Jig cannot read git.${key} in jig.json, so it cannot judge ${what} (${clip(problem, 200)}). Ask the person to run \`jig doctor\`.`,
+        `Jig cannot read git.${key} in Jig's settings, so it cannot judge ${what} (${clip(problem, 200)}). Ask the person to run \`jig doctor\`.`,
     );
 }
 
@@ -101,11 +101,12 @@ function onProtectedHead(what: string, act: GitAct, st: State): GateVerdict | un
     if (branch === null || st.isProtected(branch) === undefined) return undefined;
     const example = st.rules.rules.branchName?.examples.pass[0] ?? "<name>";
     return deny(
-        `Jig refuses ${what}: ${clip(branch)} is a protected branch (git.protected in jig.json). Work on a branch of your own, such as: git switch -c ${example}`,
+        `Jig refuses ${what}: ${clip(branch)} is a protected branch (git.protected in Jig's settings). Work on a branch of your own, such as: git switch -c ${example}`,
     );
 }
 
-const protectedWords = (name: string): string => `${clip(name)} is a protected branch (git.protected in jig.json)`;
+const protectedWords = (name: string): string =>
+    `${clip(name)} is a protected branch (git.protected in Jig's settings)`;
 
 // Commit messages ------------------------------------------------------------------------------------------------------
 
@@ -233,7 +234,7 @@ function judgeRefspec(
         : refspecOf(word.text, current);
     if (dst.includes("*") && hasProtected(st)) {
         return deny(
-            "Jig refuses this push: a pattern could take in protected branches (git.protected in jig.json). Name the branch to push.",
+            "Jig refuses this push: a pattern could take in protected branches (git.protected in Jig's settings). Name the branch to push.",
         );
     }
     if (dst === "" || dst.startsWith("refs/")) return undefined;
@@ -260,7 +261,7 @@ function judgePush(intent: Extract<Intent, { kind: "push" }>, act: GitAct, st: S
     if ((intent.all || intent.mirror) && hasProtected(st)) {
         if (st.rules.problems.protected !== undefined) return unreadable("protected", "this push", st);
         return deny(
-            `Jig refuses this push: --${intent.mirror ? "mirror" : "all"} would push every branch, the protected ones too (git.protected in jig.json). Name the branch to push.`,
+            `Jig refuses this push: --${intent.mirror ? "mirror" : "all"} would push every branch, the protected ones too (git.protected in Jig's settings). Name the branch to push.`,
         );
     }
     const head = repoOf(act);

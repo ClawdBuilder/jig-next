@@ -203,7 +203,7 @@ describe("protected branches", () => {
     test("a commit on one is refused, whatever the message", () => {
         refused(
             'git commit -m "ABC-1 Fix"',
-            /^Jig refuses this commit: main is a protected branch \(git\.protected in jig\.json\)\. Work on a branch of your own, such as: git switch -c feature\/ABC-123/,
+            /^Jig refuses this commit: main is a protected branch \(git\.protected in Jig's settings\)\. Work on a branch of your own, such as: git switch -c feature\/ABC-123/,
             onMain,
         );
         refused('git commit -m "ABC-1 Fix"', /release\/1\.0 is a protected branch/, onRelease);
@@ -370,7 +370,7 @@ describe("protected branches", () => {
         const broken = { ...SECTION, protected: "main" };
         refused(
             'git commit -m "ABC-1 Fix"',
-            /^Jig cannot read git\.protected in jig\.json, so it cannot judge this commit \(git\.protected must be a list of branch names.*\)\. Ask the person to run `jig doctor`\.$/,
+            /^Jig cannot read git\.protected in Jig's settings, so it cannot judge this commit \(git\.protected must be a list of branch names.*\)\. Ask the person to run `jig doctor`\.$/,
             feature,
             broken,
         );
@@ -474,7 +474,7 @@ describe("branch names", () => {
         const broken = { ...SECTION, branchName: { formats: ["feature/{tikcet}"] } };
         refused(
             "git checkout -b feature/ABC-1",
-            /^Jig cannot read git\.branchName in jig\.json, so it cannot judge this new branch \(git\.branchName\.formats\[0\]: "feature\/{tikcet}" has {tikcet}, which is not a placeholder.*\)\. Ask the person to run `jig doctor`\.$/,
+            /^Jig cannot read git\.branchName in Jig's settings, so it cannot judge this new branch \(git\.branchName\.formats\[0\]: "feature\/{tikcet}" has {tikcet}, which is not a placeholder.*\)\. Ask the person to run `jig doctor`\.$/,
             feature,
             broken,
         );

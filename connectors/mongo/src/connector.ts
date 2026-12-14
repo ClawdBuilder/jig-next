@@ -10,7 +10,7 @@ import { createMongoProbe } from "./probe.ts";
 import { createMongoTool } from "./tool.ts";
 import type { MongoOptions } from "./tool.ts";
 
-export const MONGO_VERSION = "0.2.0-beta.1";
+export const MONGO_VERSION = "0.2.0-beta.2";
 
 /** A person's `via` replaces a company's whole: a route is an SSH forward or a company tunnel, never both. */
 const mongoSection: ConnectorSectionSpec = {
