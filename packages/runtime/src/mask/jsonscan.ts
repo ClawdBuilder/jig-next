@@ -60,11 +60,54 @@ type JsonText = (
  *  view of JSON. */
 export const RawJson = JSON as unknown as { rawJSON(text: string): object; isRawJSON(value: unknown): boolean };
 
+/** A space character that JSON does not allow between tokens: any whitespace but the four JSON has. */
+const NOT_JSON_SPACE = /[^\S \t\n\r]/;
+
+/**
+ * `text` with every space character that JSON does not allow (a no-break space, an en space, a byte order mark, an
+ * ideographic space) turned into an ASCII space where it sits between tokens. Text pasted from a web page often keeps
+ * such characters in its indentation. A string is data, so what is inside one stays as it is, escapes included.
+ * Returns `text` itself when nothing changes.
+ */
+export function withAsciiSpaces(text: string): string {
+    const out: string[] = [];
+    let from = 0;
+    let quoted = false;
+    let escaped = false;
+    for (let i = 0; i < text.length; i++) {
+        const c = text[i] as string;
+        if (quoted) {
+            if (escaped) escaped = false;
+            else if (c === "\\") escaped = true;
+            else if (c === '"') quoted = false;
+        } else if (c === '"') {
+            quoted = true;
+        } else if (NOT_JSON_SPACE.test(c)) {
+            out.push(text.slice(from, i), " ");
+            from = i + 1;
+        }
+    }
+    return from === 0 ? text : out.join("") + text.slice(from);
+}
+
 /**
  * Parses JSON, keeping numbers that JavaScript cannot print back identically (`12345678901234567890`, `1.50`)
- * as raw JSON so re-serialising masked log text never alters an identifier.
+ * as raw JSON so re-serialising masked log text never alters an identifier. Text that does not parse is tried once
+ * more with the spaces JSON does not allow between its tokens made ASCII; anything else that is wrong stays wrong.
  */
 export function parseJson(text: string): { ok: true; value: unknown } | { ok: false } {
+    const first = readJson(text);
+    if (first.ok) return first;
+    const spaced = withAsciiSpaces(text);
+    return spaced === text ? first : readJson(spaced);
+}
+
+/** Whether the masker reads `text` as one piece of JSON (see `parseJson`). */
+export function readsAsJson(text: string): boolean {
+    return parseJson(text).ok;
+}
+
+function readJson(text: string): { ok: true; value: unknown } | { ok: false } {
     try {
         const parse = JSON.parse as JsonText;
         const value = parse(text, (_key, v, context) =>

@@ -7,6 +7,7 @@ import { dailyMaskKey } from "./key.ts";
 
 export { MaskError } from "./error.ts";
 export { dailyMaskKey } from "./key.ts";
+export { readsAsJson } from "./jsonscan.ts";
 
 export interface Masker {
     text(input: string): string;
