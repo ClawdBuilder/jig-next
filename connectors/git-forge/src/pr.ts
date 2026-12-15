@@ -6,6 +6,7 @@ import type { Call, Planned } from "./call.ts";
 import { forgeOf } from "./forge.ts";
 import type { GitlabHome, Home } from "./forge.ts";
 import { parseThread, planComments as planGitlabComments } from "./gitlab-pr-comments.ts";
+import { planDiff as planGitlabDiff, planFiles as planGitlabFiles } from "./gitlab-pr-diff.ts";
 import { planMerge as planGitlabMerge } from "./gitlab-pr-merge.ts";
 import { planList as planGitlabList, planView as planGitlabView } from "./gitlab-pr-read.ts";
 import * as gitlabBasic from "./gitlab-pr-write-basic.ts";
@@ -13,6 +14,7 @@ import * as gitlabReview from "./gitlab-pr-write-review.ts";
 import { describeActions, unknownAction } from "./kit.ts";
 import type { ActionTable } from "./kit.ts";
 import { planComments } from "./pr-comments.ts";
+import { planDiff, planFiles } from "./pr-diff.ts";
 import { planMerge } from "./pr-merge.ts";
 import { planList, planView } from "./pr-read.ts";
 import { planCreate, planEdit, planReady } from "./pr-write-basic.ts";
@@ -31,6 +33,14 @@ export const PR_ACTIONS = {
     comments: {
         summary: "conversation, reviews and line comments, with thread ids",
         optional: ["repo", "number", "branch", "author", "unresolved"],
+    },
+    files: {
+        summary: "changed files with status and line counts",
+        optional: ["repo", "number", "branch"],
+    },
+    diff: {
+        summary: "unified diff of the pull request, whole or filtered by path",
+        optional: ["repo", "number", "branch", "path"],
     },
     create: {
         summary: "open one from a pushed branch; returns the open one if there is one",
@@ -66,6 +76,8 @@ function classifyPr(input: Readonly<Record<string, unknown>>): CallClass | undef
         case "view":
         case "list":
         case "comments":
+        case "files":
+        case "diff":
             return at(action, "external", "read");
         case "create":
         case "edit":
@@ -93,6 +105,10 @@ function planGitlab(params: Input, call: Call, home: GitlabHome): Planned | Prom
             return planGitlabList(p, call, home);
         case "comments":
             return planGitlabComments(p, call, home);
+        case "files":
+            return planGitlabFiles(p, call, home);
+        case "diff":
+            return planGitlabDiff(p, call, home);
         case "create":
             return gitlabBasic.planCreate(p, call, home);
         case "edit":
@@ -124,6 +140,10 @@ function planGithub(params: Input, call: Call, repo: Repo | undefined): Planned 
             return planList(p, call);
         case "comments":
             return planComments(p, call);
+        case "files":
+            return planFiles(p, call);
+        case "diff":
+            return planDiff(p, call);
         case "create":
             return planCreate(p, call);
         case "edit":
@@ -169,7 +189,7 @@ export function createPrTool(registered: () => JigApi): EngineTool {
             name: "pr",
             label: "Pull request",
             description:
-                "Pull requests on GitHub (through gh) and merge requests on GitLab (through glab); the repository's origin decides which. Reads: view, list, comments. Writes, each of which asks the person first: create, edit, ready, comment, reply, resolve, review (never approves), merge (only at the head commit that was shown). It does not push: push the branch before create.",
+                "Pull requests on GitHub (through gh) and merge requests on GitLab (through glab); the repository's origin decides which. Reads: view, list, comments, files, diff. Writes, each of which asks the person first: create, edit, ready, comment, reply, resolve, review (never approves), merge (only at the head commit that was shown). It does not push: push the branch before create.",
             input: INPUT,
             table: PR_ACTIONS,
             classify: classifyPr,

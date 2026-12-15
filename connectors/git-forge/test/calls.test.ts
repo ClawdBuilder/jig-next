@@ -35,6 +35,10 @@ describe("pr on GitHub", () => {
         for (const input of [
             { action: "list", state: "everything" },
             { action: "view", number: -1 },
+            { action: "files", number: 0 },
+            { action: "diff", number: 7, path: "../secret" },
+            { action: "diff", number: 7, path: "/" },
+            { action: "diff", number: 7, path: "a\nb" },
             { action: "view", extra: true },
             { action: "watch" },
         ]) {
@@ -44,6 +48,134 @@ describe("pr on GitHub", () => {
         const option = await made.call("release", { action: "tags", pattern: "-d" });
         assert.match(option.text, /pattern must be a glob/);
         assert.equal(made.world.runs.length, 0);
+    });
+
+    test("files and diff read without asking, filter by path or folder, handle renames/binaries and cap large diffs", async () => {
+        const prFiles = [
+            {
+                filename: "src/auth/login.ts",
+                status: "modified",
+                additions: 2,
+                deletions: 1,
+                patch: "@@ -1,3 +1,4 @@\n-old()\n+check()\n+next()",
+            },
+            {
+                filename: "src/authorize.ts",
+                status: "added",
+                additions: 1,
+                deletions: 0,
+                patch: "@@ -0,0 +1 @@\n+export const ok = true;",
+            },
+            {
+                filename: "src/new-name.ts",
+                previous_filename: "src/old-name.ts",
+                status: "renamed",
+                additions: 0,
+                deletions: 0,
+            },
+            {
+                filename: "assets/logo.png",
+                status: "modified",
+                additions: 0,
+                deletions: 0,
+            },
+        ];
+        const world = newWorld();
+        const base = githubForge();
+        world.forge = (file, line, options) => {
+            if (file === "gh" && line === "api repos/acme/orders-api/pulls/7/files?per_page=100&page=1") {
+                return json(prFiles);
+            }
+            if (file === "gh" && line.startsWith("pr view feature/totals --json number")) return json({ number: 7 });
+            return base(file, line, options);
+        };
+        const made = harness(world);
+
+        const files = await made.call("pr", { action: "files" });
+        assert.equal(files.isError, false, files.text);
+        assert.equal(made.asked.length, 0);
+        assert.match(files.text, /^PR #7 in orders-api: 4 changed files \(\+3 -1\)/);
+        assert.match(files.text, /M  src\/auth\/login\.ts \(\+2 -1\)/);
+        assert.match(files.text, /A  src\/authorize\.ts \(\+1 -0\)/);
+        assert.match(
+            files.text,
+            /R  src\/old-name\.ts -> src\/new-name\.ts \(\+0 -0\) \[renamed without content changes\]/,
+        );
+        assert.match(files.text, /M  assets\/logo\.png \(\+0 -0\) \[binary file or patch too large\]/);
+        assert.deepEqual(files.facts, { pr: 7, files: 4 });
+
+        const whole = await made.call("pr", { action: "diff", number: 7 });
+        assert.equal(whole.isError, false, whole.text);
+        assert.match(whole.text, /--- a\/src\/auth\/login\.ts\n\+\+\+ b\/src\/auth\/login\.ts\n@@ -1,3 \+1,4 @@/);
+        assert.match(whole.text, /--- \/dev\/null\n\+\+\+ b\/src\/authorize\.ts/);
+        assert.match(
+            whole.text,
+            /rename from src\/old-name\.ts\nrename to src\/new-name\.ts\n\(renamed without content changes\)/,
+        );
+        assert.match(
+            whole.text,
+            /diff --git a\/assets\/logo\.png b\/assets\/logo\.png\n\(diff omitted by GitHub: binary file or patch too large\)/,
+        );
+
+        // Directory prefix matches src/auth/login.ts, NOT src/authorize.ts.
+        const dir = await made.call("pr", { action: "diff", number: 7, path: "./src/auth/" });
+        assert.equal(dir.isError, false, dir.text);
+        assert.match(dir.text, /diff for "src\/auth" \(1 file\)/);
+        assert.match(dir.text, /src\/auth\/login\.ts/);
+        assert.doesNotMatch(dir.text, /src\/authorize\.ts/);
+
+        // Previous filename matches renamed file.
+        const renamed = await made.call("pr", { action: "diff", number: 7, path: "src/old-name.ts" });
+        assert.match(renamed.text, /rename from src\/old-name\.ts/);
+
+        // Unmatched path lists the changed files so the model can pick one.
+        const missed = await made.call("pr", { action: "diff", number: 7, path: "src/missing.ts" });
+        assert.equal(missed.isError, false);
+        assert.match(missed.text, /no changed file matches "src\/missing\.ts"/);
+        assert.match(missed.text, /src\/auth\/login\.ts/);
+    });
+
+    test("diff paginates GitHub files, bounds whole diffs at file boundaries, and spills a huge single-file diff", async () => {
+        const page1 = Array.from({ length: 100 }, (_, i) => ({
+            filename: `src/f${String(i).padStart(3, "0")}.ts`,
+            status: "modified",
+            additions: 1,
+            deletions: 0,
+            patch: `@@ -1 +1,2 @@\n+${"x".repeat(600)}`,
+        }));
+        const page2 = [
+            {
+                filename: "src/big.ts",
+                status: "modified",
+                additions: 200,
+                deletions: 0,
+                patch: `@@ -1 +1,200 @@\n${"+".padEnd(300, "z").concat("\n").repeat(200)}`,
+            },
+        ];
+        const world = newWorld();
+        world.forge = (file, line) => {
+            if (file !== "gh") return undefined;
+            if (line === "api repos/acme/orders-api/pulls/7/files?per_page=100&page=1") return json(page1);
+            if (line === "api repos/acme/orders-api/pulls/7/files?per_page=100&page=2") return json(page2);
+            return undefined;
+        };
+        const made = harness(world);
+
+        const files = await made.call("pr", { action: "files", number: 7 });
+        assert.match(files.text, /101 changed files/);
+        assert.match(files.text, /src\/big\.ts/);
+
+        // Unfiltered diff stays under the runtime's 50k spill cut and names the omitted files.
+        const whole = await made.call("pr", { action: "diff", number: 7 });
+        assert.equal(whole.isError, false);
+        assert.doesNotMatch(whole.text, /Output cut:/);
+        assert.match(whole.text, /more files? omitted; pass path to read a file or folder:/);
+        assert.match(whole.text, /src\/big\.ts/);
+
+        // Filtered to the huge single file: passes through to the runtime's spill file instead of losing lines.
+        const single = await made.call("pr", { action: "diff", number: 7, path: "src/big.ts" });
+        assert.equal(single.isError, false);
+        assert.match(single.text, /Output cut: .* The full text is in /);
     });
 
     test("create asks with the whole text as Markdown and a fingerprint, then sends it once", async () => {
@@ -210,6 +342,30 @@ describe("GitLab", () => {
                 return json({ ...MR, state: "merged" });
             }
             if (line.includes(`${project}/releases?`)) return json([{ tag_name: "v1.1.0" }]);
+            if (line === `api -i --hostname gitlab.com ${project}/merge_requests/5/diffs?per_page=100&page=1`) {
+                const body = JSON.stringify([
+                    {
+                        old_path: "src/totals.ts",
+                        new_path: "src/totals.ts",
+                        new_file: false,
+                        renamed_file: false,
+                        deleted_file: false,
+                        diff: "@@ -1,2 +1,3 @@\n-return a;\n+return Math.round(a);\n+// rounded\n",
+                    },
+                ]);
+                return ok(`HTTP/2 200\r\nx-next-page: 2\r\n\r\n${body}`);
+            }
+            if (line === `api -i --hostname gitlab.com ${project}/merge_requests/5/diffs?per_page=100&page=2`) {
+                const body = JSON.stringify([
+                    {
+                        old_path: "dist/bundle.min.js",
+                        new_path: "dist/bundle.min.js",
+                        too_large: true,
+                        diff: "",
+                    },
+                ]);
+                return ok(`HTTP/2 200\r\nx-next-page: \r\n\r\n${body}`);
+            }
             return undefined;
         };
         return harness(world);
@@ -246,6 +402,25 @@ describe("GitLab", () => {
         const draft = await made.call("release", { action: "release_create", tag: "v2.0.0", draft: true });
         assert.match(draft.text, /GitLab has no draft releases/);
         assert.equal(made.asked.length, 0);
+    });
+
+    test("files and diff paginate GitLab merge request diffs and filter by path", async () => {
+        const made = gitlab();
+        const files = await made.call("pr", { action: "files", number: 5 });
+        assert.equal(files.isError, false, files.text);
+        assert.match(files.text, /^MR !5 in orders-api: 2 changed files \(\+2 -1\)/);
+        assert.match(files.text, /M  src\/totals\.ts \(\+2 -1\)/);
+        assert.match(files.text, /M  dist\/bundle\.min\.js \[diff too large\]/);
+        assert.equal(made.asked.length, 0);
+
+        const diff = await made.call("pr", { action: "diff", number: 5, path: "src/totals.ts" });
+        assert.equal(diff.isError, false, diff.text);
+        assert.match(diff.text, /^MR !5 in orders-api: diff for "src\/totals\.ts" \(1 file\)/);
+        assert.match(diff.text, /\+return Math\.round\(a\);/);
+        assert.doesNotMatch(diff.text, /bundle\.min\.js/);
+
+        const large = await made.call("pr", { action: "diff", number: 5, path: "dist" });
+        assert.match(large.text, /\(diff omitted by GitLab: diff too large\)/);
     });
 });
 

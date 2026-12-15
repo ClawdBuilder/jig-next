@@ -81,6 +81,22 @@ export function checkLine(value: unknown, label: string): string {
     return value;
 }
 
+/** A repository-relative file or folder path for filtering a diff. Never passed to a shell or command option. */
+export function checkPath(value: unknown, label = "path"): string {
+    if (typeof value !== "string" || value.trim() === "") throw new InputError(`${label} is required`);
+    if (value.length > 500 || /[\0\r\n]/.test(value)) {
+        throw new InputError(`${label} must be one line of at most 500 characters`);
+    }
+    const normalized = value
+        .trim()
+        .replace(/^(?:\.\/|\/)+/, "")
+        .replace(/\/+$/, "");
+    if (normalized === "" || normalized === "." || normalized.split("/").includes("..")) {
+        throw new InputError(`${label} "${value.slice(0, 80)}" is not a valid file path`);
+    }
+    return normalized;
+}
+
 /** A list of short words such as labels or logins. */
 export function checkWords(value: unknown, label: string): string[] {
     if (!Array.isArray(value) || value.length === 0) throw new InputError(`${label} must list at least one name`);

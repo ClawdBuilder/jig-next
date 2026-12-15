@@ -85,7 +85,7 @@ describe("the connector", () => {
             assert.deepEqual([...new Set(["action", ...used])].sort(), Object.keys(propertiesOf(name)).sort(), name);
             assert.ok(!Object.hasOwn(propertiesOf(name), "dir"), "the host adds dir");
         }
-        assert.equal(Object.keys(PR_ACTIONS).length, 11);
+        assert.equal(Object.keys(PR_ACTIONS).length, 13);
     });
 
     test("serves one runtime, and a preview needs the call's folder", async () => {
@@ -110,6 +110,8 @@ describe("classify", () => {
             view: reads("view"),
             list: reads("list"),
             comments: reads("comments"),
+            files: reads("files"),
+            diff: reads("diff"),
             create: reviewed("create"),
             edit: reviewed("edit"),
             ready: writes("ready"),

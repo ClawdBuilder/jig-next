@@ -15,8 +15,9 @@ can register. It knows no agent. See [README](README.md) for usage and configura
   is refused.
 - `GIT_FORGE_VERSION`, `validateGitSection`, `settingsFrom`, `resolveRepo(repo, cwd, jig, signal)`, `parseRemote`,
   `parseRemotePath`, `PR_ACTIONS`, `RELEASE_ACTIONS`.
-- **`pr` actions**: `view`, `list`, `comments` (external reads); `create`, `edit`, `ready`, `comment`, `reply`, `resolve`,
-  `review`, `merge` (external writes; the ones that send text use the review screen). There is no `watch`.
+- **`pr` actions**: `view`, `list`, `comments`, `files`, `diff` (external reads); `create`, `edit`, `ready`, `comment`,
+  `reply`, `resolve`, `review`, `merge` (external writes; the ones that send text use the review screen). There is no
+  `watch`.
 - **`release` actions**: `tags` (local read), `releases` (external read), `tag_create` (local write), `tag_push` and
   `release_create` (external writes).
 - Both are `usesFolder` and `sequential`. Inputs are plain JSON Schema (`pr-schema.ts`, `release.ts`, `schema.ts`).
@@ -34,10 +35,11 @@ refused with the rule in words (`pr-template.ts`). An invalid section is not use
 
 - `connector.ts`, `tool.ts` (an `EngineTool` from a table, `classify` and `plan`), `call.ts` (`Call`, `Planned`, digests).
 - Which repository and forge: `repo.ts`, `origin-host.ts`, `forge.ts`, `branches.ts`, `run.ts`.
-- GitHub: `github.ts`, `pr-read.ts`, `pr-comments.ts`, `pr-write-basic.ts`, `pr-write-review.ts`, `pr-merge.ts`.
+- GitHub: `github.ts`, `pr-read.ts`, `pr-diff.ts`, `pr-comments.ts`, `pr-write-basic.ts`, `pr-write-review.ts`,
+  `pr-merge.ts`.
 - GitLab: `gitlab.ts`, `gitlab-mr.ts`, `gitlab-pr-*.ts`, `gitlab-release.ts`, `api-output.ts`.
-- Releases: `release.ts`, `release-read.ts`, `release-tags.ts`, `release-create.ts`. Shared: `pr.ts`, `pr-template.ts`,
-  `sent.ts`, `checks.ts`, `kit.ts`, `accounts.ts`, `config.ts`, `names.ts`, `text.ts`.
+- Releases: `release.ts`, `release-read.ts`, `release-tags.ts`, `release-create.ts`. Shared: `pr.ts`, `diff-format.ts`,
+  `pr-template.ts`, `sent.ts`, `checks.ts`, `kit.ts`, `accounts.ts`, `config.ts`, `names.ts`, `text.ts`.
 
 ## Invariants
 

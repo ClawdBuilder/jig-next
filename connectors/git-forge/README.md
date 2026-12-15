@@ -18,7 +18,7 @@ In Claude Code the tools are built into the plugin's gateway as `mcp__plugin_jig
 
 | Action | Effect | Notes |
 | --- | --- | --- |
-| `view`, `list`, `comments` | read | Run at once |
+| `view`, `list`, `comments`, `files`, `diff` | read | Run at once; `diff` takes an optional `path` (file or folder prefix) |
 | `create` | write | Checks that the branch is pushed at its tip and is not the base, and that the title follows `git.prTitle` when set; a refusal says the rule in words |
 | `edit`, `ready` | write | |
 | `comment`, `reply`, `resolve` | write | |

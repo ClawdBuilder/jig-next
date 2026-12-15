@@ -31,6 +31,7 @@ export function prSchema(actions: readonly string[], described: string): JsonSch
             unresolved: { type: "boolean", description: "comments: unresolved threads only." },
             state: choice(["open", "closed", "merged", "all"], "list: state; default open."),
             limit: integer("list: how many, default 20.", 50),
+            path: text("diff: only this file path or folder prefix (e.g. src/auth).", 500),
             labels: strings("edit: labels to add."),
             reviewers: strings("edit: reviewers to add. GitLab: usernames."),
         },
