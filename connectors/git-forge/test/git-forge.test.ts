@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, test } from "node:test";
 import {
     createGitForgeConnector,
+    GIT_ACTIONS,
     GIT_FORGE_VERSION,
     PR_ACTIONS,
     RELEASE_ACTIONS,
@@ -34,7 +35,7 @@ describe("the connector", () => {
         assert.equal(GIT_FORGE_VERSION, manifest.version);
         assert.deepEqual(
             connector.tools.map((made) => made.tool),
-            ["pr", "release"],
+            ["pr", "release", "git"],
         );
         for (const made of connector.tools) {
             assert.equal(made.usesFolder, true, made.tool);
@@ -67,6 +68,7 @@ describe("the connector", () => {
         for (const [name, table] of [
             ["pr", PR_ACTIONS],
             ["release", RELEASE_ACTIONS],
+            ["git", GIT_ACTIONS],
         ] as const) {
             const input = tool(name).input;
             assert.deepEqual(JSON.parse(JSON.stringify(input)), input, name);
@@ -146,6 +148,20 @@ describe("classify", () => {
             assert.deepEqual(tool("release").classify({ action }), classified, action);
         }
         assert.equal(tool("release").classify({ action: "delete" }), undefined);
+    });
+
+    test("every git action: fetch reads outside, push writes outside", () => {
+        const expected = {
+            fetch: reads("fetch"),
+            push: writes("push"),
+        };
+        assert.deepEqual(Object.keys(expected), Object.keys(GIT_ACTIONS));
+        for (const [action, classified] of Object.entries(expected)) {
+            assert.deepEqual(tool("git").classify({ action }), classified, action);
+        }
+        for (const action of ["force_push", "delete", undefined]) {
+            assert.equal(tool("git").classify({ action }), undefined, String(action));
+        }
     });
 });
 

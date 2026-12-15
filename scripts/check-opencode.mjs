@@ -73,7 +73,7 @@ const NOT_IN_PLUGIN = [
 /** The only modules the plugin may import: Node built-ins with no network in them. */
 const PLUGIN_IMPORTS = new Set(["node:child_process", "node:crypto", "node:fs", "node:os", "node:path", "node:url"]);
 const NOT_IN_GATEWAY = ["@opencode", "@earendil-works", "typebox"];
-const TOOLS = ["api", "ci", "deploy", "jig", "jira", "logs", "mongo", "pr", "release", "runtime", "workflow"];
+const TOOLS = ["api", "ci", "deploy", "git", "jig", "jira", "logs", "mongo", "pr", "release", "runtime", "workflow"];
 const requireSandbox = process.env.JIG_REQUIRE_SANDBOX === "1";
 const { tarball: given, keep } = checkArguments();
 

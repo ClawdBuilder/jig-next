@@ -2,19 +2,23 @@
 
 ## Overview
 
-`@clawdbuilder/jig-git-forge`: Jig's first native v2 connector. It brings the `pr` and `release` tools for GitHub (through
-`gh`) and GitLab (through `glab`) as a `ConnectorModule` that any host of [`packages/runtime`](../../packages/runtime/EGM.md)
-can register. It knows no agent. See [README](README.md) for usage and configuration. Parent: [root](../../EGM.md).
+`@clawdbuilder/jig-git-forge`: Jig's first native v2 connector. It brings the `git`, `pr` and `release` tools for GitHub
+(through `gh`), GitLab (through `glab`) and remote git over SSH/HTTPS as a `ConnectorModule` that any host of
+[`packages/runtime`](../../packages/runtime/EGM.md) can register. It knows no agent. See [README](README.md) for usage
+and configuration. Parent: [root](../../EGM.md).
 
 ## Interface
 
 `src/index.ts` names every export.
 
-- `createGitForgeConnector()`: the connector (`name` `git-forge`, tools `pr` and `release`, section `git`, `skillsDir`
-  `skills/`). Make one for each runtime: `register(api)` keeps that runtime's API for the previews, and a second runtime
-  is refused.
+- `createGitForgeConnector()`: the connector (`name` `git-forge`, tools `pr`, `release` and `git`, section `git`,
+  `skillsDir` `skills/`). Make one for each runtime: `register(api)` keeps that runtime's API for the previews, and a
+  second runtime is refused.
 - `GIT_FORGE_VERSION`, `validateGitSection`, `settingsFrom`, `resolveRepo(repo, cwd, jig, signal)`, `parseRemote`,
-  `parseRemotePath`, `PR_ACTIONS`, `RELEASE_ACTIONS`.
+  `parseRemotePath`, `GIT_ACTIONS`, `PR_ACTIONS`, `RELEASE_ACTIONS`.
+- **`git` actions**: `fetch` (external read); `push` (external write with fingerprinted preview of URL, branch, remote
+  tip and commits; enforces `git.protected` and `git.branchName`, refuses force/delete, sets upstream tracking, and
+  automatically matches `"git push"` workflow holds).
 - **`pr` actions**: `view`, `list`, `comments`, `files`, `diff` (external reads); `create`, `edit`, `ready`, `comment`,
   `reply`, `resolve`, `review`, `merge` (external writes; the ones that send text use the review screen). There is no
   `watch`.
@@ -38,8 +42,9 @@ refused with the rule in words (`pr-template.ts`). An invalid section is not use
 - GitHub: `github.ts`, `pr-read.ts`, `pr-diff.ts`, `pr-comments.ts`, `pr-write-basic.ts`, `pr-write-review.ts`,
   `pr-merge.ts`.
 - GitLab: `gitlab.ts`, `gitlab-mr.ts`, `gitlab-pr-*.ts`, `gitlab-release.ts`, `api-output.ts`.
-- Releases: `release.ts`, `release-read.ts`, `release-tags.ts`, `release-create.ts`. Shared: `pr.ts`, `diff-format.ts`,
-  `pr-template.ts`, `sent.ts`, `checks.ts`, `kit.ts`, `accounts.ts`, `config.ts`, `names.ts`, `text.ts`.
+- Releases & remote git: `git.ts`, `release.ts`, `release-read.ts`, `release-tags.ts`, `release-create.ts`. Shared:
+  `pr.ts`, `diff-format.ts`, `pr-template.ts`, `sent.ts`, `checks.ts`, `kit.ts`, `accounts.ts`, `config.ts`, `names.ts`,
+  `text.ts`.
 
 ## Invariants
 

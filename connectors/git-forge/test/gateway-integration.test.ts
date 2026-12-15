@@ -27,7 +27,7 @@ describe("pr and release in the gateway", () => {
         const { tools } = await client.listTools();
         assert.deepEqual(
             tools.map((tool) => tool.name),
-            ["jig", "pr", "release"],
+            ["jig", "pr", "release", "git"],
         );
         for (const tool of tools.slice(1)) {
             const properties = tool.inputSchema.properties as Record<string, { type?: string }>;
@@ -87,7 +87,7 @@ describe("pr and release in the gateway", () => {
     test("leaves the status healthy, and says when the git section is wrong", async () => {
         const { gateway } = await start();
         const text = await status(gateway);
-        assert.match(text, /Tools: jig, pr, release\n/);
+        assert.match(text, /Tools: jig, pr, release, git\n/);
         assert.match(text, /Configuration problems:\n- none/);
         assert.match(text, /Startup and upstream notes:\n- none/);
         assert.doesNotMatch(text, /has a problem/);

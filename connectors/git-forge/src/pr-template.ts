@@ -110,7 +110,7 @@ export async function newRequest(
     if (!head) throw new InputError(`branch ${branch} does not exist locally`);
     if ((await revParse(jig, repo.root, `refs/remotes/origin/${branch}`, signal)) !== head) {
         throw new InputError(
-            `${branch} is not pushed to origin at its local tip; push the branch first (this tool does not push)`,
+            `${branch} is not pushed to origin at its local tip; push the branch first with the git tool (action "push")`,
         );
     }
     return { repo, title, body, branch, base, head, draft: params.draft === true };

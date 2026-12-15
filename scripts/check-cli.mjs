@@ -63,7 +63,7 @@ const REQUIRED_FILES = [
 ];
 /** What the tarball may weigh: about 3 MiB packed and 11 MiB unpacked today. */
 const BUDGET = { packed: 5 * 1024 * 1024, unpacked: 16 * 1024 * 1024 };
-const TOOLS = ["api", "ci", "deploy", "jig", "jira", "logs", "mongo", "pr", "release", "runtime", "workflow"];
+const TOOLS = ["api", "ci", "deploy", "git", "jig", "jira", "logs", "mongo", "pr", "release", "runtime", "workflow"];
 /** Modules only `ui` may load. */
 const NETWORK = /^node:(?:http|https|http2|net|tls)$/;
 /** What a command that talks to the daemon over its Unix socket may load of them. */

@@ -339,7 +339,7 @@ describe("the bundles", () => {
         assert.deepEqual(server, { name: "jig-gateway", version: ADAPTER_VERSION });
         assert.match(
             status,
-            /Tools: jig, pr, release, logs, jira, workflow, review, mongo, api, ci, deploy, runtime\n/,
+            /Tools: jig, pr, release, git, logs, jira, workflow, review, mongo, api, ci, deploy, runtime\n/,
         );
         assert.match(status, /Startup and upstream notes:\n- none/);
     });
@@ -348,12 +348,27 @@ describe("the bundles", () => {
         const { tools } = await gatewayStatus([]);
         assert.deepEqual(
             tools.map((tool) => tool.name),
-            ["jig", "pr", "release", "logs", "jira", "workflow", "review", "mongo", "api", "ci", "deploy", "runtime"],
+            [
+                "jig",
+                "pr",
+                "release",
+                "git",
+                "logs",
+                "jira",
+                "workflow",
+                "review",
+                "mongo",
+                "api",
+                "ci",
+                "deploy",
+                "runtime",
+            ],
         );
         assert.deepEqual(tools.map((tool) => tool.name).sort(), [
             "api",
             "ci",
             "deploy",
+            "git",
             "jig",
             "jira",
             "logs",
@@ -364,30 +379,27 @@ describe("the bundles", () => {
             "runtime",
             "workflow",
         ]);
-        const jira = tools[4]?.inputSchema.properties;
+        const byName = new Map(tools.map((tool) => [tool.name, tool.inputSchema.properties]));
+        const jira = byName.get("jira");
         assert.ok(jira?.jql && jira.commented, "the jira schema travels with the bundle");
         assert.equal(jira?.dir, undefined);
-        for (const tool of tools.slice(1, 3)) assert.ok(tool.inputSchema.properties?.dir, tool.name);
-        const logs = tools[3]?.inputSchema.properties;
+        for (const name of ["pr", "release", "git"]) assert.ok(byName.get(name)?.dir, name);
+        const logs = byName.get("logs");
         assert.ok(logs?.environment, "the logs schema travels with the bundle");
         assert.equal(logs?.dir, undefined);
-        const workflow = tools[5]?.inputSchema.properties;
+        const workflow = byName.get("workflow");
         assert.ok(workflow?.ticket && workflow.dir, "the workflow schema travels with the bundle, with dir");
-        const review = tools[6]?.inputSchema.properties;
+        const review = byName.get("review");
         assert.ok(review?.scope && review.comment && review.dir, "the review schema travels with the bundle, with dir");
         assert.ok(existsSync(path.join(dist, "review-web", "index.html")), "the review page is beside the gateway");
-        const mongo = tools[7]?.inputSchema.properties;
+        const mongo = byName.get("mongo");
         assert.ok(mongo?.environment && mongo.action, "the mongo schema travels with the bundle");
         assert.equal(mongo?.dir, undefined);
-        const api = tools[8]?.inputSchema.properties;
+        const api = byName.get("api");
         assert.ok(api?.action && api.collection && api.request, "the api schema travels with the bundle");
         assert.equal(api?.dir, undefined);
-        for (const [index, name] of [
-            [9, "ci"],
-            [10, "deploy"],
-            [11, "runtime"],
-        ] as const) {
-            const ops = tools[index]?.inputSchema.properties;
+        for (const name of ["ci", "deploy", "runtime"] as const) {
+            const ops = byName.get(name);
             assert.ok(ops?.action && ops.service, `the ${name} schema travels with the bundle`);
             assert.equal(ops?.dir, undefined, name);
         }

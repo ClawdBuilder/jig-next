@@ -274,6 +274,7 @@ async function checkGateway(gatewayFile, { env, cwd, configDir }) {
             "api",
             "ci",
             "deploy",
+            "git",
             "jig",
             "jira",
             "logs",

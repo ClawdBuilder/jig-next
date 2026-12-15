@@ -115,7 +115,7 @@ describe("Claude Code, Pi and OpenCode side by side", () => {
         assert.equal(settings.mcp.servers.jig.command.includes("--no-look-approval"), true);
         assert.deepEqual(
             settings.permissions.map((rule: any) => rule.action),
-            ["jig_jig", "jig_pr", "jig_release", "jig_logs", "jig_jira", "jig_workflow", "jig_review"],
+            ["jig_jig", "jig_pr", "jig_release", "jig_git", "jig_logs", "jig_jira", "jig_workflow", "jig_review"],
         );
         assert.ok(existsSync(path.join(m.opencodeDir, "plugins", "jig.js")));
         assert.ok(existsSync(path.join(m.opencodeDir, "jig-sh")));

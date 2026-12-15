@@ -1,18 +1,26 @@
 # git-forge
 
-`@clawdbuilder/jig-git-forge` gives an agent two tools, `pr` and `release`, for GitHub (through `gh`) and GitLab
-(through `glab`). Reads run at once. Every change on the forge asks first, with a preview of exactly what will be sent.
+`@clawdbuilder/jig-git-forge` gives an agent three tools, `git`, `pr` and `release`, for GitHub (through `gh`) and
+GitLab (through `glab`). Reads run at once. Every change on the remote or forge asks first, with a preview of exactly
+what will be sent.
 
-In Claude Code the tools are built into the plugin's gateway as `mcp__plugin_jig_gateway__pr` and
-`mcp__plugin_jig_gateway__release`. Jig's shipped shell rules refuse `gh` and `glab` writes in the shell
-(`gh pr merge`, `glab mr create`, `gh release create`, …) and point the agent at these tools instead.
+In Claude Code the tools are built into the plugin's gateway as `mcp__plugin_jig_gateway__git`,
+`mcp__plugin_jig_gateway__pr` and `mcp__plugin_jig_gateway__release`. Jig's shipped shell rules refuse `gh` and `glab`
+writes in the shell (`gh pr merge`, `glab mr create`, `gh release create`, …) and point the agent at these tools instead.
 
 ## Requirements
 
 - `git`, and `gh` and/or `glab` signed in.
 - The repository's `origin` decides the forge: `github.com` and `gitlab.com` are known, and any other host needs a
   `git.forges` entry. An unknown host is refused before any program that signs in runs.
-- The tools do not push. Push the branch before `pr create`.
+- Push the branch with `git push` (from the `git` tool) before `pr create`.
+
+## `git`
+
+| Action | Effect | Notes |
+| --- | --- | --- |
+| `fetch` | read | Fetches remote refs (`origin` or named `remote`, optional `branch`) outside the sandbox without touching local branches or the working tree |
+| `push` | write | Pushes the local branch with `--set-upstream`; asks with a fingerprinted preview of URL, branch and commits; refuses protected branches (`git.protected`), broken branch names (`git.branchName`), non-fast-forward updates and deletes; honours `"git push"` workflow holds |
 
 ## `pr`
 

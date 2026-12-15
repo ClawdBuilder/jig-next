@@ -46,6 +46,7 @@ const TOOLS = [
     "bash",
     "ci",
     "deploy",
+    "git",
     "jig",
     "jira",
     "logs",

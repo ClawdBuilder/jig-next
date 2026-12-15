@@ -189,7 +189,7 @@ export function createPrTool(registered: () => JigApi): EngineTool {
             name: "pr",
             label: "Pull request",
             description:
-                "Pull requests on GitHub (through gh) and merge requests on GitLab (through glab); the repository's origin decides which. Reads: view, list, comments, files, diff. Writes, each of which asks the person first: create, edit, ready, comment, reply, resolve, review (never approves), merge (only at the head commit that was shown). It does not push: push the branch before create.",
+                "Pull requests on GitHub (through gh) and merge requests on GitLab (through glab); the repository's origin decides which. Reads: view, list, comments, files, diff. Writes, each of which asks the person first: create, edit, ready, comment, reply, resolve, review (never approves), merge (only at the head commit that was shown). Push the branch with the git tool before create.",
             input: INPUT,
             table: PR_ACTIONS,
             classify: classifyPr,

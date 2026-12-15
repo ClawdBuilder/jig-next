@@ -214,7 +214,7 @@ describe("setup and removal", () => {
         const allowing = machine({ allowGatewayTools: true });
         await allowing.setUp();
         const rules = parsed(allowing.files.settings).permissions;
-        assert.equal(rules.length, 7);
+        assert.equal(rules.length, 8);
         assert.ok(rules.every((rule: any) => rule.effect === "allow" && rule.action.startsWith("jig_")));
         await allowing.remove();
         assert.equal(existsSync(allowing.files.settings), false);

@@ -13,6 +13,7 @@ const TOOLS = [
     "bash",
     "ci",
     "deploy",
+    "git",
     "jig",
     "jira",
     "logs",
@@ -36,7 +37,7 @@ describe("when Pi loads it", () => {
             assert.ok([undefined, "sequential"].includes(tool.executionMode), tool.name);
             assert.ok(tool.label !== "" && tool.description !== "", tool.name);
         }
-        for (const name of ["pr", "release"]) {
+        for (const name of ["pr", "release", "git"]) {
             const schema = pi.tools.get(name)!.parameters as { properties?: object; required?: string[] };
             assert.ok("dir" in (schema.properties ?? {}), name);
             assert.ok(!(schema.required ?? []).includes("dir"), name);

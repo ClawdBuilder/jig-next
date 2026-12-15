@@ -1,12 +1,13 @@
 ---
 name: git-forge
-description: Pull requests, merge requests and releases through Jig's pr and release tools on GitHub or GitLab. Use to view, open, review, comment on or merge a pull or merge request, to tag or release, and when you would reach for a gh or glab command.
+description: Remote git fetch and push, pull requests, merge requests and releases through Jig's git, pr and release tools on GitHub or GitLab. Use to fetch or push a branch inside a sandbox, to view, diff, open, review, comment on or merge a pull or merge request, to tag or release, and when you would reach for a gh, glab, git fetch or git push command.
 ---
 
-# Pull requests, merge requests and releases
+# Remote git, pull requests, merge requests and releases
 
-Use Jig's `pr` and `release` tools for GitHub and GitLab. They use the person's own `gh` or `glab` sign-in, and they
-show the person every change before it is sent. Your client may list them under a longer name, such as an MCP server's.
+Use Jig's `git`, `pr` and `release` tools for GitHub and GitLab. They run outside the agent's OS sandbox with the
+person's own SSH agent and `gh`/`glab` sign-in, and they show the person every change before it is sent. Your client
+may list them under a longer name, such as an MCP server's.
 
 ## Where a call goes
 
@@ -19,10 +20,10 @@ show the person every change before it is sent. Your client may list them under 
 
 ## Reads and writes
 
-- Reads run at once: `pr view`, `pr list`, `pr comments`, `pr files`, `pr diff`, `release tags`, `release releases`. `release tag_create` makes
-  a local tag only.
-- Everything else changes the forge and asks the person while the call waits: `pr create`, `edit`, `ready`, `comment`,
-  `reply`, `resolve`, `review`, `merge`, and `release tag_push` and `release_create`.
+- Reads run at once: `git fetch`, `pr view`, `pr list`, `pr comments`, `pr files`, `pr diff`, `release tags`,
+  `release releases`. `release tag_create` makes a local tag only.
+- Everything else changes the remote or forge and asks the person while the call waits: `git push`, `pr create`, `edit`,
+  `ready`, `comment`, `reply`, `resolve`, `review`, `merge`, and `release tag_push` and `release_create`.
 - After a decline, do not send the call again, and do not make the change another way. Tell the person what was refused.
 - "changed since the preview" means what would happen moved while the person was reading. Nothing was sent: look again,
   then call again so that they see the new preview.
@@ -30,7 +31,9 @@ show the person every change before it is sent. Your client may list them under 
 
 ## Pull and merge requests
 
-1. Push the branch first; these tools do not push. `pr create` needs the branch on `origin` at its local tip.
+1. Push the branch first with `git` (`{"action":"push"}`, which sets upstream tracking, checks protected branches and
+   branch naming, and never forces); use `git` (`{"action":"fetch"}`) to fetch remote refs inside a sandbox. `pr create`
+   needs the branch on `origin` at its local tip.
 2. `pr create` needs `title` and `body`. Without `body` you are shown the repository's template: fill it in. If a
    request is already open for the branch, you get that one back and nothing is created.
 3. To review a pull or merge request (including branches not fetched locally), read its metadata with `pr view`, its
@@ -62,6 +65,8 @@ The error names the command, such as `gh auth login`. Ask the person to run it. 
 ## Example
 
 ```json
+{"action":"fetch","branch":"develop"}
+{"action":"push"}
 {"action":"view","number":42}
 {"action":"files","number":42}
 {"action":"diff","number":42,"path":"src/totals.ts"}
