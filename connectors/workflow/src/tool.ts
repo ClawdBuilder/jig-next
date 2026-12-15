@@ -7,7 +7,7 @@ import type { CallClass, EngineTool, JigApi, Preview, ToolResult } from "@clawdb
 import { planReview, planTestRun, testsMayRunOutside } from "./actions-checks.ts";
 import { planScenario, planSubmit, planWaive } from "./actions-plan.ts";
 import { list, status } from "./actions-read.ts";
-import { planBind, planStart } from "./actions-start.ts";
+import { planBind, planStart, planUnbind } from "./actions-start.ts";
 import { advanceAsks, planAdvance, planBack } from "./actions-stages.ts";
 import { settingsOf } from "./config.ts";
 import type { Planned } from "./planned.ts";
@@ -32,6 +32,7 @@ function classify(input: Input, jig: JigApi, cwd: string | undefined): CallClass
         case "submit_plan":
         case "review":
             return { ...write, always: "ask", approval: "review" };
+        case "unbind":
         case "waive":
             return { ...write, always: "ask" };
         case "start":
@@ -58,6 +59,8 @@ function plan(action: Action, input: Input, work: Work): Promise<Planned> {
             return planStart(work, input);
         case "bind":
             return planBind(work, input);
+        case "unbind":
+            return planUnbind(work, input);
         case "submit_plan":
             return planSubmit(work, input);
         case "test":
@@ -82,7 +85,8 @@ export function createWorkflowTool(registered: () => JigApi): EngineTool {
         plugin: "workflow",
         label: "Workflow",
         description: DESCRIPTION,
-        promptSnippet: "Take a ticket through its workflow: status, start, bind, submit_plan, test, review, advance",
+        promptSnippet:
+            "Take a ticket through its workflow: status, start, bind, unbind, submit_plan, test, review, advance",
         input: workflowInput(),
         usesFolder: true,
         // Each action reads the state and writes it back, and a move depends on the evidence it just read.

@@ -22,7 +22,9 @@ that failed to load.
 
 Then bind the repositories the work changes: `{"action": "bind", "ticket": "PROJ-123"}` binds the repository of the
 folder you are in (or `repo`, a path or a folder name). `worktree: true` makes a worktree beside it on the workflow's
-branch and binds that; change the code there. Holds, tests and reviews apply only in bound repositories.
+branch and binds that; change the code there. Holds, tests and reviews apply only in bound repositories. If a repository
+was bound by mistake (or replaced by a worktree), `{"action": "unbind", "ticket": "PROJ-123", "repo": "..."}` asks the
+person to remove it from the workflow and clears its holds.
 
 ## What each condition needs
 
@@ -62,7 +64,7 @@ Holds apply in the bound repositories only: notes and the plan in the ticket fol
 anyone. From a stage that lists `you-approve` the person is asked every time. `back` with `stage` goes to an earlier
 stage and erases nothing; results still count while the commit or the plan they are about is unchanged.
 
-Some calls always ask the person, whatever the rules say: `submit_plan`, `review`, `waive`, `advance` from a stage
+Some calls always ask the person, whatever the rules say: `submit_plan`, `review`, `waive`, `unbind`, `advance` from a stage
 that needs their yes, `start` with `replace`, and `test` outside a sandbox. Do not retry one that was declined; read
 why, and change what you do.
 

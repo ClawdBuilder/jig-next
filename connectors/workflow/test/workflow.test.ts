@@ -167,6 +167,84 @@ describe("start and bind", () => {
             /^Already bound/,
         );
     });
+
+    test("unbind always asks with a fingerprinted preview, clears holds and per-repo evidence, and keeps other repos bound", async () => {
+        const h = harness();
+        await started(h);
+        // Bind a worktree alongside the original checkout (the real-world stale first-bind case).
+        succeeded(await h.call({ action: "bind", ticket: "ACME-1", repo: h.repo, worktree: true }));
+        const tree = path.join(h.workspace, "orders-api-ACME-1");
+        assert.deepEqual(state(h).repos, [h.repo, tree]);
+
+        // Unbound repo or non-bound cwd is refused before asking.
+        const unknown = await h.call({ action: "unbind", ticket: "ACME-1", repo: "no-such-repo" });
+        assert.equal(unknown.isError, true);
+        assert.match(unknown.text, /is not bound to ACME-1/);
+        assert.equal(h.asked.length, 0);
+
+        // Decline keeps both bound and leaves holds intact.
+        h.person = () => "decline";
+        const declined = await h.call({ action: "unbind", ticket: "ACME-1", repo: h.repo });
+        assert.equal(declined.errorKind, "declined");
+        assert.equal(h.asked.length, 1);
+        assert.match(h.asked[0]?.preview.summary ?? "", /^Unbind orders-api \(.*orders-api\) from ACME-1\?/);
+        assert.match(h.asked[0]?.preview.body ?? "", /working tree is clean/);
+        assert.match(h.asked[0]?.preview.body ?? "", /Remaining bound repositories: .*orders-api-ACME-1/);
+        assert.deepEqual(state(h).repos, [h.repo, tree]);
+        assert.equal(hook(h, write(path.join(h.repo, "src", "A.ts"))).finalDecision, "deny");
+
+        // Changing the repo between preview and approval (making it dirty) invalidates the fingerprint.
+        h.person = () => {
+            writeFileSync(path.join(h.repo, "dirty.txt"), "changed\n");
+            return "allow";
+        };
+        const moved = await h.call({ action: "unbind", ticket: "ACME-1", repo: h.repo });
+        assert.equal(moved.errorKind, "refused");
+        assert.match(moved.text, /changed since the preview/);
+        assert.deepEqual(state(h).repos, [h.repo, tree]);
+
+        // Approving a dirty checkout shows the warning, unbinds it, clears its hold, and keeps the worktree held.
+        h.person = () => "allow";
+        const unbound = succeeded(await h.call({ action: "unbind", ticket: "ACME-1", repo: h.repo }));
+        assert.match(h.asked.at(-1)?.preview.body ?? "", /working tree has uncommitted changes/);
+        assert.match(unbound, /^Unbound .*orders-api from ACME-1\. Workflow holds no longer apply there\./);
+        assert.match(unbound, /Remaining bound repositories: .*orders-api-ACME-1/);
+        assert.deepEqual(state(h).repos, [tree]);
+        assert.notEqual(hook(h, write(path.join(h.repo, "src", "A.ts"))).finalDecision, "deny");
+        assert.equal(hook(h, write(path.join(tree, "src", "A.ts"))).finalDecision, "deny");
+    });
+
+    test("unbind removes per-repo test/review evidence, lets the remaining worktree advance, and can unbind a deleted worktree", async () => {
+        const h = harness();
+        await toBuild(h);
+        succeeded(await h.call({ action: "bind", ticket: "ACME-1", repo: h.repo, worktree: true }));
+        const tree = path.join(h.workspace, "orders-api-ACME-1");
+        // Test + review pass on the worktree, and main checkout has a test record too.
+        succeeded(await h.call({ action: "test", ticket: "ACME-1", repo: "orders-api" }));
+        assert.ok(state(h).tests[h.repo] !== undefined);
+        // Unbind main checkout by name; its test record is cleared while the worktree stays bound.
+        const cleared = succeeded(await h.call({ action: "unbind", ticket: "ACME-1", repo: "orders-api" }));
+        assert.match(h.asked.at(-1)?.preview.body ?? "", /Recorded evidence that will be removed:/);
+        assert.match(h.asked.at(-1)?.preview.body ?? "", /test result at/);
+        assert.match(cleared, /^Unbound .*orders-api from ACME-1/);
+        assert.equal(state(h).tests[h.repo], undefined);
+        // Now tests + review on the worktree alone unlock the build stage.
+        succeeded(await h.call({ action: "test", ticket: "ACME-1" }));
+        succeeded(await h.call({ action: "review", ticket: "ACME-1" }));
+        assert.match(
+            succeeded(await h.call({ action: "advance", ticket: "ACME-1" })),
+            /Moved ACME-1 from build to deliver/,
+        );
+
+        // Delete the worktree folder on disk, then unbind it by path cleanly.
+        const { rmSync } = await import("node:fs");
+        rmSync(tree, { recursive: true, force: true });
+        const gone = succeeded(await h.call({ action: "unbind", ticket: "ACME-1", repo: tree }));
+        assert.match(h.asked.at(-1)?.preview.body ?? "", /folder no longer exists/);
+        assert.match(gone, /No repositories remain bound to ACME-1/);
+        assert.deepEqual(state(h).repos, []);
+        assert.deepEqual(h.holdsFile().holds, []);
+    });
 });
 
 describe("holds, across processes", () => {

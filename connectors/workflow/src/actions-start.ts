@@ -1,6 +1,9 @@
 // The actions that begin work: `start`, which is the only place a ticket's state file is made (and, with `replace`,
-// where an existing one is set aside after the person's yes), and `bind`, which puts a repository in the work's scope.
+// where an existing one is set aside after the person's yes), `bind`, which puts a repository in the work's scope, and
+// `unbind`, which removes one after the person's yes so an agent cannot silently drop a held repository.
 import { InputError } from "@clawdbuilder/jig-runtime";
+import { existsSync, realpathSync } from "node:fs";
+import path from "node:path";
 import type { Stage, Workflow } from "./definition.ts";
 import { syncHolds } from "./holds.ts";
 import { matching } from "./load.ts";
@@ -8,10 +11,12 @@ import type { Loaded } from "./load.ts";
 import { runOnStart } from "./on-start-run.ts";
 import type { Planned, Reply } from "./planned.ts";
 import { plain } from "./planned.ts";
-import { namedFolder, toplevel, worktreeFor } from "./repos.ts";
+import { inspect, namedFolder, toplevel, worktreeFor } from "./repos.ts";
+import type { RepoView } from "./repos.ts";
 import { archiveState, newState, readState, writeState, whatIsKept } from "./store.ts";
+import type { WorkflowState } from "./store.ts";
 import { ensureTicketFolder, notesHash, ticketFiles, ticketKey } from "./ticket.ts";
-import { digest, quoted } from "./values.ts";
+import { digest, quoted, short } from "./values.ts";
 import { startedWorkflow, suggestion } from "./work.ts";
 import type { Work } from "./work.ts";
 
@@ -170,4 +175,141 @@ export async function planBind(work: Work, input: Input): Promise<Planned> {
             facts: { added, worktree },
         };
     });
+}
+
+function omitKey<T>(record: Readonly<Record<string, T>>, key: string): Record<string, T> {
+    const out: Record<string, T> = {};
+    for (const [entry, value] of Object.entries(record)) if (entry !== key) out[entry] = value;
+    return out;
+}
+
+/** Resolves which bound repository `unbind` means. Matches exact paths (including deleted worktrees), realpaths /
+ *  subfolders of existing repos, or an unambiguous folder basename. Never guesses when multiple basenames match. */
+async function resolveBoundForUnbind(work: Work, state: WorkflowState, raw: unknown): Promise<string> {
+    if (state.repos.length === 0) throw new InputError(`no repository is bound to ${state.ticket}`);
+    if (raw === undefined) {
+        try {
+            const top = await toplevel(work.jig, work.cwd, work.signal);
+            if (state.repos.includes(top)) return top;
+        } catch {
+            // Working folder is not inside a git repository.
+        }
+        throw new InputError(
+            `the working folder is not in a repository bound to ${state.ticket}; pass repo (bound: ${state.repos.join(", ")})`,
+        );
+    }
+    if (typeof raw !== "string" || raw.trim() === "") throw new InputError("repo must be text");
+    const named = namedFolder(raw, work.cwd, work.places.home);
+    for (const candidate of [raw, path.resolve(work.cwd, raw), named]) {
+        if (state.repos.includes(candidate)) return candidate;
+    }
+    if (existsSync(named)) {
+        try {
+            const real = realpathSync(named);
+            if (state.repos.includes(real)) return real;
+        } catch {
+            // Fall through to toplevel/basename lookup.
+        }
+        try {
+            const top = await toplevel(work.jig, named, work.signal);
+            if (state.repos.includes(top)) return top;
+        } catch {
+            // Not inside a git work tree; try basename match below.
+        }
+    }
+    const byName = state.repos.filter((root) => path.basename(root) === raw);
+    if (byName.length === 1) return byName[0] as string;
+    if (byName.length > 1) {
+        throw new InputError(
+            `${quoted(raw)} matches more than one bound repository (${byName.join(", ")}); pass the full path`,
+        );
+    }
+    throw new InputError(`${quoted(raw)} is not bound to ${state.ticket}; bound: ${state.repos.join(", ")}`);
+}
+
+function evidenceForRepo(state: WorkflowState, root: string): string[] {
+    const items: string[] = [];
+    const test = state.tests[root];
+    if (test !== undefined) items.push(`test result at \`${short(test.head)}\` (${test.passed ? "passed" : "failed"})`);
+    const review = state.reviews[root];
+    if (review !== undefined) items.push(`review approval at \`${short(review.head)}\``);
+    const pr = state.pullRequests[root];
+    if (pr !== undefined) {
+        items.push(`pull request reading (${pr.pr === undefined ? pr.branch : `#${pr.pr.number}`})`);
+    }
+    return items;
+}
+
+export async function planUnbind(work: Work, input: Input): Promise<Planned> {
+    const ticket = ticketKey(input.ticket);
+    const { state } = startedWorkflow(work, ticket);
+    const target = await resolveBoundForUnbind(work, state, input.repo);
+    const view: RepoView = existsSync(target)
+        ? await inspect(work.jig, target, work.signal)
+        : { root: target, name: path.basename(target), problem: "folder no longer exists" };
+    const evidence = evidenceForRepo(state, target);
+    const remaining = state.repos.filter((root) => root !== target);
+    const stateLine =
+        view.problem !== undefined
+            ? `Repository state: ${view.problem}.`
+            : `Branch \`${view.branch ?? "(detached)"}\` at \`${short(view.head)}\` — ${
+                  view.clean === false ? "**working tree has uncommitted changes**" : "working tree is clean"
+              }.`;
+    const body = [
+        `Unbind **${view.name}** (\`${target}\`) from **${ticket}** (${state.workflow}, stage ${state.stage}).`,
+        "",
+        stateLine,
+        ...(evidence.length === 0
+            ? ["No tests, reviews or pull requests were recorded for this repository."]
+            : ["Recorded evidence that will be removed:", ...evidence.map((item) => `- ${item}`)]),
+        "",
+        remaining.length === 0
+            ? `No repositories will remain bound to ${ticket}.`
+            : `Remaining bound repositories: ${remaining.join(", ")}.`,
+        "Workflow holds will no longer apply in this repository.",
+    ].join("\n");
+    const fingerprint = digest(
+        "unbind",
+        ticket,
+        target,
+        view.branch ?? null,
+        view.head ?? null,
+        view.clean ?? null,
+        view.problem ?? null,
+        state.repos,
+        state.tests[target] ?? null,
+        state.reviews[target] ?? null,
+        state.pullRequests[target] ?? null,
+    );
+    return {
+        preview: {
+            summary: `Unbind ${view.name} (${target}) from ${ticket}?`,
+            body,
+            format: "markdown",
+            fingerprint,
+            answers: { allow: "Unbind it", decline: "Keep bound" },
+        },
+        needsApproval: true,
+        run: async (): Promise<Reply> => {
+            const latest = startedWorkflow(work, ticket).state;
+            const nextRepos = latest.repos.filter((root) => root !== target);
+            writeState(work.places.stateDir, {
+                ...latest,
+                repos: nextRepos,
+                tests: omitKey(latest.tests, target),
+                reviews: omitKey(latest.reviews, target),
+                pullRequests: omitKey(latest.pullRequests, target),
+            });
+            await syncHolds(work);
+            const left =
+                nextRepos.length === 0
+                    ? `No repositories remain bound to ${ticket}.`
+                    : `Remaining bound repositories: ${nextRepos.join(", ")}.`;
+            return {
+                text: `Unbound ${target} from ${ticket}. Workflow holds no longer apply there.\n${left}`,
+                data: { ticket, root: target, remaining: nextRepos },
+                facts: { remaining: nextRepos.length },
+            };
+        },
+    };
 }

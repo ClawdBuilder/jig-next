@@ -30,6 +30,11 @@ export const ACTIONS = {
         required: ["ticket"],
         optional: ["repo", "worktree"],
     },
+    unbind: {
+        summary: "remove a bound repository from the ticket and clear its holds (the person is asked)",
+        required: ["ticket"],
+        optional: ["repo"],
+    },
     submit_plan: { summary: "check plan.md and ask the person to approve it", required: ["ticket"] },
     test: {
         summary: "run the bound repositories' tests at HEAD and record the result",
@@ -116,6 +121,7 @@ export function workflowInput(): JsonSchema {
             repo: text(
                 500,
                 "bind: the repository (a path, or a folder name in the workspace; default: this folder's). " +
+                    "unbind: one bound repository by name or path (default: this folder's). " +
                     "test, review: one bound repository by name or path; default: all of them.",
             ),
             worktree: {

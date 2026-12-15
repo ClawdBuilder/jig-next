@@ -27,14 +27,14 @@ Parent: [root](../../EGM.md).
 - `WORKFLOW_VERSION`, `recordReviewApproval`, `validateWorkflowSection`, `settingsFrom`, `parseWorkflow`, `CONDITIONS`, `parsePlan`,
   `chooseJava`, `ACTION_NAMES`, `TOOL_NAME`, `GATE_NAME`, and their types.
 - **Actions** (`usesFolder: true`, so the gateway adds `dir`; `sequential`): `list`, `status` (reads: files and git, `gh` for pull requests, one GET for the ticket's status); `start`
-  (`always: "ask"` with `replace`), `bind`, `submit_plan` and `review` (`always: "ask"`, review screen), `test`
+  (`always: "ask"` with `replace`), `bind`, `unbind` (`always: "ask"`), `submit_plan` and `review` (`always: "ask"`, review screen), `test`
   (`atLeast: "ask"` when no sandbox can run it or a `tests` entry is `outside`, so session allow and user rules apply), `scenario`, `waive` (`always: "ask"`),
   `advance` (`always: "ask"` when the stage lists `you-approve`), `back`. All local writes.
 
 ## Layout
 
 - The tool: `connector.ts`, `tool.ts` (classify, preview, execute), `schema.ts`, `planned.ts` (plan, preview, run).
-- Actions: `actions-read.ts` (list, status), `actions-start.ts` (start, bind), `actions-plan.ts` (submit_plan,
+- Actions: `actions-read.ts` (list, status), `actions-start.ts` (start, bind, unbind), `actions-plan.ts` (submit_plan,
   scenario, waive), `actions-checks.ts` (test, review), `actions-stages.ts` (advance, back).
 - Decisions: `definition.ts`, `load.ts`, `plan.ts`, `conditions.ts`, `holds.ts`, `gate.ts`.
 - `onStart`: `on-start.ts` (parsing a stage's calls, the placeholders and filling them) and `on-start-run.ts` (making the
