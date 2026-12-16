@@ -9,7 +9,9 @@
         ".": "./src/index.ts",
         "./pure": "./src/pure.ts",
         "./proxy": "./src/proxy.ts",
-        "./shim": "./src/shim-main.ts"
+        "./shim": "./src/shim-main.ts",
+        "./mcp-bridge": "./src/mcp-bridge-main.ts",
+        "./mcp-socket": "./src/mcp-socket.ts"
     },
     "files": [
         "src/**",

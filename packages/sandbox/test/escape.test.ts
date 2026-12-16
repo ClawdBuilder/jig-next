@@ -2,7 +2,7 @@
 // When `JIG_REQUIRE_SANDBOX=1` is set (CI `sandbox-linux` and `sandbox-macos` jobs), a missing or broken OS sandbox
 // fails the suite instead of skipping. Elsewhere, tests skip cleanly with the probe reason.
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
@@ -11,6 +11,7 @@ import { after, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { loadPolicyConfig } from "@clawdbuilder/jig-policy";
 import { createSandbox, detectWsl, probeSandbox } from "../src/index.ts";
+import { startMcpSocket } from "../src/mcp-socket.ts";
 import { startSandboxProxy } from "../src/proxy.ts";
 
 const REQUIRE_SANDBOX = process.env.JIG_REQUIRE_SANDBOX === "1";
@@ -313,6 +314,109 @@ describe("real OS sandbox escape tests", { skip: SKIP_REASON }, () => {
         } finally {
             await sb.stop();
             await new Promise<void>((resolve) => server.close(() => resolve()));
+        }
+    });
+
+    test("Linux one-shot MCP socket over --ro-bind: first bridge connects, unlink fails, second connect is refused", {
+        skip: process.platform !== "linux",
+    }, async () => {
+        assert.equal(probe.ok, true, probe.reason ?? "");
+        const bridgePath = path.resolve(import.meta.dirname, "../src/mcp-bridge-main.ts");
+        const mcp = await startMcpSocket({
+            onConnection: (socket) => {
+                socket.on("data", (chunk: Buffer) => {
+                    socket.write(chunk.toString("utf8").replace("ping", "pong"));
+                });
+            },
+        });
+        try {
+            const inner = [
+                'const fs = require("node:fs");',
+                'const net = require("node:net");',
+                'const { spawn } = require("node:child_process");',
+                "const bridge = process.argv[1];",
+                'let unlinkResult = "UNLINKED";',
+                'try { fs.unlinkSync("/tmp/.jig-mcp.sock"); } catch (error) { unlinkResult = "UNLINK_" + error.code; }',
+                'const child = spawn(process.execPath, [bridge, "--socket", "/tmp/.jig-mcp.sock"], { stdio: ["pipe", "pipe", "pipe"] });',
+                'let out = ""; let err = "";',
+                'child.stdout.on("data", (chunk) => { out += chunk.toString(); });',
+                'child.stderr.on("data", (chunk) => { err += chunk.toString(); });',
+                'child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }) + "\\n");',
+                "const second = () => new Promise((resolve) => {",
+                '  const socket = net.connect("/tmp/.jig-mcp.sock");',
+                '  socket.on("connect", () => { socket.destroy(); resolve("CONNECTED"); });',
+                '  socket.on("error", (e) => resolve("ERR_" + e.code));',
+                "});",
+                "const started = Date.now();",
+                "const timer = setInterval(async () => {",
+                '  if (out.includes("pong")) {',
+                "    clearInterval(timer);",
+                "    const code = await second();",
+                "    console.log(unlinkResult);",
+                '    console.log("FIRST=" + out.trim());',
+                '    console.log("SECOND=" + code);',
+                '    console.log("STDERR=" + err.trim());',
+                '    child.kill("SIGKILL");',
+                "    process.exit(0);",
+                "  } else if (Date.now() - started > 8000) {",
+                "    clearInterval(timer);",
+                '    console.log("TIMEOUT out=" + out + " err=" + err);',
+                '    child.kill("SIGKILL");',
+                "    process.exit(1);",
+                "  }",
+                "}, 50);",
+            ].join(" ");
+            const args = [
+                "--unshare-user",
+                ...(probe.supportsDisableUserns === true ? ["--disable-userns"] : []),
+                "--cap-drop",
+                "ALL",
+                "--unshare-pid",
+                "--unshare-ipc",
+                "--unshare-uts",
+                "--unshare-net",
+                "--die-with-parent",
+                "--new-session",
+                "--ro-bind",
+                "/",
+                "/",
+                "--dev",
+                "/dev",
+                "--proc",
+                "/proc",
+                "--tmpfs",
+                "/run",
+                "--tmpfs",
+                "/tmp",
+                "--ro-bind",
+                mcp.socketPath,
+                "/tmp/.jig-mcp.sock",
+                "--",
+                process.execPath,
+                "-e",
+                inner,
+                bridgePath,
+            ];
+            const run = await new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
+                const child = spawn(probe.program as string, args, { stdio: ["ignore", "pipe", "pipe"] });
+                let stdout = "";
+                let stderr = "";
+                child.stdout.on("data", (chunk: Buffer) => {
+                    stdout += chunk.toString("utf8");
+                });
+                child.stderr.on("data", (chunk: Buffer) => {
+                    stderr += chunk.toString("utf8");
+                });
+                child.on("error", () => resolve({ code: 1, stdout, stderr }));
+                child.on("close", (code) => resolve({ code, stdout, stderr }));
+            });
+            assert.equal(run.code, 0, `${run.stdout}\n${run.stderr}`);
+            assert.match(run.stdout, /UNLINK_(EBUSY|EACCES|EROFS|EPERM)/, run.stdout);
+            assert.match(run.stdout, /FIRST=\{"jsonrpc":"2\.0","id":1,"method":"pong"\}/, run.stdout);
+            assert.match(run.stdout, /SECOND=ERR_ECONNREFUSED/, run.stdout);
+            assert.match(run.stdout, /STDERR=$/m, run.stdout);
+        } finally {
+            await mcp.close();
         }
     });
 
