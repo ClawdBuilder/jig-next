@@ -55,7 +55,8 @@ An agent `jig work` started (it has `JIG_RUN_ID`) has nobody at its screen, and 
 `no-screen`, and its record says so instead of claiming a question was asked; the gateway, with no form to show,
 refuses the same way. What such an agent may do without a person is what the rules allow. A run that needs an approval
 stops at it; `jig runs show` says what it was refused, and `jig runs resume` continues it once the rules or the
-ticket's state allow the call.
+ticket's state allow the call. The workbench's **Runs** view shows the same list and a run's page, and can stop a run or
+reply to one that ended, when a daemon is running.
 
 ### The workbench
 

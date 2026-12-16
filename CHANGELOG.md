@@ -122,6 +122,31 @@ Every change that matters to someone using Jig is written here. Versions follow 
 - A transcript holds a little less than what Claude Code's own cost total adds up (a few calls, such as a session's title, are not
   written to it), so the figure is a close count and not an invoice. Budgets are not part of this.
 
+### Workbench: runs in the page
+
+- The workbench has a **Runs** view (in the sidebar, with a count of the runs going now) and each ticket shows its own runs
+  with **Start a run**. The list is newest first with the ticket, state, checkout, agent, start and end times and cost; a
+  run's page shows its facts (state, how it ended and the daemon's code, profile, usage, refused calls, what it continues,
+  and its last words and errors as plain text). Stop is offered while it runs; Reply once it has ended, with a warning when
+  its conversation is older than the agent's prompt cache and a note when it cannot be continued at all.
+- Starting asks for the ticket, the checkout (with folders used before as quick picks) and an optional first message, then
+  shows a **Review**: the agent, ticket, real checkout, the Claude Code profile and where it came from, and what will happen
+  (it runs headless in the background, may edit the checkout, and every question is answered no by Jig's rules). Only its
+  **Start** button starts: the review gives a single-use five-minute token bound to exactly what was shown, the server
+  spends it on first use, and a changed profile or a daemon refusal ends the review and returns to the form with the reason.
+  `jig work` and the workbench ask the daemon through the same start function. The workbench never reads the shell's
+  `CLAUDE_CONFIG_DIR`.
+- The list and a run's page still read the daemon's files with no daemon running; the controls then show why they cannot be
+  used and the commands to copy (`jig daemon start`, `jig work <TICKET> --repo <path>`, `jig runs stop`, `jig runs resume`)
+  instead. Starting, stopping and replying need a daemon that reads the same `jig.json` and speaks this protocol.
+- New routes behind the page's session: `GET /api/runs`, `GET /api/runs/detail?id=`, `POST /api/runs/preview`,
+  `/api/runs/start`, `/api/runs/stop` and `/api/runs/reply`, guarded like the connection writes (exact Origin, bearer
+  session, JSON body of limited size, strict shapes; the start token alone starts anything). `/api/meta` says whether the
+  host has runs, and the live stream reloads the `runs` section when a run record, summary or the daemon's state or socket
+  changes.
+- The status bar now says agents work under Jig's rules: the page starts agents too, so they no longer only run in your
+  terminal.
+
 ### Fixed
 
 - `jig daemon stop` no longer waits for a client that has its reply and does not close its side of the connection.

@@ -2,6 +2,10 @@
 
 * **Author:** Jig maintainers
 * **Date:** 2026-12-03
+* **Status:** the daemon, `jig work` and `jig runs` are built. The workbench side of the smallest first version is built
+  too: steps 5 and 6 (the runs list, each ticket's runs, a run's last message, errors and profile, Stop, Reply, and the
+  reviewed Start form that calls the same start as `jig work`). Step 4 (Claude Code's own questions sent to the page) is
+  not.
 
 ## Overview
 
@@ -298,8 +302,9 @@ Proposed defaults, waiting for the owner:
    in its environment and writes one run file.
 3. Settle decision 1, passkeys.
 4. Send Claude Code's own questions to the page, or refuse them and have the agent report it.
-5. In the page, show the run's last message with a reply box that starts the next run, and a Stop button.
-6. Then add a page form that calls the same function as the CLI command.
+5. **Built.** In the page, show the run's last message with a reply box that starts the next run, and a Stop button.
+6. **Built.** Then add a page form that calls the same function as the CLI command (`jig work` and the workbench share
+   `work-start.ts`), with a review of what it will start before its single-use token starts it.
 
 Matching a workflow by key, plan approval, sandboxed tests, the review page, pull requests and checks already exist.
 
@@ -320,8 +325,8 @@ feature expensive to change after it is built.
 | 6 | Every question reaches the page | Gateway questions, Claude Code's own prompts, network prompts and plan approval all appear in the Inbox and on the ticket | The gateway's workbench channel; the approval row | The hook and network prompts of launched runs; refuse-and-report where they cannot come; a record of where each question went; ticket and run on each question; one channel interface used by both sides | 3, 5 | Yes |
 | 7 | Questions with labels, reasons and typed answers | "Approve this plan / Not yet, because ..." and missing values typed in; sees "sent, received, result" | Three fixed answers; 10-minute held call | New question kinds (approve with a comment, choose, free text) in new files; parked questions; an "ask the person" tool for any agent. First version: the run's last message plus a reply box | 2, 3, 6 | Yes |
 | 8 | Setup checklist | One ordered list: agent, company rules, tracker, forge, repositories, test command, passkey if required. Start stays disabled, with the reason shown, until it passes | Plugins view; `jig doctor` | Connection tests; checks for repositories and test commands; one shared readiness check | 5 | No |
-| 9 | Start from a ticket key | Type ORDERS-12, see title, status, assignee, workflow, repositories and what the rules will ask, pick the agent (your default first), then Start | Key check; `workflow start`; Jira connector | A start action (CLI first, then a page form calling the same function); proof that a person is there; a decision on who fetches the ticket; an entry written before the agent starts; errors written for people | 1-8 | Yes |
-| 10 | Run status and controls | One state per ticket (Needs you, Working, Waiting on a check, Stopped, Failed, Handed off, Done); Stop and Send a message now; Pause and Take over next | Sidebar and Board; an Inbox count that includes things the developer cannot act on | Run states; a file of calls in progress; records of Claude Code's own tool calls; the controls; an Inbox count of actionable items only | 2, 3, 7 | Moderate |
+| 9 | Start from a ticket key | Type ORDERS-12, see title, status, assignee, workflow, repositories and what the rules will ask, pick the agent (your default first), then Start | Key check; `jig work`; Jira connector; the workbench's Start form (ticket, checkout quick picks, optional first message) with a review of the agent, real checkout, Claude Code profile and source and what will happen, bound to a single-use five-minute token | Fetching the ticket's title, status, assignee, workflow and linked repositories from the tracker before Start; choosing among detected agents (Claude Code only); a shared setup checklist; proof beyond the page session (a passkey); showing what the rules will ask before Start | 1-8 | Yes |
+| 10 | Run status and controls | One state per ticket (Needs you, Working, Waiting on a check, Stopped, Failed, Handed off, Done); Stop and Send a message now; Pause and Take over next | Run states (`starting`, `running`, `finished`, `failed`, `stopped`); the workbench's Runs list with a going count, each ticket's runs, a run's page with facts, last words, errors, profile, usage and refused calls, Stop while running, Reply after it ended with a cache warning, and copyable commands with no daemon; an Inbox count that includes things the developer cannot act on | One combined state per ticket (Needs you, Waiting on a check, Handed off, Done); Send a message to a running run (Reply only continues one that ended); Pause and Take over next; a file of calls in progress; records of Claude Code's own tool calls; an Inbox count of actionable items only | 2, 3, 7 | Moderate |
 | 11 | The ticket's full history | Stages, plan versions, questions and answers, blocks, test runs with output, PR readings with their age, review rounds, deploys and QA notes, across runs and days | A timeline built from workflow state only; Markdown rendering | An append-only, masked log per ticket, kept apart from the audit records; ticket and run filters in Activity and `jig lens`; an index; pushed updates | 1, 2, 7 | Yes |
 | 12 | Plans, diffs, tests, checks and logs in the page | Judges the work without the terminal; where the page cannot show something, it gives the exact link or command | Previews as plain text; the separate review page, which only the agent can open; one-line test summaries | A "Review the code" link on the ticket (a diff view, or the open review); failing test names and their output; CI check names; log excerpts | 11 | Mild |
 | 13 | Why something was blocked | What was blocked, the environment, which rule layer decided (company, personal, Jig's floor), whether it can be asked for, who can change it; a marker where data was masked | The decision source on records; raw condition names on holds | A list per ticket; the deciding layer; masking markers; readable condition names | 1, 11 | No |

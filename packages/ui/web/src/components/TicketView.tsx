@@ -4,14 +4,16 @@
 import { useMemo } from "react";
 import type { ReactNode } from "react";
 import type { WorkbenchQuestion } from "@clawdbuilder/jig-protocol";
-import type { UiHold, UiTicket, UiTicketFile } from "../../../src/types.ts";
+import type { UiHold, UiRuns, UiTicket, UiTicketFile } from "../../../src/types.ts";
 import { baseName, formatAgo, formatBytes, formatClock, formatDay, formatHourMinute, formatSince, shortCommit } from "../format.ts";
 import { useJson } from "../hooks.ts";
 import { Markdown, PlainText, safeHref } from "../markdown.tsx";
 import { checksOf, jiraLink, orderFiles, pastEvents, scenarioCells, stagesOf, upcomingStages } from "../model.ts";
+import { runsOfTicket } from "../runs.ts";
 import type { LineEvent } from "../model.ts";
 import { ApprovalList } from "./ApprovalRow.tsx";
 import { Icon } from "./Icon.tsx";
+import { RunList } from "./RunParts.tsx";
 import { Empty, ErrorNote, JiraLink } from "./ui.tsx";
 
 function Stepper({ ticket }: { ticket: UiTicket }) {
@@ -258,12 +260,44 @@ function Reader({ ticketKey, name, revision }: { ticketKey: string; name: string
   );
 }
 
+/** The ticket's runs, newest first, with the way to start another. Nothing at all when it has none and none can be started. */
+function TicketRuns({
+  ticket,
+  runs,
+  onOpenRun,
+  onStartRun,
+}: {
+  ticket: string;
+  runs: UiRuns;
+  onOpenRun: (id: string) => void;
+  onStartRun: ((key: string) => void) | undefined;
+}) {
+  const mine = runsOfTicket(runs.runs, ticket);
+  if (mine.length === 0 && onStartRun === undefined) return null;
+  return (
+    <section className="tv-runs" aria-labelledby="tv-runs-title">
+      <h2 className="label group-title" id="tv-runs-title">
+        Runs <span className="num">{mine.length}</span>
+        {onStartRun === undefined ? null : (
+          <button type="button" className="btn tv-runs-start" onClick={() => onStartRun(ticket)}>
+            Start a run
+          </button>
+        )}
+      </h2>
+      {mine.length === 0 ? <p className="text-muted tv-runs-none">No agent has worked on this ticket yet.</p> : <RunList runs={mine} label={`Runs on ${ticket}`} onOpen={onOpenRun} />}
+    </section>
+  );
+}
+
 export function TicketView({
   ticket,
   doc,
   revision,
   waiting,
   jiraSite,
+  runs,
+  onOpenRun,
+  onStartRun,
 }: {
   ticket: UiTicket;
   doc: string | undefined;
@@ -272,6 +306,10 @@ export function TicketView({
   waiting: readonly WorkbenchQuestion[];
   /** The Jira site the ticket's key links to, when there is one. */
   jiraSite?: string | undefined;
+  /** The runs, when this workbench has them: this ticket's are listed under its head. */
+  runs?: UiRuns | undefined;
+  onOpenRun?: ((id: string) => void) | undefined;
+  onStartRun?: ((key: string) => void) | undefined;
 }) {
   const files = useMemo(() => orderFiles(ticket.files), [ticket.files]);
   const shown = files.find((file) => file.name === doc)?.name ?? files[0]?.name;
@@ -311,6 +349,9 @@ export function TicketView({
           </h2>
           <ApprovalList questions={waiting} label={`Questions waiting for you on ${ticket.key}`} />
         </section>
+      )}
+      {runs === undefined || onOpenRun === undefined ? null : (
+        <TicketRuns ticket={ticket.key} runs={runs} onOpenRun={onOpenRun} onStartRun={onStartRun} />
       )}
       <div className="tv-body">
         <section className="line-col" aria-label="Timeline">

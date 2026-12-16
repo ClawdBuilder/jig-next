@@ -63,4 +63,16 @@ export type {
     UiUpstream,
     UiUsage,
 } from "./types.ts";
+export type {
+    UiRun,
+    UiRunDetail,
+    UiRunPlan,
+    UiRunPreview,
+    UiRunRequest,
+    UiRunResult,
+    UiRuns,
+    UiRunsControl,
+    UiRunsController,
+    UiRunState,
+} from "./runs-types.ts";
 export { UI_VERSION } from "./version.ts";

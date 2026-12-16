@@ -17,6 +17,26 @@ describe("a stored view", () => {
     expect(viewOf({ kind: "connection", id: "x".repeat(121) })).toEqual({ kind: "connections" });
     expect(viewOf({ kind: "activity", days: 7 })).toEqual({ kind: "activity", days: 7 });
     expect(viewOf({ kind: "activity", days: 0.5 })).toEqual({ kind: "activity" });
+    expect(viewOf({ kind: "usage" })).toEqual({ kind: "usage" });
+    expect(viewOf({ kind: "plugins" })).toEqual({ kind: "plugins" });
+    expect(viewOf({ kind: "runs" })).toEqual({ kind: "runs" });
+    expect(viewOf({ kind: "runs", starting: true, ticket: "ORDERS-12" })).toEqual({
+      kind: "runs",
+      starting: true,
+      ticket: "ORDERS-12",
+    });
+    // The Start form's ticket is a short key: anything else is dropped, and only `starting: true` starts it open.
+    expect(viewOf({ kind: "runs", starting: "yes", ticket: 42 })).toEqual({ kind: "runs" });
+    expect(viewOf({ kind: "runs", starting: false, ticket: "" })).toEqual({ kind: "runs" });
+    expect(viewOf({ kind: "runs", ticket: "x".repeat(121) })).toEqual({ kind: "runs" });
+    expect(viewOf({ kind: "run", id: "0b3f2a52-2b5e-4a55-9a43-4a9f0b7d6c11" })).toEqual({
+      kind: "run",
+      id: "0b3f2a52-2b5e-4a55-9a43-4a9f0b7d6c11",
+    });
+    // A run page without a usable id goes back to the list rather than to a page with nothing to show.
+    for (const patch of [{}, { id: "" }, { id: 4 }, { id: "x".repeat(121) }]) {
+      expect(viewOf({ kind: "run", ...patch }), JSON.stringify(patch)).toEqual({ kind: "runs" });
+    }
     expect(viewOf({ kind: "ticket", key: "ORD-1482", doc: "plan.md" })).toEqual({ kind: "ticket", key: "ORD-1482", doc: "plan.md" });
     expect(viewOf({ kind: "ticket", key: 4 })).toEqual({ kind: "ticket" });
     expect(viewOf("trace")).toEqual({ kind: "ticket" });

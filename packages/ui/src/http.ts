@@ -26,6 +26,10 @@ export const MAX_TEST_BODY_BYTES = 1024;
 export const MAX_DRAFT_BODY_BYTES = 16 * 1024;
 /** The body of `POST /api/connections/save`: `{ "token": "..." }`. */
 export const MAX_SAVE_BODY_BYTES = 1024;
+/** The body of `POST /api/runs/stop` and `/start`: a run's id, or the token of a review. */
+export const MAX_RUN_ID_BODY_BYTES = 1024;
+/** The body of `POST /api/runs/preview` and `/reply`: a message of at most 32 KiB, which JSON may spell out at six times its size. */
+export const MAX_RUN_BODY_BYTES = 256 * 1024;
 
 /**
  * Sent with every response. The page loads only its own files and talks to nobody but this server, cannot be framed, and

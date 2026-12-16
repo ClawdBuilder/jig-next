@@ -10,15 +10,8 @@
 // a time, a saved connection's or a draft's, so a button pressed twice does not open two connections.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Tokens } from "./auth.ts";
-import {
-    HttpError,
-    MAX_DRAFT_BODY_BYTES,
-    MAX_SAVE_BODY_BYTES,
-    MAX_TEST_BODY_BYTES,
-    readJson,
-    send,
-    sendJson,
-} from "./http.ts";
+import { guardedJson } from "./guard.ts";
+import { HttpError, MAX_DRAFT_BODY_BYTES, MAX_SAVE_BODY_BYTES, MAX_TEST_BODY_BYTES, sendJson } from "./http.ts";
 import type { UiConnectionFormQuery, UiConnectionKind, UiSource } from "./types.ts";
 
 export const TEST_PATH = "/api/connections/test";
@@ -74,22 +67,8 @@ export class ConnectionsApi {
     }
 
     /** The body of a POST that passed the first three rules, or undefined when the answer is already sent. */
-    private async body(req: IncomingMessage, res: ServerResponse, available: boolean, max: number): Promise<unknown> {
-        if (req.headers.origin !== this.origin()) {
-            send(res, 403, "Forbidden");
-            return undefined;
-        }
-        if (!this.tokens.isSession(req.headers.authorization)) {
-            sendJson(res, 401, { error: "Open the workbench from the address `jig ui` printed." });
-            return undefined;
-        }
-        if (!available) {
-            sendJson(res, 404, { error: "Not found" });
-            return undefined;
-        }
-        const type = req.headers["content-type"] ?? "";
-        if (!/^application\/json(?:;|$)/i.test(type)) throw new HttpError(415, "The request must be JSON.");
-        return { json: await readJson(req, max) };
+    private body(req: IncomingMessage, res: ServerResponse, available: boolean, max: number) {
+        return guardedJson({ tokens: this.tokens, origin: this.origin }, req, res, available, max);
     }
 
     public async post(req: IncomingMessage, res: ServerResponse, pathname: string): Promise<void> {

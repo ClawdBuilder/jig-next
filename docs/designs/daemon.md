@@ -41,7 +41,10 @@ agent, which could use it against another session.
 A run is one coding agent the daemon starts on one ticket in one checkout. The daemon owns runs and knows no agent: its
 caller hands it launchers (`AgentLauncher`, in the protocol), each of which says how to start its agent governed, how
 to read its output, and whether the agent's first line shows it governed. `jig serve` hands it the Claude Code
-launcher; `jig work` starts a run and `jig runs` lists, shows, stops and resumes them.
+launcher; `jig work` starts a run and `jig runs` lists, shows, stops and resumes them. The workbench's **Runs** view also
+lists them and shows each on its ticket, with a run's last words and errors, Stop while it goes, Reply once it ended, and a
+Start form that reviews what it will start before asking the daemon through the same start function as `jig work`. With
+no daemon running, the list and detail still read the files and the controls show the commands to copy.
 
 - **Requests are checked in the daemon.** `runs.start` takes exactly `agent`, `ticket`, `repo`, `prompt`, `profile`,
   `allowDirty` and `via`. The checkout must be the top of a git checkout of this user's, not `/` or home, and hold no

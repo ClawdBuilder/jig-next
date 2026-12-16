@@ -7,6 +7,8 @@ export type View =
   | { kind: "usage" }
   | { kind: "connections" }
   | { kind: "connection"; id: string }
+  | { kind: "runs"; starting?: boolean; ticket?: string }
+  | { kind: "run"; id: string }
   | { kind: "plugins" };
 
 const VIEW_KEY = "jig-ui-view";
@@ -18,6 +20,15 @@ export function viewOf(value: unknown): View {
   const view = value as Record<string, unknown>;
   if (view.kind === "inbox" || view.kind === "board" || view.kind === "usage" || view.kind === "connections" || view.kind === "plugins") {
     return { kind: view.kind };
+  }
+  if (view.kind === "runs") {
+    // The ticket a Start form begins with: a key, so short and plain; anything else is dropped.
+    const ticket = typeof view.ticket === "string" && view.ticket.length > 0 && view.ticket.length <= MAX_ID ? view.ticket : undefined;
+    return { kind: "runs", ...(view.starting === true ? { starting: true } : {}), ...(ticket === undefined ? {} : { ticket }) };
+  }
+  if (view.kind === "run") {
+    // A run's id is a uuid; the page only ever compares it with the ids the server gave.
+    return typeof view.id === "string" && view.id.length > 0 && view.id.length <= MAX_ID ? { kind: "run", id: view.id } : { kind: "runs" };
   }
   if (view.kind === "connection") {
     // A connection's id is a section's name, or "section:entry": short, and only ever compared with the ids of the cards.

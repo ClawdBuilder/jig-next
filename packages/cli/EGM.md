@@ -29,11 +29,11 @@ written correctly, no agent could be chosen, or setup had no terminal and no `--
 | `usage` | a UTC month of `turn` records added up per model, agent, session, day and ticket, cached and not cached apart, as a `table` or the `UsageReport` JSON; `usage import claude-code` counts a profile's transcripts once (`--claude-config-dir`, `--since`, asks unless `--yes`, skips sessions changed in the last two minutes, which their hook counts) | `commands/usage.ts`, `records-read.ts` (`readMonth`) |
 | `skills sync` | `AgentAdapter.syncSkills` | `commands/skills.ts` |
 | `pin` | list, `--check`, `--accept` upstream tool pins | `commands/pin.ts` |
-| `ui` | the local browser workbench ([jig-ui](../ui/EGM.md)) until SIGINT, SIGTERM or `signal`; it reads, and writes only the person's own `jig.json` for a change they reviewed; with a daemon running, a fresh address from it, and the command ends (`--standalone` starts its own) | `commands/ui.ts`, `ui-attach.ts`, `ui-source.ts`, `ui-connection-test.ts`, `ui-connections.ts`, `ui-connection-form.ts`, `ui-connection-draft.ts`, `ui-connection-save.ts`, `ui-connection-shape.ts`, `ui-connection-git.ts`, `ui-connection-diff.ts`, `json-text.ts`, `ui-trace.ts`, `workflow-read.ts` |
+| `ui` | the local browser workbench ([jig-ui](../ui/EGM.md)) until SIGINT, SIGTERM or `signal`; it reads, writes only the person's own `jig.json` for a change they reviewed, and asks the daemon to start, stop and continue runs; with a daemon running, a fresh address from it, and the command ends (`--standalone` starts its own) | `commands/ui.ts`, `ui-attach.ts`, `ui-source.ts`, `ui-connection-test.ts`, `ui-connections.ts`, `ui-connection-form.ts`, `ui-connection-draft.ts`, `ui-connection-save.ts`, `ui-connection-shape.ts`, `ui-connection-git.ts`, `ui-connection-diff.ts`, `json-text.ts`, `ui-trace.ts`, `ui-runs.ts`, `ui-runs-read.ts`, `work-start.ts`, `shell-word.ts`, `workflow-read.ts` |
 | `serve` | the [daemon](../daemon/EGM.md) in the foreground until SIGINT, SIGTERM, SIGHUP or `signal`; with `--daemon-child`, as `daemon start`'s child: ready or failed over IPC, SIGHUP ignored; with `--service`, scrubbed environment, `<state>/daemon` as `startCwd`, SIGHUP ignored, exit 78 on Linux (0 on macOS after logging) for a permanent refusal, else 1. It finds the gateway program (`gatewayEntry()`) at its start and hands it to the daemon, which polls watches with it | `commands/serve.ts` |
 | `daemon` | `start`, `stop [--force]`, `restart`, `status` of the daemon in the background; `install [--port] [--no-start] [--dry-run] [--yes] [--json]` and `uninstall [--dry-run] [--yes] [--json]` manage the login service: preflight, full-file preview plan, setup-style confirmation, manual-daemon stop over its socket, manager commands and rollback. Once a matching Jig-marked service is installed, `start` and `restart` delegate to systemd/launchd; `stop` stays on the socket | `commands/daemon.ts`, `commands/daemon-start.ts`, `commands/daemon-service.ts`, `daemon-service-plan.ts`, `daemon-report.ts` |
-| `work` | asks the daemon to start an agent on a ticket in a checkout (`runs.start`), with Claude Code's profile from `--claude-config-dir`, else `agents.claude-code.configDir`, else `CLAUDE_CONFIG_DIR`, else `~/.claude` (printed); waits up to 30 s for it to run governed | `commands/work.ts`, `runs-client.ts` |
-| `runs` | `list` and `show` from the files (`@clawdbuilder/jig-daemon/runs-files`, the summary from `run-streams/`, and `show` reports a wake); `stop` and `resume` through the daemon; `resume` says when the conversation is past the hour of the prompt cache | `commands/runs.ts`, `runs-client.ts` |
+| `work` | asks the daemon to start an agent on a ticket in a checkout (`runs.start`), with Claude Code's profile from `--claude-config-dir`, else `agents.claude-code.configDir`, else `CLAUDE_CONFIG_DIR`, else `~/.claude` (printed); waits up to 30 s for it to run governed | `commands/work.ts`, `work-start.ts`, `runs-client.ts` |
+| `runs` | `list` and `show` from the files (`@clawdbuilder/jig-daemon/runs-files`, the summary from `run-streams/`, and `show` reports a wake); `stop` and `resume` through the daemon; `resume` says when the conversation is past the hour of the prompt cache | `commands/runs.ts`, `work-start.ts`, `runs-client.ts` |
 | `watches` | `list [--open] [--ticket]` and `show` from the files (`@clawdbuilder/jig-daemon/watches-files`, `show` reports a wake); `stop` and `resume` through the daemon (`/watch-client`, loaded only then). A watch is named by its id or at least 8 characters of it; more than one match is refused, with the matches. The spec of a watch is never printed | `commands/watches.ts`, `watch-report.ts` |
 
 The rest: `args.ts` (the parser; each command's flags are declared there), `help.ts`, `run.ts`, `context.ts` (everything a
@@ -58,6 +58,21 @@ a Linux login service, and `daemonDoctorLines` validates `daemon.notifications` 
 stage ids of a workflow definition, without loading the connector. A `ticketStatus` that is not whole (a name or a
 category that is not one short line) is dropped, and a file without one is read as before. `ui-source.ts` builds the
 `UiSource` from these readers (a ticket's `ticketStatus` is passed on as stored: the page does the judging),
+`shell-word.ts` (`shellWord`) quotes a word for a copied command or `--config-dir` when jig.json is not in the usual place.
+**Runs in the workbench.** `ui-runs-read.ts` turns the daemon's run records and redacted summaries into the page's runs:
+`runOf` maps a record's status and exit reason, `listOf` gives the newest 200, whether older ones were left out, and up to 12
+checkouts used before, and `detailOf` gives one run's profile, usage, denials, last words and errors without a daemon.
+`ui-runs.ts` builds the source's `UiRunsController`: `list` and `detail` read those files and the control says whether a
+daemon of this state folder, settings and protocol answers; `stop`, `reply`, `preview` and `start` ask that daemon through
+`runs-client.ts` and `work-start.ts`, so `jig work` and the page start the same way. `work-start.ts` holds the one
+`claudeProfile` choice (flag, then `agents.claude-code.configDir`, then `CLAUDE_CONFIG_DIR` only for `jig work`, else
+`~/.claude`; the workbench never reads the daemon's environment) and the daemon's `startWork`/`resumeWork` requests.
+`preview` checks the ticket's checkout and profile, starts nothing, and keeps at most eight single-use five-minute tokens,
+each bound to the exact ticket, real checkout, message and profile shown; `start` spends its token, rechecks the profile,
+asks the daemon and waits briefly for the agent to show it runs governed. Refusals come back in the person's words with
+the daemon's status; a dirty checkout names the `--allow-dirty` way round. `ui-source.ts` gives the workbench that
+controller (with `--config-dir` quoted by `shell-word.ts` when explicit) and its `revision()` stamps every run record,
+every run summary and the daemon's state and socket, so the page's `runs` section reloads when any changes.
 `collectDoctor` (`commands/doctor.ts`), `skillsInEffect` (`commands/skills.ts`) and `connectionsOf` (`ui-connections.ts`: the
 connector sections of `jig.json` as rows of values, each with its origin, company, yours or yours over company, and a state
 for each secret reference found by looking only: an environment lookup or a `stat`, never a program or a read, so no
@@ -259,3 +274,6 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
   git rules with the locks)
 - Run: `node --test packages/cli/test/ui-connection-draft.test.ts packages/cli/test/ui-connection-save.test.ts packages/cli/test/json-text.test.ts packages/cli/test/ui-connection-diff.test.ts packages/cli/test/settings-records.test.ts`
   (what a draft may hold and do, the edit of a file's text, the review, the single-use token, the history copy, the record, and a draft test with a stand-in program)
+- Run: `node --test packages/cli/test/ui-runs.test.ts packages/cli/test/runs.test.ts packages/ui/test/runs-routes.test.ts`
+  (the workbench's runs controller and its token-bound review, the daemon's run start/stop/reply end to end, the runs
+  revision fingerprint, and the runs routes as a hostile local program and as the page see them)

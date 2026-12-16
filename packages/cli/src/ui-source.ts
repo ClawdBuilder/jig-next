@@ -28,6 +28,8 @@ import type {
     UiTicket,
     UiTickets,
 } from "@clawdbuilder/jig-ui";
+import { daemonPaths } from "@clawdbuilder/jig-daemon/files";
+import { RUN_STREAMS_DIR, RUNS_DIR } from "@clawdbuilder/jig-daemon/runs-files";
 import { detectAll } from "./adapters.ts";
 import type { Detection } from "./adapters.ts";
 import { collectDoctor } from "./commands/doctor.ts";
@@ -39,10 +41,12 @@ import type { CliContext } from "./context.ts";
 import { messageOf } from "./errors.ts";
 import { connectorReport, mergedSection, sectionParts, upstreamReport } from "./settings.ts";
 import type { UpstreamReport } from "./settings.ts";
+import { shellWord } from "./shell-word.ts";
 import { createConnectionEditor } from "./ui-connection-save.ts";
 import { explainRequest } from "./ui-connection-git.ts";
 import { testConnection } from "./ui-connection-test.ts";
 import { connectionsOf } from "./ui-connections.ts";
+import { createRunsController } from "./ui-runs.ts";
 import { readTrace } from "./ui-trace.ts";
 import { readWorkflowState, workflowStages, workflowStateFile, workflowTickets } from "./workflow-read.ts";
 
@@ -62,11 +66,7 @@ export const BUILT_IN_CONNECTORS: readonly UiConnector[] = BUILT_INS.map(({ name
 
 /** At most this many ticket folders are looked at, so a crowded tickets folder cannot slow the page down. */
 const MAX_TICKETS = 200;
-const PLAIN_WORD = /^[A-Za-z0-9_./:=@+-]+$/;
-
-/** A word as a shell reads it: as it is when plain, else in single quotes. */
-export const shellWord = (word: string): string =>
-    PLAIN_WORD.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
+export { shellWord };
 
 function fingerprint(parts: readonly unknown[]): string {
     return createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 16);
@@ -88,6 +88,16 @@ function names(folder: string): string[] {
     } catch {
         return [];
     }
+}
+
+/** The most files of one folder a revision stamps: a revision runs on every poll, so it stays cheap. */
+const MAX_FOLDER_STAMPS = 500;
+
+/** Each file in a folder by name and stamp: a change in place changes its stamp, which the folder's own time may not. */
+function folderStamps(folder: string): [string, string][] {
+    return names(folder)
+        .slice(0, MAX_FOLDER_STAMPS)
+        .map((name) => [name, stamp(path.join(folder, name))]);
 }
 
 function holdOf(hold: ActiveWorkflowHold): UiHold {
@@ -167,6 +177,10 @@ export function createUiSource(ctx: CliContext, readers: UiReaders): UiSource {
     let secretFiles: string[] = [];
     // Changes to connections wait for a preview here, so the tokens live as long as the workbench does.
     const editor = createConnectionEditor(ctx);
+    // What starts, stops and continues the agents the daemon runs; the page's runs routes go through it.
+    const runs = createRunsController(ctx, {
+        ...(ctx.configFile.source === "explicit" ? { configFlag: `--config-dir ${shellWord(ctx.configDir)}` } : {}),
+    });
 
     const config = (): LoadedPolicyConfig => {
         const jig = loadPolicyConfig({ file: ctx.configFile.file });
@@ -372,6 +386,16 @@ export function createUiSource(ctx: CliContext, readers: UiReaders): UiSource {
             tickets: fingerprint(ticketParts),
             trace: fingerprint([today, stamp(today)]),
             status: statusRevision(),
+            // Records and summaries can be rewritten in place, so their files are stamped too. A daemon coming or
+            // going changes what the page may do about them.
+            runs: fingerprint([
+                stamp(path.join(ctx.stateDir, RUNS_DIR)),
+                folderStamps(path.join(ctx.stateDir, RUNS_DIR)),
+                stamp(path.join(ctx.stateDir, RUN_STREAMS_DIR)),
+                folderStamps(path.join(ctx.stateDir, RUN_STREAMS_DIR)),
+                stamp(daemonPaths(ctx.stateDir).state),
+                stamp(daemonPaths(ctx.stateDir).socket),
+            ]),
         };
     };
 
@@ -430,5 +454,6 @@ export function createUiSource(ctx: CliContext, readers: UiReaders): UiSource {
         saveConnection: (token) => editor.save(token),
         testConnectionDraft: (draft) => editor.testDraft(draft),
         explainGitRule: (request) => explainRequest(request),
+        runs,
     };
 }
