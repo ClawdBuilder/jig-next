@@ -140,3 +140,35 @@ export async function startCiWatch(call: WatchCall, ctx: CiContext): Promise<Out
     const { timeoutMinutes = 0, stallMinutes = 0 } = call.params;
     return startWatch(ctx.jig, { kind: CI_KIND, spec, timeoutMinutes, stallMinutes }, describeSpec(spec), note);
 }
+
+/** The spec for a watch after a successful CI write whose reply named the run, pipeline or build it started. */
+export function watchSpecForWrite(
+    call: { service: CiService },
+    details: Readonly<Record<string, unknown>>,
+    since: number,
+): CiSpec | undefined {
+    const { service } = call;
+    const place = {
+        service: service.name,
+        ...(service.environment === undefined ? {} : { environment: service.environment }),
+    };
+    switch (service.ci.system) {
+        case "github-actions": {
+            const runId = details.run;
+            if (typeof runId !== "number" || !Number.isSafeInteger(runId) || runId < 1) return undefined;
+            return { system: "github-actions", service: service.name, runId, finish: { kind: "run" } };
+        }
+        case "gitlab": {
+            const pipelineId = details.pipeline;
+            if (typeof pipelineId !== "number" || !Number.isSafeInteger(pipelineId) || pipelineId < 1) return undefined;
+            return { system: "gitlab", ...place, pipelineId, finish: { kind: "pipeline" }, since };
+        }
+        case "concourse": {
+            const build = details.build;
+            if (typeof build !== "string" || !/^[0-9]{1,10}(?:\.[0-9]{1,5})?$/.test(build)) return undefined;
+            return { system: "concourse", ...place, build, finish: { kind: "build" } };
+        }
+        default:
+            return undefined;
+    }
+}

@@ -13,6 +13,7 @@
 // kubeconfig's sign-in helper needs them. A poll uses only those the catalog still names.
 import type { JigApi, PollOutcome, WatchKind, WatchResult } from "@clawdbuilder/jig-protocol";
 import { findEnvironment, isPassedName, MAX_PASS_ENV, notSetUp } from "./catalog.ts";
+import type { Environment } from "./catalog.ts";
 import type { Ops } from "./context.ts";
 import { podLines, verdictLine, workloadLines } from "./runtime/kubernetes/rollout.ts";
 import { kubeOf, passedEnv } from "./runtime/kubernetes/kubectl.ts";
@@ -128,27 +129,41 @@ export async function pollRollout(
     return done === undefined ? { state } : { state, done };
 }
 
-/** Starts a watch for a `runtime watch` call. */
-export function startRolloutWatch(jig: JigApi, ops: Ops, call: Extract<Call, { action: "watch" }>): Promise<Outcome> {
-    const { env, waitFor: version, timeoutMinutes, stallMinutes } = call;
+/** The spec and title of a rollout watch: shared by `runtime watch` and the watch after a deploy. */
+export function rolloutWatchOf(
+    jig: JigApi,
+    ops: Ops,
+    env: Environment,
+    version: string,
+    timeoutMinutes: number,
+    who = "runtime watch",
+): { spec: RolloutSpec; title: string } {
     const passed = passedEnv(jig, ops);
     const unfit = Object.keys(passed).find((name) => !isPassedValue(passed[name]));
     if (unfit !== undefined) {
         throw new InputError(
-            `runtime watch: the value of ${unfit} (ops.passEnv) cannot be kept with the watch: it must be one line of at most ${MAX_ENV_CHARS} characters`,
+            `${who}: the value of ${unfit} (ops.passEnv) cannot be kept with the watch: it must be one line of at most ${MAX_ENV_CHARS} characters`,
         );
     }
     const startedAt = ops.now();
-    const spec: RolloutSpec = {
-        service: env.service,
-        environment: env.name,
-        version,
-        startedAt,
-        // Two polls before the watch is ended for it, so that the last word is the kind's, which says how far it got.
-        deadline: startedAt + timeoutMinutes * 60_000 - 2 * INTERVAL_MS,
-        ...(Object.keys(passed).length === 0 ? {} : { env: passed }),
+    return {
+        spec: {
+            service: env.service,
+            environment: env.name,
+            version,
+            startedAt,
+            // Two polls before the watch is ended for it, so that the last word is the kind's, which says how far it got.
+            deadline: startedAt + timeoutMinutes * 60_000 - 2 * INTERVAL_MS,
+            ...(Object.keys(passed).length === 0 ? {} : { env: passed }),
+        },
+        title: titleOf(env.service, env.name, version),
     };
-    const title = titleOf(env.service, env.name, version);
+}
+
+/** Starts a watch for a `runtime watch` call. */
+export function startRolloutWatch(jig: JigApi, ops: Ops, call: Extract<Call, { action: "watch" }>): Promise<Outcome> {
+    const { env, waitFor: version, timeoutMinutes, stallMinutes } = call;
+    const { spec, title } = rolloutWatchOf(jig, ops, env, version, timeoutMinutes);
     return startWatch(jig, { kind: KIND, spec, timeoutMinutes, stallMinutes }, title);
 }
 

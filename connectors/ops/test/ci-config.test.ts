@@ -249,7 +249,7 @@ describe("the watch settings and the artifact rules", () => {
     test("have defaults, and the defaults are the ones jig-git had", () => {
         const read = catalog(section());
         assert.deepEqual(read.watch, DEFAULT_WATCH);
-        assert.deepEqual(DEFAULT_WATCH, { auto: true, pollSeconds: 30, stallMinutes: 30, timeoutMinutes: 60 });
+        assert.deepEqual(DEFAULT_WATCH, { auto: false, pollSeconds: 30, stallMinutes: 30, timeoutMinutes: 60 });
         assert.deepEqual(read.artifacts, []);
     });
 

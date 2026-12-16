@@ -1,6 +1,8 @@
 // The four actions of the deploy tool. `plan` and `status` read; `run` and `rollback` change a cluster, once, after the
 // user approved a preview of exactly that.
 import { newTag } from "../framing.ts";
+import { autoRolloutWatch } from "../auto-watch.ts";
+import type { Ops } from "../context.ts";
 import { explain } from "../runtime/kubernetes/failure.ts";
 import { age } from "../runtime/kubernetes/pods.ts";
 import { verdictLine } from "../runtime/kubernetes/rollout.ts";
@@ -23,6 +25,7 @@ export interface Context {
     /** For tests: how long a command that changes the cluster may run. Default: helm six minutes, kubectl one. */
     writeTimeoutMs: number | undefined;
     records: Records;
+    ops: Ops;
 }
 
 /** The call a run or a rollback belongs to: its id, and the preview the user approved, when it asked. */
@@ -140,11 +143,17 @@ async function change(plan: Plan, kube: Kube, call: CallRef, ctx: Context): Prom
 
     remember("started");
     const { stdout } = ended.result;
-    return {
-        text: startedText(plan, stdout, tag),
-        facts: deployFacts(plan, "started", stdout),
-        details: deployData(plan, "started", ctx.now(), stdout),
-    };
+    return autoRolloutWatch(
+        kube.jig,
+        ctx.ops,
+        {
+            text: startedText(plan, stdout, tag),
+            facts: deployFacts(plan, "started", stdout),
+            details: deployData(plan, "started", ctx.now(), stdout),
+        },
+        env,
+        plan.version,
+    );
 }
 
 /** `run`: deploys a version. */

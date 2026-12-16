@@ -113,7 +113,10 @@ describe("the writes", () => {
     });
 
     test("the tool sends a plan only after comparing it with the preview the user approved", () => {
-        assert.match(code("ci/tool.ts"), /checkUnchanged\(seen, call, planned\);\s*return planned\.send\(\);/);
+        assert.match(
+            code("ci/tool.ts"),
+            /checkUnchanged\(seen, call, planned\);\s*const outcome = await planned\.send\(\);/,
+        );
         assert.equal(occurrences("ci/tool.ts", /\.send\(\)/g), 1);
         assert.deepEqual(where(/\.send\(\)/), ["ci/tool.ts"]);
     });

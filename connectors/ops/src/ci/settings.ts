@@ -1,6 +1,7 @@
 // The `watch` and `artifacts` parts of the `ops` section: how often a CI watch polls, when a watch gives up, and the rules
-// that say when "the artifact is ready". `watch.auto` is read and checked, and nothing uses it yet: a push starts no watch. They were `git.watch` and
-// `git.artifacts` while jig-git ran the watch; the watch moved here with CI, and so did the settings.
+// that say when "the artifact is ready". `watch.auto` starts a background watch after an ops deploy or CI write;
+// a `git push` does not start one. They were `git.watch` and `git.artifacts` while jig-git ran the watch; the watch moved
+// here with CI, and so did the settings.
 import { isObject } from "../values.ts";
 
 /** One rule for "the artifact is ready". Exactly one of `check`, `comment` and `tag` says where to look. */
@@ -23,14 +24,14 @@ export interface ArtifactRule {
 export const MAX_WATCH_MINUTES = 1440;
 
 export interface WatchSettings {
-    /** Meant to start a watch by itself after a push. It does nothing yet. */
+    /** Start a watch after a successful deploy or CI write. Off by default; a git push starts no watch. */
     auto: boolean;
     pollSeconds: number;
     stallMinutes: number;
     timeoutMinutes: number;
 }
 
-export const DEFAULT_WATCH: WatchSettings = { auto: true, pollSeconds: 30, stallMinutes: 30, timeoutMinutes: 60 };
+export const DEFAULT_WATCH: WatchSettings = { auto: false, pollSeconds: 30, stallMinutes: 30, timeoutMinutes: 60 };
 
 const WATCH_FIELDS = new Set(["auto", "pollSeconds", "stallMinutes", "timeoutMinutes"]);
 const RULE_FIELDS = new Set(["kind", "check", "log", "bot", "comment", "tag"]);

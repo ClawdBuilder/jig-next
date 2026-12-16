@@ -16,6 +16,7 @@ import type { CallClass, EngineTool, EnvironmentKind, JigApi, Preview } from "@c
 import { RefusedError } from "@clawdbuilder/jig-runtime";
 import type { Catalog } from "../catalog.ts";
 import type { Ops } from "../context.ts";
+import { autoWatch } from "../auto-watch.ts";
 import { previewChanged } from "../messages.ts";
 import { classifying, InputError, previewing } from "../values.ts";
 import type { Outcome } from "../values.ts";
@@ -27,7 +28,8 @@ import type { Call } from "./params.ts";
 import { ciReadEnvironment } from "./services.ts";
 import { DEFAULT_WAIT_SECONDS, timerSleep, waitUntilFinished } from "./wait.ts";
 import { contextFor } from "./watch.ts";
-import { startCiWatch } from "./watch-call.ts";
+import { CI_KIND, describeSpec } from "./watch.ts";
+import { startCiWatch, watchSpecForWrite } from "./watch-call.ts";
 
 const DESCRIPTION =
     "CI for a service from the ops catalog on GitHub Actions, GitLab CI, Jenkins or Concourse: services, status (with " +
@@ -151,7 +153,16 @@ export function createCiTool(ops: Ops): EngineTool {
                 return ops.serial(async () => {
                     const planned = await plan(call, jig, ctx);
                     checkUnchanged(seen, call, planned);
-                    return planned.send();
+                    const outcome = await planned.send();
+                    const spec = watchSpecForWrite(call, outcome.details, ops.now());
+                    return autoWatch(
+                        jig,
+                        ops,
+                        outcome,
+                        spec === undefined
+                            ? { skip: "the CI reply did not name the run, pipeline or build to follow" }
+                            : { kind: CI_KIND, spec, title: describeSpec(spec) },
+                    );
                 });
         }
     }

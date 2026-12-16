@@ -75,6 +75,7 @@ export function createDeployTool(ops: Ops): EngineTool {
         now: () => ops.now(),
         writeTimeoutMs: ops.options.writeTimeoutMs,
         records: createRecords(),
+        ops,
     };
 
     /** The call, checked, and what it is judged against. */
