@@ -31,10 +31,12 @@ waits.
   settings and what did not start. It changes nothing. A refusal of one of your built-in tools says its reason itself.
 - When Jig wraps a system in a tool of its own, use that tool instead of the raw command or the vendor's server: it
   shows the person the change before it is sent. A refusal may name such a tool.
-- Pull requests, merge requests and releases have two built in: `pr` and `release`, on GitHub and GitLab. When Jig
-  refuses a `gh` or `glab` write in the shell, make that change with them. Pass `dir`, the absolute path of the folder you
-  work in, when it is not the folder the session started in. Reads run at once; every change on the forge asks first, and
-  a merge goes through only at the head commit the person saw. They do not push: the branch has to be pushed already.
+- Git operations and changes on the forge have three built in: `git` (`fetch` and `push`, running outside the sandbox so
+  your SSH agent and git credentials work), `pr` and `release`, on GitHub and GitLab. When Jig refuses a `gh`, `glab` or
+  git write in the shell, make that change with them. Pass `dir`, the absolute path of the folder you work in, when it is
+  not the folder the session started in. `git fetch` runs at once; `git push`, `pr` and `release` changes ask first, and
+  a merge goes through only at the head commit the person saw. Push a branch with `git` before opening or updating its
+  pull request with `pr`.
 - Logs have one built in: `logs`, over Elasticsearch, OpenSearch (also through a Dashboards or Kibana proxy) and Loki,
   once the person has set up the `logs` section of `jig.json`. It only reads and does not ask. Call it with
   `action: "sources"` to see the environments there are, then search one with `phrase` (an id or an error text) or
