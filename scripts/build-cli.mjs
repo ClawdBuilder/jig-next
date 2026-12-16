@@ -190,6 +190,8 @@ export async function buildCli({ outDir = OUT } = {}) {
     cpSync(path.join(UI_WEB, "dist"), uiWeb, { recursive: true });
     copyFileSync(UI_WEB_NOTICES, path.join(uiWeb, NOTICES));
     copySkills(target);
+    const claudeSkills = path.join(ROOT, "adapters/claude-code/skills");
+    if (existsSync(claudeSkills)) cpSync(claudeSkills, path.join(target, "claude-skills"), { recursive: true });
     const notices = path.join(target, NOTICES);
     writeFileSync(
         notices,

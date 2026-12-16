@@ -55,6 +55,18 @@ export const COMMAND_FLAGS: Readonly<Record<string, FlagSpec>> = {
     },
     runs: { prompt: "string", "allow-dirty": "boolean" },
     watches: { open: "boolean", ticket: "string" },
+    run: {
+        cwd: "string",
+        "claude-config-dir": "string",
+        "codex-home": "string",
+        "llm-auth": "string",
+        provider: "string",
+        "llm-upstream": "string",
+        "allow-write": "list",
+        "allow-gateway-tools": "boolean",
+        headless: "boolean",
+        yes: "boolean",
+    },
     help: {},
 };
 
@@ -73,6 +85,7 @@ const MAX_POSITIONALS: Readonly<Record<string, number>> = {
     work: 1,
     runs: 2,
     watches: 2,
+    run: 1,
     help: 2,
 };
 
@@ -80,6 +93,8 @@ export interface ParsedArgs {
     command: string | undefined;
     positionals: string[];
     flags: Map<string, true | string | string[]>;
+    /** Arguments passed verbatim after `--` (used by `jig run`). */
+    passthrough: string[];
 }
 
 function distance(a: string, b: string): number {
@@ -163,13 +178,18 @@ function positional(parsed: ParsedArgs, word: string): void {
 
 /** A flag given twice keeps its last value, except a list, which collects them. */
 export function parseCliArgs(argv: readonly string[]): ParsedArgs {
-    const parsed: ParsedArgs = { command: undefined, positionals: [], flags: new Map() };
+    const parsed: ParsedArgs = { command: undefined, positionals: [], flags: new Map(), passthrough: [] };
     let onlyPositionals = false;
     for (let index = 0; index < argv.length; index++) {
         const word = argv[index] as string;
         if (onlyPositionals || word === "-" || !word.startsWith("-")) positional(parsed, word);
-        else if (word === "--") onlyPositionals = true;
-        else index += take(parsed, flagToken(word), argv[index + 1]);
+        else if (word === "--") {
+            if (parsed.command === "run") {
+                parsed.passthrough.push(...argv.slice(index + 1));
+                break;
+            }
+            onlyPositionals = true;
+        } else index += take(parsed, flagToken(word), argv[index + 1]);
     }
     const most = MAX_POSITIONALS[parsed.command ?? ""] ?? 0;
     if (parsed.positionals.length > most) {

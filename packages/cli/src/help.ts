@@ -18,6 +18,7 @@ Commands:
   work          Have the daemon start a coding agent on a ticket, governed, in a checkout
   runs          List, show, stop or resume the agents the daemon started
   watches       List, show, stop or resume what the daemon waits for: pipelines, pull requests, rollouts
+  run           Start an agent inside Jig's universal outer OS sandbox with host MCP gateway and LLM proxy
   help [cmd]    Show help for a command
 
 Flags of every command:
@@ -276,6 +277,27 @@ an agent with no one to ask. <watch> is a watch's id, or the first 8 characters 
   --ticket <KEY>   With list: only those of this ticket
 
 An agent's sandboxed shell sees no watches here; the agent asks Jig's jig tool for its own.`,
+    run: `Usage: jig run <claude-code|codex|generic> [flags] [-- <agent-args...>]
+
+Starts an agent inside Jig's universal outer OS sandbox (bubblewrap on Linux, Seatbelt on macOS) with every privileged
+service on the host: a one-shot per-session MCP gateway, optional filtered network proxy, host LLM auth proxy (API key,
+bearer or AWS Bedrock SigV4), and for Claude Code a host hook broker that writes records and enforces workflow holds.
+
+  --cwd <dir>               Workspace folder to confine the session to (default: current directory)
+  --claude-config-dir <dir> Claude Code profile folder (claude-code only; default: $CLAUDE_CONFIG_DIR or ~/.claude)
+  --codex-home <dir>        Codex home folder (codex only; default: $CODEX_HOME or ~/.codex)
+  --llm-auth <mode>         proxy (default), scoped-credential or direct (cannot loosen an extended jig.json floor)
+  --provider <name>         Host LLM proxy provider (anthropic, openai, bedrock, deepseek, openrouter, opencode-go, gemini)
+  --llm-upstream <url>      Custom HTTPS origin for the host LLM proxy
+  --allow-write <dir>       Extra writable folder for this session (repeatable, floor-checked)
+  --allow-gateway-tools     Let Claude Code call Jig gateway tools without an extra prompt (default on)
+  --headless                Run non-interactively (keeps Linux --new-session; does not require legacy_tiocsti=0)
+  -y, --yes                 Confirm without prompting when sandbox.enabled is false in your own jig.json
+  -- <args...>              Arguments passed verbatim to the agent (for generic, -- <program> [args...] is required)
+
+Interactive Linux sessions check /proc/sys/dev/tty/legacy_tiocsti == 0 and refuse otherwise (use --headless or jig work).
+Codex and generic sessions get OS confinement, secret/state hiding, host MCP gateway and host LLM proxy, without
+Claude-style PreToolUse shell hooks.`,
     help: `Usage: jig help [command]`,
 };
 

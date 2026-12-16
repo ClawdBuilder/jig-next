@@ -9,7 +9,7 @@ describe("the Codex adapter's light startup", () => {
     test("setup, doctor and skills sync load its own files and nothing heavy", () => {
         const m = machine();
         const loaded = loadedBy(
-            [["setup", "codex", "--yes"], ["doctor"], ["skills", "sync", "--agent", "codex"]],
+            [["help", "run"], ["setup", "codex", "--yes"], ["doctor"], ["skills", "sync", "--agent", "codex"]],
             m.env,
             m.cwd,
         );

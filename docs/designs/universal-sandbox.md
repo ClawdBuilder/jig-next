@@ -2,10 +2,13 @@
 
 * **Author:** Jig maintainers
 * **Date:** 2026-12-16
-* **Status:** Phase 5A built (worktree/multi-repo/allowWrite git discovery and audit fixes, one-shot MCP socket and
-  `jig-mcp-bridge`, outer session supervisor `@clawdbuilder/jig-sandbox/session` and its standalone CLI bundles);
-  Phases 5B and 5C are planned, not built. Linux bubblewrap behavior was checked on kernel 6.18 / bubblewrap 0.9;
-  macOS Seatbelt live sessions, live agent runs and real Bedrock calls are unverified (see
+* **Status:** Phases 5A and 5B built (5A: worktree/multi-repo/allowWrite git discovery and audit fixes, one-shot MCP
+  socket and `jig-mcp-bridge`, outer session supervisor `@clawdbuilder/jig-sandbox/session`; 5B: host LLM auth proxy
+  with AWS SigV4 `@clawdbuilder/jig-sandbox/llm-proxy`, Linux/macOS LLM & hook relay sockets, periodic workspace audit,
+  `sandbox.llmAuth` policy floor, Claude Code outer hook broker + `jig-hook-outer` + read-only plugin overlay preserving
+  `plugin:jig:gateway`, thin `@clawdbuilder/jig-codex` adapter and launcher, interactive `jig run`, Linux PTY/TIOCSTI
+  tests and packed `check:cli` outer-sandbox verification). Phase 5C is planned, not built. Linux bubblewrap and macOS
+  Seatbelt CI verified Phase 5A; real paid agent runs and real Bedrock calls remain unverified (see
   [Open points](#open-points-and-unverified-items)).
 
 ## Overview and motivation
@@ -609,6 +612,37 @@ Phase 5A ships the foundations with no new `jig` command and no change to bare C
 
 Not in 5A: `jig run` command, outer agent profiles/launchers, LLM proxy, outer hook broker, Codex adapter and Pi/OpenCode
 outer mode.
+
+## Phase 5B implemented
+
+Phase 5B wires the outer sandbox into `jig run` for Claude Code, Codex and generic commands without changing bare
+`claude`, `pi`, `opencode` or existing `jig work`:
+
+- **Host LLM auth proxy and policy floor** (`packages/sandbox/src/{sigv4,aws-credentials,llm-providers,llm-proxy,llm-proxy-http,llm-proxy-main}.ts`, `packages/policy/src/sandbox-config.ts`):
+  zero-dependency SigV4 signer (passing AWS known vectors and Bedrock `:0` double-encoding), host AWS credential loader
+  (env, shared INI files, opt-in `credential_process`), provider path/model allow-lists (`anthropic`, `openai`, `bedrock`,
+  `deepseek`, `openrouter`, `opencode-go`, `gemini`), constant-time per-session dummy credential check, header stripping,
+  16 MiB body cap, streaming relay, Linux in-sandbox TCP→Unix LLM relay working even under `network.mode: "off"`, macOS
+  Seatbelt LLM port & hook socket allowances, periodic workspace guard audit, and strictest-wins `sandbox.llmAuth` floor.
+- **Claude Code outer hook broker and profile** (`adapters/claude-code/src/{hook-outer-main,outer-hook-broker,outer-session,outer-profile,outer}.ts`):
+  keeps `dist/jig-hook.mjs` pure and small (190.7 KiB), ships standalone `dist/jig-hook-outer.mjs` (fail-closed on
+  `PreToolUse`), runs host-side policy/records/usage evaluation over a private `0600` Unix socket with event/field
+  validation, rate limits, line cap and `projects/` transcript confinement, generates a read-only plugin overlay keeping
+  `plugin:jig:gateway` identity while pinning `sandbox.enabled: false` inside the outer sandbox, and hides
+  `<state>/approvals` and `.credentials.json`.
+- **Thin Codex adapter** (`adapters/codex`, private workspace `@clawdbuilder/jig-codex`):
+  `detect`, `doctor` (with honest zero-hook matrix), reversible marked-block `config.toml` setup/remove, `.jig-managed`
+  skills sync, protected paths, outer session builder (disabling Codex's inner sandbox only under Jig and overriding
+  `mcp_servers.jig` to the bridge) and headless `codex exec` launcher, registered in `defaultAdapters`.
+- **Interactive `jig run` and tests** (`packages/cli/src/{commands/run,run-outer,run-llm}.ts`, `packages/sandbox/test/pty.test.ts`,
+  `packages/cli/test/run.test.ts`, `scripts/check-cli.mjs`):
+  foreground host supervisor loaded lazily via `import()` (light startup closure preserved), `--` passthrough, OAuth
+  refusal unless explicitly opted into `scoped-credential`/`direct`, loud confirmation gate for `sandbox.enabled: false`,
+  Linux interactive PTY test (`/dev/tty`, Ctrl-C `SIGINT`, `SIGWINCH`, `SIGTERM`, `legacy_tiocsti` refusal), and packed
+  CLI `jig-v2 run generic` outer-sandbox check.
+
+Not in 5B: unified daemon `jig work` outer wrapping, Pi/OpenCode outer mode, host OAuth refresh proxy, and LLM-proxy
+token usage accounting (Phase 5C), plus live manual smoke runs against real paid Claude/Codex/Bedrock endpoints.
 
 ## Open points and unverified items
 

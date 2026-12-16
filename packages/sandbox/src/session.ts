@@ -184,7 +184,11 @@ function rulesFor(input: {
         roleReadOnly: options.roleReadOnly,
         platform,
         wsl: options.wsl,
-        neededReadPaths: [nodePath, ...(options.neededReadPaths ?? [])],
+        neededReadPaths: [
+            nodePath,
+            ...(options.argv[0] === undefined ? [] : [options.argv[0]]),
+            ...(options.neededReadPaths ?? []),
+        ],
     });
     if (rules.rootProblems.length > 0) throw new Error(`OS sandbox refused: ${rules.rootProblems.join("; ")}`);
     const program = options.argv[0];

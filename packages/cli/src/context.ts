@@ -37,6 +37,29 @@ export interface ServiceRuntime {
     alive?: (pid: number) => boolean;
 }
 
+/** Test overrides for `jig run` outer sandbox sessions without weakening production checks. */
+export interface OuterRunRuntime {
+    readonly platform?: NodeJS.Platform;
+    readonly probeFn?: () => Promise<{
+        ok: boolean;
+        backend: "bwrap" | "seatbelt" | "none";
+        program?: string;
+        supportsDisableUserns?: boolean;
+        reason?: string;
+        fix?: string;
+    }>;
+    readonly readTiocsti?: () => string | undefined;
+    readonly allowInsecureLoopback?: boolean;
+    readonly captureOutput?: boolean;
+    readonly managedDir?: string | null;
+    readonly claudeSkillsDir?: string;
+    readonly claudeCommand?: string;
+    readonly codexCommand?: string;
+    readonly mcpBridgePath?: string;
+    readonly hookOuterPath?: string;
+    readonly nodePath?: string;
+}
+
 export interface CliOptions {
     /** Default: this process's environment. */
     env?: NodeJS.ProcessEnv;
@@ -61,6 +84,8 @@ export interface CliOptions {
     gatewayEntry?: string;
     /** How `jig daemon install | uninstall` drives the OS service manager. Default: the real systemd or launchd. */
     service?: ServiceRuntime;
+    /** Test overrides for `jig run` outer sandbox execution. */
+    outerRun?: OuterRunRuntime;
 }
 
 /** What a daemon started by `jig daemon start` tells its parent, once. */
@@ -85,6 +110,7 @@ export interface CliContext {
     readonly sendToParent: ((message: DaemonChildMessage) => void) | undefined;
     readonly gatewayEntry: string | undefined;
     readonly service: ServiceRuntime | undefined;
+    readonly outerRun: OuterRunRuntime | undefined;
 }
 
 /** Questions go to standard error, so that standard output stays what the command reports. */
@@ -142,5 +168,6 @@ export function createContext(options: CliOptions, configDirFlag: string | undef
         sendToParent: options.sendToParent,
         gatewayEntry: options.gatewayEntry,
         service: options.service,
+        outerRun: options.outerRun,
     };
 }

@@ -2,6 +2,7 @@
 // callback once the child is known, and host signal forwarding to the sandboxed agent's host PID.
 import { spawn } from "node:child_process";
 import type { ChildProcess, StdioOptions } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { parseBwrapJsonStatus } from "./linux.ts";
 
 export interface OuterChildSpec {
@@ -37,6 +38,47 @@ function stdioFor(capture: boolean, useJsonStatus: boolean): StdioOptions {
     return (useJsonStatus ? [...base, "pipe"] : base) as StdioOptions;
 }
 
+/** Direct host child PIDs of `pid` on Linux, or empty when unavailable. */
+function childPidsOf(pid: number): number[] {
+    try {
+        return readFileSync(`/proc/${pid}/task/${pid}/children`, "utf8")
+            .trim()
+            .split(/\s+/)
+            .map((entry) => Number(entry))
+            .filter((n) => Number.isInteger(n) && n > 1);
+    } catch {
+        return [];
+    }
+}
+
+/**
+ * Host PIDs to forward a signal to. Under Linux `bwrap --unshare-pid`, `--json-status-fd`'s `child-pid` is PID 1 of
+ * the child PID namespace (bwrap's init reaper), which ignores unhandled SIGTERM; its direct child is the actual
+ * sandboxed process (PID 2 inside the namespace). For SIGWINCH we also notify grandchildren in case an in-sandbox
+ * bridge sits at PID 2 in front of the agent TUI.
+ */
+function forwardTargets(pid: number, useJsonStatus: boolean, signal: NodeJS.Signals): number[] {
+    if (!useJsonStatus) return [pid];
+    const direct = childPidsOf(pid);
+    if (direct.length === 0) return [pid];
+    if (signal !== "SIGWINCH") return direct;
+    const all = new Set<number>(direct);
+    for (const child of direct) {
+        for (const grand of childPidsOf(child)) all.add(grand);
+    }
+    return [...all];
+}
+
+function sendSignal(pid: number, useJsonStatus: boolean, signal: NodeJS.Signals): void {
+    for (const target of forwardTargets(pid, useJsonStatus, signal)) {
+        try {
+            process.kill(target, signal);
+        } catch {
+            // Already gone.
+        }
+    }
+}
+
 /** Spawns the sandbox process and resolves when it closes (or fails to spawn), cleaning up signal listeners. */
 export async function runOuterChild(options: OuterChildOptions): Promise<OuterChildRun> {
     const spawned: ChildProcess = spawn(options.spec.file, [...options.spec.args], {
@@ -56,11 +98,7 @@ export async function runOuterChild(options: OuterChildOptions): Promise<OuterCh
         knownChildPid = pid;
         options.onChildPid?.(pid);
         for (const signal of pendingSignals.splice(0)) {
-            try {
-                process.kill(pid, signal);
-            } catch {
-                // The agent already went away.
-            }
+            sendSignal(pid, options.useJsonStatus, signal);
         }
     };
     if (!options.useJsonStatus) {
@@ -86,11 +124,7 @@ export async function runOuterChild(options: OuterChildOptions): Promise<OuterCh
     }
     const forward = (signal: NodeJS.Signals): void => {
         if (knownChildPid !== undefined) {
-            try {
-                process.kill(knownChildPid, signal);
-            } catch {
-                // Already gone.
-            }
+            sendSignal(knownChildPid, options.useJsonStatus, signal);
             return;
         }
         pendingSignals.push(signal);

@@ -6,6 +6,7 @@ import { doctorCommand } from "./commands/doctor.ts";
 import { lensCommand } from "./commands/lens.ts";
 import { pinCommand } from "./commands/pin.ts";
 import { runsCommand } from "./commands/runs.ts";
+import { runOuterCommand } from "./commands/run.ts";
 import { serveCommand } from "./commands/serve.ts";
 import { setupCommand } from "./commands/setup.ts";
 import { skillsCommand } from "./commands/skills.ts";
@@ -37,6 +38,7 @@ const COMMANDS: Readonly<Record<string, Command>> = {
     work: workCommand,
     runs: runsCommand,
     watches: watchesCommand,
+    run: runOuterCommand,
 };
 
 /** The command that help is asked about: `jig help <cmd>` or `jig <cmd> --help`. */

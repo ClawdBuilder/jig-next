@@ -62,6 +62,9 @@ const REQUIRED_FILES = [
     "dist/jig-sandbox-proxy.mjs",
     "dist/jig-session.mjs",
     "dist/jig-mcp-bridge.mjs",
+    "dist/jig-llm-proxy.mjs",
+    "dist/jig-hook-outer.mjs",
+    "dist/claude-skills/jig/SKILL.md",
     "dist/review-web/index.html",
     "dist/ui-web/index.html",
     "dist/ui-web/THIRD-PARTY-NOTICES.txt",
@@ -246,7 +249,7 @@ function runEnv(m) {
  * load (a hook that saw nothing would pass every other check). Unless `lazy` is allowed, no network module and no code that
  * a command loads with import() (the UI, the gateway, the runtime, MCP).
  */
-function checkLoads(loads, installed, what, { ui = false, socket = false } = {}) {
+function checkLoads(loads, installed, what, { ui = false, socket = false, network = false } = {}) {
     const urls = existsSync(loads) ? readFileSync(loads, "utf8").split("\n").filter(Boolean) : [];
     const entry = pathToFileURL(path.join(installed, "dist", "jig.mjs")).href;
     const problems = [];
@@ -254,7 +257,7 @@ function checkLoads(loads, installed, what, { ui = false, socket = false } = {})
     const files = [];
     for (const url of urls) {
         if (url.startsWith("node:")) {
-            if (!ui && NETWORK.test(url) && !(socket && SOCKET.test(url))) problems.push(`loads ${url}`);
+            if (!ui && !network && NETWORK.test(url) && !(socket && SOCKET.test(url))) problems.push(`loads ${url}`);
             continue;
         }
         if (!url.startsWith("file:")) {
@@ -282,14 +285,14 @@ function checkLoads(loads, installed, what, { ui = false, socket = false } = {})
 }
 
 /** Runs `jig-v2` the way a person would, and checks its exit code and what it loaded. */
-function jig(m, installed, bin, args, { codes = [0], socket = false } = {}) {
+function jig(m, installed, bin, args, { codes = [0], socket = false, network = false } = {}) {
     const { env, loads } = runEnv(m);
     const result = spawnSync(bin, args, { cwd: m.work, env, encoding: "utf8", timeout: 120_000 });
     const what = `jig-v2 ${args.join(" ")}`;
     if (!codes.includes(result.status)) {
         fail(`${what} exited ${result.status ?? result.error?.message}:\n${result.stdout}${result.stderr}`);
     }
-    checkLoads(loads, installed, what, { socket });
+    checkLoads(loads, installed, what, { socket, network });
     return result;
 }
 
@@ -417,6 +420,113 @@ function checkSandboxBundles({ installed }) {
     });
     if (session.status !== 2 || session.stdout !== "" || !session.stderr.includes("jig-session:")) {
         fail(`dist/jig-session.mjs did not refuse a bad plan: ${session.status}\n${session.stderr}`);
+    }
+    const llmProxy = spawnSync(process.execPath, [path.join(dist, "jig-llm-proxy.mjs")], {
+        input: "not-json",
+        encoding: "utf8",
+        timeout: 30_000,
+    });
+    if (llmProxy.status === 0 || llmProxy.stdout !== "" || !llmProxy.stderr.includes("jig-llm-proxy:")) {
+        fail(`dist/jig-llm-proxy.mjs did not refuse bad input: ${llmProxy.status}\n${llmProxy.stderr}`);
+    }
+    const hookOuter = spawnSync(
+        process.execPath,
+        [path.join(dist, "jig-hook-outer.mjs"), "--socket", "/tmp/nonexistent-jig-check-hook.sock"],
+        {
+            input: JSON.stringify({
+                hook_event_name: "PreToolUse",
+                session_id: "check-cli",
+                cwd: "/tmp",
+                tool_name: "Read",
+                tool_input: { file_path: "/tmp/a" },
+            }),
+            encoding: "utf8",
+            timeout: 30_000,
+        },
+    );
+    if (hookOuter.status !== 0 || !hookOuter.stdout.includes('"permissionDecision":"deny"')) {
+        fail(
+            `dist/jig-hook-outer.mjs did not fail closed on PreToolUse: ${hookOuter.status}\n${hookOuter.stdout}\n${hookOuter.stderr}`,
+        );
+    }
+}
+
+/** Runs `jig-v2 run generic` inside real Linux bwrap from the installed tarball, proving MCP bridge + isolation + fail-closed probe. */
+function checkOuterRun(m, { bin, installed }) {
+    if (!requireSandbox || process.platform !== "linux") return;
+    const nodeShim = path.join(m.root, "bin", "node");
+    const awsFile = path.join(m.home, ".aws", "credentials");
+    mkdirSync(path.dirname(awsFile), { recursive: true });
+    writeFileSync(awsFile, "PACKED_AWS_SECRET\n");
+    const daemonDir = path.join(m.stateDir, "daemon");
+    mkdirSync(daemonDir, { recursive: true });
+    const daemonToken = path.join(daemonDir, "token");
+    writeFileSync(daemonToken, "PACKED_DAEMON_SECRET\n");
+    const agent = path.join(m.home, "outer-check-agent.mjs");
+    const marker = path.join(m.work, "outer-ran.txt");
+    writeFileSync(
+        agent,
+        `
+import { readFileSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import net from "node:net";
+
+const [markerFile, awsPath, daemonPath] = process.argv.slice(2);
+const check = (p) => { try { readFileSync(p); return "READ_OK"; } catch (e) { return "ERR_" + e.code; } };
+const bridge = spawn(process.execPath, [process.env.JIG_MCP_BRIDGE, "--socket", process.env.JIG_MCP_SOCKET], {
+    stdio: ["pipe", "pipe", "pipe"],
+});
+let out = "";
+bridge.stdout.on("data", (c) => { out += c.toString("utf8"); });
+bridge.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "check-cli", version: "1.0.0" } } }) + "\\n");
+bridge.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\\n");
+bridge.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }) + "\\n");
+const start = Date.now();
+while (!out.includes('"id":2') && Date.now() - start < 15_000) await new Promise((r) => setTimeout(r, 50));
+const second = await new Promise((resolve) => {
+    const s = net.connect(process.env.JIG_MCP_SOCKET);
+    s.on("connect", () => { s.destroy(); resolve("CONNECTED"); });
+    s.on("error", (e) => resolve("ERR_" + e.code));
+});
+bridge.stdin.end();
+await new Promise((r) => bridge.once("close", r));
+writeFileSync(markerFile, [
+    "AWS=" + check(awsPath),
+    "DAEMON=" + check(daemonPath),
+    "MCP_TOOLS=" + (out.includes('"name":"jig"') ? "OK" : "FAIL"),
+    "MCP_SECOND=" + second,
+].join("\\n") + "\\n");
+`,
+    );
+    jig(m, installed, bin, ["run", "generic", "--headless", "--", nodeShim, agent, marker, awsFile, daemonToken], {
+        network: true,
+    });
+    const report = existsSync(marker) ? readFileSync(marker, "utf8") : "";
+    for (const expected of ["AWS=ERR_", "DAEMON=ERR_", "MCP_TOOLS=OK", "MCP_SECOND=ERR_ECONNREFUSED"]) {
+        if (!report.includes(expected)) fail(`packed jig-v2 run generic missed ${expected}:\n${report}`);
+    }
+    rmSync(marker, { force: true });
+
+    // Fail-closed probe check: broken bwrap refuses without running the agent.
+    const cfgPath = path.join(m.home, ".config", "jig", "jig.json");
+    const savedCfg = readFileSync(cfgPath, "utf8");
+    try {
+        const parsed = JSON.parse(savedCfg);
+        parsed.sandbox = { programs: { bwrap: "/nonexistent/jig-bwrap-missing" } };
+        writeFileSync(cfgPath, `${JSON.stringify(parsed, null, 2)}\n`);
+        const refused = jig(
+            m,
+            installed,
+            bin,
+            ["run", "generic", "--headless", "--", nodeShim, agent, marker, awsFile, daemonToken],
+            { codes: [1], network: true },
+        );
+        if (!refused.stderr.includes("OS sandbox refused") || existsSync(marker)) {
+            fail(`packed jig-v2 run did not fail closed with broken bwrap:\n${refused.stderr}`);
+        }
+    } finally {
+        writeFileSync(cfgPath, savedCfg);
+        rmSync(daemonDir, { recursive: true, force: true });
     }
 }
 
@@ -949,6 +1059,7 @@ async function main() {
         const m = machine(root);
         const skills = checkCommands(m, installation, version);
         checkSandboxBundles(installation);
+        checkOuterRun(m, installation);
         const tools = await checkSetup(m, installation, version);
         const loaded = await checkUi(m, installation, version);
         await checkDaemon(m, installation);
