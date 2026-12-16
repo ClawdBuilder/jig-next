@@ -47,6 +47,7 @@ interface Place {
     configDir: string;
     stateDir: string;
     claude: string;
+    node: string;
     hookOuter: string;
     mcpBridge: string;
     skillsDir: string;
@@ -67,6 +68,11 @@ function place(): Place {
         chmodSync(dir, 0o700);
     }
     const claude = put(path.join(tools, "claude"), "#!/bin/sh\nexit 0\n", 0o700);
+    const node = put(
+        path.join(tools, "node"),
+        `#!/bin/sh\nexec '${process.execPath.replaceAll("'", "'\\''")}' "$@"\n`,
+        0o700,
+    );
     const hookOuter = put(path.join(tools, "jig-hook-outer.mjs"), "// outer hook client\n");
     const mcpBridge = put(path.join(tools, "jig-mcp-bridge.mjs"), "// mcp bridge\n");
     put(path.join(skillsDir, "jig", "SKILL.md"), "---\nname: jig\ndescription: test skill\n---\n");
@@ -77,7 +83,20 @@ function place(): Place {
         JIG_STATE_DIR: stateDir,
         CLAUDE_CONFIG_DIR: profile,
     };
-    return { root, home, sessionRoot, profile, configDir, stateDir, claude, hookOuter, mcpBridge, skillsDir, env };
+    return {
+        root,
+        home,
+        sessionRoot,
+        profile,
+        configDir,
+        stateDir,
+        claude,
+        node,
+        hookOuter,
+        mcpBridge,
+        skillsDir,
+        env,
+    };
 }
 
 function prepare(p: Place, overrides: Partial<ClaudeOuterSessionOptions> = {}): PreparedClaudeOuterSession {
@@ -89,7 +108,7 @@ function prepare(p: Place, overrides: Partial<ClaudeOuterSessionOptions> = {}): 
         configDir: p.configDir,
         claudeConfigDir: p.profile,
         claudeCommand: p.claude,
-        nodePath: process.execPath,
+        nodePath: p.node,
         hookOuterPath: p.hookOuter,
         mcpBridgePath: p.mcpBridge,
         skillsDir: p.skillsDir,
@@ -111,7 +130,7 @@ describe("prepareClaudeOuterSession", () => {
         try {
             assert.equal(prepared.claudeCommand, realpathSync(p.claude));
             assert.equal(prepared.profileDir, realpathSync(p.profile));
-            assert.equal(prepared.nodePath, realpathSync(process.execPath));
+            assert.equal(prepared.nodePath, realpathSync(p.node));
             const pluginFile = path.join(prepared.outerPluginDir, ".claude-plugin", "plugin.json");
             const plugin = JSON.parse(readFileSync(pluginFile, "utf8")) as Record<string, any>;
             assert.equal(plugin.name, "jig");
@@ -120,7 +139,7 @@ describe("prepareClaudeOuterSession", () => {
             assert.equal(plugin.skills, "./skills");
             assert.deepEqual(plugin.mcpServers, {
                 gateway: {
-                    command: realpathSync(process.execPath),
+                    command: realpathSync(p.node),
                     args: [realpathSync(p.mcpBridge), "--socket", "/tmp/.jig-mcp.sock"],
                 },
             });
@@ -145,7 +164,7 @@ describe("prepareClaudeOuterSession", () => {
                 assert.equal(groups.length, 1, event);
                 const handler = groups[0]?.hooks[0];
                 assert.equal(handler?.type, "command", event);
-                assert.equal(handler?.command, realpathSync(process.execPath), event);
+                assert.equal(handler?.command, realpathSync(p.node), event);
                 assert.deepEqual(handler?.args, [realpathSync(p.hookOuter)], event);
                 assert.equal(handler?.onFailure, event === "PreToolUse" ? "block" : undefined, event);
                 assert.equal(

@@ -296,6 +296,11 @@ describe("protected paths and outer session", () => {
             chmodSync(dir, 0o700);
         }
         const codex = put(path.join(tools, "codex"), "#!/bin/sh\nexit 0\n", 0o700);
+        const node = put(
+            path.join(tools, "node"),
+            `#!/bin/sh\nexec '${process.execPath.replaceAll("'", "'\\''")}' "$@"\n`,
+            0o700,
+        );
         const bridge = put(path.join(tools, "jig-mcp-bridge.mjs"), "// bridge\n");
         const env: NodeJS.ProcessEnv = {
             PATH: process.env.PATH,
@@ -313,7 +318,7 @@ describe("protected paths and outer session", () => {
                 configDir,
                 codexHomeDir: codexHome,
                 codexCommand: codex,
-                nodePath: process.execPath,
+                nodePath: node,
                 mcpBridgePath: bridge,
                 ...over,
             });
