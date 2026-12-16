@@ -210,6 +210,19 @@ read at start: a change needs `jig daemon restart`.
   them together. A start that takes over 25 s keeps nothing: its client gives up at 30 s.
 - **The daemon's stop ends no watch**, and ends the program that polls, by SIGKILL if it must.
 - **The log holds ids, kinds, counts and the reasons the program failed**, never a spec, a state or what a watch found.
+- **A service file is replaced or deleted only when it carries Jig's format-1 marker** (and drop-ins are refused before
+  writing). Its values are checked and escaped for systemd (three distinct escapers) or XML; control characters are
+  refused. It writes only the durable environment allow-list, never session screen/bus/WSL/token values or arbitrary
+  `JIG_*`; `PATH` drops temporary, world-writable, missing and project-folder entries (never home or its ancestors).
+- **Stopping the service never stops agent runs**: Linux `KillMode=process` and `OOMPolicy=continue`, macOS
+  `AbandonProcessGroup`; restart loops are bounded (`StartLimitIntervalSec=300`, `StartLimitBurst=5`,
+  `RestartPreventExitStatus=78`; launchd `KeepAlive.SuccessfulExit=false`, with `serve --service` exiting 78 on Linux and
+  0 on macOS for permanent refusals). The daemon's own `daemon.log` stays its only redacted rotating log; macOS crash
+  output goes to a separate `<state>/daemon/service.log` (0600, truncated at install).
+- **A service install is atomic and rolls back**: `replacePrivateFile` with plain `mkdir` for missing parents (never
+  chmodding `~/Library/LaunchAgents`), FragmentPath/DropInPaths verification on Linux, readiness wait through
+  `daemonFileStatus`, and restore/remove plus `daemon-reload` on a failed step. A manual daemon is stopped cleanly over
+  its socket before the unit is written (unless `--no-start`).
 - **Imports**: protocol, policy, `node:` modules, and `@clawdbuilder/jig-ui` as `import type` only (the caller hands the
   module in). No adapter: an agent's launcher is handed in. `files.ts`, `config.ts`, `runs-files.ts` and
   `watches-files.ts` load `node:fs` and `node:path` only (`run-parts.test.ts`, `watch-files.test.ts`); `client.ts` and `wire.ts` no
@@ -244,5 +257,11 @@ read at start: a change needs `jig daemon restart`.
 ## Verification
 
 - `node --test "packages/daemon/test/*.test.ts"`
-- `node --test packages/cli/test/daemon.test.ts` (real `jig serve` processes and signals, `jig daemon` start to stop)
-- `npm run check:cli` (the packed CLI: `daemon start`, `ui --json` attach, the live API, `daemon stop`)
+- `node --test packages/daemon/test/service-files.test.ts` (golden unit and plist, escapers and refusals,
+  `systemd-analyze --user verify`, `plutil -lint` on macOS, durable environment and PATH, service exit mapping, watch
+  child stdin EOF; also in the macOS CI job)
+- `node --test packages/cli/test/daemon-service.test.ts packages/cli/test/daemon-autostart.test.ts
+  packages/cli/test/daemon.test.ts` (real `jig serve` processes and signals, install/uninstall with a fake manager
+  runner and rollback at each step, delegation, autostart in status/doctor, light module audit with a unit fixture)
+- `npm run check:cli` (the packed CLI: `daemon start`, `ui --json` attach, the live API, `daemon stop`, and
+  `daemon install --dry-run --json` from the installed tarball writing nothing)

@@ -151,3 +151,6 @@ jobs:
         run: node --test --test-timeout=600000 "packages/sandbox/test/*.test.ts"
         env:
           JIG_REQUIRE_SANDBOX: "1"
+
+      - name: Service file tests (including plutil -lint)
+        run: node --test --test-timeout=600000 "packages/daemon/test/service-files.test.ts"

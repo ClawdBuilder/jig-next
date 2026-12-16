@@ -4,7 +4,8 @@
 * **Date:** 2026-12-11
 * **Status:** Phase 1 built (the daemon core); Phase 2 built (runs: the registry, the Claude Code launcher, `jig work`
   and `jig runs`), not yet checked with a paid Claude Code run; Phase 3 built (watches), not yet checked against real CI
-  servers or a real cluster; later phases proposed
+  servers or a real cluster; Phase 4A built (login service: `jig daemon install | uninstall` and `serve --service`),
+  with live launchd bootstrap/bootout awaiting one manual Mac check; later phases proposed
 
 ## Overview
 
@@ -28,7 +29,7 @@ Phase 2's runs do, and what Phase 3's watches do.
   no one will read again, and a gone workbench's presence note. Records are kept unless `daemon.maintenance.recordDays`
   is set: a ticket can take months to reach production, and its records may be all the history there is.
 
-Not in Phase 1: the run registry and `jig work`, watches, `jig daemon install` (systemd and launchd), Windows. Jig will
+Not in Phase 1: the run registry and `jig work`, watches, `jig daemon install` (Phase 4A now), Windows. Jig will
 not offer a shared HTTP MCP gateway, in this phase or any later one. A gateway's state belongs to its session: the
 folder, the agent, the session's yeses and its masks. And a token for one session would be readable by that session's
 agent, which could use it against another session.
@@ -126,6 +127,69 @@ Not in Phase 3: waking an agent when a watch ends, or telling it without being a
 
 **Not covered by a test:** a real GitHub, GitLab, Jenkins or Concourse server, a real cluster, a cold `gpg-agent`, and macOS.
 
+## Phase 4A: the daemon at login
+
+`jig daemon install` is opt-in and explicit: on Linux it writes and enables a `systemd --user` unit at
+`$XDG_CONFIG_HOME/systemd/user/jig-daemon.service` (default `~/.config/systemd/user/jig-daemon.service`), and on macOS a
+launchd agent at `~/Library/LaunchAgents/io.github.clawdbuilder.jig-daemon.plist`. `jig daemon uninstall` disables or
+boots it out, removes Jig's marked file and its wants link, and reloads. A file without the format-1 Jig marker is never
+replaced or deleted. A systemd unit under a custom `XDG_CONFIG_HOME` is not yet covered by the policy engine's
+`RUNS_LATER` agent-write protection, so install warns about it; the default unit folder and LaunchAgents already are.
+
+- **The whole file is the plan.** Install shows the rendered unit/plist byte for byte, the manager commands, any manual
+  daemon it will stop and any `PATH` entries it leaves out, asks like `jig setup`, exits 2 without a terminal and
+  `--yes`, exits 1 on a decline, and never writes without a yes. `--dry-run` reads files only and spawns nothing.
+  Uninstall has the same contract. Both refuse root, Windows/other platforms, foreign/symlink/masked files, drop-ins,
+  an open standalone workbench, and a daemon that is starting or does not answer.
+- **`serve --service` is the one command a manager runs.** It scrubs the environment with `scrubDaemonEnv`, forces
+  `startCwd` and `runHost.startCwd` to `<state>/daemon` in code (never `$HOME`), ignores SIGHUP, writes no banner, and
+  exits 78 on Linux (0 on macOS after logging) for permanent refusals (`config`, `socket-path`, `port`, `folder`,
+  `port-in-use`, `workbench-open`, `running`, `not-answering`, `unsupported`), 1 for transient failures/crashes and 0
+  for a clean stop.
+- **Restarts are bounded and agents survive a service stop.** The systemd unit sets `Type=exec`, `KillMode=process`,
+  `OOMPolicy=continue`, `StartLimitIntervalSec=300`, `StartLimitBurst=5`, `Restart=on-failure`, `RestartSec=5`,
+  `RestartPreventExitStatus=78` and `UMask=0077`; there is no `StandardOutput=append:` (the daemon keeps its own
+  redacted rotating `daemon.log`; crash output goes to journald). The launchd plist sets `RunAtLoad`,
+  `KeepAlive={ SuccessfulExit: false }`, `AbandonProcessGroup`, `Umask=63`, empty `NODE_OPTIONS`/`NODE_PATH`/`DYLD_*`,
+  and `StandardOutPath`/`StandardErrorPath` to a separate `<state>/daemon/service.log` (0600, pre-created and truncated
+  at install). Detached `jig work` runs and their process groups are not killed by stopping the service.
+- **Static values are escaped on their own terms.** Systemd has three distinct escapers (`ExecStart=` doubles `%` and
+  `$`, `Environment=` doubles `%` but leaves `$` for the environment, `WorkingDirectory=` doubles `%` unquoted with
+  literal `\`/`$`), and the plist uses XML 1.0 escaping. NUL, CR, LF and all control characters are refused everywhere;
+  `ExecStart` executables may not start with `@ - + ! :`. The format-1 metadata line is machine-read; in an XML comment
+  every hyphen is written `\u002d` so `--` cannot appear.
+- **Durable environment only.** Unlike an ephemeral `jig daemon start`, a unit persists across reboots, so install writes
+  only `JIG_CONFIG_DIR`, `JIG_STATE_DIR`, filtered `PATH`, `PASSWORD_STORE_DIR`, `GNUPGHOME`, absolute
+  `XDG_{CONFIG,DATA,STATE,CACHE}_HOME`, and `LANG`/`LC_*` on macOS (plus `UnsetEnvironment`/empty loader variables). It
+  never writes session-ephemeral `DISPLAY`, `WAYLAND_DISPLAY`, `XAUTHORITY`, `DBUS_SESSION_BUS_ADDRESS`, `SSH_AUTH_SOCK`,
+  `WSL_*`, `XDG_RUNTIME_DIR`, `XDG_SESSION_*`, arbitrary `JIG_*` or tokens. `PATH` drops relative, missing,
+  world-writable, temporary (`/tmp`, `/var/tmp`, `/run`, `TMPDIR`) and project-folder entries, but never home or an
+  ancestor of home.
+- **Reinstall and lifecycle.** Linux probes `systemctl --user show -p UnitPath` (not `is-system-running`), writes through
+  `replacePrivateFile` after plain `mkdir` of missing parents, runs `daemon-reload`, verifies `FragmentPath` is our file
+  and `DropInPaths` is empty, `enable`, `reset-failed` (ignored), `restart` (even when already running, unless
+  `--no-start`), and waits up to 10 s for `daemonFileStatus` to say running. Any failure after writing restores the old
+  file or removes the new one and reloads. macOS boots out, enables, bootstraps with three tries, waits ready, and rolls
+  back similarly. A live manual daemon is stopped cleanly over its socket before writing, listed in the plan; default
+  `--no-start` leaves it alone. `install` never enables `loginctl enable-linger`: without linger, logout stops the user
+  manager and the daemon (and on WSL the VM can stop when idle).
+- **The manager owns a matching service afterwards.** `jig daemon stop` stays on the socket (its clean exit 0 stops
+  systemd/launchd restarting it). `jig daemon start` and `restart` delegate to `systemctl --user reset-failed` + `start`/`restart`
+  or `launchctl kickstart [-k]` (bootstrapping first if unloaded) when a Jig-marked file matches this config and state,
+  runs this CLI entry and was not given `--port`. A port flag, a different unit entry, a different config/state folder
+  (manual fallback with a note), or an unreachable manager (error) are never a silent second kind of daemon.
+- **`status` and `doctor` stay file-only and light.** `status` and `daemon status` always carry
+  `autostart: null | { manager, file, enabled, matchesThisConfig }` and print one line only when installed. `doctor`
+  reports marker/symlink info, missing node/entry, changed node/entry, re-rendered bytes differing (edited or old
+  format), drop-ins, a missing `<state>/daemon`, another config/state folder as info naming both, disabled state
+  (Linux) and not-running info with the manager status command; its version-mismatch fix is `jig daemon install` when
+  the unit runs another entry, else `jig daemon restart`. It never spawns systemctl/launchctl.
+- **Not checked yet:** live launchd bootstrap/bootout on a real Mac (CI runs the service-file tests with `plutil -lint`,
+  and unit tests drive launchd with a fake runner; do one manual install/stop/uninstall pass before relying on it).
+  macOS privacy controls can also deny a background agent access to Desktop, Documents and Downloads. A systemd user
+  manager under a desktop that does not import `DISPLAY`/`WAYLAND_DISPLAY` cannot open a browser from `jig ui`; it
+  already falls back to `--print`.
+
 ## Security model
 
 Who can reach the daemon, and with what:
@@ -166,6 +230,14 @@ A detached daemon outlives whatever started it, maybe an agent's shell, and it h
 
 One consequence: the workbench under the daemon sees that environment, so a connection whose secret is an `env:`
 reference set only in a shell shows as missing there.
+
+A login service (`jig daemon install`) raises the stakes: a static unit/plist persists across reboots and logins, so it
+writes only the durable allow-list above (no session tokens, display/bus addresses, arbitrary `JIG_*` or inherited
+`NODE_OPTIONS`/`LD_*`/`DYLD_*`/`BROWSER`), filters `PATH` against temporary/world-writable/project folders, refuses
+control characters and escapes every directive. The service file itself is a startup program; Jig never replaces or
+deletes a file without its format-1 marker, and refuses drop-ins that could override it. The default
+`~/.config/systemd/user` and `~/Library/LaunchAgents` folders are already in the policy engine's `RUNS_LATER` agent
+write protection; a unit under a custom `XDG_CONFIG_HOME` is not yet protected and install warns about it.
 
 ## Lifecycle
 

@@ -4,6 +4,45 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
+### The daemon at login: `jig daemon install` and `uninstall`
+
+- `jig daemon install [--port <n>] [--no-start] [--dry-run] [--yes] [--json]` installs and enables an opt-in login
+  service: a `systemd --user` unit at `~/.config/systemd/user/jig-daemon.service` on Linux (honouring an absolute
+  `XDG_CONFIG_HOME`) or a launchd agent at `~/Library/LaunchAgents/io.github.clawdbuilder.jig-daemon.plist` on macOS.
+  `jig daemon uninstall` stops/disables or boots it out and removes Jig's marked file and wants link. Both show the whole
+  rendered file and manager commands first, confirm like `jig setup` (exit 2 without a terminal, `--yes` skips), write
+  nothing without a yes, and `--dry-run` reads files only and spawns nothing. Root, Windows/unsupported systems, foreign
+  files, symlinks/masked units, drop-ins, an open standalone `jig ui`, and a starting or non-answering daemon are refused.
+- Install stops a running manual daemon cleanly over its socket before writing (unless `--no-start`), creates
+  `<state>/daemon`, verifies `FragmentPath`/`DropInPaths`, enables, restarts, waits ready and rolls the file back with
+  `daemon-reload` if a step fails. `--no-start` enables only. `loginctl enable-linger` is never enabled: logout stops the
+  user manager and the daemon. A custom `XDG_CONFIG_HOME` unit is not yet covered by agent-write protection; install
+  warns.
+- The unit declares `KillMode=process`, `OOMPolicy=continue`, `StartLimitIntervalSec=300`, `StartLimitBurst=5`,
+  `Restart=on-failure`, `RestartSec=5`, `RestartPreventExitStatus=78`, `UMask=0077`; stopping the service does not kill
+  detached `jig work` agent runs. The plist sets `RunAtLoad`, `KeepAlive.SuccessfulExit=false`, `AbandonProcessGroup`,
+  `Umask=63`, empty loader variables and a separate 0600 `<state>/daemon/service.log` truncated at install.
+- `jig serve --service` is the manager's command: scrubbed environment, `<state>/daemon` as `startCwd`, SIGHUP ignored,
+  no banner, and exit 78 on Linux (0 on macOS after logging) for permanent refusals (`config`, `socket-path`, `port`,
+  `folder`, `port-in-use`, `workbench-open`, `running`, `not-answering`, `unsupported`), 1 for transient failures/crashes
+  and 0 for a clean stop.
+- The service environment is a durable allow-list (`JIG_CONFIG_DIR`, `JIG_STATE_DIR`, filtered `PATH`,
+  `PASSWORD_STORE_DIR`, `GNUPGHOME`, absolute `XDG_*`, `LANG`/`LC_*` on macOS only); session screen/bus/WSL values,
+  `JIG_TICKET`, tokens and arbitrary variables are never written. Install requires an installed
+  `@clawdbuilder/jig-cli` package (not a checkout, `npm link`, npx, dlx or bunx cache). Values are escaped by three
+  systemd escapers or XML and control characters are refused.
+- Once a matching Jig-marked service is installed for this config/state, `jig daemon start` and `restart` delegate to
+  systemd/launchd (`reset-failed` + start/restart; `kickstart [-k]`, bootstrapping if unloaded). A `--port` flag, a
+  different unit entry or an unreachable manager is refused (reinstall with `jig daemon install --port`); another
+  config/state folder falls back to a manual start with a note. `jig daemon stop` stays on the socket (exit 0 prevents a
+  restart).
+- `jig status` and `jig daemon status` always carry `autostart: null | { manager, file, enabled, matchesThisConfig }` and
+  one text line when installed. `jig doctor` checks the service file from files only: missing node/entry, changed
+  node/entry, re-rendered bytes differing, drop-ins, missing `<state>/daemon`, another config/state folder, disabled
+  state and not-running info; version mismatch on a daemon whose unit runs another entry now says `jig daemon install`.
+- CI's macOS job runs the service-file tests (including `plutil -lint`). Live launchd bootstrap/bootout still awaits one
+  manual install/stop/uninstall check on a Mac; treat macOS as unverified until then.
+
 ### Watches: the daemon waits so that your agent does not
 
 - The daemon keeps watches and polls each one until it ends, is stopped or gives up: at most 16 that have not ended

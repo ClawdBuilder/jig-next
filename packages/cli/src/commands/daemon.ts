@@ -9,7 +9,7 @@ import { daemonFileStatus, pidAlive } from "@clawdbuilder/jig-daemon/files";
 import { booleanFlag } from "../args.ts";
 import type { ParsedArgs } from "../args.ts";
 import type { CliContext } from "../context.ts";
-import { daemonSummary, describeDaemon } from "../daemon-report.ts";
+import { daemonAutostart, daemonSummary, describeAutostart, describeDaemon } from "../daemon-report.ts";
 import { messageOf, UsageError } from "../errors.ts";
 import { say, warn, writeJson } from "../output.ts";
 import { CLI_VERSION } from "../version.ts";
@@ -53,6 +53,13 @@ export function looksLikeDaemon(argv: readonly string[] | undefined): boolean {
 
 async function status(ctx: CliContext, args: ParsedArgs): Promise<number> {
     const summary = daemonSummary(ctx.stateDir);
+    const autostart = daemonAutostart({
+        stateDir: ctx.stateDir,
+        configDir: ctx.configDir,
+        home: ctx.home,
+        env: ctx.env,
+        ...(ctx.service?.platform === undefined ? {} : { platform: ctx.service.platform }),
+    });
     let answering: boolean | undefined;
     let problem: string | undefined;
     if (summary.status === "running") {
@@ -74,9 +81,11 @@ async function status(ctx: CliContext, args: ParsedArgs): Promise<number> {
             ...(answering === undefined ? {} : { answering }),
             ...(problem === undefined ? {} : { problem }),
             ...(versionMatches === undefined ? {} : { versionMatches }),
+            autostart,
         });
     } else {
         say(ctx.io, `daemon  ${describeDaemon(summary)}`);
+        if (autostart !== null) say(ctx.io, `autostart  ${describeAutostart(autostart)}`);
         if (problem !== undefined) say(ctx.io, `        but it does not answer: ${problem}`);
         if (versionMatches === false) say(ctx.io, `        this is jig ${CLI_VERSION}: run \`jig daemon restart\``);
     }

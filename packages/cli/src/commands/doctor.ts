@@ -178,7 +178,16 @@ export async function collectDoctor(ctx: CliContext, agents: readonly Detection[
     lines.push(...sectionLines(jig, ctx.stateDir));
     lines.push(...gitRuleLines(jig));
     lines.push(...usageLines(jig));
-    lines.push(...daemonDoctorLines(jig, ctx.stateDir));
+    lines.push(
+        ...daemonDoctorLines(jig, ctx.stateDir, {
+            configDir: ctx.configDir,
+            home: ctx.home,
+            env: ctx.env,
+            cwd: ctx.cwd,
+            platform: process.platform,
+            ...(ctx.cliEntry === undefined ? {} : { cliEntry: ctx.cliEntry }),
+        }),
+    );
     lines.push(...watchDoctorLines(ctx));
     if (agents.length === 0) {
         const detail = `no supported agent was detected (looked for: ${adapterNames(ctx.adapters)})`;

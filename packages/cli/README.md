@@ -21,8 +21,11 @@ The command is `jig-v2` during the beta, so that it does not take over the `jig`
 | `jig-v2 skills sync` | copies the skills in effect into each agent |
 | `jig-v2 pin` | lists, checks and accepts the pinned tools of upstream MCP servers |
 | `jig-v2 ui` | the read-only workbench in your browser, on localhost, until you stop it |
+| `jig-v2 daemon` | starts, stops, restarts and shows the background daemon; `install` and `uninstall` manage a login service (`systemd --user` on Linux, launchd on macOS) |
 
-`jig-v2 --help` and `jig-v2 <command> --help` say more.
+`jig-v2 --help` and `jig-v2 <command> --help` say more. `jig-v2 daemon install` shows the whole unit or property list
+before asking, needs an installed package (not a checkout or npx cache), and never enables linger. On macOS the live
+launchd bootstrap/bootout still awaits one manual check on a Mac.
 
 ## What is in the package
 

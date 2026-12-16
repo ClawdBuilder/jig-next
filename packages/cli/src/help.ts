@@ -36,6 +36,9 @@ of each detected agent. It changes nothing, starts no upstream server and loads 
   --agent <name>   Check this agent, whether or not it is detected
   --json           { schema, ok, configFile, extendsFiles, agents, lines }
 
+When a login service is installed (\`jig daemon install\`), doctor also checks its file, its node and jig entry, its
+drop-ins, its enabled state and whether a daemon is running, from files only (no manager command is run).
+
 Exits 1 when any line is an error. Warnings do not fail it.`,
     setup: `Usage: jig setup [agent] [--dry-run] [--yes] [--remove] [--allow-gateway-tools] [--allow-domain <host>]...
                  [--config-dir <dir>] [--json]
@@ -52,7 +55,8 @@ is set up. With no terminal to ask at, nothing changes without --yes.
     status: `Usage: jig status [--config-dir <dir>] [--json]
 
 Shows the configuration file and what it extends, the state folder, the secret backends that are on, the detected
-agents, the upstreams and their pins, the connectors, and the counts of today's records (the day is UTC).`,
+agents, the upstreams and their pins, the connectors, an installed login service when there is one, and the counts of
+today's records (the day is UTC).`,
     lens: `Usage: jig lens [--days <n>] [--limit <n>] [--agent <name>] [--kind call|decision|turn] [--session <id>]
                 [--run <id>] [--only-blocked] [--format table|json|jsonl|otel] [--config-dir <dir>]
 
@@ -183,7 +187,7 @@ PATH folder inside the folder you run it in), in <state>/daemon, and writes its 
   stop       Ask it to stop and wait up to 10 s
   --force    With stop: send SIGTERM when it does not answer, only to a process whose command line is jig ... serve
   restart    Stop it, then start it: after an upgrade of jig
-  status     Show whether it runs, from its files; exits 1 when it runs but does not answer
+  status     Show whether it runs and any installed login service, from files; exits 1 when it runs but does not answer
   install    Install and enable a login service for this config and state folder: systemd --user on Linux,
              launchd ~/Library/LaunchAgents on macOS. Shows the whole unit/plist and the manager commands, asks like
              setup, and stops a running manual daemon over its socket first. It needs an installed @clawdbuilder/jig-cli

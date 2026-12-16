@@ -24,14 +24,14 @@ written correctly, no agent could be chosen, or setup had no terminal and no `--
 | --- | --- | --- |
 | `doctor` | settings, sections, pins and each agent's `doctor` | `commands/doctor.ts` |
 | `setup` | plan, ask, apply; `--remove` from the recorded manifest | `commands/setup.ts` |
-| `status` | folders, backends, agents, upstreams, connectors, open and paused watches, today's counts | `commands/status.ts` |
+| `status` | folders, backends, agents, upstreams, connectors, an installed login service (`autostart` JSON: `null` or `{ manager, file, enabled, matchesThisConfig }`), open and paused watches, today's counts | `commands/status.ts`, `daemon-report.ts` |
 | `lens` | records as `table`, `json`, `jsonl` or `otel`; `--run <id>` for one run's | `commands/lens.ts`, `records-read.ts`, `otel.ts` |
 | `usage` | a UTC month of `turn` records added up per model, agent, session, day and ticket, cached and not cached apart, as a `table` or the `UsageReport` JSON; `usage import claude-code` counts a profile's transcripts once (`--claude-config-dir`, `--since`, asks unless `--yes`, skips sessions changed in the last two minutes, which their hook counts) | `commands/usage.ts`, `records-read.ts` (`readMonth`) |
 | `skills sync` | `AgentAdapter.syncSkills` | `commands/skills.ts` |
 | `pin` | list, `--check`, `--accept` upstream tool pins | `commands/pin.ts` |
 | `ui` | the local browser workbench ([jig-ui](../ui/EGM.md)) until SIGINT, SIGTERM or `signal`; it reads, and writes only the person's own `jig.json` for a change they reviewed; with a daemon running, a fresh address from it, and the command ends (`--standalone` starts its own) | `commands/ui.ts`, `ui-attach.ts`, `ui-source.ts`, `ui-connection-test.ts`, `ui-connections.ts`, `ui-connection-form.ts`, `ui-connection-draft.ts`, `ui-connection-save.ts`, `ui-connection-shape.ts`, `ui-connection-git.ts`, `ui-connection-diff.ts`, `json-text.ts`, `ui-trace.ts`, `workflow-read.ts` |
-| `serve` | the [daemon](../daemon/EGM.md) in the foreground until SIGINT, SIGTERM, SIGHUP or `signal`; with `--daemon-child`, as `daemon start`'s child: ready or failed over IPC, SIGHUP ignored. It finds the gateway program (`gatewayEntry()`) at its start and hands it to the daemon, which polls watches with it | `commands/serve.ts` |
-| `daemon` | `start`, `stop [--force]`, `restart`, `status` of the daemon in the background | `commands/daemon.ts`, `commands/daemon-start.ts`, `daemon-report.ts` |
+| `serve` | the [daemon](../daemon/EGM.md) in the foreground until SIGINT, SIGTERM, SIGHUP or `signal`; with `--daemon-child`, as `daemon start`'s child: ready or failed over IPC, SIGHUP ignored; with `--service`, scrubbed environment, `<state>/daemon` as `startCwd`, SIGHUP ignored, exit 78 on Linux (0 on macOS after logging) for a permanent refusal, else 1. It finds the gateway program (`gatewayEntry()`) at its start and hands it to the daemon, which polls watches with it | `commands/serve.ts` |
+| `daemon` | `start`, `stop [--force]`, `restart`, `status` of the daemon in the background; `install [--port] [--no-start] [--dry-run] [--yes] [--json]` and `uninstall [--dry-run] [--yes] [--json]` manage the login service: preflight, full-file preview plan, setup-style confirmation, manual-daemon stop over its socket, manager commands and rollback. Once a matching Jig-marked service is installed, `start` and `restart` delegate to systemd/launchd; `stop` stays on the socket | `commands/daemon.ts`, `commands/daemon-start.ts`, `commands/daemon-service.ts`, `daemon-service-plan.ts`, `daemon-report.ts` |
 | `work` | asks the daemon to start an agent on a ticket in a checkout (`runs.start`), with Claude Code's profile from `--claude-config-dir`, else `agents.claude-code.configDir`, else `CLAUDE_CONFIG_DIR`, else `~/.claude` (printed); waits up to 30 s for it to run governed | `commands/work.ts`, `runs-client.ts` |
 | `runs` | `list` and `show` from the files (`@clawdbuilder/jig-daemon/runs-files`, the summary from `run-streams/`); `stop` and `resume` through the daemon; `resume` says when the conversation is past the hour of the prompt cache | `commands/runs.ts`, `runs-client.ts` |
 | `watches` | `list [--open] [--ticket]` and `show` from the files (`@clawdbuilder/jig-daemon/watches-files`); `stop` and `resume` through the daemon (`/watch-client`, loaded only then). A watch is named by its id or at least 8 characters of it; more than one match is refused, with the matches. The spec of a watch is never printed | `commands/watches.ts`, `watch-report.ts` |
@@ -39,9 +39,17 @@ written correctly, no agent could be chosen, or setup had no terminal and no `--
 The rest: `args.ts` (the parser; each command's flags are declared there), `help.ts`, `run.ts`, `context.ts` (everything a
 command is given, all injectable through `CliOptions`), `adapters.ts`, `settings.ts` and `pin-files.ts` (light readers),
 `output.ts`, `stop-signals.ts` (`waitForStop`, shared by `ui` and `serve`). `daemon-report.ts` reads the daemon's files
-through `@clawdbuilder/jig-daemon/files` alone, for the `daemon` line of `status` (and `daemon` in its JSON) and the
-`Daemon` lines of `doctor`: a problem in the `daemon` section is an error, a daemon of another version a warning, and a
-daemon that is not running is not mentioned. `watch-report.ts` counts the watches for `status` (`watches` in its JSON: `{ open,
+through `@clawdbuilder/jig-daemon/files` and the service file through `@clawdbuilder/jig-daemon/service-files` (both
+`node:fs` and `node:path` only, no manager spawn), for the `daemon` and `autostart` lines of `status` (and both in its
+JSON) and `daemon status`; `daemonDoctorLines` adds the login-service findings: marker missing/symlink info, missing node
+or jig entry, node/entry differing from this process, re-rendered bytes differing, drop-in folders, missing
+`<state>/daemon`, another config/state info, not enabled info and not-running info (with the manager status command); a
+problem in the `daemon` section is an error, a daemon of another version a warning whose fix is `jig daemon install` when
+the unit runs another entry else `jig daemon restart`, and a daemon that is not running with no service installed is not
+mentioned. `daemon-service-plan.ts` preflights (`win32`/unsupported/root, strict installed-package entry not a checkout,
+link, npx, dlx or bunx cache, socket path, daemon section, existing marker/foreign/symlink/masked, drop-ins, open
+standalone `jig ui`, manual daemon answering/starting, manager probe), computes the durable service environment and PATH
+allow-list, renders the file and builds the full preview plan; `--dry-run` reads files and spawns nothing. `watch-report.ts` counts the watches for `status` (`watches` in its JSON: `{ open,
 paused }`) and gives `doctor` its `Watches` lines, only while one has not ended: a warning for each paused one, for open ones
 with no daemon to poll them, and for an install with no gateway program. `workflow-read.ts` reads the workflow connector's `workflow.json` (the protocol's `WorkflowStateFile`) and the
 stage ids of a workflow definition, without loading the connector. A `ticketStatus` that is not whole (a name or a
@@ -113,8 +121,8 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
 - **Imports** : its own files, `node:` modules, the protocol, the policy engine and the Claude Code
   and Pi adapters. The gateway and the runtime only as `import type` or `await import()`; no Pi, `typebox` or plugin.
   `@clawdbuilder/jig-ui` only as `import type`, and as `await import()` inside `commands/ui.ts` and `commands/serve.ts`.
-  `@clawdbuilder/jig-daemon`, its `/client` and its `/watch-client` only as `import type` or `await import()`; its `/files`,
-  `/runs-files` and `/watches-files` anywhere. `commands/serve.ts` imports the Claude Code launcher statically, so the daemon has it from
+  `@clawdbuilder/jig-daemon`, its `/client`, `/service` and `/watch-client` only as `import type` or `await import()`; its `/files`,
+  `/runs-files`, `/watches-files` and `/service-files` anywhere static. `commands/serve.ts` imports the Claude Code launcher statically, so the daemon has it from
   its start and an upgrade under it cannot take it away.
 - **Only `pin --check` and `pin --accept` load the gateway and the runtime.** No other command loads
   `@modelcontextprotocol/*`, `node:http` or `marked`, and none loads Pi (`cli.test.ts` and `multi-agent.test.ts` audit
@@ -137,6 +145,16 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
 - **`daemon start` starts the daemon as from nowhere**: `process.execPath` with no Node flags, a scrubbed environment
   (`scrubDaemonEnv`), `<state>/daemon` as its folder, its output to `daemon.log`. **`daemon stop --force` sends SIGTERM
   only to a process whose command line is `jig ... serve`**, and never SIGKILL.
+- **`daemon install` writes only after a yes** (a TTY's answer or `--yes`; non-TTY without it exits 2, `--dry-run` wins
+  and spawns nothing). It refuses root, unsupported platforms, foreign or symlink/masked service files, drop-ins, an open
+  standalone workbench, a starting daemon or one that does not answer, and stops a live manual daemon cleanly over its
+  socket first. The durable file allows only the service environment allow-list (no DISPLAY, WAYLAND, bus, SSH agent,
+  WSL, XDG_RUNTIME_DIR, XDG_SESSION_*, JIG_TICKET/tokens; filtered PATH; LANG/LC_* only on macOS), escapes with the
+  three systemd escapers or XML, and sets KillMode=process, OOMPolicy=continue, StartLimit and restart limits on Linux
+  and AbandonProcessGroup/RunAtLoad/KeepAlive SuccessfulExit=false/Umask 63 plus a separate 0600 service.log on macOS.
+  Every failure after writing rolls the file back and reloads. `daemon start`/`restart` delegate to the manager only for
+  this config and state folder, when the unit runs this CLI entry and no `--port` is given; an unreachable manager is
+  an error, never a silent manual fork.
 - **`ui` reads, and writes one file, on a reviewed request.** Its source reads the settings, records, pins, workflow holds
   and states and ticket folders, and runs each adapter's `detect` and `doctor` (cached until a Refresh). A change to a
   plugin, a pin or a skill is a command it shows. What it writes is the person's own `jig.json`, for a Jira, Mongo or log-store
@@ -212,8 +230,17 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
   ([daemon](../daemon/EGM.md#side-effects)). `runs list` and `runs show` read `<stateDir>/runs/` and
   `<stateDir>/run-streams/<runId>.summary.json`.
 - `watches stop`, `watches resume`: ask the daemon over its socket. `watches list` and `watches show` read `<stateDir>/watches/`.
-- `daemon start`: makes `<stateDir>/daemon/` and appends to `daemon.log`; starts a detached `serve --daemon-child`.
-  `daemon stop`: asks the daemon to stop; with `--force`, reads the process's command line and may send it SIGTERM.
+- `daemon start`: makes `<stateDir>/daemon/` and appends to `daemon.log`; starts a detached `serve --daemon-child`
+  (or delegates to `systemctl --user start` / `launchctl kickstart` when the installed service matches).
+- `daemon stop`: asks the daemon to stop; with `--force`, reads the process's command line and may send it SIGTERM.
+  It keeps stopping over the socket when a service is installed: exit 0 prevents systemd/launchd restarting it.
+- `daemon install`: stops a live manual daemon over its socket; writes the unit or plist through `replacePrivateFile`
+  and on macOS creates/truncates `<state>/daemon/service.log` (0600); reloads, verifies FragmentPath/DropInPaths
+  (Linux), enables, restarts (unless `--no-start`), waits ready, rolls back file plus daemon-reload on failure, and may
+  run systemctl --user/launchctl. `daemon uninstall`: disables --now/bootout, removes the Jig-marked file and wants link,
+  reloads/resets failed; never stops a manual daemon. `daemon start|restart`: delegates to the manager when installed
+  for this config/state, unit entry is this CLI and no `--port` is given; refuses otherwise or when the manager is
+  unreachable.
 
 ## Verification
 

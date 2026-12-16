@@ -10,6 +10,7 @@ import path from "node:path";
 import { after, describe, test } from "node:test";
 import { daemonPaths, ensureDaemonDir, startDaemon } from "@clawdbuilder/jig-daemon";
 import type { RunningDaemon, UiModule } from "@clawdbuilder/jig-daemon";
+import { renderSystemdUnit, serviceLayout } from "@clawdbuilder/jig-daemon/service-files";
 import { commandLineOf, looksLikeDaemon } from "../src/commands/daemon.ts";
 import { daemonEntry, DaemonStartRefused } from "../src/commands/daemon-start.ts";
 import { CLI_VERSION } from "../src/version.ts";
@@ -421,15 +422,30 @@ describe("jig ui with a daemon", () => {
 });
 
 describe("the light commands", () => {
-    test("status, doctor and daemon status read the daemon's files and load no socket or HTTP module", () => {
+    test("status, doctor and daemon status read the daemon's files and a unit fixture on disk, and load no socket or HTTP module", () => {
         const m = machine();
         mkdirSync(m.cwd, { recursive: true });
+        const layout = serviceLayout({ platform: "linux", home: m.home, env: m.env });
+        mkdirSync(path.dirname(layout.file), { recursive: true });
+        writeFileSync(
+            layout.file,
+            renderSystemdUnit({
+                node: "/usr/bin/node",
+                entry: "/usr/lib/node_modules/@clawdbuilder/jig-cli/dist/jig.mjs",
+                configDir: m.configDir,
+                stateDir: m.stateDir,
+                port: null,
+                env: { PATH: "/usr/bin:/bin" },
+            }),
+            { mode: 0o600 },
+        );
         const loaded = loadedBy([["status"], ["doctor"], ["daemon", "status"]], m.env, m.cwd);
         assert.deepEqual(
             loaded.filter((url) => HEAVY_MODULES.test(url)),
             [],
         );
         assert.ok(loaded.some((url) => url.endsWith("/packages/daemon/src/files.ts")));
+        assert.ok(loaded.some((url) => url.endsWith("/packages/daemon/src/service-files.ts")));
     });
 
     test("status says whether a daemon runs, and doctor says nothing of one that does not", async () => {
