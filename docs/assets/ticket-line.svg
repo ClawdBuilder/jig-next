@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-label="A ticket moves from research to plan, build, deliver and done. A gate between stages opens only when its evidence is there: notes written, your approval of the plan, tests and review, and passing checks." font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<defs><pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#222320"/></pattern></defs>
+<rect width="1200" height="300" fill="#131311"/><rect width="1200" height="300" fill="url(#dots)"/>
+<path d="M120 130H693" stroke="#e6f438" stroke-width="6"/><path d="M720 130H1080" stroke="#4a4a43" stroke-width="4" stroke-dasharray="9 8"/>
+<path d="M216 172V88H264V172" fill="none" stroke="#9e9d95" stroke-width="7"/><text x="240" y="212" fill="#9e9d95" font-size="18" text-anchor="middle">Notes written</text>
+<path d="M456 172V88H504V172" fill="none" stroke="#9e9d95" stroke-width="7"/><text x="480" y="212" fill="#9e9d95" font-size="18" text-anchor="middle">You approve</text>
+<path d="M696 172V88H744V172" fill="none" stroke="#f2dc6d" stroke-width="7"/><rect x="700" y="92" width="40" height="80" fill="#322c14"/><text x="720" y="212" fill="#f2dc6d" font-size="18" text-anchor="middle">Tests + review</text>
+<path d="M936 172V88H984V172" fill="none" stroke="#f2dc6d" stroke-width="7"/><rect x="940" y="92" width="40" height="80" fill="#322c14"/><text x="960" y="212" fill="#f2dc6d" font-size="18" text-anchor="middle">Checks pass</text>
+<rect x="107" y="117" width="26" height="26" fill="#e6f438" stroke="#e6f438" stroke-width="3"/><text x="120" y="66" fill="#f0efe9" font-size="22" font-weight="650" text-anchor="middle">Research</text>
+<rect x="347" y="117" width="26" height="26" fill="#e6f438" stroke="#e6f438" stroke-width="3"/><text x="360" y="66" fill="#f0efe9" font-size="22" font-weight="650" text-anchor="middle">Plan</text>
+<rect x="587" y="117" width="26" height="26" fill="#e6f438" stroke="#e6f438" stroke-width="3"/><text x="600" y="66" fill="#f0efe9" font-size="22" font-weight="650" text-anchor="middle">Build</text>
+<rect x="827" y="117" width="26" height="26" fill="#131311" stroke="#6a6962" stroke-width="3"/><text x="840" y="66" fill="#9e9d95" font-size="22" font-weight="650" text-anchor="middle">Deliver</text>
+<rect x="1067" y="117" width="26" height="26" fill="#131311" stroke="#6a6962" stroke-width="3"/><text x="1080" y="66" fill="#9e9d95" font-size="22" font-weight="650" text-anchor="middle">Done</text>
+<rect x="540" y="238" width="120" height="32" fill="#e6f438"/><text x="600" y="260" fill="#131311" font-size="17" font-weight="650" text-anchor="middle">SHOP-142</text><path d="M600 238V143" stroke="#e6f438" stroke-width="2"/>
+<rect x="1" y="1" width="1198" height="298" fill="none" stroke="#3a3b35" stroke-width="2"/>
+</svg>
