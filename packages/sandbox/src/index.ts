@@ -33,7 +33,7 @@ export {
     tailBytes,
 } from "./provider.ts";
 export type { CreateSandboxOptions, ProxyLauncher } from "./provider.ts";
-export { IN_SANDBOX_MCP_SOCK, SHIM_SPEC_ENV } from "./types.ts";
+export { IN_SANDBOX_HOOK_SOCK, IN_SANDBOX_LLM_SOCK, IN_SANDBOX_MCP_SOCK, SHIM_SPEC_ENV } from "./types.ts";
 export type {
     AuditEntry,
     ManagedSandbox,

@@ -7,40 +7,22 @@ import type { LoadedPolicyConfig, ProtectedPath } from "@clawdbuilder/jig-policy
 import { auditWorkspaceGuards } from "./audit.ts";
 import { canonicalPath } from "./git-discovery.ts";
 import { buildLinuxBwrapArgs, bwrapSetupFailed, parseBwrapJsonStatus } from "./linux.ts";
+import type { LlmProxyOptions, RunningLlmProxy } from "./llm-proxy.ts";
 import { buildMacosSandboxArgs } from "./macos.ts";
-import {
-    IN_SANDBOX_MCP_SOCK,
-    makeSessionDir,
-    removeSessionDir,
-    startMcpSocket,
-    sweepSessionDirs,
-} from "./mcp-socket.ts";
+import { makeSessionDir, removeSessionDir, sweepSessionDirs } from "./mcp-socket.ts";
 import type { McpSocket } from "./mcp-socket.ts";
 import { effectiveNetworkMode } from "./mode.ts";
 import { computeSandboxRules } from "./paths.ts";
 import { probeSandbox } from "./probe.ts";
-import { startSandboxProxy } from "./proxy.ts";
 import { runOuterChild } from "./session-child.ts";
 import type { OuterChildRun } from "./session-child.ts";
 import { buildOuterSandboxEnv, readLegacyTiocsti, trustedProgramProblem } from "./session-env.ts";
 import { markerWriterFor, validateMarkerPath } from "./session-marker.ts";
+import { startHostServices } from "./session-services.ts";
+import type { HostServices, OuterGatewayCommand, OuterProxyLauncher } from "./session-services.ts";
 import type { SandboxBackend, SandboxProbe, SandboxRules } from "./types.ts";
 
-export interface OuterProxyLauncher {
-    start(options: { allowedDomains: readonly string[]; deniedDomains: readonly string[] }): Promise<{
-        socketPath?: string;
-        port?: number;
-        close(): Promise<void>;
-    }>;
-}
-
-export interface OuterGatewayCommand {
-    readonly program: string;
-    readonly args?: readonly string[];
-    readonly env?: NodeJS.ProcessEnv;
-    readonly cwd?: string;
-    readonly stderr?: "inherit" | "pipe" | "ignore";
-}
+export type { OuterGatewayCommand, OuterProxyLauncher } from "./session-services.ts";
 
 export interface OuterSessionOptions {
     readonly sessionRoot: string;
@@ -66,6 +48,18 @@ export interface OuterSessionOptions {
     /** Reads /proc/sys/dev/tty/legacy_tiocsti; injectable for tests. */
     readonly readTiocsti?: () => string | undefined;
     readonly gatewayCommand?: OuterGatewayCommand;
+    /** Optional host LLM auth proxy config, started and stopped with the session. */
+    readonly llmProxy?: LlmProxyOptions;
+    /** Pre-started host LLM proxy Unix socket path on Linux. */
+    readonly llmSocket?: string;
+    /** Pre-started host LLM proxy localhost port on macOS. */
+    readonly llmPort?: number;
+    /** Pre-started LLM sandbox env (template on Linux, actual base URL on macOS). */
+    readonly llmEnv?: Readonly<Record<string, string>>;
+    /** Host Unix socket path of the hook broker, mounted/allow-listed and exposed as JIG_HOOK_SOCKET. */
+    readonly hookSocket?: string;
+    /** When > 0, runs the workspace guard audit periodically while the session runs. */
+    readonly auditIntervalMs?: number;
     /** Optional 0600 host marker written once bwrap reports child-pid (or Seatbelt spawns). */
     readonly markerFile?: string;
     /** Extra variables injected into the clean sandbox env (dummy credentials, session labels). */
@@ -89,12 +83,6 @@ export interface OuterSessionResult {
     readonly stderr?: string;
 }
 
-interface HostServices {
-    readonly proxy?: { socketPath?: string; port?: number; close(): Promise<void> };
-    readonly mcp?: McpSocket;
-    readonly extraSet: Record<string, string>;
-}
-
 function interactionGate(
     interactive: boolean,
     platform: NodeJS.Platform,
@@ -111,73 +99,6 @@ function interactionGate(
     return false;
 }
 
-async function startServices(input: {
-    options: OuterSessionOptions;
-    platform: NodeJS.Platform;
-    mode: "off" | "filtered" | "open";
-    env: NodeJS.ProcessEnv;
-}): Promise<HostServices> {
-    const { options, platform, mode, env } = input;
-    const extraSet: Record<string, string> = { ...(options.sandboxEnv ?? {}), JIG_OUTER_SANDBOX: "1" };
-    let proxy: HostServices["proxy"];
-    let mcp: McpSocket | undefined;
-    try {
-        if (mode === "filtered") {
-            const launcher: OuterProxyLauncher = options.proxyLauncher ?? { start: (o) => startSandboxProxy(o) };
-            try {
-                proxy = await launcher.start({
-                    allowedDomains: options.config.sandbox.network.allowedDomains,
-                    deniedDomains: options.config.sandbox.network.deniedDomains,
-                });
-            } catch (error) {
-                throw new Error(
-                    `filtered network proxy failed to start: ${error instanceof Error ? error.message : String(error)}`,
-                );
-            }
-            if (platform === "linux" && (proxy.socketPath === undefined || proxy.socketPath === "")) {
-                throw new Error("filtered network proxy did not give a Unix socket path on Linux");
-            }
-            if (platform === "darwin" && (proxy.port === undefined || !Number.isInteger(proxy.port))) {
-                throw new Error("filtered network proxy did not give a localhost port on macOS");
-            }
-            if (platform === "darwin" && proxy.port !== undefined) {
-                const url = `http://127.0.0.1:${proxy.port}`;
-                Object.assign(extraSet, {
-                    HTTP_PROXY: url,
-                    HTTPS_PROXY: url,
-                    http_proxy: url,
-                    https_proxy: url,
-                    NO_PROXY: "",
-                    no_proxy: "",
-                    NODE_USE_ENV_PROXY: "1",
-                });
-            }
-        }
-        if (options.gatewayCommand !== undefined) {
-            mcp = await startMcpSocket({
-                program: options.gatewayCommand.program,
-                ...(options.gatewayCommand.args === undefined ? {} : { args: options.gatewayCommand.args }),
-                env: options.gatewayCommand.env ?? env,
-                cwd: options.gatewayCommand.cwd ?? options.sessionRoot,
-                stderr: options.gatewayCommand.stderr ?? "inherit",
-            });
-            void mcp.accepted.catch(() => undefined);
-            if (extraSet.JIG_MCP_SOCKET === undefined) {
-                extraSet.JIG_MCP_SOCKET = platform === "linux" ? IN_SANDBOX_MCP_SOCK : canonicalPath(mcp.socketPath);
-            }
-        }
-        return {
-            ...(proxy === undefined ? {} : { proxy }),
-            ...(mcp === undefined ? {} : { mcp }),
-            extraSet,
-        };
-    } catch (error) {
-        if (mcp !== undefined) await mcp.close().catch(() => undefined);
-        if (proxy !== undefined) await proxy.close().catch(() => undefined);
-        throw error;
-    }
-}
-
 function spawnSpec(input: {
     platform: NodeJS.Platform;
     probe: SandboxProbe;
@@ -189,9 +110,13 @@ function spawnSpec(input: {
     newSession: boolean;
     proxy?: HostServices["proxy"];
     mcp?: McpSocket;
+    llm?: RunningLlmProxy;
     nodePath: string;
 }): { file: string; args: string[] } {
-    const { platform, probe, rules, options, mode, scrubbed, spawnCwd, newSession, proxy, mcp } = input;
+    const { platform, probe, rules, options, mode, scrubbed, spawnCwd, newSession, proxy, mcp, llm } = input;
+    const llmSocket = llm?.socketPath ?? options.llmSocket;
+    const llmEnvTemplate = llm?.envTemplate ?? options.llmEnv;
+    const llmPort = llm?.port ?? options.llmPort;
     if (platform === "linux") {
         const args = buildLinuxBwrapArgs({
             rules,
@@ -205,6 +130,9 @@ function spawnSpec(input: {
             nodePath: input.nodePath,
             ...(proxy?.socketPath === undefined ? {} : { proxySocket: proxy.socketPath }),
             ...(mcp === undefined ? {} : { mcpSocket: mcp.socketPath }),
+            ...(llmSocket === undefined ? {} : { llmSocket }),
+            ...(llmEnvTemplate === undefined ? {} : { llmEnvTemplate }),
+            ...(options.hookSocket === undefined ? {} : { hookSocket: options.hookSocket }),
             ...(options.extraReadOnly === undefined ? {} : { extraReadOnly: options.extraReadOnly }),
         });
         const program = probe.program as string;
@@ -223,6 +151,8 @@ function spawnSpec(input: {
         argv: options.argv,
         ...(proxy?.port === undefined ? {} : { proxyPort: proxy.port }),
         ...(mcp === undefined ? {} : { mcpSocket: mcp.socketPath }),
+        ...(llmPort === undefined ? {} : { llmPort }),
+        ...(options.hookSocket === undefined ? {} : { hookSocket: options.hookSocket }),
         ...(options.extraReadOnly === undefined ? {} : { extraReadOnly: options.extraReadOnly }),
     });
     return { file: probe.program as string, args };
@@ -236,8 +166,9 @@ function rulesFor(input: {
     mode: "off" | "filtered" | "open";
     sessionTmp: string;
     nodePath: string;
+    needsBridgeNode: boolean;
 }): SandboxRules {
-    const { options, platform, home, env, mode, sessionTmp, nodePath } = input;
+    const { options, platform, home, env, mode, sessionTmp, nodePath, needsBridgeNode } = input;
     const rules = computeSandboxRules({
         sessionRoot: options.sessionRoot,
         cwd: options.cwd ?? options.sessionRoot,
@@ -260,7 +191,7 @@ function rulesFor(input: {
     if (program === undefined || options.argv.length === 0) throw new Error("OS sandbox refused: empty argv");
     const programProblem = trustedProgramProblem(program, rules);
     if (programProblem !== undefined) throw new Error(`OS sandbox refused program: ${programProblem}`);
-    if (mode === "filtered") {
+    if (mode === "filtered" || needsBridgeNode) {
         const nodeProblem = trustedProgramProblem(nodePath, rules);
         if (nodeProblem !== undefined) throw new Error(`OS sandbox refused node path: ${nodeProblem}`);
     }
@@ -268,13 +199,12 @@ function rulesFor(input: {
     return rules;
 }
 
-function combineAudits(
-    first: { removed: readonly import("./types.ts").AuditEntry[] },
-    second: { removed: readonly import("./types.ts").AuditEntry[] },
-): { removed: readonly import("./types.ts").AuditEntry[] } {
+function combineAudits(...reports: readonly { removed: readonly import("./types.ts").AuditEntry[] }[]): {
+    removed: readonly import("./types.ts").AuditEntry[];
+} {
     const seen = new Set<string>();
     const removed: import("./types.ts").AuditEntry[] = [];
-    for (const entry of [...first.removed, ...second.removed]) {
+    for (const entry of reports.flatMap((report) => [...report.removed])) {
         if (seen.has(entry.originalPath)) continue;
         seen.add(entry.originalPath);
         removed.push(entry);
@@ -290,9 +220,10 @@ function resultOf(input: {
     ran: OuterChildRun;
     startAudit: { removed: readonly import("./types.ts").AuditEntry[] };
     exitAudit: { removed: readonly import("./types.ts").AuditEntry[] };
+    periodicAudit: { removed: readonly import("./types.ts").AuditEntry[] };
     marker: boolean;
 }): OuterSessionResult {
-    const { options, platform, probe, mode, ran, startAudit, exitAudit, marker } = input;
+    const { options, platform, probe, mode, ran, startAudit, exitAudit, periodicAudit, marker } = input;
     if (ran.error !== undefined) throw new Error(`OS sandbox failed to start: ${ran.error.message}`);
     const parsed = platform === "linux" ? parseBwrapJsonStatus(ran.statusRaw) : {};
     if (platform === "linux" && bwrapSetupFailed(ran.statusRaw, ran.signal)) {
@@ -307,7 +238,7 @@ function resultOf(input: {
         signal: ran.signal,
         backend: probe.backend,
         mode,
-        audit: combineAudits(startAudit, exitAudit),
+        audit: combineAudits(startAudit, exitAudit, periodicAudit),
         ...(marker ? { marker: { pid: ran.childPid ?? 0, backend: probe.backend } } : {}),
         ...(capture ? { stdout: ran.stdout, stderr: ran.stderr } : {}),
     };
@@ -345,15 +276,32 @@ export async function runOuterSession(options: OuterSessionOptions): Promise<Out
         // A sweep failure never makes a session less safe.
     }
     const sessionTmp = makeSessionDir();
+    const needsBridgeNode =
+        platform === "linux" &&
+        (options.llmProxy !== undefined || (options.llmSocket !== undefined && options.llmSocket !== ""));
     let services: HostServices | undefined;
     let rules: SandboxRules | undefined;
     let exitAudited = false;
     let marker: ReturnType<typeof markerWriterFor> | undefined;
+    let auditTimer: ReturnType<typeof setInterval> | undefined;
+    const periodicRemoved: import("./types.ts").AuditEntry[] = [];
     let startAudit: { removed: readonly import("./types.ts").AuditEntry[] } = { removed: [] };
     try {
         const nodePath = options.nodePath ?? process.execPath;
-        rules = rulesFor({ options, platform, home, env, mode, sessionTmp, nodePath });
-        services = await startServices({ options, platform, mode, env });
+        rules = rulesFor({ options, platform, home, env, mode, sessionTmp, nodePath, needsBridgeNode });
+        services = await startHostServices({
+            sessionRoot: options.sessionRoot,
+            config: options.config,
+            platform,
+            mode,
+            env,
+            ...(options.sandboxEnv === undefined ? {} : { sandboxEnv: options.sandboxEnv }),
+            ...(options.proxyLauncher === undefined ? {} : { proxyLauncher: options.proxyLauncher }),
+            ...(options.llmProxy === undefined ? {} : { llmProxy: options.llmProxy }),
+            ...(options.llmEnv === undefined ? {} : { llmEnv: options.llmEnv }),
+            ...(options.gatewayCommand === undefined ? {} : { gatewayCommand: options.gatewayCommand }),
+            ...(options.hookSocket === undefined ? {} : { hookSocket: options.hookSocket }),
+        });
         const innerTmpDir = platform === "linux" ? "/tmp" : canonicalPath(sessionTmp);
         const scrubbed = buildOuterSandboxEnv({
             hostEnv: env,
@@ -363,6 +311,18 @@ export async function runOuterSession(options: OuterSessionOptions): Promise<Out
             extraSet: services.extraSet,
         });
         startAudit = auditWorkspaceGuards(rules, options.stateDir);
+        const activeRules = rules;
+        if (options.auditIntervalMs !== undefined && options.auditIntervalMs > 0) {
+            auditTimer = setInterval(() => {
+                try {
+                    const report = auditWorkspaceGuards(activeRules, options.stateDir);
+                    periodicRemoved.push(...report.removed);
+                } catch {
+                    // A periodic audit failure never breaks or weakens the session.
+                }
+            }, options.auditIntervalMs);
+            auditTimer.unref();
+        }
         if (options.markerFile !== undefined) marker = markerWriterFor(options.markerFile);
         const cwd = canonicalPath(options.cwd ?? options.sessionRoot);
         const spawnCwd = existsSync(cwd) ? cwd : options.sessionRoot;
@@ -377,6 +337,7 @@ export async function runOuterSession(options: OuterSessionOptions): Promise<Out
             newSession,
             ...(services.proxy === undefined ? {} : { proxy: services.proxy }),
             ...(services.mcp === undefined ? {} : { mcp: services.mcp }),
+            ...(services.llm === undefined ? {} : { llm: services.llm }),
             nodePath,
         });
         const ran = await runOuterChild({
@@ -399,8 +360,19 @@ export async function runOuterSession(options: OuterSessionOptions): Promise<Out
         });
         const exitAudit = auditWorkspaceGuards(rules, options.stateDir);
         exitAudited = true;
-        return resultOf({ options, platform, probe, mode, ran, startAudit, exitAudit, marker: marker !== undefined });
+        return resultOf({
+            options,
+            platform,
+            probe,
+            mode,
+            ran,
+            startAudit,
+            exitAudit,
+            periodicAudit: { removed: periodicRemoved },
+            marker: marker !== undefined,
+        });
     } finally {
+        if (auditTimer !== undefined) clearInterval(auditTimer);
         if (rules !== undefined && !exitAudited) {
             try {
                 auditWorkspaceGuards(rules, options.stateDir);
@@ -411,6 +383,7 @@ export async function runOuterSession(options: OuterSessionOptions): Promise<Out
         marker?.remove();
         if (services?.proxy !== undefined) await services.proxy.close().catch(() => undefined);
         if (services?.mcp !== undefined) await services.mcp.close().catch(() => undefined);
+        if (services?.llm !== undefined) await services.llm.close().catch(() => undefined);
         removeSessionDir(sessionTmp);
     }
 }

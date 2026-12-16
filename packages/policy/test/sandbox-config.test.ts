@@ -11,6 +11,7 @@ import {
     loadPolicyConfig,
     normalizeDomain,
     programProblem,
+    SANDBOX_LLM_AUTH_ORDER,
 } from "../src/index.ts";
 
 const folders: string[] = [];
@@ -202,6 +203,55 @@ describe("sandbox policy merging across extends", () => {
         assert.deepEqual(loaded.problems, []);
         assert.equal(loaded.sandbox.enabled, false);
         assert.equal(loaded.sandbox.required, false);
+    });
+
+    test("llmAuth defaults to proxy, parses strictly and tightens only across extends", () => {
+        assert.deepEqual(SANDBOX_LLM_AUTH_ORDER, ["proxy", "scoped-credential", "direct"]);
+        const defaultFile = writeConfig({ "jig.json": {} });
+        assert.equal(loadPolicyConfig({ file: defaultFile }).sandbox.llmAuth, "proxy");
+
+        const invalid = loadPolicyConfig({
+            file: writeConfig({ "jig.json": { sandbox: { llmAuth: "oauth" } } }),
+        });
+        assert.ok(invalid.problems.some((p) => p.key === "sandbox.llmAuth"));
+        assert.equal(invalid.sandbox.llmAuth, "proxy");
+
+        const locked = loadPolicyConfig({
+            file: writeConfig({
+                "corp.json": { sandbox: { llmAuth: "proxy" } },
+                "jig.json": { extends: "./corp.json", sandbox: { llmAuth: "direct" } },
+            }),
+        });
+        assert.equal(locked.sandbox.llmAuth, "proxy");
+        assert.ok(locked.problems.some((p) => p.key === "sandbox.llmAuth"));
+
+        const scoped = loadPolicyConfig({
+            file: writeConfig({
+                "corp.json": { sandbox: { llmAuth: "scoped-credential" } },
+                "jig.json": { extends: "./corp.json", sandbox: { llmAuth: "direct" } },
+            }),
+        });
+        assert.equal(scoped.sandbox.llmAuth, "scoped-credential");
+        assert.ok(scoped.problems.some((p) => p.key === "sandbox.llmAuth"));
+
+        const tightened = loadPolicyConfig({
+            file: writeConfig({
+                "corp.json": { sandbox: { llmAuth: "direct" } },
+                "jig.json": { extends: "./corp.json", sandbox: { llmAuth: "proxy" } },
+            }),
+        });
+        assert.deepEqual(tightened.problems, []);
+        assert.equal(tightened.sandbox.llmAuth, "proxy");
+
+        const strictest = loadPolicyConfig({
+            file: writeConfig({
+                "corp.json": { sandbox: { llmAuth: "scoped-credential" } },
+                "team.json": { sandbox: { llmAuth: "proxy" } },
+                "jig.json": { extends: ["./corp.json", "./team.json"], sandbox: { llmAuth: "direct" } },
+            }),
+        });
+        assert.equal(strictest.sandbox.llmAuth, "proxy");
+        assert.ok(strictest.problems.some((p) => p.key === "sandbox.llmAuth"));
     });
 
     test("collectSecretReferences finds pass:, file: and env: references while ignoring file:// URLs", () => {

@@ -128,6 +128,12 @@ export const SHIM_SPEC_ENV = "JIG_SANDBOX_SPEC";
 /** Where the host MCP socket is mounted inside the sandbox and named in macOS Seatbelt profiles. */
 export const IN_SANDBOX_MCP_SOCK = "/tmp/.jig-mcp.sock";
 
+/** Where the host LLM auth proxy socket is mounted inside the sandbox on Linux. */
+export const IN_SANDBOX_LLM_SOCK = "/tmp/.jig-llm.sock";
+
+/** Where the host hook broker socket is mounted inside the sandbox on Linux. */
+export const IN_SANDBOX_HOOK_SOCK = "/tmp/.jig-hook.sock";
+
 /** Specification handed from OpenCode's `shell.create.before` hook to `jig-sandbox-shim.mjs`. */
 export interface SandboxShimSpec {
     readonly sessionRoot: string;

@@ -6,7 +6,7 @@ import type { SandboxNetworkSetting } from "@clawdbuilder/jig-policy";
 import { validateExtraBinds } from "./extra-binds.ts";
 import { effectiveNetworkMode } from "./mode.ts";
 import { canonicalPath, isInsideOrEqual } from "./paths.ts";
-import { IN_SANDBOX_MCP_SOCK } from "./types.ts";
+import { IN_SANDBOX_HOOK_SOCK, IN_SANDBOX_LLM_SOCK, IN_SANDBOX_MCP_SOCK } from "./types.ts";
 import type { SandboxRules, ScrubbedEnv } from "./types.ts";
 
 export interface LinuxWrapOptions {
@@ -32,54 +32,111 @@ export interface LinuxWrapOptions {
     proxySocket?: string;
     /** Host Unix socket path of the one-shot MCP gateway, mounted read-only at `/tmp/.jig-mcp.sock`. */
     mcpSocket?: string;
+    /** Host Unix socket path of the LLM auth proxy, mounted read-only at `/tmp/.jig-llm.sock` and relayed to localhost. */
+    llmSocket?: string;
+    /** Sandbox env template whose `__JIG_LLM_BASE_URL__` placeholder is replaced by the in-sandbox relay URL. */
+    llmEnvTemplate?: Readonly<Record<string, string>>;
+    /** Host Unix socket path of the hook broker, mounted read-only at `/tmp/.jig-hook.sock`. */
+    hookSocket?: string;
     /** Extra writable binds (such as an agent profile), validated against the sandbox floor. */
     extraWritable?: readonly string[];
     /** Extra read-only binds inside writable roots. */
     extraReadOnly?: readonly string[];
-    /** Host Node binary path used inside the sandbox to run the TCP->Unix bridge in `filtered` mode. */
+    /** Host Node binary path used inside the sandbox to run the TCP->Unix bridge in `filtered`/LLM proxy modes. */
     nodePath?: string;
 }
 
 const IN_SANDBOX_PROXY_SOCK = "/tmp/.jig-proxy.sock";
 
 /**
- * Pure-Node in-sandbox TCP->Unix relay (zero `socat` dependency). Listens on `127.0.0.1:0` inside the isolated
- * network namespace (zero port collisions), forwards every connection to the read-only bound host Unix socket,
- * spawns the inner shell with `HTTP_PROXY`/`HTTPS_PROXY`/`NODE_USE_ENV_PROXY=1`, and exits with the child's status.
- * Uses `process.getBuiltinModule` (Node 22.3+) so this file contains zero static `node:net` import statements.
+ * Pure-Node in-sandbox TCP->Unix relay (zero `socat` dependency). Listens on `127.0.0.1:0` inside the isolated network
+ * namespace (zero port collisions), forwards connections to the read-only bound host Unix sockets (filtered proxy and/or
+ * LLM auth proxy), spawns the inner shell with proxy env vars and/or LLM base URL placeholder replacement, and exits
+ * with the child's status. Uses `process.getBuiltinModule` (Node 22.3+) so this file contains zero static `node:net`
+ * import statements.
  */
 const IN_SANDBOX_BRIDGE_SCRIPT = `const net = process.getBuiltinModule("node:net");
 const { spawn } = process.getBuiltinModule("node:child_process");
-const [sockPath, mode, ...rest] = process.argv.slice(1);
+const argv = process.argv.slice(1);
+let proxySock = null;
+let llmSock = null;
+let llmEnv = {};
+let mode;
+let rest;
+if (argv[0] === "jig-bridge") {
+  const cfg = JSON.parse(argv[1] || "{}");
+  proxySock = typeof cfg.proxy === "string" && cfg.proxy ? cfg.proxy : null;
+  llmSock = typeof cfg.llm === "string" && cfg.llm ? cfg.llm : null;
+  llmEnv = cfg.llmEnv && typeof cfg.llmEnv === "object" ? cfg.llmEnv : {};
+  mode = argv[2];
+  rest = argv.slice(3);
+} else {
+  proxySock = argv[0];
+  mode = argv[1];
+  rest = argv.slice(2);
+}
 const target = mode === 'argv' ? rest : [rest[0], '-c', rest[1]];
-const server = net.createServer((client) => {
-  const upstream = net.connect(sockPath);
-  client.pipe(upstream);
-  upstream.pipe(client);
-  client.on('error', () => upstream.destroy());
-  upstream.on('error', () => client.destroy());
+const relay = (sockPath) => new Promise((resolve, reject) => {
+  const server = net.createServer((client) => {
+    const upstream = net.connect(sockPath);
+    client.pipe(upstream);
+    upstream.pipe(client);
+    client.on('error', () => upstream.destroy());
+    upstream.on('error', () => client.destroy());
+  });
+  server.on('error', reject);
+  server.listen(0, '127.0.0.1', () => resolve(server));
 });
-server.listen(0, '127.0.0.1', () => {
-  const port = server.address().port;
-  const proxy = 'http://127.0.0.1:' + port;
-  const env = { ...process.env, HTTP_PROXY: proxy, HTTPS_PROXY: proxy, http_proxy: proxy, https_proxy: proxy, NO_PROXY: '', no_proxy: '', NODE_USE_ENV_PROXY: '1' };
-  delete env.ALL_PROXY; delete env.all_proxy;
+const report = (err) => { process.stderr.write('jig-sandbox bridge: ' + (err && err.message ? err.message : String(err)) + '\\n'); process.exit(127); };
+(async () => {
+  const servers = [];
+  let proxyUrl;
+  let llmBase;
+  try {
+    if (proxySock) {
+      const server = await relay(proxySock);
+      servers.push(server);
+      proxyUrl = 'http://127.0.0.1:' + server.address().port;
+    }
+    if (llmSock) {
+      const server = await relay(llmSock);
+      servers.push(server);
+      llmBase = 'http://127.0.0.1:' + server.address().port;
+    }
+  } catch (err) {
+    report(err);
+    return;
+  }
+  const env = { ...process.env };
+  if (proxyUrl) {
+    env.HTTP_PROXY = proxyUrl; env.HTTPS_PROXY = proxyUrl; env.http_proxy = proxyUrl; env.https_proxy = proxyUrl;
+    env.NO_PROXY = ''; env.no_proxy = ''; env.NODE_USE_ENV_PROXY = '1';
+    delete env.ALL_PROXY; delete env.all_proxy;
+  }
+  if (llmBase) {
+    for (const key of Object.keys(llmEnv)) env[key] = String(llmEnv[key]).replaceAll('__JIG_LLM_BASE_URL__', llmBase);
+    for (const key of Object.keys(env)) {
+      if (typeof env[key] === 'string' && env[key].includes('__JIG_LLM_BASE_URL__')) {
+        env[key] = env[key].replaceAll('__JIG_LLM_BASE_URL__', llmBase);
+      }
+    }
+  }
   const child = spawn(target[0], target.slice(1), { stdio: 'inherit', env });
+  const closeServers = () => { for (const server of servers) { try { server.close(); } catch {} } };
   const forward = (sig) => { try { child.kill(sig); } catch {} };
   process.on('SIGTERM', () => forward('SIGTERM'));
   process.on('SIGINT', () => forward('SIGINT'));
   child.on('exit', (code, signal) => {
-    server.close();
+    closeServers();
     if (signal) process.kill(process.pid, signal);
     process.exit(code ?? 1);
   });
   child.on('error', (err) => {
     process.stderr.write('jig-sandbox bridge: ' + err.message + '\\n');
-    server.close();
+    closeServers();
     process.exit(127);
   });
-});
-server.on('error', (err) => { process.stderr.write('jig-sandbox bridge: ' + err.message + '\\n'); process.exit(127); });`;
+})();`;
 
 export { effectiveNetworkMode };
 
@@ -119,6 +176,74 @@ function validateLinuxOptions(options: LinuxWrapOptions): void {
         ...(options.extraWritable === undefined ? {} : { extraWritable: options.extraWritable }),
         ...(options.extraReadOnly === undefined ? {} : { extraReadOnly: options.extraReadOnly }),
     });
+    for (const [key, value] of Object.entries(options.llmEnvTemplate ?? {})) {
+        if (key === "" || key.includes("\0") || value.includes("\0")) {
+            throw new Error("buildLinuxBwrapArgs llmEnvTemplate has an invalid entry");
+        }
+    }
+}
+
+function appendIpcSockets(args: string[], options: LinuxWrapOptions, useBridge: boolean, useLlmBridge: boolean): void {
+    if (useBridge && options.proxySocket !== undefined) {
+        args.push("--ro-bind", options.proxySocket, IN_SANDBOX_PROXY_SOCK);
+    }
+    if (options.mcpSocket !== undefined && options.mcpSocket !== "") {
+        args.push("--ro-bind", options.mcpSocket, IN_SANDBOX_MCP_SOCK);
+    }
+    if (useLlmBridge && options.llmSocket !== undefined) {
+        args.push("--ro-bind", options.llmSocket, IN_SANDBOX_LLM_SOCK);
+    }
+    if (options.hookSocket !== undefined && options.hookSocket !== "") {
+        args.push("--ro-bind", options.hookSocket, IN_SANDBOX_HOOK_SOCK);
+    }
+}
+
+function appendSandboxEnv(args: string[], scrubbed: ScrubbedEnv): void {
+    for (const name of scrubbed.unsetNames) {
+        args.push("--unsetenv", name);
+    }
+    for (const [key, value] of Object.entries(scrubbed.env)) {
+        if (key === "PATH" || key === "HOME") continue;
+        if (
+            key === "TMPDIR" ||
+            key === "TMP" ||
+            key === "TEMP" ||
+            key === "XDG_CACHE_HOME" ||
+            key.startsWith("npm_config_") ||
+            key === "GOCACHE" ||
+            key === "PIP_CACHE_DIR" ||
+            key === "YARN_CACHE_FOLDER" ||
+            key.startsWith("GIT_")
+        ) {
+            args.push("--setenv", key, value);
+        }
+    }
+}
+
+function appendCommandExecution(
+    args: string[],
+    options: LinuxWrapOptions,
+    useBridge: boolean,
+    useLlmBridge: boolean,
+): void {
+    const finalArgv = options.argv ?? [options.innerShell as string, "-c", options.command as string];
+    const bridgeArgs =
+        options.argv === undefined
+            ? ["shell", options.innerShell as string, options.command as string]
+            : ["argv", ...finalArgv];
+    if (useBridge && !useLlmBridge) {
+        const node = options.nodePath ?? process.execPath;
+        args.push("--", node, "-e", IN_SANDBOX_BRIDGE_SCRIPT, IN_SANDBOX_PROXY_SOCK, ...bridgeArgs);
+    } else if (useBridge || useLlmBridge) {
+        const node = options.nodePath ?? process.execPath;
+        const config = JSON.stringify({
+            ...(useBridge ? { proxy: IN_SANDBOX_PROXY_SOCK } : {}),
+            ...(useLlmBridge ? { llm: IN_SANDBOX_LLM_SOCK, llmEnv: options.llmEnvTemplate ?? {} } : {}),
+        });
+        args.push("--", node, "-e", IN_SANDBOX_BRIDGE_SCRIPT, "jig-bridge", config, ...bridgeArgs);
+    } else {
+        args.push("--", ...finalArgv);
+    }
 }
 
 export function buildLinuxBwrapArgs(options: LinuxWrapOptions): string[] {
@@ -176,51 +301,19 @@ export function buildLinuxBwrapArgs(options: LinuxWrapOptions): string[] {
     // 6. Secrets ALWAYS LAST so hidden paths override everything.
     appendSecretMounts(args, rules);
 
-    // 7. Filtered proxy and one-shot MCP Unix sockets (`--ro-bind` permits UNIX-CONNECT while blocking rm/replace).
+    // 7. Host IPC Unix sockets (`--ro-bind` permits UNIX-CONNECT while blocking rm/replace), always after secrets.
     const useBridge = mode === "filtered" && options.proxySocket !== undefined && options.proxySocket !== "";
-    if (useBridge && options.proxySocket !== undefined) {
-        args.push("--ro-bind", options.proxySocket, IN_SANDBOX_PROXY_SOCK);
-    }
-    if (options.mcpSocket !== undefined && options.mcpSocket !== "") {
-        args.push("--ro-bind", options.mcpSocket, IN_SANDBOX_MCP_SOCK);
-    }
+    const useLlmBridge = options.llmSocket !== undefined && options.llmSocket !== "";
+    appendIpcSockets(args, options, useBridge, useLlmBridge);
 
     // 8. Environment: explicitly unset scrubbed vars and set clean values.
-    for (const name of scrubbed.unsetNames) {
-        args.push("--unsetenv", name);
-    }
-    for (const [key, value] of Object.entries(scrubbed.env)) {
-        if (key === "PATH" || key === "HOME") continue;
-        if (
-            key === "TMPDIR" ||
-            key === "TMP" ||
-            key === "TEMP" ||
-            key === "XDG_CACHE_HOME" ||
-            key.startsWith("npm_config_") ||
-            key === "GOCACHE" ||
-            key === "PIP_CACHE_DIR" ||
-            key === "YARN_CACHE_FOLDER" ||
-            key.startsWith("GIT_")
-        ) {
-            args.push("--setenv", key, value);
-        }
-    }
+    appendSandboxEnv(args, scrubbed);
 
     const realCwd = canonicalPath(options.cwd);
     args.push("--chdir", existsSync(realCwd) ? realCwd : "/");
 
     // 9. Command execution via argv (zero shell re-quoting!).
-    const finalArgv = options.argv ?? [options.innerShell as string, "-c", options.command as string];
-    if (useBridge) {
-        const node = options.nodePath ?? process.execPath;
-        const bridgeArgs =
-            options.argv === undefined
-                ? ["shell", options.innerShell as string, options.command as string]
-                : ["argv", ...finalArgv];
-        args.push("--", node, "-e", IN_SANDBOX_BRIDGE_SCRIPT, IN_SANDBOX_PROXY_SOCK, ...bridgeArgs);
-    } else {
-        args.push("--", ...finalArgv);
-    }
+    appendCommandExecution(args, options, useBridge, useLlmBridge);
     return args;
 }
 

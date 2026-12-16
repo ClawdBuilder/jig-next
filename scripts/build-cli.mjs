@@ -4,8 +4,8 @@
 //                          for `ui`, `pin`, `serve` and `daemon` alone;
 //   jig-plugin.js, jig-gateway.mjs, jig-sandbox-shim.mjs, jig-sandbox-proxy.mjs, review-web/
 //                          Jig for OpenCode, which `jig setup opencode` points OpenCode at, here beside the CLI;
-//   jig-session.mjs, jig-mcp-bridge.mjs
-//                          the outer-sandbox supervisor entry points, standalone beside the CLI;
+//   jig-session.mjs, jig-mcp-bridge.mjs, jig-llm-proxy.mjs
+//                          the outer-sandbox supervisor and host LLM proxy entry points, standalone beside the CLI;
 //   ui-web/                the workbench page `jig ui` serves (packages/ui/web/dist, built and committed);
 //   skills/<name>/         the built-in connectors' skills, which `jig skills sync` copies into each agent;
 //   THIRD-PARTY-NOTICES.txt  every package in the bundles with its license, then the review page's and the workbench
@@ -141,6 +141,7 @@ export async function buildCli({ outDir = OUT } = {}) {
     for (const [name, entryPoint] of [
         ["jig-session.mjs", "packages/sandbox/src/session-main.ts"],
         ["jig-mcp-bridge.mjs", "packages/sandbox/src/mcp-bridge-main.ts"],
+        ["jig-llm-proxy.mjs", "packages/sandbox/src/llm-proxy-main.ts"],
     ]) {
         const file = path.join(target, name);
         const built = await build({

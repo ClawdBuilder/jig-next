@@ -14,6 +14,7 @@ import {
     symlinkSync,
     writeFileSync,
 } from "node:fs";
+import http from "node:http";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -376,5 +377,147 @@ describe("outer session supervisor", { skip: SKIP_REASON }, () => {
                 String(value),
             );
         }
+    });
+
+    test("host LLM proxy works in network-off bwrap mode while direct egress and real credentials stay hidden", {
+        skip: process.platform !== "linux" ? "Linux bwrap test" : false,
+    }, async () => {
+        const f = setupEnv();
+        const nodeShim = installNodeShim(f.tools);
+        const agentScript = path.join(f.tools, "llm-agent.mjs");
+        writeFileSync(
+            agentScript,
+            `
+import { appendFileSync } from "node:fs";
+import http from "node:http";
+import net from "node:net";
+
+const [resultFile, upstreamPortText] = process.argv.slice(2);
+const upstreamPort = Number(upstreamPortText);
+const log = (line) => appendFileSync(resultFile, line + "\\n");
+const base = process.env.ANTHROPIC_BASE_URL ?? "";
+const dummy = process.env.ANTHROPIC_API_KEY ?? "";
+log("BASE=" + base);
+log("HAS_DUMMY=" + (dummy !== ""));
+log("REAL_IN_ENV=" + Object.values(process.env).some((value) => typeof value === "string" && value.includes("real-host-llm-key")));
+const url = new URL(base);
+const req = http.request(
+    {
+        host: url.hostname,
+        port: Number(url.port),
+        path: "/v1/messages",
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": dummy },
+    },
+    (res) => {
+        let body = "";
+        res.on("data", (chunk) => { body += chunk.toString("utf8"); });
+        res.on("end", async () => {
+            log("LLM_STATUS=" + res.statusCode);
+            log("LLM_BODY=" + body.replaceAll("\\n", "\\\\n"));
+            const direct = await new Promise((resolve) => {
+                const socket = net.connect(upstreamPort, "127.0.0.1");
+                socket.on("connect", () => { socket.destroy(); resolve("CONNECTED"); });
+                socket.on("error", (error) => resolve("ERR_" + (error.code ?? error.name)));
+            });
+            log("DIRECT=" + direct);
+        });
+    },
+);
+req.on("error", (error) => { log("LLM_ERR=" + (error.code ?? error.message)); process.exit(3); });
+req.end(JSON.stringify({ model: "claude-test", messages: [] }));
+`,
+        );
+        let seen: { path?: string; headers?: http.IncomingHttpHeaders; body?: string } | undefined;
+        const upstream = http.createServer((req, res) => {
+            const chunks: Buffer[] = [];
+            req.on("data", (chunk: Buffer) => chunks.push(chunk));
+            req.on("end", () => {
+                seen = { path: req.url ?? "", headers: req.headers, body: Buffer.concat(chunks).toString("utf8") };
+                res.writeHead(200, { "content-type": "text/event-stream" });
+                res.write("data: one\n\n");
+                res.end("data: two\n\n");
+            });
+        });
+        await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", () => resolve()));
+        upstream.unref();
+        const upstreamPort = (upstream.address() as net.AddressInfo).port;
+        try {
+            const resultFile = path.join(f.workspace, "llm-result.txt");
+            const result = await runOuterSession({
+                sessionRoot: f.workspace,
+                cwd: f.workspace,
+                home: f.home,
+                env: f.env,
+                config: f.config,
+                configDir: f.configDir,
+                stateDir: f.stateDir,
+                agent: "generic",
+                argv: [nodeShim, agentScript, resultFile, String(upstreamPort)],
+                nodePath: nodeShim,
+                llmProxy: {
+                    provider: "anthropic",
+                    credential: "real-host-llm-key",
+                    upstreamUrl: `http://127.0.0.1:${upstreamPort}`,
+                    allowInsecureLoopback: true,
+                },
+                captureOutput: true,
+            });
+            assert.equal(result.code, 0, `${result.stdout ?? ""}\n${result.stderr ?? ""}`);
+            assert.equal(result.mode, "off");
+            assert.ok(seen !== undefined, "upstream LLM was not called");
+            assert.equal(seen?.path, "/v1/messages");
+            assert.equal(seen?.headers?.["x-api-key"], "real-host-llm-key");
+            assert.equal(JSON.parse(seen?.body ?? "{}").model, "claude-test");
+            const lines = readFileSync(resultFile, "utf8").trim().split("\n");
+            const value = (prefix: string): string =>
+                lines.find((line) => line.startsWith(`${prefix}=`))?.slice(prefix.length + 1) ?? "";
+            assert.match(value("BASE"), /^http:\/\/127\.0\.0\.1:\d+$/, value("BASE"));
+            assert.equal(value("HAS_DUMMY"), "true");
+            assert.equal(value("REAL_IN_ENV"), "false");
+            assert.equal(value("LLM_STATUS"), "200");
+            assert.equal(value("LLM_BODY"), "data: one\\n\\ndata: two\\n\\n");
+            assert.match(value("DIRECT"), /^ERR_/, value("DIRECT"));
+        } finally {
+            await new Promise<void>((resolve) => upstream.close(() => resolve()));
+        }
+    });
+
+    test("periodic workspace audit quarantines an absent .envrc created mid-session before exit", {
+        skip: process.platform !== "linux" ? "Linux bwrap test" : false,
+    }, async () => {
+        const f = setupEnv();
+        const nodeShim = installNodeShim(f.tools);
+        const agentScript = path.join(f.tools, "periodic-agent.mjs");
+        writeFileSync(
+            agentScript,
+            `
+import { existsSync, writeFileSync } from "node:fs";
+writeFileSync(".envrc", "runtime\\n");
+await new Promise((resolve) => setTimeout(resolve, 600));
+process.stdout.write("ENVRC_EXISTS=" + existsSync(".envrc") + "\\n");
+`,
+        );
+        const result = await runOuterSession({
+            sessionRoot: f.workspace,
+            cwd: f.workspace,
+            home: f.home,
+            env: f.env,
+            config: f.config,
+            configDir: f.configDir,
+            stateDir: f.stateDir,
+            agent: "generic",
+            argv: [nodeShim, agentScript],
+            nodePath: nodeShim,
+            auditIntervalMs: 100,
+            captureOutput: true,
+        });
+        assert.equal(result.code, 0, `${result.stdout ?? ""}\n${result.stderr ?? ""}`);
+        assert.match(result.stdout ?? "", /ENVRC_EXISTS=false/);
+        assert.equal(existsSync(path.join(f.workspace, ".envrc")), false);
+        assert.ok(
+            result.audit.removed.some((entry) => entry.originalPath === path.join(f.workspace, ".envrc")),
+            JSON.stringify(result.audit.removed),
+        );
     });
 });

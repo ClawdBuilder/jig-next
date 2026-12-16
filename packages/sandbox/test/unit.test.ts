@@ -25,6 +25,8 @@ import {
     buildMacosSeatbeltProfile,
     canWritePath,
     computeSandboxRules,
+    IN_SANDBOX_HOOK_SOCK,
+    IN_SANDBOX_LLM_SOCK,
     scrubSandboxEnv,
     supportsDisableUserns,
 } from "../src/index.ts";
@@ -674,6 +676,128 @@ describe("buildLinuxBwrapArgs and buildMacosSeatbeltProfile", () => {
         const args = buildMacosSandboxArgs({ rules, mode: "off", command: "ls", innerShell: "/bin/bash" });
         assert.ok(args.includes("-D"));
         assert.deepEqual(args.slice(-4), ["--", "/bin/bash", "-c", "ls"]);
+    });
+
+    test("mounts LLM and hook sockets after secrets, relays LLM env placeholders and allows macOS LLM/hook access", () => {
+        assert.equal(IN_SANDBOX_LLM_SOCK, "/tmp/.jig-llm.sock");
+        assert.equal(IN_SANDBOX_HOOK_SOCK, "/tmp/.jig-hook.sock");
+        const f = makeFixture();
+        mkdirSync(path.join(f.work, ".git", "hooks"), { recursive: true });
+        mkdirSync(path.join(f.home, ".aws"), { recursive: true });
+        const linuxRules = computeSandboxRules({
+            sessionRoot: f.work,
+            cwd: f.work,
+            home: f.home,
+            env: { HOME: f.home },
+            config: f.config,
+            configDir: f.configDir,
+            stateDir: f.stateDir,
+            sessionTmp: f.sessionTmp,
+            platform: "linux",
+            wsl: false,
+        });
+        const scrubbed = scrubSandboxEnv(
+            { HOME: f.home, PATH: "/usr/bin" },
+            { config: f.config, secretPaths: linuxRules.allSecrets, innerTmpDir: "/tmp" },
+        );
+        const envTemplate = {
+            ANTHROPIC_BASE_URL: "__JIG_LLM_BASE_URL__",
+            ANTHROPIC_API_KEY: "dummy-key",
+        };
+        const args = buildLinuxBwrapArgs({
+            rules: linuxRules,
+            scrubbed,
+            mode: "off",
+            argv: ["/usr/bin/node", "-e", "agent"],
+            cwd: f.work,
+            supportsDisableUserns: true,
+            mcpSocket: "/tmp/jig-s-test/mcp.sock",
+            llmSocket: "/tmp/jig-s-test/llm.sock",
+            llmEnvTemplate: envTemplate,
+            hookSocket: "/tmp/jig-s-test/hook.sock",
+        });
+        assert.ok(args.includes("--unshare-net"));
+        const secretIdx = args.indexOf(path.join(f.home, ".aws"));
+        const mcpIdx = args.indexOf("/tmp/jig-s-test/mcp.sock");
+        const llmIdx = args.indexOf("/tmp/jig-s-test/llm.sock");
+        const hookIdx = args.indexOf("/tmp/jig-s-test/hook.sock");
+        assert.ok(secretIdx > 0 && mcpIdx > secretIdx && llmIdx > mcpIdx && hookIdx > llmIdx);
+        assert.equal(args[llmIdx + 1], IN_SANDBOX_LLM_SOCK);
+        assert.equal(args[hookIdx + 1], IN_SANDBOX_HOOK_SOCK);
+        const bridgeIdx = args.indexOf("jig-bridge");
+        assert.ok(bridgeIdx > 0);
+        const bridgeConfig = JSON.parse(args[bridgeIdx + 1] ?? "{}") as {
+            proxy?: string;
+            llm?: string;
+            llmEnv?: Record<string, string>;
+        };
+        assert.equal(bridgeConfig.proxy, undefined);
+        assert.equal(bridgeConfig.llm, IN_SANDBOX_LLM_SOCK);
+        assert.deepEqual(bridgeConfig.llmEnv, envTemplate);
+        assert.deepEqual(args.slice(bridgeIdx + 2), ["argv", "/usr/bin/node", "-e", "agent"]);
+        assert.throws(
+            () =>
+                buildLinuxBwrapArgs({
+                    rules: linuxRules,
+                    scrubbed,
+                    mode: "off",
+                    command: "true",
+                    innerShell: "/bin/sh",
+                    cwd: f.work,
+                    supportsDisableUserns: true,
+                    llmEnvTemplate: { "BAD\u0000KEY": "value" },
+                }),
+            /llmEnvTemplate/,
+        );
+
+        const macRules = computeSandboxRules({
+            sessionRoot: f.work,
+            cwd: f.work,
+            home: f.home,
+            env: { HOME: f.home },
+            config: f.config,
+            configDir: f.configDir,
+            stateDir: f.stateDir,
+            sessionTmp: f.sessionTmp,
+            platform: "darwin",
+            wsl: false,
+        });
+        for (const [mode, proxyPort] of [
+            ["off", undefined],
+            ["filtered", 41234],
+            ["open", undefined],
+        ] as const) {
+            const built = buildMacosSeatbeltProfile(macRules, mode, proxyPort, {
+                llmPort: 41235,
+                hookSocket: "/private/tmp/jig-s-test/hook.sock",
+                mcpSocket: "/private/tmp/jig-s-test/mcp.sock",
+            });
+            assert.equal(built.params.HOOK_SOCK, "/private/tmp/jig-s-test/hook.sock");
+            const llmAllow = built.profile.indexOf('(allow network-outbound (remote ip "localhost:41235"))');
+            const hookAllow = built.profile.indexOf(
+                '(allow network-outbound (remote unix-socket (literal (param "HOOK_SOCK"))))',
+            );
+            const secretDeny = built.profile.indexOf(
+                '(deny network-outbound (remote unix-socket (subpath (param "SECRET_0"))))',
+            );
+            const networkAt = Math.max(
+                built.profile.indexOf("(deny network*)"),
+                built.profile.indexOf("(allow network*)"),
+            );
+            assert.ok(networkAt >= 0 && llmAllow > networkAt, `${mode}: ${built.profile}`);
+            assert.ok(hookAllow > llmAllow && secretDeny > hookAllow, `${mode}: ${built.profile}`);
+        }
+        const macArgs = buildMacosSandboxArgs({
+            rules: macRules,
+            mode: "off",
+            argv: ["/usr/bin/node", "-e", "agent"],
+            llmPort: 41235,
+            hookSocket: "/private/tmp/jig-s-test/hook.sock",
+            mcpSocket: "/private/tmp/jig-s-test/mcp.sock",
+        });
+        assert.ok(macArgs.includes("HOOK_SOCK=/private/tmp/jig-s-test/hook.sock"));
+        assert.ok(macArgs.includes("-D"));
+        assert.ok(macArgs.some((arg) => arg.includes('(allow network-outbound (remote ip "localhost:41235"))')));
     });
 });
 

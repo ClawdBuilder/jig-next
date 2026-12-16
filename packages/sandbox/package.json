@@ -13,7 +13,8 @@
         "./mcp-bridge": "./src/mcp-bridge-main.ts",
         "./mcp-socket": "./src/mcp-socket.ts",
         "./session": "./src/session.ts",
-        "./session-main": "./src/session-main.ts"
+        "./session-main": "./src/session-main.ts",
+        "./llm-proxy": "./src/llm-proxy.ts"
     },
     "files": [
         "src/**",

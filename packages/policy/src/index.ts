@@ -172,11 +172,13 @@ export {
     normalizeDomain,
     parseSandbox,
     programProblem,
+    SANDBOX_LLM_AUTH_ORDER,
     SANDBOX_NETWORK_ORDER,
 } from "./sandbox-config.ts";
 export type {
     NamedSandboxLayer,
     SandboxLayer,
+    SandboxLlmAuthSetting,
     SandboxNetworkSetting,
     SandboxPolicyConfig,
     SecretReferences,

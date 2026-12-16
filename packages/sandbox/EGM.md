@@ -10,7 +10,7 @@ socket. It sits on [`packages/policy`](../policy/EGM.md) and [`packages/protocol
 
 ## Interface
 
-Eight entries (`package.json` `exports`), each naming its exports:
+Nine entries (`package.json` `exports`), each naming its exports:
 
 - **`.`** (`src/index.ts`): `createSandbox(options)` (`provider.ts`) gives a `ManagedSandbox`, which is the protocol's
   `SandboxProvider` plus `active`, `effectiveMode`, `note`, `whenReady()`, `exec(command, StreamRunOptions)` (streams
@@ -19,7 +19,9 @@ Eight entries (`package.json` `exports`), each naming its exports:
   (`paths.ts`, among them `makeEarlyStateFolders`), `auditWorkspaceGuards` (`audit.ts`), `scrubSandboxEnv` (`env.ts`,
   including `HOST_SOCKET_VARS` and `isHostSocketVar`), `buildLinuxBwrapArgs`, `parseBwrapJsonStatus`,
   `bwrapSetupFailed` (`linux.ts`) and `buildMacosSeatbeltProfile`, `buildMacosSandboxArgs` (`macos.ts`), `findGitDirs`,
-  `findExistingGitEntries`, `canonicalPath`, `isInsideOrEqual`, `IN_SANDBOX_MCP_SOCK`.
+  `findExistingGitEntries`, `canonicalPath`, `isInsideOrEqual`, `IN_SANDBOX_MCP_SOCK`, `IN_SANDBOX_LLM_SOCK`,
+  `IN_SANDBOX_HOOK_SOCK`. The Linux builder also accepts `llmSocket`, `llmEnvTemplate` and `hookSocket`; the macOS
+  builder accepts `llmPort` and `hookSocket`.
 - **`./pure`** (`src/pure.ts`): `probeSandbox`, `computeSandboxRules`, `canonicalPath`, `isInsideOrEqual`, `detectWsl`,
   `auditWorkspaceGuards`, `formatAuditReport`, `scrubSandboxEnv`, `HOST_SOCKET_VARS`, `effectiveNetworkMode`,
   `SHIM_SPEC_ENV` and their types. Nothing that builds a backend's arguments, runs a command in one, or listens.
@@ -38,19 +40,33 @@ Eight entries (`package.json` `exports`), each naming its exports:
   `IN_SANDBOX_MCP_SOCK`.
 - **`./session`** (`src/session.ts`): `runOuterSession(options)` runs one whole outer-sandboxed agent session. It probes
   fail-closed, computes rules (with subpath/extra-write floors and recursive git/worktree guards), splits host service env
-  from a clean sandbox env, starts the filtered proxy and one-shot MCP socket + host gateway when asked, spawns an
-  arbitrary argv inside `bwrap`/`sandbox-exec`, writes an optional `0600` host attestation marker, audits the workspace at
-  start and exit, forwards signals, and cleans up the session temp/socket dirs and host children. `./session-main`
-  (`src/session-main.ts`) reads a JSON session plan on stdin, loads `jig.json`, and runs it as `jig-session`.
+  from a clean sandbox env, starts the filtered proxy, the optional host LLM auth proxy (`llmProxy`, with pre-started
+  `llmSocket`/`llmPort`/`llmEnv` accepted too) and one-shot MCP socket + host gateway when asked, mounts or allows an
+  optional `hookSocket`, spawns an arbitrary argv inside `bwrap`/`sandbox-exec`, writes an optional `0600` host
+  attestation marker, audits the workspace at start and exit and periodically when `auditIntervalMs > 0`, forwards
+  signals, and cleans up the session temp/socket dirs and host children. On Linux an LLM relay also requires the trusted
+  node path bridge check. `./session-main` (`src/session-main.ts`) reads a JSON session plan on stdin, loads `jig.json`,
+  and runs it as `jig-session`.
+- **`./llm-proxy`** (`src/llm-proxy.ts`, `src/llm-proxy-http.ts`, plus `src/{llm-providers,aws-credentials,sigv4}.ts`):
+  `startLlmProxy(options)` starts the host LLM auth-injecting reverse proxy on a private `0700` dir/`0600` Unix socket
+  (Linux) or `127.0.0.1:0` (macOS), validates a per-session dummy credential in constant time, enforces provider path and
+  optional model allow-lists, caps request bodies (16 MiB default), strips caller auth and hop-by-hop headers, injects real
+  API-key/bearer auth or re-signs Bedrock SigV4 for the pinned upstream, and streams responses back with backpressure. It
+  exposes `socketPath`/`port`, `dummyCredential`, `env`/`envTemplate` and an idempotent `close()`. The supporting modules
+  provide the provider registry and `llmSandboxEnvFor`, zero-dependency host AWS credential resolution
+  (`resolveHostAwsCredentials`: env, shared INI files, opt-in `credential_process`) and the pure `node:crypto` SigV4
+  signer (`signAwsV4`, `canonicalUriEncode`, `canonicalQueryString`, `sha256Hex`). `./llm-proxy-main`
+  (`src/llm-proxy-main.ts`) reads a JSON config from `--config`/env/stdin, prints one JSON line and shuts down on signals
+  or stdin EOF as `jig-llm-proxy`.
 
 ## Invariants
 
 - **No third-party dependency**: only `@clawdbuilder/jig-policy`, `@clawdbuilder/jig-protocol` and `node:` modules.
   `"sideEffects": false`, so a bundler keeps only what an entry uses.
 - **`./pure` holds no network code**: no `node:http`, `node:https`, `node:net`, `node:tls`, `node:dns`, `node:dgram`
-  or `node:http2`, and no import of `linux.ts`, `macos.ts`, `provider.ts`, the proxy, `mcp-socket.ts`,
-  `mcp-bridge-main.ts`, `session.ts` or `session-main.ts`. The OpenCode plugin bundles it, and `build-opencode.mjs`
-  fails if anything else gets in.
+  or `node:http2`, and no import of `linux.ts`, `macos.ts`, `provider.ts`, the proxy, `llm-proxy.ts`, `llm-proxy-http.ts`,
+  `mcp-socket.ts`, `mcp-bridge-main.ts`, `session.ts` or `session-main.ts`. The OpenCode plugin bundles it, and
+  `build-opencode.mjs` fails if anything else gets in.
 - **Fail closed.** A sandbox that is enabled and cannot start refuses every command or outer session with the reason
   and the fix; it never runs one outside. A configuration with a problem refuses. A bwrap that fails while it sets up is
   told apart from the command's own exit code by `--json-status-fd`: bwrap writes `child-pid` before it mounts anything
@@ -64,10 +80,20 @@ Eight entries (`package.json` `exports`), each naming its exports:
   discovery/guards; extra writable/read-only binds passed to the builders are refused when they would expose a secret or
   make a guarded path writable. A read-only role (`roleReadOnly`) gets no writable root but its `/tmp`.
 - **Secrets last.** In the Seatbelt profile, where the last matching rule wins, guarded-write denials come after the
-  writable roots and secret read-and-write denials after everything. After the network rules, the one-shot MCP socket
-  allowance (when there is one) comes before every secret folder's `connect()`/`bind()` denial on a Unix socket
-  (`network-outbound`/`network-bind` with a `unix-socket` filter): Seatbelt judges those as network operations, which
-  `open` mode allows and the file denials do not cover.
+  writable roots and secret read-and-write denials after everything. After the network rules, the LLM localhost port,
+  one-shot MCP socket allowance and hook socket allowance (when present) come before every secret folder's
+  `connect()`/`bind()` denial on a Unix socket (`network-outbound`/`network-bind` with a `unix-socket` filter): Seatbelt
+  judges those as network operations, which `open` mode allows and the file denials do not cover. On Linux, host sockets
+  are `--ro-bind` mounts after secrets; the LLM socket is relayed to `127.0.0.1:<ephemeral>` by the in-sandbox bridge so
+  it works even with `network.mode: "off"`, replacing `__JIG_LLM_BASE_URL__` only in the sandbox env.
+- **Host LLM proxy keeps real model credentials off the sandbox.** The sandbox sees only a per-session dummy credential
+  and localhost base URL(s). The proxy validates the dummy in constant time before path/model checks, accepts only
+  origin-form `GET`/`POST` requests (no `CONNECT`, absolute URLs, traversal or encoded slashes/backslashes), strips all
+  caller auth/hop-by-hop headers, forwards over HTTPS with certificate verification (loopback HTTP only when explicitly
+  allowed for tests), caps bodies, enforces provider paths/models, re-signs Bedrock SigV4 with host credentials including
+  session tokens over the exact forwarded request, and never logs prompts, bodies, responses or secret headers. Host AWS
+  credentials come from host env, shared INI profiles or an explicitly opted-in `credential_process`; secrets never appear
+  in error messages.
 - **Git discovery and audit are recursive and bounded.** Repositories, bare repos and worktrees are discovered up to
   depth six, skipping `node_modules` and non-git dot-directories while descending into `.git/worktrees` and
   `.worktrees`. A worktree session guards the main checkout's `<commonDir>/HEAD` and `<commonDir>/index` read-only while
@@ -102,8 +128,9 @@ Eight entries (`package.json` `exports`), each naming its exports:
 - A private `/tmp` per sandbox (`jig-sb-<uid>-<random>` under `/tmp` on Linux, the system temp folder on macOS), mode
   0700, removed by `stop()`.
 - For outer sessions, per-session private `jig-s-*` directories (mode 0700) under `/tmp` (or the system temp folder) for
-  the session temp folder and the one-shot MCP socket; removed on exit, stale ones swept on start. The host gateway
-  child and filtered proxy are stopped on exit.
+  the session temp folder, one-shot MCP socket and LLM auth proxy socket; removed on exit, stale ones swept on start. The
+  host gateway child, filtered proxy and LLM auth proxy are stopped on exit; a configured `credential_process` runs on the
+  host only when opted in, and `auditIntervalMs` uses an unref'd periodic workspace audit.
 - An optional host attestation marker file (`0600`) outside writable roots while a session runs, removed on exit.
 - `<state folder>/sandbox/removed/`: what the audit moves out of the workspace.
 - `<state folder>/daemon/`, `<state folder>/watches/` and `<state folder>/run-streams/`, mode 0700, made by `computeSandboxRules` when absent (the state
@@ -119,6 +146,8 @@ JIG_REQUIRE_SANDBOX=1 node --test "packages/sandbox/test/*.test.ts"    # and fai
 ```
 
 `unit.test.ts` checks the rules, git discovery/audit, the arguments, the profiles and the status parsing on every OS;
-`proxy.test.ts` the proxy with a fake resolver; `mcp-socket.test.ts` the one-shot socket, bridge and stale sweep;
-`escape.test.ts` and `session.test.ts` real escapes and an outer session on Linux and macOS. CI runs the real tests
-with `JIG_REQUIRE_SANDBOX=1` in `sandbox-linux` and `sandbox-macos`.
+`proxy.test.ts` the proxy with a fake resolver; `llm-proxy.test.ts` SigV4 vectors, host AWS credential loading, live
+proxy auth/SigV4 injection, allow-lists, body cap, streaming and secret-leak checks; `mcp-socket.test.ts` the one-shot
+socket, bridge and stale sweep; `escape.test.ts` and `session.test.ts` real escapes, an outer session with the LLM
+proxy relay and periodic audit on Linux and macOS. CI runs the real tests with `JIG_REQUIRE_SANDBOX=1` in
+`sandbox-linux` and `sandbox-macos`.

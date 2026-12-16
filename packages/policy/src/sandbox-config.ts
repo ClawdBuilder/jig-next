@@ -3,6 +3,8 @@
 //   - `denyRead`, `denyWrite` and `network.deniedDomains` add up across every file; `null` or `[]` removes nothing.
 //   - `required` in any extended file locks `enabled`; only your own file may say `"enabled": false`.
 //   - `network.mode` is the strictest any file says (off < ask < filtered < open). In this phase `ask` works as `off`.
+//   - `llmAuth` is the strictest any file says (proxy < scoped-credential < direct), so an extended file's `proxy`
+//     floor cannot be loosened by your own file.
 //   - `network.allowedDomains` from extended files is a ceiling: your file may narrow it, never add to it.
 //   - `env.keep` and `programs` are read from your own file only.
 // What breaks a rule is a problem, and while there is any problem a caller fails closed.
@@ -17,6 +19,12 @@ export type SandboxNetworkSetting = "off" | "ask" | "filtered" | "open";
 /** The network modes from the strictest to the loosest. */
 export const SANDBOX_NETWORK_ORDER: readonly SandboxNetworkSetting[] = ["off", "ask", "filtered", "open"];
 
+/** How the sandbox gets model credentials: host proxy, one scoped file mount, or direct. */
+export type SandboxLlmAuthSetting = "proxy" | "scoped-credential" | "direct";
+
+/** The LLM auth settings from the strictest to the loosest. */
+export const SANDBOX_LLM_AUTH_ORDER: readonly SandboxLlmAuthSetting[] = ["proxy", "scoped-credential", "direct"];
+
 /** The `sandbox` key, merged from every file. */
 export interface SandboxPolicyConfig {
     /** Default true: the shell runs only inside the sandbox, and refuses when it cannot start. */
@@ -30,6 +38,8 @@ export interface SandboxPolicyConfig {
     /** More paths the shell may not write, even inside a folder it may. */
     denyWrite: string[];
     network: { mode: SandboxNetworkSetting; allowedDomains: string[]; deniedDomains: string[] };
+    /** Host-side LLM auth by default; scoped-credential and direct are explicit opt-ins. */
+    llmAuth: SandboxLlmAuthSetting;
     /** Variables kept although their name looks like a credential (`BUILD_TOKEN`). Your own file only. */
     env: { keep: string[] };
     /** Where the sandbox programs are, when not in the usual place. Your own file only. */
@@ -46,6 +56,7 @@ export interface SandboxLayer {
     mode?: SandboxNetworkSetting;
     allowedDomains?: string[];
     deniedDomains?: string[];
+    llmAuth?: SandboxLlmAuthSetting;
     keep?: string[];
     programs?: { bwrap?: string; sandboxExec?: string };
 }
@@ -59,6 +70,7 @@ export function defaultSandboxConfig(): SandboxPolicyConfig {
         denyRead: [],
         denyWrite: [],
         network: { mode: "off", allowedDomains: [], deniedDomains: [] },
+        llmAuth: "proxy",
         env: { keep: [] },
         programs: {},
     };
@@ -174,6 +186,15 @@ function parseNetwork(raw: unknown, fail: Fail): Pick<SandboxLayer, "mode" | "al
     return out;
 }
 
+function parseLlmAuth(raw: unknown, fail: Fail): SandboxLlmAuthSetting | undefined {
+    if (raw === undefined) return undefined;
+    if (typeof raw === "string" && (SANDBOX_LLM_AUTH_ORDER as readonly string[]).includes(raw)) {
+        return raw as SandboxLlmAuthSetting;
+    }
+    fail("sandbox.llmAuth", `must be one of ${SANDBOX_LLM_AUTH_ORDER.join(", ")}`);
+    return undefined;
+}
+
 function parseEnv(raw: unknown, fail: Fail): string[] | undefined {
     if (!isObject(raw)) {
         fail("sandbox.env", "must be an object with keep");
@@ -206,7 +227,17 @@ function parsePrograms(raw: unknown, fail: Fail): SandboxLayer["programs"] {
     return out;
 }
 
-const SANDBOX_FIELDS = ["enabled", "required", "allowWrite", "denyRead", "denyWrite", "network", "env", "programs"];
+const SANDBOX_FIELDS = [
+    "enabled",
+    "required",
+    "allowWrite",
+    "denyRead",
+    "denyWrite",
+    "network",
+    "llmAuth",
+    "env",
+    "programs",
+];
 
 /** Checks one file's `sandbox`. A wrong entry is a problem and is left out; the valid ones are kept. */
 export function parseSandbox(raw: unknown, fail: Fail): SandboxLayer {
@@ -226,6 +257,7 @@ export function parseSandbox(raw: unknown, fail: Fail): SandboxLayer {
         denyRead: list("denyRead", pathProblem),
         denyWrite: list("denyWrite", pathProblem),
         ...(raw.network === undefined ? {} : parseNetwork(raw.network, fail)),
+        llmAuth: parseLlmAuth(raw.llmAuth, fail),
         keep: raw.env === undefined ? undefined : parseEnv(raw.env, fail),
         programs: raw.programs === undefined ? undefined : parsePrograms(raw.programs, fail),
     };
@@ -254,6 +286,34 @@ function mergeMode(extended: readonly NamedSandboxLayer[], personal: NamedSandbo
         complain(
             personal?.file ?? "",
             "sandbox.network.mode",
+            `cannot be looser than "${floor}", which an extended file sets`,
+        );
+        return floor;
+    }
+    return mine;
+}
+
+/** The strictest llmAuth any file names, with a problem when your own file asks for a looser one. */
+function mergeLlmAuth(
+    extended: readonly NamedSandboxLayer[],
+    personal: NamedSandboxLayer | undefined,
+    complain: Fail2,
+): SandboxLlmAuthSetting {
+    const theirs = extended.flatMap(({ layer }) => (layer.llmAuth === undefined ? [] : [layer.llmAuth]));
+    const floor = theirs.reduce<SandboxLlmAuthSetting | undefined>(
+        (strictest, setting) =>
+            strictest === undefined ||
+            SANDBOX_LLM_AUTH_ORDER.indexOf(setting) < SANDBOX_LLM_AUTH_ORDER.indexOf(strictest)
+                ? setting
+                : strictest,
+        undefined,
+    );
+    const mine = personal?.layer.llmAuth;
+    if (mine === undefined) return floor ?? "proxy";
+    if (floor !== undefined && SANDBOX_LLM_AUTH_ORDER.indexOf(mine) > SANDBOX_LLM_AUTH_ORDER.indexOf(floor)) {
+        complain(
+            personal?.file ?? "",
+            "sandbox.llmAuth",
             `cannot be looser than "${floor}", which an extended file sets`,
         );
         return floor;
@@ -334,6 +394,7 @@ export function mergeSandbox(
             allowedDomains: mergeAllowed(extended, personal, complain),
             deniedDomains: union((layer) => layer.deniedDomains),
         },
+        llmAuth: mergeLlmAuth(extended, personal, complain),
         env: { keep: unique(personal?.layer.keep ?? []) },
         programs: { ...(personal?.layer.programs ?? {}) },
     };

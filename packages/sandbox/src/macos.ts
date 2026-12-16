@@ -16,8 +16,12 @@ export interface MacosWrapOptions {
     argv?: readonly string[];
     /** Localhost proxy port on macOS when `mode === "filtered"`. */
     proxyPort?: number;
+    /** Localhost host LLM auth proxy port, allowed in every network mode. */
+    llmPort?: number;
     /** Host Unix socket path of the one-shot MCP gateway. */
     mcpSocket?: string;
+    /** Host Unix socket path of the hook broker. */
+    hookSocket?: string;
     /** Extra writable binds (such as an agent profile), validated against the sandbox floor. */
     extraWritable?: readonly string[];
     /** Extra read-only binds inside writable roots. */
@@ -28,6 +32,8 @@ export interface MacosWrapOptions {
 
 export interface SeatbeltExtras {
     mcpSocket?: string;
+    llmPort?: number;
+    hookSocket?: string;
     extraWritable?: readonly string[];
     extraReadOnly?: readonly string[];
 }
@@ -124,7 +130,7 @@ export function buildMacosSeatbeltProfile(
         lines.push(`(deny file-read* file-write* (subpath (param "${key}")))`);
     });
 
-    // Network rules.
+    // Network rules. The host LLM proxy port is allowed after the mode's network rule in every mode.
     if (mode === "open") {
         lines.push("(allow network*)");
     } else if (mode === "filtered" && proxyPort !== undefined && Number.isInteger(proxyPort) && proxyPort > 0) {
@@ -133,10 +139,17 @@ export function buildMacosSeatbeltProfile(
     } else {
         lines.push("(deny network*)");
     }
+    if (extras?.llmPort !== undefined && Number.isInteger(extras.llmPort) && extras.llmPort > 0) {
+        lines.push(`(allow network-outbound (remote ip "localhost:${extras.llmPort}"))`);
+    }
 
     if (extras?.mcpSocket !== undefined && extras.mcpSocket !== "") {
         params.MCP_SOCK = canonicalPath(extras.mcpSocket);
         lines.push('(allow network-outbound (remote unix-socket (literal (param "MCP_SOCK"))))');
+    }
+    if (extras?.hookSocket !== undefined && extras.hookSocket !== "") {
+        params.HOOK_SOCK = canonicalPath(extras.hookSocket);
+        lines.push('(allow network-outbound (remote unix-socket (literal (param "HOOK_SOCK"))))');
     }
 
     // A Unix socket in a secret folder, such as the daemon's control socket: Seatbelt judges `connect()` and `bind()` on
@@ -161,6 +174,8 @@ export function buildMacosSandboxArgs(options: MacosWrapOptions): string[] {
     }
     const { profile, params } = buildMacosSeatbeltProfile(options.rules, options.mode, options.proxyPort, {
         ...(options.mcpSocket === undefined ? {} : { mcpSocket: options.mcpSocket }),
+        ...(options.llmPort === undefined ? {} : { llmPort: options.llmPort }),
+        ...(options.hookSocket === undefined ? {} : { hookSocket: options.hookSocket }),
         ...(options.extraWritable === undefined ? {} : { extraWritable: options.extraWritable }),
         ...(options.extraReadOnly === undefined ? {} : { extraReadOnly: options.extraReadOnly }),
     });
