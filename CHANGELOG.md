@@ -13,6 +13,9 @@ Every change that matters to someone using Jig is written here. Versions follow 
   your rules as a read of an agent with no one to ask, and what it finds is redacted and masked before it is kept.
 - A watch whose polls fail three times in a row is paused, and at once when a rule refuses the poll or the secret store is
   locked. No passphrase window ever opens from the background.
+- `jig watches` lists them (`--open`, `--ticket <KEY>`), `jig watches show <id>` tells how one goes or ended, and `stop` and
+  `resume` ask the daemon. `list` and `show` read files and need no daemon. `jig status` counts the watches, and `jig doctor`
+  names each paused one with its reason and what to run.
 - The control protocol is version 3: run `jig daemon restart` after the update.
 
 ### Usage: what your agents cost
@@ -47,6 +50,7 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ### Fixed
 
+- `jig daemon stop` no longer waits for a client that has its reply and does not close its side of the connection.
 - "Test connection" in `jig ui` (`jig-gateway --probe`) loads the connectors your `connectors` section names, as the gateway does.
   Before, a connection that goes through a company's transport or sign-in service always failed its test, and a company's gates
   and mask fields did not apply to it. A test request cannot name a connector to load: only the settings files can.

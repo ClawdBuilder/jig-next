@@ -17,6 +17,7 @@ Commands:
   daemon        Start, stop, restart or show the Jig daemon in the background
   work          Have the daemon start a coding agent on a ticket, governed, in a checkout
   runs          List, show, stop or resume the agents the daemon started
+  watches       List, show, stop or resume what the daemon waits for: pipelines, pull requests, rollouts
   help [cmd]    Show help for a command
 
 Flags of every command:
@@ -160,9 +161,11 @@ It is controlled over a socket in <state>/daemon that only you can open, and nev
   --daemon-child  How \`jig daemon start\` runs it: says it is ready over IPC, and ignores SIGHUP
 
   "daemon": { "port": 4800, "maintenance": { "spillDays": 14, "recordDays": 180 },
-              "runs": { "maxConcurrent": 1, "streamCapMiB": 512, "streamDays": 14 } }
+              "runs": { "maxConcurrent": 1, "streamCapMiB": 512, "streamDays": 14 },
+              "watches": { "maxActive": 16, "maxPerTicket": 8, "maxConcurrentPolls": 4, "retentionDays": 14 } }
 
-The daemon also starts the agents of \`jig work\`, and they keep running when it stops; a new daemon watches them again.`,
+The daemon also starts the agents of \`jig work\`, and they keep running when it stops; a new daemon watches them again. It
+polls the watches that agents start (\`jig watches\`) through Jig's gateway program, which runs only while one is open.`,
     daemon: `Usage: jig daemon start [--port <n>] [--json]
        jig daemon stop [--force] [--json]
        jig daemon restart [--port <n>] [--json]
@@ -223,6 +226,24 @@ The agents the Jig daemon started. <run> is a run's id, or its first 8 character
            changes are allowed while the checkout is still on the run's branch. After an hour the conversation is no
            longer cached, so resuming sends all of it again: it is said, not refused
   --prompt <text>  With resume: what to tell the agent (default: carry on with the ticket)`,
+    watches: `Usage: jig watches [list] [--open] [--ticket <KEY>] [--json]
+       jig watches show <watch> [--json]
+       jig watches stop <watch> [--json]
+       jig watches resume <watch> [--json]
+
+What the Jig daemon waits for: a pipeline, a pull request or a rollout. An agent starts a watch with Jig's ci or runtime
+tool, and the daemon polls it until it ends, also after the agent is gone. Each poll is judged by your rules as a read of
+an agent with no one to ask. <watch> is a watch's id, or the first 8 characters or more of it.
+
+  list     The watches, those that have not ended first, from the state folder: no daemon needed
+  show     One watch: how it goes or how it ended, and the last things that happened to it
+  stop     Ask the daemon to stop it
+  resume   Ask the daemon to go on with a paused one. A watch pauses after three failed polls in a row, when a rule refuses
+           the poll, and when the secret store is locked. The time it was paused is added to when it gives up
+  --open           With list: only those that have not ended, the paused ones included
+  --ticket <KEY>   With list: only those of this ticket
+
+An agent's sandboxed shell sees no watches here; the agent asks Jig's jig tool for its own.`,
     help: `Usage: jig help [command]`,
 };
 

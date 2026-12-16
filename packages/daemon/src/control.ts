@@ -12,6 +12,8 @@ import type { DaemonErrorCode, DaemonMethod, DaemonReply } from "./wire.ts";
 const IDLE_MS = 10_000;
 /** How long a request may take once it is in: starting an agent checks the checkout and the agent first. */
 const HANDLING_MS = 60_000;
+/** How long a reply on its way may take to leave when the server stops. */
+const FLUSH_MS = 1000;
 const MAX_CONNECTIONS = 16;
 
 export class ControlError extends Error {
@@ -27,6 +29,19 @@ export class ControlError extends Error {
 
 export type ControlHandler = (params: Record<string, unknown>) => unknown;
 export type ControlHandlers = Record<DaemonMethod, ControlHandler>;
+
+/**
+ * Ends a connection when the server stops. A reply already on its way (the answer to `stop`, say) is let through first. The
+ * client's own end is not waited for: one that hangs or is suspended would keep the daemon from stopping.
+ */
+function endNow(connection: Socket): void {
+    if (!connection.writableEnded || connection.writableFinished) {
+        connection.destroy();
+        return;
+    }
+    connection.once("finish", () => connection.destroy());
+    setTimeout(() => connection.destroy(), FLUSH_MS).unref();
+}
 
 export interface ControlServer {
     /** Stops taking connections and ends the open ones. */
@@ -116,8 +131,7 @@ export function listenControl(
                 close: () =>
                     new Promise<void>((done) => {
                         server.close(() => done());
-                        // A reply already on its way (the answer to `stop`, say) is let through; the rest are ended.
-                        for (const connection of connections) if (!connection.writableEnded) connection.destroy();
+                        for (const connection of connections) endNow(connection);
                     }),
             });
         });

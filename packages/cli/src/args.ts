@@ -54,6 +54,7 @@ export const COMMAND_FLAGS: Readonly<Record<string, FlagSpec>> = {
         "allow-dirty": "boolean",
     },
     runs: { prompt: "string", "allow-dirty": "boolean" },
+    watches: { open: "boolean", ticket: "string" },
     help: {},
 };
 
@@ -71,6 +72,7 @@ const MAX_POSITIONALS: Readonly<Record<string, number>> = {
     daemon: 1,
     work: 1,
     runs: 2,
+    watches: 2,
     help: 2,
 };
 

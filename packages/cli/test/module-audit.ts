@@ -9,7 +9,7 @@ const REPOSITORY = path.resolve(import.meta.dirname, "../../..");
 /** Pi, `typebox`, MCP, the network, `marked`, the gateway, the runtime, the daemon's client and server (its file
  *  readers are light), every plugin and connector, and their heavy dependencies (the MongoDB driver, `socks`, `yaml`). */
 export const HEAVY_MODULES =
-    /@earendil-works|typebox|@modelcontextprotocol|^node:(http|https|http2|net|tls)$|\/marked\/|\/packages\/(gateway|runtime)\/|\/packages\/daemon\/src\/(?!(files|config|runs-files)\.ts$)|\/plugins\/|\/connectors\/|\/node_modules\/(mongodb|bson|socks|yaml)\//;
+    /@earendil-works|typebox|@modelcontextprotocol|^node:(http|https|http2|net|tls)$|\/marked\/|\/packages\/(gateway|runtime)\/|\/packages\/daemon\/src\/(?!(files|config|runs-files|watches-files)\.ts$)|\/plugins\/|\/connectors\/|\/node_modules\/(mongodb|bson|socks|yaml)\//;
 
 /** Runs the commands in one new process and gives every module it loaded. A command that keeps running, such as
  *  `ui`, is stopped through its `signal` as soon as it has printed its address. Only what is loaded counts: a file that is

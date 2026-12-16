@@ -20,6 +20,7 @@ import { messageOf } from "../errors.ts";
 import { count, say, writeJson } from "../output.ts";
 import { connectorReport, upstreamReport } from "../settings.ts";
 import type { SectionReport, UpstreamReport } from "../settings.ts";
+import { watchDoctorLines } from "../watch-report.ts";
 
 export type AgentDoctorLine = DoctorLine & { agent?: string };
 
@@ -178,6 +179,7 @@ export async function collectDoctor(ctx: CliContext, agents: readonly Detection[
     lines.push(...gitRuleLines(jig));
     lines.push(...usageLines(jig));
     lines.push(...daemonDoctorLines(jig, ctx.stateDir));
+    lines.push(...watchDoctorLines(ctx));
     if (agents.length === 0) {
         const detail = `no supported agent was detected (looked for: ${adapterNames(ctx.adapters)})`;
         lines.push({

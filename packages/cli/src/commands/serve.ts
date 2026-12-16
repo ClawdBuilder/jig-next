@@ -14,6 +14,7 @@ import { messageOf, UsageError } from "../errors.ts";
 import { say, warn, writeJson } from "../output.ts";
 import { mergedSection } from "../settings.ts";
 import { waitForStop } from "../stop-signals.ts";
+import { gatewayEntry } from "../ui-connection-test.ts";
 import { createUiSource } from "../ui-source.ts";
 import { CLI_VERSION } from "../version.ts";
 
@@ -64,6 +65,8 @@ export async function serveCommand(ctx: CliContext, args: ParsedArgs): Promise<n
         const { settings, problems } = parseDaemonSection(mergedSection(jig, "daemon"));
         if (problems.length > 0) return fail(`the daemon section of jig.json is not right: ${problems.join("; ")}`);
         const daemon = await loadDaemon();
+        // The program that polls watches. Found now: the daemon never looks for code to run later.
+        const watchEntry = ctx.gatewayEntry ?? gatewayEntry();
         let running: Awaited<ReturnType<typeof daemon.startDaemon>>;
         try {
             running = await daemon.startDaemon({
@@ -86,6 +89,7 @@ export async function serveCommand(ctx: CliContext, args: ParsedArgs): Promise<n
                     }),
                 },
                 runHost: { env: ctx.env, startCwd: ctx.cwd, home: ctx.home },
+                ...(watchEntry === undefined ? {} : { watchEntry }),
             });
         } catch (error) {
             if (error instanceof daemon.DaemonStartError) return fail(error.message);

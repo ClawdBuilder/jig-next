@@ -12,6 +12,7 @@ import { skillsCommand } from "./commands/skills.ts";
 import { statusCommand } from "./commands/status.ts";
 import { uiCommand } from "./commands/ui.ts";
 import { usageCommand } from "./commands/usage.ts";
+import { watchesCommand } from "./commands/watches.ts";
 import { workCommand } from "./commands/work.ts";
 import { createContext, createIo } from "./context.ts";
 import type { CliContext, CliIo, CliOptions } from "./context.ts";
@@ -35,6 +36,7 @@ const COMMANDS: Readonly<Record<string, Command>> = {
     daemon: daemonCommand,
     work: workCommand,
     runs: runsCommand,
+    watches: watchesCommand,
 };
 
 /** The command that help is asked about: `jig help <cmd>` or `jig <cmd> --help`. */

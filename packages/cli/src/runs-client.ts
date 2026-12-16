@@ -1,6 +1,6 @@
 // Runs as `jig work` and `jig runs` see them. Reading needs no daemon: the records and summaries are files
 // (`@clawdbuilder/jig-daemon/runs-files`). Starting, stopping and resuming go to the daemon of this state folder, whose
-// client (`node:net`) is loaded with `import()` only then, and only a daemon of these settings and protocol 2 is used.
+// client (`node:net`) is loaded with `import()` only then, and only a daemon of these settings and of this protocol is used.
 import path from "node:path";
 import { daemonFileStatus } from "@clawdbuilder/jig-daemon/files";
 import { readRunRecords } from "@clawdbuilder/jig-daemon/runs-files";

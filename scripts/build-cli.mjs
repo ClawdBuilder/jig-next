@@ -52,12 +52,12 @@ const UI_WEB_PACKAGES = [
 const REVIEW_WEB_NOTICES = path.join(ROOT, "connectors/review/web/dist", NOTICES);
 
 /** What `jig.mjs` must not load until a command imports it: the heavy parts, and every network module. Of the daemon, only
- *  the readers of its files (`files.ts`, with the settings check `config.ts` it gives, and `runs-files.ts` for its run
- *  records) load at start, for `status`, `doctor` and `runs`; its client and server come in by `import()` for `ui`,
+ *  the readers of its files (`files.ts`, with the settings check `config.ts` it gives, `runs-files.ts` for its run
+ *  records and `watches-files.ts` for its watches) load at start, for `status`, `doctor`, `runs` and `watches`; its client and server come in by `import()` for `ui`,
  *  `serve` and `daemon`. */
 const NOT_AT_START = [
     /(?:^|\/)packages\/(?:ui|gateway|runtime)\//,
-    /(?:^|\/)packages\/daemon\/(?!src\/(?:files|config|runs-files)\.ts$)/,
+    /(?:^|\/)packages\/daemon\/(?!src\/(?:files|config|runs-files|watches-files)\.ts$)/,
     /(?:^|\/)connectors\//,
     /node_modules\/@modelcontextprotocol\//,
     /node_modules\/(?:mongodb|bson|socks|marked|yaml)\//,

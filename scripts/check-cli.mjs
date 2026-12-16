@@ -21,7 +21,10 @@
 //      background, `ui --json` attaches to it (with no HTTP module and none of the UI's code) and gives an address whose
 //      token opens a session on the daemon's workbench; `jig work` starts the tests' fake `claude` (named in jig.json's
 //      agents.claude-code.command, never in any tarball) governed, `runs list` and `runs show` read it with no socket
-//      module, and `runs stop` ends it; `daemon stop` ends its process and leaves none of its files and no presence note.
+//      module, and `runs stop` ends it; a watch of a pull request, started over the socket, is polled by the installed gateway
+//      program with a fake `gh` and ends `passed`, `watches list` and `watches show` read it with no socket module, and
+//      `watches stop` ends a second one; `daemon stop` ends its process and that program, and leaves none of its files and no
+//      presence note.
 // With JIG_REQUIRE_SANDBOX=1 a machine with no working OS sandbox fails, since the gateway then offers no review.
 //   node scripts/check-cli.mjs [--tarball <file>] [--keep]
 import { spawn, spawnSync } from "node:child_process";
@@ -38,6 +41,7 @@ import {
     statSync,
     writeFileSync,
 } from "node:fs";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -628,7 +632,7 @@ async function checkRuns(m, { bin, installed }) {
     for (const dir of tarballs) {
         for (const name of readdirSync(dir, { recursive: true })) {
             const file = path.join(dir, String(name));
-            if (/fake-claude/.test(String(name))) fail(`the installed package holds ${file}`);
+            if (/fake-(?:claude|watch)/.test(String(name))) fail(`the installed package holds ${file}`);
             if (statSync(file).isFile() && /\.m?js$/.test(file) && readFileSync(file, "utf8").includes("fake-claude")) {
                 fail(`${file} names the tests' fake claude`);
             }
@@ -692,6 +696,106 @@ async function checkRuns(m, { bin, installed }) {
     return runId;
 }
 
+/** A stand-in for `gh`, which knows two pull requests of one repository: 12 is merged, 13 is open. Never packed. */
+const FAKE_GH = `const path = process.argv.at(-1);
+const pull = /^repos\\/acme\\/orders-api\\/pulls\\/(12|13)$/.exec(path)?.[1];
+const body = { head: { sha: "a".repeat(40) }, base: { ref: "main" }, state: pull === "12" ? "closed" : "open", merged: pull === "12" };
+process.stdout.write(pull === undefined
+    ? 'HTTP/2.0 404 Not Found\\r\\n\\r\\n{"message":"Not Found"}'
+    : "HTTP/2.0 200 OK\\r\\netag: \\"1\\"\\r\\n\\r\\n" + JSON.stringify(body));
+`;
+
+/** One request to the daemon of the installed package, over its socket, as an agent's gateway makes it. */
+function askDaemon(m, method, params) {
+    const dir = path.join(m.stateDir, "daemon");
+    const token = readFileSync(path.join(dir, "token"), "utf8").trim();
+    return until(
+        new Promise((resolve, reject) => {
+            const connection = connect(path.join(dir, "control.sock"), () =>
+                connection.write(`${JSON.stringify({ id: 1, token, method, params })}\n`),
+            );
+            let text = "";
+            connection.on("data", (chunk) => {
+                text += chunk;
+            });
+            connection.on("end", () => resolve(JSON.parse(text)));
+            connection.on("error", reject);
+        }),
+        60_000,
+        `the daemon's ${method}`,
+    );
+}
+
+/** The processes of the installed gateway program that poll watches. */
+function watchPrograms(installed) {
+    const entry = path.join(installed, "dist", "jig-gateway.mjs");
+    return run("ps", ["-A", "-o", "pid=,args="])
+        .split("\n")
+        .filter((line) => line.includes(entry) && line.includes("--watch"));
+}
+
+/** Watches two pull requests through the daemon, the installed gateway program and the fake `gh`. */
+async function checkWatches(m, { bin, installed }) {
+    const gh = path.join(m.root, "bin", "gh");
+    writeFileSync(path.join(m.root, "fake-gh.cjs"), FAKE_GH);
+    writeFileSync(
+        gh,
+        `#!/bin/sh\nexec '${path.join(m.root, "bin", "node")}' '${path.join(m.root, "fake-gh.cjs")}' "$@"\n`,
+        {
+            mode: 0o700,
+        },
+    );
+    const configFile = path.join(m.home, ".config", "jig", "jig.json");
+    const config = JSON.parse(readFileSync(configFile, "utf8"));
+    const ops = {
+        services: {
+            "orders-api": {
+                repo: "acme/orders-api",
+                ci: { system: "github-actions" },
+                environments: { staging: { health: "https://api.example.com/health" } },
+            },
+        },
+    };
+    writeFileSync(configFile, `${JSON.stringify({ ...config, ops }, null, 4)}\n`);
+    const start = async (pr) => {
+        const reply = await askDaemon(m, "watches.start", {
+            kind: "ops-ci",
+            spec: { system: "github-actions", service: "orders-api", pr, finish: { kind: "pr", state: "merged" } },
+            timeoutMinutes: 5,
+            labels: { ticket: "CHK-1" },
+        });
+        if (reply.ok !== true) fail(`watches.start was refused: ${JSON.stringify(reply.error)}`);
+        return reply.result.id;
+    };
+    const merged = await start(12);
+    const open = await start(13);
+    const shown = (id) => json(jig(m, installed, bin, ["watches", "show", id, "--json"]), "watches show --json");
+    const end = Date.now() + 30_000;
+    let first = shown(merged);
+    while (first.watch.status === "open" && Date.now() < end) {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        first = shown(merged);
+    }
+    if (first.watch.result?.outcome !== "passed" || !/12 was merged into main/.test(first.watch.result.summary)) {
+        fail(`the watch of a merged pull request did not pass: ${JSON.stringify(first)}`);
+    }
+    const listed = json(
+        jig(m, installed, bin, ["watches", "list", "--open", "--ticket", "CHK-1", "--json"]),
+        "watches list --json",
+    );
+    if (listed.watches?.length !== 1 || listed.watches[0].id !== open) {
+        fail(`watches list --open does not show the one that is open: ${JSON.stringify(listed)}`);
+    }
+    if (watchPrograms(installed).length !== 1) fail("not one gateway program polls the watches");
+    const stopped = json(
+        jig(m, installed, bin, ["watches", "stop", open.slice(0, 8), "--json"], { socket: true }),
+        "watches stop --json",
+    );
+    if (stopped.watch?.result?.outcome !== "stopped") fail(`watches stop: ${JSON.stringify(stopped)}`);
+    // One left open, so that the stop of the daemon has a program to end.
+    await start(13);
+}
+
 /** The daemon in the background: started, attached to by `ui`, its workbench used, and stopped with nothing left. */
 async function checkDaemon(m, { bin, installed }) {
     const dir = path.join(m.stateDir, "daemon");
@@ -742,6 +846,7 @@ async function checkDaemon(m, { bin, installed }) {
         if (status.status !== 200) fail(`/api/status on the daemon's workbench answered ${status.status}`);
         if (!existsSync(presence)) fail(`no presence note at ${presence} while the daemon runs`);
         await checkRuns(m, { bin, installed });
+        await checkWatches(m, { bin, installed });
         const stopped = json(
             jig(m, installed, bin, ["daemon", "stop", "--json"], { socket: true }),
             "daemon stop --json",
@@ -763,6 +868,8 @@ async function checkDaemon(m, { bin, installed }) {
     }
     const left = [...files, presence].filter((file) => existsSync(file));
     if (left.length > 0) fail(`daemon stop left ${left.join(", ")}`);
+    const programs = watchPrograms(installed);
+    if (programs.length > 0) fail(`daemon stop left the program that polls watches:\n${programs.join("\n")}`);
     return started.port;
 }
 
@@ -784,7 +891,7 @@ async function main() {
         await checkDaemon(m, installation);
         const mib = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
         console.log(
-            `ok: installed ${NAME} ${version} from its tarball (${packed.files} files, ${mib(packed.packed)} packed, ${mib(packed.unpacked)} unpacked); ${runs} runs loaded only its own files; ${skills} skills synced; gateway tools: ${tools.join(", ")}; ui served the page and its API (${loaded} modules), tested a connection through the gateway bundle, changed one through its form, preview and save, and stopped on SIGINT; the daemon started, ui attached to it, ran the fake claude through work, runs list, show and stop, and it stopped leaving no files`,
+            `ok: installed ${NAME} ${version} from its tarball (${packed.files} files, ${mib(packed.packed)} packed, ${mib(packed.unpacked)} unpacked); ${runs} runs loaded only its own files; ${skills} skills synced; gateway tools: ${tools.join(", ")}; ui served the page and its API (${loaded} modules), tested a connection through the gateway bundle, changed one through its form, preview and save, and stopped on SIGINT; the daemon started, ui attached to it, ran the fake claude through work, runs list, show and stop, watched a pull request to its end through the gateway program, and it stopped leaving no files and no process`,
         );
     } catch (error) {
         failed = true;

@@ -58,6 +58,7 @@ the protocol, by name; none: `runs.start` says there is no launcher), `runHost` 
 
 ### The control protocol (`wire.ts`)
 
+The socket closes at the daemon's stop without waiting for a client to end its own side (a reply on its way gets 1 s).
 One JSON object per line over `<stateDir>/daemon/control.sock`, one request and one reply per connection, lines capped
 at 64 KiB. A request is `{ id, token, method, params? }`; a reply `{ id, ok: true, result }` or
 `{ id, ok: false, error: { code, message } }`. Methods: `hello` (pid, nonce, protocol, cliVersion, stateDir, configDir,
