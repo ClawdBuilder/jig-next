@@ -78,6 +78,9 @@ export function Sidebar(props: {
   changed: ReadonlySet<string>;
   inboxCount: number;
   errorCount: number;
+  /** How many runs go now; given only when this workbench has runs. */
+  runsGoing?: number;
+  onOpenRuns?: (() => void) | undefined;
 }) {
   const { view, onView, tickets, openKey, changed } = props;
   return (
@@ -97,6 +100,21 @@ export function Sidebar(props: {
         <NavItem icon="board" label="Board" current={view.kind === "board"} onSelect={() => onView({ kind: "board" })} />
         <NavItem icon="activity" label="Activity" current={view.kind === "activity"} onSelect={() => onView({ kind: "activity" })} />
         <NavItem icon="usage" label="Usage" current={view.kind === "usage"} onSelect={() => onView({ kind: "usage" })} />
+        {props.onOpenRuns === undefined ? null : (
+          <NavItem
+            icon="terminal"
+            label="Runs"
+            current={view.kind === "runs" || view.kind === "run"}
+            onSelect={props.onOpenRuns}
+            count={
+              props.runsGoing !== undefined && props.runsGoing > 0 ? (
+                <span className="count" title={`${props.runsGoing} going`}>
+                  {props.runsGoing}
+                </span>
+              ) : undefined
+            }
+          />
+        )}
         <NavItem
           icon="link"
           label="Connections"

@@ -4,7 +4,13 @@ Jig's local browser workbench, started by `jig ui`. It shows, for whichever codi
 
 - **Tickets**: the active tickets, their workflow stage, the holds in force, the bound repositories (tests, review,
   pull request, checks) and scenarios, and the ticket folder's `.md` and `.txt` files rendered as text.
-- **Trace**: Jig's records, live, with filters and counts (calls, decisions, blocked, errors, p50 and p95 durations).
+- **Runs**: the agents the daemon started, newest first, and each ticket's runs. A run's page shows its state, how it
+  ended, profile, usage and refused calls, its last words and errors as text, Stop while it runs and Reply once it ended
+  (with a warning when its conversation is out of the prompt cache). **Start a run** asks for the ticket, checkout (with
+  folders used before as quick picks) and optional first message, then reviews the agent, checkout, profile and what will
+  happen before **Start**; the review's single-use token is what starts it. With no daemon, the list and detail still read
+  the files and the controls show the commands to copy (`jig daemon start`, `jig work`, `jig runs stop`, `jig runs resume`).
+- **Activity**: Jig's records, live, with filters and counts (calls, decisions, blocked, errors, p50 and p95 durations).
 - **Connections**: every section of `jig.json` that a connector reads, as rows of values with where each came from
   (the company's file, yours, or yours over the company's) and, for each secret reference, whether it is there. A
   reference is only looked at (`env:` in the server's environment, `pass:` and `file:` by whether the file exists,
@@ -21,9 +27,10 @@ A Jira site, a Mongo environment's connection or the log store can be **added, c
 "Add connection" on the overview, "Edit" on a connection's page (see [Changing connections](#changing-connections)).
 
 The server itself starts nothing and runs no connector. It writes two things: your answer to an agent's approval question
-([Approvals](#approvals)), and, when its source can, a change to your own `jig.json` that you reviewed. Any other change is
-shown as a CLI command (`jig pin <name> --accept`, `jig skills sync`, `jig setup <agent>`) for the person to run in their
-own terminal.
+([Approvals](#approvals)), and, when its source can, a change to your own `jig.json` that you reviewed. It also passes a
+person's request to start, stop or reply to a run to its source (`runs`, `POST /api/runs/{preview,start,stop,reply}`),
+which asks the Jig daemon; the daemon owns the agents and run files. Any other change is shown as a CLI command (`jig pin
+<name> --accept`, `jig skills sync`, `jig setup <agent>`) for the person to run in their own terminal.
 
 ## Use
 
@@ -103,8 +110,9 @@ Any local program, the agent's shell included, can reach a port on `127.0.0.1`. 
 ## For another host
 
 `startUi({ source })` takes any `UiSource`: `overview`, `tickets`, `ticketFile`, `trace`, `status` and
-`revision`, and optionally `testConnection`, `connectionForm`, `previewConnection`, `saveConnection` and `testConnectionDraft`. `approvals: { stateDir }` turns on approvals. `jig ui` gives a source built from the CLI's readers, and
-its state folder. See [EGM.md](EGM.md).
+`revision`, and optionally `runs`, `testConnection`, `connectionForm`, `previewConnection`, `saveConnection`,
+`testConnectionDraft` and `explainGitRule`. `approvals: { stateDir }` turns on approvals. `jig ui` gives a source built
+from the CLI's readers, and its state folder. See [EGM.md](EGM.md).
 
 ## Development
 

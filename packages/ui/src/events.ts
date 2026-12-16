@@ -11,7 +11,7 @@ export const DEFAULT_POLL_MS = 1500;
 /** How often the approvals' fingerprint is read, at most. */
 export const APPROVALS_POLL_MS = 1000;
 const HEARTBEAT_MS = 15_000;
-const SECTIONS: readonly UiSourceSection[] = ["tickets", "trace", "status"];
+const SECTIONS: readonly UiSourceSection[] = ["tickets", "trace", "status", "runs"];
 
 export class EventHub {
     private readonly listeners = new Set<ServerResponse>();

@@ -234,16 +234,26 @@ jig ui --no-open    # prints the address only
 
 `jig ui` starts a page on `127.0.0.1` and a port the system picks, for whichever agent you use. To keep it up after the
 terminal closes, run `jig daemon start` once: `jig ui` then opens the daemon's workbench at once
-([the daemon](designs/daemon.md)). It has three tabs:
+([the daemon](designs/daemon.md)). It shows:
 
 - **Tickets**: the active tickets, each with its workflow stage, the holds in force, its repositories (tests, review,
-  pull request) and scenarios, and its `plan.md`, `notes.md` and other `.md` or `.txt` files, rendered as text.
-- **Trace**: the records as they arrive, filtered by days, agent, kind, session or text, with counts and durations.
-- **Plugins & Agents**: the built-in and configured connectors, the upstream MCP servers and their pins, the skills,
-  each agent and what `jig doctor` says.
+  pull request) and scenarios, and its `plan.md`, `notes.md` and other `.md` or `.txt` files, rendered as text, plus the
+  runs started on that ticket.
+- **Runs**: the agents the daemon started, newest first, with each run's state, checkout, times and cost. A run's page
+  shows its last words and errors, and offers Stop while it runs and Reply once it ended (with a warning when the
+  conversation is no longer cached). **Start a run** asks for the ticket, checkout and optional first message, then
+  reviews the agent, checkout, profile and what will happen before **Start**. With no daemon running the list still
+  reads from the files and the controls are commands to copy; `jig work` and `jig runs` do the same from a terminal
+  ([runs in the workbench](designs/ticket-first-workbench.md)).
+- **Activity and Usage**: the records as they arrive, filtered by days, agent, kind, session or text, with counts and
+  durations; and what the agents cost in a month by model, agent, ticket and session.
+- **Connections and Plugins & Agents**: the built-in and configured connectors, the upstream MCP servers and their pins,
+  the skills, each agent and what `jig doctor` says, and the connection settings with their origin and secrets'
+  presence.
 
-It is read-only. A change, such as accepting a pin or setting an agent up, is shown as a command to copy and run in
-your own terminal. The address it prints holds a token that works once, for five minutes; open it in one browser
+A change is shown before it happens: a connection edit is reviewed as a diff and saved, and starting a run is reviewed
+before **Start**. Every other change, such as accepting a pin or setting an agent up, is shown as a command to copy and
+run in your own terminal. The address it prints holds a token that works once, for five minutes; open it in one browser
 tab. Press Ctrl+C to stop it. [jig-ui](../packages/ui/README.md) explains how the page is kept to you.
 
 ## Copy skills into the agent

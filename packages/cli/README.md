@@ -20,7 +20,9 @@ The command is `jig-v2` during the beta, so that it does not take over the `jig`
 | `jig-v2 usage` | what the agents cost in a month, per model, agent, session, day or ticket; `usage import claude-code` counts transcripts from before |
 | `jig-v2 skills sync` | copies the skills in effect into each agent |
 | `jig-v2 pin` | lists, checks and accepts the pinned tools of upstream MCP servers |
-| `jig-v2 ui` | the read-only workbench in your browser, on localhost, until you stop it |
+| `jig-v2 work <ticket> --repo <path>` | asks the Jig daemon to start a coding agent on a ticket in a checkout |
+| `jig-v2 runs list\|show\|stop\|resume` | lists and shows runs from the daemon's files, and asks the daemon to stop or resume one |
+| `jig-v2 ui` | the workbench in your browser, on localhost, until you stop it: views tickets and runs, starts and controls runs through the daemon, reviews connection changes |
 | `jig-v2 daemon` | starts, stops, restarts and shows the background daemon; `install` and `uninstall` manage a login service (`systemd --user` on Linux, launchd on macOS) |
 
 `jig-v2 --help` and `jig-v2 <command> --help` say more. `jig-v2 daemon install` shows the whole unit or property list

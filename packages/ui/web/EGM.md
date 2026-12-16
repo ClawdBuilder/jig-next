@@ -8,15 +8,19 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
 ## Interface
 
 - **`src/App.tsx`**: starts the session (`api.ts`), then the sidebar, one view and the status bar. It loads the overview,
-  the tickets and the status, and reloads each when the stream names its section (`update` with `{ sections }`); every
-  section reloads on (re)connect.
+  the tickets, the status and (when `/api/meta` says the host has `runs`) the runs, and reloads each when the stream
+  names its section (`update` with `{ sections }`); every section reloads on (re)connect. A start or reply sets a notice
+  and opens the run; a stop reads the runs again. The open view remembers a Runs list's `starting` flag and starting
+  ticket, and a run's id, in `sessionStorage`.
 - **`src/api.ts`**: `startSession` (reads `#t=<token>`, wipes the fragment with `history.replaceState`, swaps the token
   with `POST /api/session`, keeps the session in `sessionStorage["jig-ui-session"]`), `getJson` (adds
   `Authorization: Bearer`; a 401 forgets the session), `listen` (reads `/api/events` with `fetch` and reconnects with
   backoff), `parseEvents`, `sectionsOf`, `bootTokenOf`, `getApprovals` and `answerApproval` (`POST` of the choice
   and the assertion), and `postJson` with `testConnectionById` (`POST /api/connections/test` with `{ id }`), `connectionFormPath`, `previewConnection`,
   `saveConnection`, `testConnectionDraft` and `explainGitRule` (the connection-edit routes; `ConnectionCapabilities` is what `/api/meta` says the
-  server can do). These and the session are the only requests the page sends that are not a GET.
+  server can do), and the runs helpers: `getRuns` (`GET /api/runs`), `runDetailPath(id)`, `previewRun(request)`, `startRun(token)`,
+  `stopRun(id)` and `replyToRun(id, message)` (`POST /api/runs/*`; `RunAnswer` is the run and an optional note). These and
+  the session are the only requests the page sends that are not a GET.
 - **`src/connection-edit.ts`** (pure; `connection-edit.test.ts`): the form's model. `FormState` (`kind`, `action`, the typed
   `text` by field key, `kept` credentials, `environment`, `created`, `rows` for a log store's environments), `startState` (from the
   server's form), `fieldsOf` (what each connector's form shows, with its label, hint and whether a credential),
@@ -44,6 +48,13 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   chips, the protected list, the accounts table, "Custom pattern" with the expression folded away, "Try a name") and
   `GitEditor.tsx` (the form) render it, and `ConnectionReview.tsx` holds the review, the saved note and `EditorHost` that the
   two forms share.
+- **`src/runs.ts`** (pure; `runs.test.ts`): the runs words and commands. `STATE_WORD`, `stateTone` (failed denies; a stop
+  not made by a person asks; the rest stay quiet), `endingOf` (a sentence and the daemon's code), `runsOfTicket` (case folded),
+  `goingCount`, `runsMeta`, `agentName`, `shellQuote`, `daemonCommand`, `workCommand`, `stopCommand`, `replyCommand`,
+  `coldHours` (the cache threshold), `startProblems`, `startRequestOf`, `startedWords` and `costOf`. `src/runs-flow.ts`
+  (`runs-flow.test.ts`): `runReview`, `runStart`, `runStop`, `runReply` and `wordsFor` over an injectable `RunsServer`
+  (`runsServer` is the real one); a 404 `Not found` is a workbench with no runs routes, a missing run is "no such run any
+  more", and nothing rejects.
 - **`src/connection-tests.ts`**: `useConnectionTests()` (kept in `App`, so the last answer of each connection is still
   there when its page is opened again; one test at a time) and `runConnectionTest` (running, then the answer; a refusal,
   an unreadable answer or no server each become a failure with a plain line, and nothing rejects). `isTestable(id)` in
@@ -78,10 +89,17 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   nothing it knows gives no card, and the section becomes a generic card, so a set section is never missing.
 - **`src/seen.ts`**: `useChanged`, the tickets that changed since they were last open, kept in
   `sessionStorage["jig-ui-seen"]`. **`src/view.ts`**: the open view, kept in `sessionStorage["jig-ui-view"]`; a
-  `connection` view holds the id of the card it opened (a short string; one that is not valid goes back to Connections).
-- **`src/components/`**: `Sidebar` (Inbox, Board, Activity, Usage, Connections, Plugins, the ticket tree with the open ticket's documents),
+  `connection` view holds the id of the card it opened (a short string; one that is not valid goes back to Connections), a
+  `runs` view may hold `starting: true` and a ticket to begin the Start form with, and a `run` view holds a run id (a short
+  string; one that is not valid goes back to Runs).
+- **`src/components/`**: `Sidebar` (Inbox, Board, Activity, Usage, Runs when the host has runs with a count of those going,
+  Connections, Plugins, the ticket tree with the open ticket's documents),
   `TicketView` (folder tab, stage stepper, repository facts, scenarios, the timeline with holds as gates, "Waiting for
-  you" for the questions in its repositories, the reading pane), `InboxView` ("Approvals and reviews" first when a
+  you" for the questions in its repositories, its runs and "Start a run", the reading pane),
+  `RunsView` (the list newest first with ticket, state, checkout, times and cost; the Start form in place of the list;
+  `RunStart`/`PlanReview`/`StartFormView` and `NoDaemon` for the form, the review and the commands to copy with no daemon;
+  `RunState`, `RunList` in `RunParts`; `RunDetail`/`Facts`/`Said`/`StartedNote`/`StopRun`/`ReplyRun` for one run's facts,
+  last words, errors, Stop, Reply with the cache warning and the commands to copy), `InboxView` ("Approvals and reviews" first when a
   question waits, otherwise last with its dashed empty place; problems, holds, blocked calls), `ApprovalRow` (a row per
   question: the details toggle with the preview, "Go ahead", "Allow for this session" when offered, "Don't", and a status
   line), `BoardView` (a column per
@@ -116,14 +134,17 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   `Authorization` header of same-origin, relative requests (`credentials: "omit"`). The theme choice alone is in
   `localStorage["jig-theme"]`, shared with the review page. The open view and what was seen are in `sessionStorage`.
 - **CSP-compatible**: no inline script (the theme boot is a file), no external host, no image but `data:`.
-- **Changes are commands, apart from two.** The page GETs, and a change is a command shown with a Copy button. The
+- **Changes are commands, apart from three.** The page GETs, and a change is a command shown with a Copy button. The
   exceptions are changing a connection of the person's own `jig.json` (a form, `Review changes` that shows the diff, and `Save`,
   which sends only the token of that review; the words say what was written and where the old file went, and nothing on the
-  page says "saved" before the server said so) and answering a waiting approval (and "Test connection" and "Test this draft",
+  page says "saved" before the server said so), answering a waiting approval (and "Test connection" and "Test this draft",
   which ask one read and change nothing, so their words never speak of saving or changing): `POST /api/approvals/answer` with the choice and, for any choice but
-  Don't, a passkey assertion from `navigator.credentials.get`. The page never decides: it sends what the authenticator
-  signed and shows what the gateway did. A click prompts one passkey at a time; a question is "sent" until it leaves
-  the folder.
+  Don't, a passkey assertion from `navigator.credentials.get`, and the runs controls through the server's source
+  (`POST /api/runs/{preview,start,stop,reply}`): starting takes a review that says agent, ticket, real checkout, profile
+  and what will happen, and only its single-use token starts; the page never says a start, stop or reply worked until the
+  server answered, and with no daemon reachable it shows the commands to copy and starts nothing. The page never decides:
+  it sends what the authenticator signed and shows what the gateway did, and passes only the token, run id or message the
+  person gave. A click prompts one passkey at a time; a question is "sent" until it leaves the folder.
 - **Everything works by keyboard**: real buttons with names that include the question (for example "Go ahead: <header>"),
   `aria-expanded` on the toggle, a live region (`sr-only`) that announces a new waiting question, and
   `document.title` is "(n) Jig workbench" while n questions wait.
@@ -135,9 +156,9 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
 ## Side effects
 
 - Build only: `npm run build` writes `public/theme-boot.js`, `dist/` and `build.json`.
-- In the browser: same-origin `fetch` to `/api/*`; `navigator.credentials.get` when an answer needs a passkey;
-  `sessionStorage` (session, open view, what was seen); `localStorage` (theme);
-  `navigator.clipboard.writeText` when a Copy button is pressed.
+- In the browser: same-origin `fetch` to `/api/*` (including the runs GETs and the preview/start/stop/reply POSTs);
+  `navigator.credentials.get` when an answer needs a passkey; `sessionStorage` (session, open view, what was seen);
+  `localStorage` (theme); `navigator.clipboard.writeText` when a Copy button is pressed.
 
 ## Verification
 

@@ -24,29 +24,41 @@ export class RunsError extends Error {
     }
 }
 
-export async function connectForRuns(ctx: CliContext): Promise<RunsDaemon> {
+/** Why no daemon could be used for runs, as a short code beside the words: the workbench says each in its own. */
+export type ReachReason = "no-daemon" | "starting" | "unreachable" | "old-daemon" | "other-settings";
+
+/**
+ * The daemon of this state folder, once it is known to run agents and to read the same `jig.json`. A daemon of another
+ * version is used, with a warning that goes to `warnAbout` (default: standard error): running agents keep their version.
+ */
+export async function connectForRuns(
+    ctx: CliContext,
+    warnAbout: (message: string) => void = (message) => warn(ctx.io, message),
+): Promise<RunsDaemon> {
     const found = daemonFileStatus(ctx.stateDir);
     if (found.status === "none" || found.status === "stale") {
-        throw new RunsError("no Jig daemon runs for this state folder. Start it with `jig daemon start`");
+        throw new RunsError("no Jig daemon runs for this state folder. Start it with `jig daemon start`", "no-daemon");
     }
-    if (found.status === "starting") throw new RunsError("the Jig daemon is starting. Try again in a moment");
+    if (found.status === "starting") {
+        throw new RunsError("the Jig daemon is starting. Try again in a moment", "starting");
+    }
     const client = await loadClient();
     let daemon: RunsDaemon;
     try {
         daemon = await client.connectDaemon(ctx.stateDir, { timeoutMs: 2000 });
     } catch (error) {
-        throw new RunsError(messageOf(error));
+        throw new RunsError(messageOf(error), "unreachable");
     }
     const problem = client.runsProblem(daemon.hello);
-    if (problem !== undefined) throw new RunsError(problem);
+    if (problem !== undefined) throw new RunsError(problem, "old-daemon");
     if (daemon.hello.configDir !== ctx.configDir) {
         throw new RunsError(
             `the Jig daemon here serves the settings in ${daemon.hello.configDir}, not ${ctx.configDir}. Stop it (\`jig daemon stop\`) and start it with these settings`,
+            "other-settings",
         );
     }
     if (daemon.hello.cliVersion !== CLI_VERSION) {
-        warn(
-            ctx.io,
+        warnAbout(
             `warning: the Jig daemon runs jig ${daemon.hello.cliVersion}, this is jig ${CLI_VERSION}: \`jig daemon restart\` starts runs with this version (running agents keep running)`,
         );
     }
@@ -85,6 +97,16 @@ export function findRun(ctx: CliContext, given: string | undefined): RunRecord {
     if (matches.length === 0) throw new RunsError(`no run ${given} in ${path.join(ctx.stateDir, "runs")}`);
     if (matches.length > 1) throw new RunsError(`${given} names ${matches.length} runs; give more of the id`);
     return matches[0] as RunRecord;
+}
+
+/** Past this a resumed conversation is no longer in the prompt cache, and is sent again in full. */
+export const CACHE_MS = 60 * 60 * 1000;
+
+/** How many whole hours ago a run ended, when that is long enough for its conversation to be out of the cache. */
+export function coldHours(record: RunRecord, now: Date): number | undefined {
+    if (record.endedAt === undefined) return undefined;
+    const idle = now.getTime() - Date.parse(record.endedAt);
+    return idle > CACHE_MS ? Math.floor(idle / CACHE_MS) : undefined;
 }
 
 /** How a run went, in a few words: its status and why it ended. */

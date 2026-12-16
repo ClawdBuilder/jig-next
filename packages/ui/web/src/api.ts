@@ -12,6 +12,10 @@ import type {
   UiConnectionTest,
   UiRuleExplainRequest,
   UiRuleExplanation,
+  UiRun,
+  UiRunPreview,
+  UiRunRequest,
+  UiRuns,
   UiSection,
 } from "../../src/types.ts";
 
@@ -176,6 +180,43 @@ export function explainGitRule(request: UiRuleExplainRequest, signal?: AbortSign
   return postJson<UiRuleExplanation>("/api/connections/explain-git", { request }, signal);
 }
 
+/** What the server answers when a run was started, stopped or continued: the run as it stands, and something to know. */
+export interface RunAnswer {
+  run: UiRun;
+  note?: string;
+}
+
+/** The runs, newest first, and whether the page may start, stop and reply now. A 404 means this workbench has no runs. */
+export function getRuns(signal?: AbortSignal): Promise<UiRuns> {
+  return getJson<UiRuns>("/api/runs", signal);
+}
+
+/** The path of one run with its last words and errors. */
+export const runDetailPath = (id: string): string => `/api/runs/detail?id=${encodeURIComponent(id)}`;
+
+/**
+ * Checks a start and says what it would do, and gives the token that starts exactly that. Starts nothing. A refusal of the
+ * request is an answer with `problems`; a rejection is for what is wrong with it (400, 401, 404, 413, 415).
+ */
+export function previewRun(request: UiRunRequest, signal?: AbortSignal): Promise<UiRunPreview> {
+  return postJson<UiRunPreview>("/api/runs/preview", request, signal);
+}
+
+/** Starts what a review offered, by its token. Rejects with an `ApiError`: 409 (the daemon refused, or the profile changed), 410 (the review ended), 503 (no daemon), 404, 401. */
+export function startRun(token: string, signal?: AbortSignal): Promise<RunAnswer> {
+  return postJson<RunAnswer>("/api/runs/start", { token }, signal);
+}
+
+/** Stops a run that has not ended. Rejects with an `ApiError` for what the daemon refused. */
+export function stopRun(id: string, signal?: AbortSignal): Promise<RunAnswer> {
+  return postJson<RunAnswer>("/api/runs/stop", { id }, signal);
+}
+
+/** Continues a run that has ended, with `message` as what the agent is told. */
+export function replyToRun(id: string, message: string, signal?: AbortSignal): Promise<RunAnswer> {
+  return postJson<RunAnswer>("/api/runs/reply", { id, message }, signal);
+}
+
 /** The questions that wait for the person here, and how many passkeys are registered. A 404 means this host has no approvals. */
 export function getApprovals(signal?: AbortSignal): Promise<UiApprovals> {
   return getJson<UiApprovals>("/api/approvals", signal);
@@ -221,7 +262,7 @@ export function parseEvents(buffer: string): { events: [string, string][]; rest:
   return { events, rest };
 }
 
-const SECTIONS: readonly UiSection[] = ["tickets", "trace", "status", "approvals"];
+const SECTIONS: readonly UiSection[] = ["tickets", "trace", "status", "runs", "approvals"];
 
 /** The sections an `update` event names. */
 export function sectionsOf(data: string): UiSection[] {

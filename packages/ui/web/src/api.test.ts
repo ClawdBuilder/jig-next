@@ -1,5 +1,19 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { ApiError, bootTokenOf, getJson, parseEvents, postJson, sectionsOf, testConnectionById } from "./api.ts";
+import {
+    ApiError,
+    bootTokenOf,
+    getJson,
+    getRuns,
+    parseEvents,
+    postJson,
+    previewRun,
+    replyToRun,
+    runDetailPath,
+    sectionsOf,
+    startRun,
+    stopRun,
+    testConnectionById,
+} from "./api.ts";
 
 describe("the boot fragment", () => {
   test("is read only as #t= and a 32-byte token", () => {
@@ -92,4 +106,77 @@ describe("testConnectionById", () => {
     await expect(testConnectionById("logs")).resolves.toMatchObject({ ok: true, summary: "Reached the log store." });
     expect(seen).toEqual([{ path: "/api/connections/test", body: { id: "logs" } }]);
   });
+});
+
+describe("the runs client helpers", () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    const ID = "0b3f2a52-2b5e-4a55-9a43-4a9f0b7d6c11";
+    const RUN = {
+        id: ID,
+        agent: "claude-code",
+        ticket: "ORDERS-12",
+        state: "finished",
+        checkout: "/work/orders-api",
+        createdAt: "2026-03-04T05:06:07.000Z",
+        canReply: true,
+    };
+    const LIST = { runs: [RUN], more: false, checkouts: ["/work/orders-api"], control: { available: true, agent: "claude-code" }, cacheMs: 3_600_000 };
+
+    /** A fetch that records each request and answers the given JSON. */
+    function recording(body: unknown = {}) {
+        const seen: { path: string; init: RequestInit }[] = [];
+        vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+            seen.push({ path, init });
+            return new Response(JSON.stringify(body), { status: 200 });
+        });
+        return seen;
+    }
+
+    test("reads the list and builds one run's detail path", async () => {
+        const seen = recording(LIST);
+        await expect(getRuns()).resolves.toEqual(LIST);
+        expect(seen).toHaveLength(1);
+        expect(seen[0]?.path).toBe("/api/runs");
+        expect(seen[0]?.init).toMatchObject({ credentials: "omit", cache: "no-store" });
+        expect(seen[0]?.init.method).toBeUndefined();
+        expect(runDetailPath(ID)).toBe(`/api/runs/detail?id=${ID}`);
+        expect(runDetailPath("a b")).toBe("/api/runs/detail?id=a%20b");
+    });
+
+    test("posts the preview, the token, the id and the message to their routes", async () => {
+        const seen = recording({ ok: true, run: RUN });
+        const request = { ticket: "ORDERS-12", repo: "/work/orders-api", prompt: "Fix the retry." };
+        await previewRun(request);
+        await startRun("t".repeat(32));
+        await stopRun(ID);
+        await replyToRun(ID, "Carry on.");
+        expect(seen.map((one) => one.path)).toEqual([
+            "/api/runs/preview",
+            "/api/runs/start",
+            "/api/runs/stop",
+            "/api/runs/reply",
+        ]);
+        expect(seen.map((one) => JSON.parse(String(one.init.body)))).toEqual([
+            request,
+            { token: "t".repeat(32) },
+            { id: ID },
+            { id: ID, message: "Carry on." },
+        ]);
+        for (const one of seen) {
+            expect(one.init).toMatchObject({ method: "POST", credentials: "omit", cache: "no-store" });
+            expect(one.init.headers).toMatchObject({ "Content-Type": "application/json" });
+        }
+    });
+
+    test("throws the server's own line for a missing run or no runs routes", async () => {
+        for (const [status, body] of [
+            [404, '{"error":"There is no such run."}'],
+            [404, '{"error":"Not found"}'],
+            [409, '{"error":"That run has already ended."}'],
+        ] as const) {
+            vi.stubGlobal("fetch", async () => new Response(body, { status }));
+            await expect(stopRun(ID)).rejects.toMatchObject({ status, message: JSON.parse(body).error });
+        }
+    });
 });

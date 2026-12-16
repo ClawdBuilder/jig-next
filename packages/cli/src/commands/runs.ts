@@ -8,11 +8,19 @@ import type { ParsedArgs } from "../args.ts";
 import type { CliContext } from "../context.ts";
 import { UsageError } from "../errors.ts";
 import { clip, columns, say, warn, writeJson } from "../output.ts";
-import { asking, connectForRuns, findRun, sayStarted, startedWell, statusOf, untilStarted } from "../runs-client.ts";
+import {
+    asking,
+    coldHours,
+    connectForRuns,
+    findRun,
+    sayStarted,
+    startedWell,
+    statusOf,
+    untilStarted,
+} from "../runs-client.ts";
+import { resumeWork } from "../work-start.ts";
 
 const TABLE_ROWS = 50;
-/** Past this a resumed conversation is no longer in the prompt cache, and is sent again in full. */
-const CACHE_MS = 60 * 60 * 1000;
 
 const time = (value: string | undefined): string =>
     value === undefined ? "-" : value.replace("T", " ").replace(/\.\d+Z$/, "Z");
@@ -101,23 +109,21 @@ async function stop(ctx: CliContext, given: string | undefined, json: boolean): 
 
 async function resume(ctx: CliContext, args: ParsedArgs, given: string | undefined, json: boolean): Promise<number> {
     const found = findRun(ctx, given);
-    const idle = found.endedAt === undefined ? 0 : ctx.now().getTime() - Date.parse(found.endedAt);
-    if (idle > CACHE_MS) {
+    const cold = coldHours(found, ctx.now());
+    if (cold !== undefined) {
         warn(
             ctx.io,
-            `note: run ${found.runId.slice(0, 8)} ended ${Math.floor(idle / CACHE_MS)} h ago, so its conversation is no longer cached: resuming sends all of it again, which costs more`,
+            `note: run ${found.runId.slice(0, 8)} ended ${cold} h ago, so its conversation is no longer cached: resuming sends all of it again, which costs more`,
         );
     }
     const prompt = stringFlag(args, "prompt");
     const daemon = await connectForRuns(ctx);
-    const started = await asking(() =>
-        daemon.runs.resume({
-            runId: found.runId,
-            ...(prompt === undefined ? {} : { prompt }),
-            ...(booleanFlag(args, "allow-dirty") ? { allowDirty: true } : {}),
-            via: "cli",
-        }),
-    );
+    const started = await resumeWork(daemon, {
+        runId: found.runId,
+        ...(prompt === undefined ? {} : { prompt }),
+        ...(booleanFlag(args, "allow-dirty") ? { allowDirty: true } : {}),
+        via: "cli",
+    });
     const record = await untilStarted(daemon, started);
     if (json) writeJson(ctx.io, { schema: 1, run: record });
     else sayStarted(ctx, record);

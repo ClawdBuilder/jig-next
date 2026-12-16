@@ -437,10 +437,10 @@ describe("the API", () => {
         assert.equal((await ask(port, { path: "/../package.json" })).status, 404);
         const token = await session(port, server.url);
         assert.equal((await ask(port, { path: "/api/nope", headers: bearer(token) })).status, 404);
-        assert.match(
-            (await ask(port, { path: "/api/meta", headers: bearer(token) })).json().version,
-            /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/,
-        );
+        const meta = (await ask(port, { path: "/api/meta", headers: bearer(token) })).json();
+        assert.match(meta.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
+        assert.equal(meta.runs, false, "a source with no runs says so");
+        assert.deepEqual(meta.connections, { edit: false, testDraft: false, explain: false });
     });
 
     test("checks a ticket file's key and name before the source sees them", async () => {

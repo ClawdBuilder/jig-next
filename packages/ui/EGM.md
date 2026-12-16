@@ -8,8 +8,9 @@ except a ticket's `.md` and `.txt` files, through the confined reader. It change
 `approvals`, it relays a person's answer to a question a gateway has asked (a passkey assertion for the gateway to
 verify) by writing one file into a folder the gateway reads. It also passes on a person's request to test a saved
 connection to the source, which reads one small thing from the outside system (it changes nothing there) and reports
-what it found. The CLI's `jig ui` is its one host today, and `jig serve` the other. Parent:
-[root](../../EGM.md).
+what it found. It also passes on a person's request to start, stop or continue a run to the source's
+`UiRunsController`, which asks the Jig daemon; the daemon owns the agents and the run files. The CLI's `jig ui` is
+its one host today, and `jig serve` the other. Parent: [root](../../EGM.md).
 
 ## Interface
 
@@ -23,13 +24,18 @@ what it found. The CLI's `jig ui` is its one host today, and `jig serve` the oth
   from 0 to 65535, else a `RangeError`), `now`, and `approvals?: { stateDir }` (without it the two approval routes
   answer 404 and nothing is written).
 - **`UiSource`** (`types.ts`): `overview()`, `tickets()`, `ticketFile(key, name)`, `trace(query)`,
-  `status({ refresh })`, `revision()`, and the optional `testConnection?(id)` (tests one saved connection by the id of its
+  `status({ refresh })`, `revision()`, the optional `runs?: UiRunsController` (the runs list and detail read the
+  daemon's files; stop, reply, preview and start ask the daemon; its shapes are in `runs-types.ts`), the optional
+  `testConnection?(id)` (tests one saved connection by the id of its
   card and gives a `UiConnectionTest`: `ok`, `summary`, `detail?`, `environment?`, `ms?`, `at`; it never rejects for what the
   connection does), and, to change connections, `connectionForm?(query)`, `previewConnection?(draft)`, `saveConnection?(token)`
   and `testConnectionDraft?(draft)` (the draft, form, review and save types are `UiConnection*` in `types.ts`: plain data, so
   the CLI imports them as types only); each may return a promise. `revision()` gives a fingerprint per section
-  (`tickets`, `trace`, `status`). The payload types (`UiOverview`, `UiTickets`, `UiTicket`, `UiTicketFile`,
-  `UiTraceQuery`, `UiTrace`, `UiStatus`, `UiUpstream`, `UiPinState`, …) are plain JSON; the page imports them. `UiStatus.connections` (`UiConnections`:
+  (`tickets`, `trace`, `status`, and optionally `runs` for a source with runs). The payload types (`UiOverview`, `UiTickets`, `UiTicket`, `UiTicketFile`,
+  `UiTraceQuery`, `UiTrace`, `UiStatus`, `UiUpstream`, `UiPinState`, …) are plain JSON; the page imports them. The runs
+  types live in `runs-types.ts` (re-exported by name from `types.ts` and `index.ts`): `UiRunState`, `UiRun`, `UiRunDetail`,
+  `UiRuns`, `UiRunsControl`, `UiRunsController`, `UiRunRequest`, `UiRunPlan`, `UiRunPreview` and `UiRunResult`.
+  `UiStatus.connections` (`UiConnections`:
   sections of rows of `UiSettingValue`, each with its origin and, for a secret reference, a `UiSecretState` found by
   looking, never by resolving, and `environments`, the defined `UiEnvironment`s with their kind and whether results are
   masked, which an older CLI does not send) is optional, so a CLI older than the page still works and the page says to update. A
@@ -51,11 +57,20 @@ no `testConnection`, 409 while another test runs, 413, 415, 500), and, when the 
 `POST /api/connections/test-draft` and `POST /api/connections/explain-git` (a git rule said in words while it is typed; the
 source's `explainGitRule`; reads and writes nothing; 404 when the source has none) (`connections-api.ts`, one class,
 `ConnectionsApi`, for all six connection routes; `git` is a kind the form routes accept, with no secrets and no test).
-`GET /api/meta` also says which of them exist (`connections: { edit, testDraft, explain }`).
+When the source has `runs`, `runs-api.ts` (`RunsApi`) adds `GET /api/runs`, `GET /api/runs/detail?id=`, and
+`POST /api/runs/preview`, `/api/runs/start`, `/api/runs/stop` and `/api/runs/reply`: the GETs read and change nothing;
+preview checks a start and answers a `UiRunPreview` with a plan and a single-use token (it starts nothing), start takes
+only `{ token }`, stop takes only `{ id }`, reply takes `{ id, message }`, and a refusal is `{ error }` with the status
+the controller chose. The routes answer 404 when the source has no runs. Every POST goes through `guard.ts` in order:
+the exact Origin, a bearer session, the source having the method, a JSON content type, then a body of the route's limit
+(1 KiB for start or stop, 256 KiB for preview or reply). `GET /api/meta` also says which of them exist
+(`connections: { edit, testDraft, explain }`, `runs: boolean`).
 
-The rest: `auth.ts` (boot and session tokens), `events.ts` (the poll-driven stream, with an "approvals" section polled
-about once a second), `http.ts` (headers, JSON, static files), **`approvals.ts`** (`Approvals`: `claim(origin)`,
-`release()`, `list()`, `revision()`, `answer(body)`; `checkAnswer`). The page is in [web/](web/EGM.md).
+The rest: `auth.ts` (boot and session tokens), `guard.ts` (the shared order of exact Origin, bearer, available method,
+JSON content type and limited body for POSTs), `events.ts` (the poll-driven stream, with an "approvals" section polled
+about once a second and a `runs` section from the source's revision), `http.ts` (headers, JSON, static files),
+**`approvals.ts`** (`Approvals`: `claim(origin)`, `release()`, `list()`, `revision()`, `answer(body)`; `checkAnswer`).
+The page is in [web/](web/EGM.md).
 
 ### The approvals channel
 
@@ -79,12 +94,21 @@ size capped. The folders must be plain (not links) and private.
   question types) and `@clawdbuilder/jig-policy` (`createPrivateFile`, `replacePrivateFile`, for the two files it
   writes). Never the gateway, the runtime, the CLI, a connector, MCP or Pi. **No runtime npm
   dependency**: React, Tailwind and `marked` are `web/`'s devDependencies, bundled into the committed `web/dist`.
-- **Writes only an approval answer, and what the source's `saveConnection` writes.** No route runs a program, loads a
-  connector or opens a file here: the test routes only call the source's `testConnection` and `testConnectionDraft`, and the
-  save route only gives the source a token. The only non-GET routes are `POST /api/session`, `POST /api/approvals/answer` and
-  `POST /api/connections/{test,preview,save,test-draft}`; any other method on a POST path is `405` with `Allow: POST`, and on every
-  other path `405` with `Allow: GET`, a CORS preflight included. No response sets a cookie or an `Access-Control-*`
-  header.
+- **Writes only an approval answer, what the source's `saveConnection` writes, and what the source's `runs` controller asks
+  the daemon to change.** No route runs a program, loads a connector or opens a file here: the test routes only call the
+  source's `testConnection` and `testConnectionDraft`, the save route only gives the source a token, and the runs routes
+  only call the source's controller (which asks the daemon; the workbench itself writes no run file). The only non-GET
+  routes are `POST /api/session`, `POST /api/approvals/answer`, `POST /api/connections/{test,preview,save,test-draft,explain-git}`
+  and, when the source has runs, `POST /api/runs/{preview,start,stop,reply}`; any other method on a POST path is `405` with
+  `Allow: POST`, and on every other path `405` with `Allow: GET`, a CORS preflight included. No response sets a cookie or an
+  `Access-Control-*` header.
+- **Starting an agent takes a review and its token.** `POST /api/runs/preview` checks the request's shape (ticket key,
+  folder starting with `/` or `~/`, a non-blank message of at most 32 KiB, no unknown fields) and passes it to the
+  controller, which checks the folder and profile and gives a plan plus a token bound to exactly that ticket, checkout,
+  message and profile for five minutes, at most eight pending. `POST /api/runs/start` carries only `{ token }` and checks
+  its shape (one non-empty string of at most 200 characters); the controller spends it on first use, rechecks the profile,
+  and asks the daemon. A refusal is the controller's `{ ok: false, status, message }`, answered as that status with
+  `{ error }`; a controller that throws is a generic 500 that says nothing from below.
 - **The test route** needs, in this order: the exact page Origin (403), the bearer (401), a source with `testConnection`
   (404), a JSON content type (415), a body of at most 1 KiB (413), a body that is `{ id }` with an id of the shape a
   card has, `/^[a-z][a-z0-9-]{0,31}(:[A-Za-z0-9_.-]{1,64})?$/` (400), and no other test running (409). The source is
@@ -110,8 +134,9 @@ size capped. The folders must be plain (not links) and private.
   `connect-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'none'`), `nosniff`,
   `no-referrer`, `no-store`, `X-Frame-Options: DENY`.
 - **The poll runs only while a page listens.** The first stream starts a `setInterval` (unref'd) that reads
-  `revision()`, and, with approvals, a second one (about a second) that reads `Approvals.revision()`; the last stream to
-  close stops both, and `close()` ends every stream. No `fs.watch`.
+  `revision()`, and, with approvals, a second one (about a second) that reads `Approvals.revision()`; a change in a
+  source's `runs` fingerprint (stamped from the run records, summaries, daemon state and socket) sends an `update` naming
+  `runs`. The last stream to close stops both, and `close()` ends every stream. No `fs.watch`.
 - **The confined reader** opens with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK`, `lstat`s each folder on the way, and needs
   `fstat`: a regular file, `nlink === 1`, at most 512 KiB, valid UTF-8; and `realpath` inside the real ticket folder
   with the same device and inode as the opened file. The server checks the key and name before the source sees them.

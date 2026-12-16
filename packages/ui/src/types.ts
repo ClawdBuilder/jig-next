@@ -9,15 +9,32 @@ import type {
     WorkbenchChoice,
     WorkbenchQuestion,
 } from "@clawdbuilder/jig-protocol";
+import type { UiRunsController } from "./runs-types.ts";
+
+export type {
+    UiRun,
+    UiRunDetail,
+    UiRunPlan,
+    UiRunPreview,
+    UiRunRequest,
+    UiRunResult,
+    UiRuns,
+    UiRunsControl,
+    UiRunsController,
+    UiRunState,
+} from "./runs-types.ts";
 
 /** The parts of the page that a change can touch, each with its own fingerprint. */
-export type UiSection = "tickets" | "trace" | "status" | "approvals";
+export type UiSection = "tickets" | "trace" | "status" | "runs" | "approvals";
 
 /** The sections a `UiSource` fingerprints. The approvals are not one: the server reads those itself. */
 export type UiSourceSection = Exclude<UiSection, "approvals">;
 
-/** A cheap fingerprint of each section: when one changes, the page reloads that section. */
-export type UiRevision = Readonly<Record<UiSourceSection, string>>;
+/**
+ * A cheap fingerprint of each section: when one changes, the page reloads that section. `runs` is left out by a source that
+ * has no runs.
+ */
+export type UiRevision = Readonly<Record<Exclude<UiSourceSection, "runs">, string>> & { readonly runs?: string };
 
 export interface UiOverview {
     /** The time the overview was made, ISO 8601. */
@@ -409,6 +426,11 @@ export interface UiSource {
      * form still works and shows no examples (the route answers 404).
      */
     explainGitRule?(request: unknown): UiRuleExplanation | Promise<UiRuleExplanation>;
+    /**
+     * The agents the Jig daemon started, and what the page may do about them (see `UiRunsController`). Left out, the runs
+     * routes answer 404 and the page shows no Runs view.
+     */
+    runs?: UiRunsController;
 }
 
 /** The connectors the page has forms for. `git` is the git section: its rules, protected branches and accounts. */

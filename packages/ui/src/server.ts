@@ -4,14 +4,16 @@
 // Who may use it. Any local program, the agent's shell included, can send it requests, so a request is served only with:
 //   - the exact Host `localhost:<port>`, so a page on another name cannot reach it by DNS rebinding;
 //   - for `/api/*`, a session token in `Authorization: Bearer` (see auth.ts for how the page gets one);
-//   - for every route that is not a GET (`POST /api/session`, `POST /api/approvals/answer` and the connection routes in
-//     connections-api.ts), the exact Origin `http://localhost:<port>` and a JSON body, and, but for the first, a session.
+//   - for every route that is not a GET (`POST /api/session`, `POST /api/approvals/answer`, the connection routes in
+//     connections-api.ts and the run routes in runs-api.ts), the exact Origin `http://localhost:<port>` and a JSON body,
+//     and, but for the first, a session.
 // Every other method is 405, a cross-origin preflight included, and no response carries an `Access-Control-*` header.
 // What the page can write: the person's answer to an approval question (approvals.ts), where a yes carries a passkey
 // assertion that the asking gateway verifies, so this server only passes it on; and changes to the person's own
 // connections, which the source applies and records (see connections-api.ts, and
-// docs/designs/connections-in-the-workbench.md for what keeps that safe). For the rest the page shows what the source
-// reads, and offers commands for the person to run.
+// docs/designs/connections-in-the-workbench.md for what keeps that safe); and the person's requests to start, stop and
+// continue the agents the Jig daemon runs, which the source hands to the daemon (runs-api.ts, where starting needs a review
+// first). For the rest the page shows what the source reads, and offers commands for the person to run.
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -22,6 +24,7 @@ import { DEFAULT_POLL_MS, EventHub } from "./events.ts";
 import { isTicketFileName, isTicketKey, UiFileError } from "./files.ts";
 import { defaultWebRoot, HttpError, MAX_ANSWER_BODY_BYTES, readJson, send, sendJson, serveStatic } from "./http.ts";
 import { openBrowserUrl } from "./opener.ts";
+import { RUN_PATH, RunsApi, RUNS_PATH } from "./runs-api.ts";
 import type { UiOptions, UiRecordKind, UiServer, UiSource, UiTraceQuery } from "./types.ts";
 import { UI_VERSION } from "./version.ts";
 
@@ -90,6 +93,7 @@ class Workbench {
     private readonly requestedPort: number;
     private readonly now: () => number;
     private readonly connections: ConnectionsApi;
+    private readonly runs: RunsApi;
     public port = 0;
 
     public constructor(options: UiOptions) {
@@ -106,6 +110,7 @@ class Workbench {
                       ...(options.now === undefined ? {} : { now: options.now }),
                   });
         this.connections = new ConnectionsApi(options.source, this.tokens, () => this.origin);
+        this.runs = new RunsApi(options.source, this.tokens, () => this.origin);
         this.hub = new EventHub(
             options.source,
             options.pollMs ?? DEFAULT_POLL_MS,
@@ -175,7 +180,9 @@ class Workbench {
         if (method === "POST" && this.connections.handles(url.pathname)) {
             return this.connections.post(req, res, url.pathname);
         }
-        const postOnly = url.pathname === ANSWER_PATH || this.connections.handles(url.pathname);
+        if (method === "POST" && this.runs.handles(url.pathname)) return this.runs.post(req, res, url.pathname);
+        const postOnly =
+            url.pathname === ANSWER_PATH || this.connections.handles(url.pathname) || this.runs.handles(url.pathname);
         if (method !== "GET" || postOnly) {
             return send(res, 405, "Method Not Allowed", { Allow: postOnly ? "POST" : "GET" });
         }
@@ -225,7 +232,15 @@ class Workbench {
             case "/api/events":
                 return this.hub.add(res);
             case "/api/meta":
-                return sendJson(res, 200, { version: UI_VERSION, connections: this.connections.capabilities() });
+                return sendJson(res, 200, {
+                    version: UI_VERSION,
+                    connections: this.connections.capabilities(),
+                    runs: this.runs.available(),
+                });
+            case RUNS_PATH:
+                return this.runs.list(res);
+            case RUN_PATH:
+                return this.runs.detail(res, params);
             case FORM_PATH:
                 return this.connections.form(res, params);
             case "/api/overview":

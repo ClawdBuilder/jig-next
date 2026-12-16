@@ -3,9 +3,10 @@
 // the window title agree on them.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkbenchQuestion } from "@clawdbuilder/jig-protocol";
-import type { UiConnectionSaved, UiOverview, UiSection, UiStatus, UiTickets } from "../../src/types.ts";
+import type { UiConnectionSaved, UiOverview, UiRuns, UiSection, UiStatus, UiTickets } from "../../src/types.ts";
 import { useAnswers, useApprovals } from "./approvals.ts";
 import { getJson, listen, startSession } from "./api.ts";
+import type { RunAnswer } from "./api.ts";
 import { useConnectionTests } from "./connection-tests.ts";
 import type { ConnectionCapabilities, StreamState } from "./api.ts";
 import { ActivityView } from "./components/ActivityView.tsx";
@@ -15,6 +16,8 @@ import { ConnectionPage } from "./components/ConnectionPage.tsx";
 import { ConnectionsView } from "./components/ConnectionsView.tsx";
 import { InboxView } from "./components/InboxView.tsx";
 import { PluginsView } from "./components/PluginsView.tsx";
+import { RunDetailView } from "./components/RunDetail.tsx";
+import { RunsView } from "./components/RunsView.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { StatusBar } from "./components/StatusBar.tsx";
 import { TicketView } from "./components/TicketView.tsx";
@@ -22,6 +25,7 @@ import { UsageView } from "./components/UsageView.tsx";
 import { Empty, ErrorNote, Loading } from "./components/ui.tsx";
 import { useJson } from "./hooks.ts";
 import { announcementOf, inboxOf, newQuestions, pageTitle, questionsInside, waitingQuestions } from "./model.ts";
+import { goingCount, startedWords } from "./runs.ts";
 import { useChanged } from "./seen.ts";
 import { applyTheme, storedTheme } from "./theme.ts";
 import type { ThemeChoice } from "./theme.ts";
@@ -46,10 +50,16 @@ function useAnnouncement(waiting: readonly WorkbenchQuestion[]): string {
 function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
   const [view, setView] = useState<View>(storedView);
   const [stream, setStream] = useState<StreamState>("connecting");
-  const [revisions, setRevisions] = useState<Revisions>({ tickets: 0, trace: 0, status: 0, approvals: 0 });
+  const [revisions, setRevisions] = useState<Revisions>({ tickets: 0, trace: 0, status: 0, runs: 0, approvals: 0 });
   const [theme, setTheme] = useState<ThemeChoice>(storedTheme);
   const [version, setVersion] = useState<string | undefined>();
   const [lookAgain, setLookAgain] = useState(0);
+  // Whether this workbench has runs at all (the host gave it a way to look at them); `/api/meta` says.
+  const [hasRuns, setHasRuns] = useState(false);
+  // Read the runs again after a stop here, whatever the live stream says.
+  const [runsAgain, setRunsAgain] = useState(0);
+  // What the last start or reply said, at the top of the Runs pages until it is dismissed.
+  const [runNotice, setRunNotice] = useState<string | undefined>();
   // What this workbench can do with connections besides showing them; `/api/meta` says, and nothing is offered before it has.
   const [capabilities, setCapabilities] = useState<ConnectionCapabilities>({ edit: false, testDraft: false, explain: false });
   // The last save of a connection, said at the top of the Connections pages until it is dismissed.
@@ -57,6 +67,7 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
   const overview = useJson<UiOverview>("/api/overview", revisions.tickets + revisions.trace + revisions.status);
   const tickets = useJson<UiTickets>("/api/tickets", revisions.tickets);
   // Looking again asks the source to look at what is slow to find, such as the agents.
+  const runs = useJson<UiRuns>(hasRuns ? "/api/runs" : null, revisions.runs + runsAgain);
   const status = useJson<UiStatus>(lookAgain === 0 ? "/api/status" : `/api/status?refresh=1&n=${lookAgain}`, revisions.status);
 
   useEffect(() => {
@@ -68,9 +79,10 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
         return next;
       });
     void listen(bump, setStream, controller.signal);
-    getJson<{ version: string; connections?: Partial<ConnectionCapabilities> }>("/api/meta", controller.signal).then(
+    getJson<{ version: string; connections?: Partial<ConnectionCapabilities>; runs?: boolean }>("/api/meta", controller.signal).then(
       (meta) => {
         setVersion(meta.version);
+        setHasRuns(meta.runs === true);
         setCapabilities({
           edit: meta.connections?.edit === true,
           testDraft: meta.connections?.testDraft === true,
@@ -90,6 +102,7 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
     setView(next);
     storeView(next);
     if (next.kind !== "connections" && next.kind !== "connection") setSaved(undefined);
+    if (next.kind !== "runs" && next.kind !== "run") setRunNotice(undefined);
     document.querySelector<HTMLElement>("#main")?.scrollTo?.({ top: 0 });
   }, []);
 
@@ -123,6 +136,15 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
     document.title = pageTitle(waiting.length);
   }, [waiting.length]);
 
+  // A start or a reply made a run: say so on its page, and read the runs again.
+  const runStarted = useCallback(
+    (answer: RunAnswer, verb: "started" | "continued") => {
+      setRunNotice(startedWords(answer, verb));
+      setRunsAgain((n) => n + 1);
+      go({ kind: "run", id: answer.run.id });
+    },
+    [go],
+  );
   const list = tickets.data?.tickets;
   const ticket = view.kind === "ticket" ? (list?.find((one) => one.key === view.key) ?? list?.[0]) : undefined;
   const changed = useChanged(list, ticket?.key);
@@ -151,6 +173,8 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
           changed={changed}
           inboxCount={inbox.length + waiting.length}
           errorCount={errorCount}
+          {...(hasRuns ? { runsGoing: goingCount(runs.data?.runs) } : {})}
+          onOpenRuns={hasRuns ? () => go({ kind: "runs" }) : undefined}
         />
         <main className="main" id="main" tabIndex={-1}>
           {holdsProblem === undefined ? null : (
@@ -197,6 +221,34 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
               edit={editing}
             />
           ) : null}
+          {view.kind === "runs" ? (
+            <RunsView
+              runs={runs}
+              starting={view.starting === true}
+              ticket={view.ticket}
+              notice={runNotice}
+              onDismiss={() => setRunNotice(undefined)}
+              onStart={() => go({ kind: "runs", starting: true })}
+              onCancel={() => go({ kind: "runs" })}
+              onStarted={(answer) => runStarted(answer, "started")}
+              onOpenRun={(id) => go({ kind: "run", id })}
+            />
+          ) : null}
+          {view.kind === "run" ? (
+            <RunDetailView
+              key={view.id}
+              id={view.id}
+              runs={runs}
+              revision={revisions.runs + runsAgain}
+              notice={runNotice}
+              onDismiss={() => setRunNotice(undefined)}
+              onBack={() => go({ kind: "runs" })}
+              onOpenRun={(id) => go({ kind: "run", id })}
+              onOpenTicket={(key) => go({ kind: "ticket", key })}
+              onChanged={() => setRunsAgain((n) => n + 1)}
+              onContinued={(answer) => runStarted(answer, "continued")}
+            />
+          ) : null}
           {view.kind === "plugins" ? (
             <PluginsView
               status={status}
@@ -213,6 +265,9 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
                 revision={revisions.tickets}
                 waiting={waitingHere}
                 jiraSite={tickets.data?.jiraSite}
+                runs={hasRuns ? runs.data : undefined}
+                onOpenRun={(id) => go({ kind: "run", id })}
+                onStartRun={(key) => go({ kind: "runs", starting: true, ticket: key })}
               />
             ) : tickets.data === undefined ? (
               tickets.error === undefined ? (
