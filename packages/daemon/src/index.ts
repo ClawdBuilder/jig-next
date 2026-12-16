@@ -1,8 +1,17 @@
 // `@clawdbuilder/jig-daemon`: the daemon behind `jig serve`. The CLI loads this with `import()` in `serve` and `daemon`
 // only. `./client` talks to a running daemon; `./files` reads its files without a socket, for the light commands, and
-// `./runs-files` reads its run records the same way.
-export { DEFAULT_RUN_SETTINGS, DEFAULT_SPILL_DAYS, isPort, parseDaemonSection, runSettingsOf } from "./config.ts";
-export type { DaemonSettings, RunSettings } from "./config.ts";
+// `./runs-files` and `./watches-files` read its run records and its watches the same way. `./watch-client` is what a gateway
+// hands its runtime to start watches with.
+export {
+    DEFAULT_RUN_SETTINGS,
+    DEFAULT_SPILL_DAYS,
+    DEFAULT_WATCH_SETTINGS,
+    isPort,
+    parseDaemonSection,
+    runSettingsOf,
+    watchSettingsOf,
+} from "./config.ts";
+export type { DaemonSettings, RunSettings, WatchSettings } from "./config.ts";
 export { scrubDaemonEnv, daemonSearchPath } from "./env.ts";
 export {
     DAEMON_DIR,
@@ -23,6 +32,7 @@ export {
     cleanupPresence,
     cleanupRunStreams,
     cleanupSpillFiles,
+    cleanupWatches,
     runMaintenance,
     SPILL_DIRS,
 } from "./maintenance.ts";
@@ -47,6 +57,10 @@ export {
 export type { RunStreamFiles } from "./runs-files.ts";
 export { DaemonStartError, startDaemon } from "./serve.ts";
 export type { DaemonStartErrorCode, RunningDaemon, StartDaemonOptions, StopReason, UiModule } from "./serve.ts";
+export { buildWatchEnv } from "./watch-child.ts";
+export type { WatchChildTuning } from "./watch-child.ts";
+export type { WatchRefusalCode } from "./watch-refusal.ts";
+export type { WatchRunnerTuning } from "./watch-runner.ts";
 export type {
     HelloReply,
     MaintenanceReport,
@@ -56,4 +70,7 @@ export type {
     RunResumeParams,
     RunStartParams,
     StatusReply,
+    WatchChangeReply,
+    WatchesStatus,
+    WatchStartParams,
 } from "./wire.ts";

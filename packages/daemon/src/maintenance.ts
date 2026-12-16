@@ -1,14 +1,17 @@
 // The daemon's tidy-up, once at start and then every hour: spill files past their days, approval questions and answers
-// no one will read again, a workbench presence note whose process is gone, and what ended runs wrote, past their days. Records are kept unless a person turned
+// no one will read again, a workbench presence note whose process is gone, and, past their days, what ended runs wrote and
+// the watches that ended. Records are kept unless a person turned
 // their cleanup on with `daemon.maintenance.recordDays`: a ticket's records may be its only history for months.
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import { cleanupRecords, removeIfEmpty, removeOldFiles } from "@clawdbuilder/jig-policy";
 import { isRunId, WORKBENCH_APPROVALS } from "@clawdbuilder/jig-protocol";
-import { runSettingsOf } from "./config.ts";
+import { runSettingsOf, watchSettingsOf } from "./config.ts";
 import type { DaemonSettings } from "./config.ts";
 import { pidAlive } from "./files.ts";
 import { RUN_STREAMS_DIR } from "./runs-files.ts";
+import { removeWatch } from "./watch-store.ts";
+import { readWatchRecord, watchFiles, watchIds } from "./watches-files.ts";
 import type { MaintenanceReport } from "./wire.ts";
 
 /** The spill folders, each `<folder>/<session>/<file>`: the runtime's (`packages/runtime/src/cap.ts`) and Jig for Pi's
@@ -21,6 +24,8 @@ const ORPHAN_GRACE_MS = 60 * 1000;
 /** How long an answer without its question stays: the gateway reads it, then takes both away. */
 const ANSWER_GRACE_MS = 10 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
+/** The most watches kept that have ended, whatever their age. */
+const MAX_ENDED_WATCHES = 1000;
 
 export interface MaintenanceOptions {
     stateDir: string;
@@ -31,6 +36,36 @@ export interface MaintenanceOptions {
     ownPid?: number;
     /** The runs that have not ended: their output is never removed. */
     activeRuns?: () => ReadonlySet<string>;
+    /** The watches that have not ended, as their keeper knows them: never removed. */
+    activeWatches?: () => ReadonlySet<string>;
+}
+
+/** When a watch ended, or when the folder of one that was never finished was made; undefined for one to leave alone. */
+function watchEndedMs(stateDir: string, id: string): number | undefined {
+    const record = readWatchRecord(stateDir, id);
+    if (record !== undefined) return record.endedAt === undefined ? undefined : Date.parse(record.endedAt);
+    const files = watchFiles(stateDir, id);
+    try {
+        const stat = lstatSync(files.dir);
+        // A link, or a watch this version cannot read, is someone else's.
+        if (!stat.isDirectory() || readdirSync(files.dir).includes("watch.json")) return undefined;
+        return stat.mtimeMs;
+    } catch {
+        return undefined;
+    }
+}
+
+/** Deletes the watches that ended more than `days` ago, and the oldest past `MAX_ENDED_WATCHES`. An open or a paused one
+ *  is never deleted. */
+export function cleanupWatches(stateDir: string, days: number, now: number, active: ReadonlySet<string>): number {
+    const ended = watchIds(stateDir)
+        .filter((id) => !active.has(id))
+        .map((id) => ({ id, ms: watchEndedMs(stateDir, id) }))
+        .filter((one): one is { id: string; ms: number } => one.ms !== undefined)
+        .sort((a, b) => b.ms - a.ms);
+    const gone = ended.filter(({ ms }, index) => index >= MAX_ENDED_WATCHES || now - ms > days * HOUR_MS * 24);
+    for (const { id } of gone) removeWatch(stateDir, id);
+    return gone.length;
 }
 
 /** Deletes the files in `run-streams` of runs that are not going and were last written more than `days` ago. Only
@@ -226,6 +261,14 @@ export function runMaintenance(options: MaintenanceOptions): MaintenanceReport {
             options.activeRuns?.() ?? new Set(),
         ),
     );
+    const watches = step("watches", 0, () =>
+        cleanupWatches(
+            options.stateDir,
+            watchSettingsOf(options.settings).retentionDays,
+            now.getTime(),
+            options.activeWatches?.() ?? new Set(),
+        ),
+    );
     const recordDays = options.settings.maintenance.recordDays;
     const report: MaintenanceReport = {
         at: now.toISOString(),
@@ -234,6 +277,7 @@ export function runMaintenance(options: MaintenanceOptions): MaintenanceReport {
         answers: approvals.answers,
         presence,
         streams,
+        watches,
         problems,
     };
     if (recordDays !== undefined) {

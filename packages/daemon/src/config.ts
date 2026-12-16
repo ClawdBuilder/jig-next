@@ -1,5 +1,5 @@
-// The `daemon` section of `jig.json`: the workbench's port, how long the state folder keeps what the daemon tidies, and
-// how many agents it runs at once.
+// The `daemon` section of `jig.json`: the workbench's port, how long the state folder keeps what the daemon tidies, how
+// many agents it runs at once, and how many watches it polls.
 // Pure: no file, no network. Records are kept until a person says otherwise: a ticket can take months to reach
 // production, and the records are its only history so far.
 
@@ -14,6 +14,19 @@ export interface DaemonSettings {
     };
     /** The agents the daemon starts. Undefined: `DEFAULT_RUN_SETTINGS`. */
     runs?: RunSettings;
+    /** The watches the daemon polls. Undefined: `DEFAULT_WATCH_SETTINGS`. */
+    watches?: WatchSettings;
+}
+
+export interface WatchSettings {
+    /** How many watches may be kept that have not ended, the paused ones included. */
+    maxActive: number;
+    /** How many of those may belong to one ticket, or to one session that has no ticket. */
+    maxPerTicket: number;
+    /** How many are polled at the same moment. */
+    maxConcurrentPolls: number;
+    /** A watch that ended is deleted after this many days. */
+    retentionDays: number;
 }
 
 export interface RunSettings {
@@ -31,12 +44,26 @@ export const DEFAULT_RUN_SETTINGS: Readonly<RunSettings> = Object.freeze({
     streamCapMiB: 512,
     streamDays: 14,
 });
+export const DEFAULT_WATCH_SETTINGS: Readonly<WatchSettings> = Object.freeze({
+    maxActive: 16,
+    maxPerTicket: 8,
+    maxConcurrentPolls: 4,
+    retentionDays: 14,
+});
 const MAX_CONCURRENT = 8;
+const MAX_WATCHES = 64;
+/** Fewer than the requests the program that polls takes at once. */
+const MAX_POLLS = 8;
 const MAX_STREAM_MIB = 4096;
 
 /** The run settings of a parsed section, with the defaults when it has none. */
 export function runSettingsOf(settings: DaemonSettings): RunSettings {
     return settings.runs ?? { ...DEFAULT_RUN_SETTINGS };
+}
+
+/** The same for the watches. */
+export function watchSettingsOf(settings: DaemonSettings): WatchSettings {
+    return settings.watches ?? { ...DEFAULT_WATCH_SETTINGS };
 }
 const MAX_DAYS = 3650;
 
@@ -75,6 +102,23 @@ function parseRuns(raw: unknown, problems: string[]): RunSettings {
     return runs;
 }
 
+function parseWatches(raw: unknown, problems: string[]): WatchSettings {
+    const watches = { ...DEFAULT_WATCH_SETTINGS };
+    if (!isRecord(raw)) {
+        problems.push("daemon.watches must be an object");
+        return watches;
+    }
+    unknownKeys(raw, Object.keys(DEFAULT_WATCH_SETTINGS), "daemon.watches", problems);
+    const count = (name: "maxActive" | "maxPerTicket" | "maxConcurrentPolls", max: number): void => {
+        watches[name] = whole(raw[name], `watches.${name}`, 1, max, "", problems) ?? watches[name];
+    };
+    count("maxActive", MAX_WATCHES);
+    count("maxPerTicket", MAX_WATCHES);
+    count("maxConcurrentPolls", MAX_POLLS);
+    watches.retentionDays = days(raw.retentionDays, "watches.retentionDays", problems) ?? watches.retentionDays;
+    return watches;
+}
+
 function unknownKeys(value: Record<string, unknown>, known: readonly string[], path: string, problems: string[]): void {
     for (const key of Object.keys(value)) {
         if (!known.includes(key))
@@ -89,8 +133,9 @@ export function parseDaemonSection(raw: unknown): { settings: DaemonSettings; pr
     const settings: DaemonSettings = { maintenance: { spillDays: DEFAULT_SPILL_DAYS } };
     if (raw === undefined || raw === null) return { settings, problems };
     if (!isRecord(raw)) return { settings, problems: ["daemon must be an object"] };
-    unknownKeys(raw, ["port", "maintenance", "runs"], "daemon", problems);
+    unknownKeys(raw, ["port", "maintenance", "runs", "watches"], "daemon", problems);
     if (raw.runs !== undefined) settings.runs = parseRuns(raw.runs, problems);
+    if (raw.watches !== undefined) settings.watches = parseWatches(raw.watches, problems);
     if (raw.port !== undefined) {
         if (isPort(raw.port)) {
             if (raw.port !== 0) settings.port = raw.port;

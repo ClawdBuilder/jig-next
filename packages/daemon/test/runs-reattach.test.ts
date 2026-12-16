@@ -161,11 +161,11 @@ describe("a daemon that goes away", () => {
 });
 
 describe("the protocol", () => {
-    test("hello says protocol 2 and names the runs methods; an older daemon is told to restart", async () => {
+    test("hello says protocol 3 and names the runs methods; an older daemon is told to restart", async () => {
         const state = stateFolder();
         const { client } = await runsDaemon(state);
         assert.equal(client.hello.protocol, DAEMON_PROTOCOL);
-        assert.equal(DAEMON_PROTOCOL, 2);
+        assert.equal(DAEMON_PROTOCOL, 3);
         assert.ok(client.hello.methods?.includes("runs.start"));
         assert.equal(runsProblem(client.hello), undefined);
         const { methods: _methods, ...old } = { ...client.hello, protocol: 1, cliVersion: "0.1.0" };

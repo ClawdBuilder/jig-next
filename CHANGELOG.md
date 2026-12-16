@@ -4,6 +4,17 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
+### Watches: the daemon waits so that your agent does not
+
+- The daemon keeps watches and polls each one until it ends, is stopped or gives up: at most 16 that have not ended
+  (`daemon.watches.maxActive`), 8 for one ticket (`maxPerTicket`), 4 polled at once (`maxConcurrentPolls`). One that ended is
+  kept 14 days (`retentionDays`). They go on after a restart of the daemon.
+- The connectors that poll run in a program of their own, `jig-gateway --watch`, never in the daemon. Every poll is judged by
+  your rules as a read of an agent with no one to ask, and what it finds is redacted and masked before it is kept.
+- A watch whose polls fail three times in a row is paused, and at once when a rule refuses the poll or the secret store is
+  locked. No passphrase window ever opens from the background.
+- The control protocol is version 3: run `jig daemon restart` after the update.
+
 ### Usage: what your agents cost
 
 - `jig usage` adds up a UTC month (this one by default) per model, agent, session, day or ticket (`--month YYYY-MM`,

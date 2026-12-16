@@ -28,7 +28,8 @@ One entry point, `src/index.ts`, which names every export:
   that environment by that tool. A kind cannot name an action or an effect: the runtime fixes `watch` and `read`. `StartWatch` is
   what a plugin asks for; `WatchStartRequest` adds the `WatchLabels` (session, ticket, run, agent) the runtime sets, and has no
   origin. `WatchInfo` is what is told about a watch, `WatchRecord` (version 1) the file it is kept in, `WatchEvent` one line of
-  what happened to it. `WatchBackend` is where watches live, which a host hands to its runtime. `JigApi.watches` answers with
+  what happened to it. `WatchBackend` is where watches live, which a host hands to its runtime; its optional `problem()`
+  says why nothing is polled now. `JigApi.watches` answers with
   promises for that reason; `JigApi.version` stays 1, because `start` always threw before. Also `WatchDoneEvent`, `isWatchId`
   (a lower-case UUID) and `WATCH_LIMITS` (4 KiB for a spec, 1 MiB for a kind's state).
 - **`watch-poll.ts`** (types only): one check or poll of a watch and its answer, as plain JSON, so that what polls (the gateway,

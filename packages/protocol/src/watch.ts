@@ -175,6 +175,9 @@ export interface WatchBackend {
     stop(id: string): Promise<boolean>;
     /** Polls a paused watch again. False when no paused watch has this id. */
     resume(id: string): Promise<boolean>;
+    /** Why the open watches are not polled now, in a line for the person and the agent; undefined when they are. It is told
+     *  beside a list, which is read from what was kept and would look as if all went on. */
+    problem?(): string | undefined;
 }
 
 export interface WatchDoneEvent {

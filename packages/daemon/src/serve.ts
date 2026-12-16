@@ -11,12 +11,12 @@
 import { randomBytes } from "node:crypto";
 import { unlinkSync } from "node:fs";
 import { createPrivateFile, privateDirIn, replacePrivateFile } from "@clawdbuilder/jig-policy";
-import { WORKBENCH_APPROVALS } from "@clawdbuilder/jig-protocol";
+import { WATCH_PROTOCOL, WORKBENCH_APPROVALS } from "@clawdbuilder/jig-protocol";
 import type { AgentLauncher } from "@clawdbuilder/jig-protocol";
 import path from "node:path";
 import type { UiOptions, UiServer } from "@clawdbuilder/jig-ui";
 import { connectDaemon, DaemonClientError } from "./client.ts";
-import { isPort, runSettingsOf } from "./config.ts";
+import { isPort, runSettingsOf, watchSettingsOf } from "./config.ts";
 import type { DaemonSettings } from "./config.ts";
 import { ControlError, listenControl } from "./control.ts";
 import type { ControlServer } from "./control.ts";
@@ -33,6 +33,12 @@ import { listRuns } from "./run-outcome.ts";
 import { RunRefusal } from "./run-refusal.ts";
 import { RunRegistry } from "./run-registry.ts";
 import { RUN_STREAMS_DIR } from "./runs-files.ts";
+import { WatchChild } from "./watch-child.ts";
+import type { WatchChildTuning } from "./watch-child.ts";
+import { WatchRefusal } from "./watch-refusal.ts";
+import { WatchRunner } from "./watch-runner.ts";
+import type { WatchRunnerTuning } from "./watch-runner.ts";
+import { WatchStore } from "./watch-store.ts";
 import { DAEMON_METHODS } from "./wire.ts";
 import type { HelloReply, MaintenanceReport, MintReply, StatusReply } from "./wire.ts";
 
@@ -79,6 +85,11 @@ export interface StartDaemonOptions {
     launchers?: Readonly<Record<string, AgentLauncher>>;
     /** How runs are watched; for tests. */
     runHost?: RunHostTuning;
+    /** The gateway bundle (`jig-gateway.mjs`), which is started with `--watch` to poll watches. The daemon loads no connector
+     *  itself. None: `watches.start` says this install has none. */
+    watchEntry?: string;
+    /** How watches are polled; for tests. */
+    watches?: { runner?: Partial<WatchRunnerTuning>; child?: Partial<WatchChildTuning> };
     now?: () => Date;
     platform?: NodeJS.Platform;
     alive?: (pid: number) => boolean;
@@ -180,8 +191,11 @@ export async function startDaemon(options: StartDaemonOptions): Promise<RunningD
         if (parts.timer !== undefined) clearInterval(parts.timer);
         // The agents go on running; only the watching stops.
         parts.host?.close();
+        const watches = parts.watches?.close();
         await parts.control?.close().catch(() => {});
         await parts.server?.close().catch((error: Error) => log.write(`the workbench did not close: ${error.message}`));
+        // The watches stay in their files; the program that polls them does not outlive this one.
+        await watches;
         for (const file of [paths.state, paths.socket, paths.token]) removeQuietly(file);
         log.write(`stopped (${why})`);
         log.close();
@@ -202,6 +216,7 @@ interface Parts {
     control?: ControlServer;
     timer?: ReturnType<typeof setInterval>;
     host?: RunHost;
+    watches?: WatchRunner;
 }
 
 interface Started {
@@ -214,12 +229,13 @@ interface Started {
     teardown: (why: string) => Promise<void>;
 }
 
-/** A run's refusal as the socket answers it. */
+/** A run's or a watch's refusal as the socket answers it. */
 async function refusing<T>(work: () => T | Promise<T>): Promise<T> {
     try {
         return await work();
     } catch (error) {
         if (error instanceof RunRefusal) throw new ControlError("run-refused", error.message, error.code);
+        if (error instanceof WatchRefusal) throw new ControlError("watch-refused", error.message, error.code);
         throw error;
     }
 }
@@ -248,6 +264,30 @@ function startRuns(
     return { registry, host };
 }
 
+/** The watches an earlier daemon left, gone on with. */
+function startWatches(options: StartDaemonOptions, log: DaemonLog, now: () => Date): WatchRunner {
+    const write = (message: string): void => log.write(message);
+    const child = new WatchChild({
+        entry: options.watchEntry,
+        stateDir: options.stateDir,
+        configDir: options.configDir,
+        env: options.runHost?.env ?? process.env,
+        startCwd: options.runHost?.startCwd ?? process.cwd(),
+        log: write,
+        wanted: () => runner.hasOpen(),
+        ...(options.watches?.child === undefined ? {} : { tuning: options.watches.child }),
+    });
+    const runner = new WatchRunner({
+        store: new WatchStore(options.stateDir),
+        child,
+        settings: watchSettingsOf(options.settings),
+        log: write,
+        now,
+        ...(options.watches?.runner === undefined ? {} : { tuning: options.watches.runner }),
+    });
+    return runner;
+}
+
 async function run(options: StartDaemonOptions, started: Started): Promise<RunningDaemon> {
     const { now, alive, port, log, lock, parts } = started;
     const paths = daemonPaths(options.stateDir);
@@ -265,6 +305,8 @@ async function run(options: StartDaemonOptions, started: Started): Promise<Runni
     }
     const { registry, host } = startRuns(options, log, now);
     parts.host = host;
+    const watches = startWatches(options, log, now);
+    parts.watches = watches;
     const token = randomBytes(32).toString("base64url");
     log.secret(token);
     createPrivateFile(paths.token, token);
@@ -314,7 +356,7 @@ async function run(options: StartDaemonOptions, started: Started): Promise<Runni
     let lastReport: MaintenanceReport | undefined;
     const hello = (): HelloReply => {
         const { version: _version, ...rest } = state;
-        return { ...rest, methods: [...DAEMON_METHODS] };
+        return { ...rest, methods: [...DAEMON_METHODS], watchProtocol: WATCH_PROTOCOL };
     };
     const accepting = (): void => {
         if (stopping !== undefined) throw new ControlError("stopping", "the daemon is stopping");
@@ -330,6 +372,7 @@ async function run(options: StartDaemonOptions, started: Started): Promise<Runni
                 listeners: server.listeners(),
                 ...(lastReport === undefined ? {} : { maintenance: lastReport }),
                 runs: { active: registry.active().length, total: registry.all().length },
+                watches: watches.status(),
             }),
             stop: () => {
                 if (stopping !== undefined) throw new ControlError("stopping", "the daemon is stopping");
@@ -354,6 +397,9 @@ async function run(options: StartDaemonOptions, started: Started): Promise<Runni
             "runs.list": (params) => refusing(() => listRuns(registry.all(), params)),
             "runs.get": (params) => refusing(() => host.get(params)),
             "runs.stop": (params) => refusing(() => host.stop(params)),
+            "watches.start": (params) => refusing(() => watches.start(params)),
+            "watches.stop": (params) => refusing(() => watches.stop(params)),
+            "watches.resume": (params) => refusing(() => watches.resume(params)),
         },
         (message) => log.write(message),
     );
@@ -362,6 +408,8 @@ async function run(options: StartDaemonOptions, started: Started): Promise<Runni
         throw new DaemonStartError("lock-lost", "another Jig daemon took the lock while this one started");
     replacePrivateFile(paths.state, `${JSON.stringify(state, null, 4)}\n`);
     log.write(`ready: workbench at ${server.origin}`);
+    // Only now: a start that is refused after this point has polled nothing.
+    watches.load();
     const tidy = (): void => {
         lastReport = runMaintenance({
             stateDir: options.stateDir,
@@ -370,10 +418,11 @@ async function run(options: StartDaemonOptions, started: Started): Promise<Runni
             alive,
             ownPid: process.pid,
             activeRuns: () => new Set(registry.active().map((run) => run.runId)),
+            activeWatches: () => watches.active(),
         });
-        const { spills, questions, answers, presence, records, streams, problems } = lastReport;
+        const { spills, questions, answers, presence, records, streams, watches: ended, problems } = lastReport;
         log.write(
-            `tidied: ${spills} spill files, ${questions} questions, ${answers} answers, ${presence} presence notes, ${streams ?? 0} run output files${records === undefined ? "" : `, ${records} record files`}${problems.length === 0 ? "" : `; problems: ${problems.join("; ")}`}`,
+            `tidied: ${spills} spill files, ${questions} questions, ${answers} answers, ${presence} presence notes, ${streams ?? 0} run output files, ${ended ?? 0} watches${records === undefined ? "" : `, ${records} record files`}${problems.length === 0 ? "" : `; problems: ${problems.join("; ")}`}`,
         );
     };
     tidy();

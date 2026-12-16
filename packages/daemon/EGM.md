@@ -5,32 +5,42 @@
 `@clawdbuilder/jig-daemon`: the daemon behind `jig serve` and `jig daemon`. One process per state folder keeps the
 workbench (`@clawdbuilder/jig-ui`) up on `127.0.0.1`, so `jig ui` opens it at once and approval questions always have
 a page to wait in. It answers a private control socket, starts and watches coding agents on tickets (runs) through the
-launchers its caller hands in, and tidies the state folder. It is private and bundled into
+launchers its caller hands in, keeps the watches that gateways start (a pipeline, a pull request, a rollout) and has
+them polled by a program of their own, and tidies the state folder. It is private and bundled into
 `@clawdbuilder/jig-cli`. The design and its reasons: [docs/designs/daemon.md](../../docs/designs/daemon.md). Parent:
 [root](../../EGM.md).
 
 ## Interface
 
-Four entry points, so that what a light command loads stays light:
+Six entry points, so that what a light command loads stays light:
 
 - **`./files`** (`src/files.ts`, with `src/config.ts`): the daemon's files without a socket, for `jig status`,
   `jig doctor` and the first look of `jig ui`. `daemonPaths(stateDir)`, `readDaemonState`, `readDaemonLock`,
   `readLockFile`, `daemonFileStatus` (`running`, `starting`, `stale`, `none`), `pidAlive`, `readPrivateText` (a
   plain file of this user's, 0600, not a link, size capped), `socketPathProblem` (`sun_path`: shorter than 108 bytes on
-  Linux, 104 on macOS), `DAEMON_PROTOCOL` (2), `NONCE`; `parseDaemonSection`, `isPort`, `DEFAULT_SPILL_DAYS` (14),
-  `runSettingsOf`, `DEFAULT_RUN_SETTINGS`.
+  Linux, 104 on macOS), `DAEMON_PROTOCOL` (3), `NONCE`; `parseDaemonSection`, `isPort`, `DEFAULT_SPILL_DAYS` (14),
+  `runSettingsOf`, `DEFAULT_RUN_SETTINGS`, `watchSettingsOf`, `DEFAULT_WATCH_SETTINGS`.
 - **`./runs-files`** (`src/runs-files.ts`): the run records without a socket, for `jig status` and `jig runs`.
   `readRunRecord(stateDir, runId)`, `readRunRecords(stateDir)` (newest first), `readRunSummary(stateDir, runId)` (the
   agent's last words and errors, redacted, from the secret `run-streams/`), `parseRunRecord` (field by field; an
   unknown field is dropped, a wrong one refuses the record), `runRecordFile`, `runStreamFiles`, `isActiveRun`,
   `RUNS_DIR`, `RUN_STREAMS_DIR`. `node:fs` and `node:path` only: it starts no program.
+- **`./watches-files`** (`src/watches-files.ts`): the watches without a socket, the same way. `readWatchRecord(stateDir, id)`,
+  `readWatchRecords(stateDir)` (`watchOrder`: those that have not ended first, then the newest), `readWatchEvents(stateDir, id)`,
+  `watchInfo(record)` (what may be told: the record without the kind's spec), `parseWatchRecord`, `WATCHES_DIR`. This is the
+  only way to read watches: the socket has no method for it.
+- **`./watch-client`** (`src/watch-client.ts`): `daemonWatchBackend({ stateDir, configDir, timeoutMs? })`, the protocol's
+  `WatchBackend` over this daemon, which the agents' entry files hand to their gateway or runtime. `list` and `get` read the
+  files; `start`, `stop` and `resume` go over the socket, to a daemon that has the methods, speaks the same `WATCH_PROTOCOL`
+  (`watchesProblem(hello, configDir)`; its version may be another one) and reads the same `jig.json` folder; `problem()` says
+  that no daemon runs.
 - **`./client`** (`src/client.ts`, `src/wire.ts`): `connectDaemon(stateDir, { timeoutMs })` checks the folder (this
   user's, 0700, not a link), the socket (a socket of this user's) and the token file (0600) before it connects, sends
   `hello`, and checks its nonce and pid against `state.json`. It gives a `DaemonClient` with `state`, `hello`,
-  `status()`, `stop()`, `mintBootUrl({ open })` and `runs` (`start`, `list`, `get`, `stop`, `resume`; a start or a
-  resume waits up to 30 s). `runsProblem(hello)` says, in words a person acts on, when the daemon is too old to run
+  `status()`, `stop()`, `mintBootUrl({ open })`, `runs` (`start`, `list`, `get`, `stop`, `resume`) and `watches`
+  (`start`, `stop`, `resume`); a start or a resume waits up to 30 s. `runsProblem(hello)` says, in words a person acts on, when the daemon is too old to run
   agents (`jig daemon restart`: running agents keep running). Errors are a `DaemonClientError` with a `code`:
-  `no-daemon`, `starting`, `unsafe`, `not-answering`, `wrong-daemon`, `refused` (with `reason`, a run's refusal code),
+  `no-daemon`, `starting`, `unsafe`, `not-answering`, `wrong-daemon`, `refused` (with `reason`, a run's or a watch's refusal code),
   `outdated`. `waitForExit(pid, ms)`.
 - **`.`** (`src/index.ts`): the server. `startDaemon(options)` (`serve.ts`) gives a `RunningDaemon` (`state`,
   `stopped`, `stop(reason)`) or throws a `DaemonStartError` with a `code`: `unsupported` (Windows), `socket-path`,
@@ -43,6 +53,7 @@ Four entry points, so that what a light command loads stays light:
 over `settings.port`; default 0, a port the system picks), `loadUi` (how the workbench is loaded: at start, once),
 `source(ui)` (its `UiSource`), `openUrl(ui, url)` (default: the UI's opener), `launchers` (each an `AgentLauncher` of
 the protocol, by name; none: `runs.start` says there is no launcher), `runHost` (how runs are watched, for tests),
+`watchEntry` (the gateway bundle that polls watches; none: `watches.start` is refused as `no-program`), `watches` (its timings, for tests),
 `now`, `platform`, `alive`.
 
 ### The control protocol (`wire.ts`)
@@ -50,7 +61,8 @@ the protocol, by name; none: `runs.start` says there is no launcher), `runHost` 
 One JSON object per line over `<stateDir>/daemon/control.sock`, one request and one reply per connection, lines capped
 at 64 KiB. A request is `{ id, token, method, params? }`; a reply `{ id, ok: true, result }` or
 `{ id, ok: false, error: { code, message } }`. Methods: `hello` (pid, nonce, protocol, cliVersion, stateDir, configDir,
-origin, port, startedAt, methods), `status` (also uptime, listeners, the last tidy-up and how many runs are going),
+origin, port, startedAt, methods, watchProtocol), `status` (also uptime, listeners, the last tidy-up, how many runs are going,
+how many watches are open and paused, and how the program that polls them does),
 `stop` (answers, then stops), `mint-boot-url` (`{ open }` gives `{ origin, url, opened }`: a new one-time address,
 opened by the daemon's opener), and the runs:
 
@@ -64,6 +76,18 @@ opened by the daemon's opener), and the runs:
 A refused run is `{ code: "run-refused", message, reason }`, where `reason` is `bad-request`, `no-launcher`,
 `not-found`, `ended`, `not-ended`, `repo`, `git-config`, `dirty`, `ticket-busy`, `repo-busy`, `at-capacity`,
 `preflight` or `stopping`. A start or a resume may take up to a minute before the socket closes the connection.
+
+The watches:
+
+- `watches.start` (`{ kind, spec, timeoutMinutes?, stallMinutes?, labels? }`, 1 to 1440 minutes, by default 60 and 30; labels
+  `sessionId`, `ticket`, `runId`, `agent`) answers the `WatchInfo` once the kind has checked the spec and Jig's rules allow the
+  read with no one to ask. There is no parameter for an origin or an id.
+- `watches.stop` and `watches.resume` (`{ id }`) answer `{ changed, watch? }`: not changed when no watch that has not ended has
+  that id, or when it is not paused.
+
+A refused watch is `{ code: "watch-refused", message, reason }`, where `reason` is `bad-request`, `at-capacity`, `no-program`,
+`child` (the program that polls fails or is busy), `stopping`, or what the check said: `unknown-kind`, `invalid`, `denied`,
+`locked`, `timeout`, `failed`, `cancelled`.
 
 ### Files (`<stateDir>/daemon/`, 0700, a secret folder of the policy engine)
 
@@ -86,12 +110,22 @@ A refused run is `{ code: "run-refused", message, reason }`, where `reason` is `
 | `run-streams/<runId>.stderr` | 0600 | its standard error |
 | `run-streams/<runId>.summary.json` | 0600 | its last words and errors, redacted, one line each |
 
+### Watches (`<stateDir>/watches/<id>/`, 0700, secret: the OS sandbox hides it from every agent's shell)
+
+| File | Mode | What |
+| --- | --- | --- |
+| `watch.json` | 0600 | `WatchRecord` (protocol), replaced whole at every change. Its texts were cleaned by the program that polls |
+| `state.json` | 0600 | `{ version, state }`: what the kind gave at its last poll, at most 1 MiB. Not cleaned, shown to no one, deleted when the watch ends |
+| `events.jsonl` | 0600 | `WatchEvent`, one a line: the first one and the newest, at most 500 and 2 MiB |
+
 ### Settings (`daemon` in `jig.json`)
 
 `port` (0 to 65535), `maintenance.spillDays` (1 to 3650, default 14), `maintenance.recordDays` (1 to 3650, no
 default: records are never deleted unless it is set), `runs.maxConcurrent` (1 to 8, default 1: two runs could race on
 a workflow's holds file until its writes take a lock), `runs.streamCapMiB` (1 to 4096, default 512) and
-`runs.streamDays` (1 to 3650, default 14). Any other key is a problem, and `jig serve` does not start. Settings are
+`runs.streamDays` (1 to 3650, default 14), and for the watches `watches.maxActive` (1 to 64, default 16, the paused ones
+included), `watches.maxPerTicket` (1 to 64, default 8; a session with no ticket has the same share),
+`watches.maxConcurrentPolls` (1 to 8, default 4) and `watches.retentionDays` (1 to 3650, default 14). Any other key is a problem, and `jig serve` does not start. Settings are
 read at start: a change needs `jig daemon restart`.
 
 ## Invariants
@@ -138,9 +172,37 @@ read at start: a change needs `jig daemon restart`.
   three before it writes `state.json`, and reads its output again from the start. One whose process is gone or is
   another ends from what its output says, else `stopped` with `daemon-lost`; one that never got a pid is `failed` with
   `daemon-lost-before-spawn`. An ended record never changes again.
+- **The daemon loads no connector.** A watch is checked and polled by one program, `jig-gateway --watch` (`watch-child.ts`,
+  `watch-process.ts`), started when there is something to ask: Node with no flags, the bundle its caller named, the daemon's own
+  folder as its working folder, its error output dropped. Its first line must name this daemon's `WATCH_PROTOCOL` and
+  `jig.json` folder. What it says is checked field by field (`watch-reply.ts`), a line at most 2 MiB.
+- **Its environment is built from nothing** (`buildWatchEnv`): identity, locale, `XDG_*`, the secret store's and the SSH agent's
+  places, a `PATH` without the daemon's start folder, and Jig's folders. `DISPLAY`, `WAYLAND_DISPLAY`, `XAUTHORITY` and
+  `DBUS_SESSION_BUS_ADDRESS` stay out, so a locked store fails at once and never asks for a passphrase in a window from the
+  background. A `cmd:` secret helper that needs the desktop's keyring may not work in a watch.
+- **A failure of that program is one error for each watch it was polling**, and it is started again after 1 s, then twice as long
+  each time up to 2 minutes; five failures in ten minutes pause every open watch (`child`) until a person resumes one. A poll is
+  given up after 60 s, and a program that says nothing for 15 s more is killed. A `restart` line (the settings changed) is no
+  error: what it left open is asked of a new one. It ends after five minutes with nothing to watch, and is replaced after six
+  hours.
+- **A watch is judged as an agent's read, by the program, at the start and at every poll.** No method takes an origin, and a spec
+  or a state from the file is checked again before every use.
+- **Every watch is in its files before anything is said of it**, in this order: the events, the state, `watch.json`. A crash in
+  between repeats an update and loses none. What could not be written did not happen, and is tried again.
+- **Polls are 5 s to 60 minutes apart, whatever a kind asks.** Three failed polls in a row pause a watch; `locked`, `denied`,
+  `invalid` and `unknown-kind` pause it at once. A paused watch is never polled and does not give up: the time it waited is added
+  when it is resumed. It stays paused over a restart. The notice of a long wait is given once.
+- **A watch gives up at `timeoutAt`**, unless a poll is under way, which has a minute more to say how it went. One whose time passed
+  while no daemon ran ends `timed-out` at the next start.
+- **A stop wins over a poll under way**: the poll is cancelled, and what it says later is dropped.
+- **The caps are checked before a start is**, with a place for each start being checked, so starts at the same moment cannot pass
+  them together. A start that takes over 25 s keeps nothing: its client gives up at 30 s.
+- **The daemon's stop ends no watch**, and ends the program that polls, by SIGKILL if it must.
+- **The log holds ids, kinds, counts and the reasons the program failed**, never a spec, a state or what a watch found.
 - **Imports**: protocol, policy, `node:` modules, and `@clawdbuilder/jig-ui` as `import type` only (the caller hands the
-  module in). No adapter: an agent's launcher is handed in. `files.ts`, `config.ts` and `runs-files.ts` load
-  `node:fs` and `node:path` only (`run-parts.test.ts`); `client.ts` and `wire.ts` no `node:http`.
+  module in). No adapter: an agent's launcher is handed in. `files.ts`, `config.ts`, `runs-files.ts` and
+  `watches-files.ts` load `node:fs` and `node:path` only (`run-parts.test.ts`, `watch-files.test.ts`); `client.ts` and `wire.ts` no
+  `node:http`. `watch-client.ts` reaches those files and nothing else (`watch-files.test.ts`).
 
 ## Side effects
 
@@ -149,7 +211,10 @@ read at start: a change needs `jig daemon restart`.
   `<stateDir>/spill/*/` and `<stateDir>/spills/*/` (and the session folders they empty), approval questions that
   expired over 10 minutes ago or whose gateway is gone, answers whose question is gone, the presence note of a
   workbench that is gone, with `recordDays` the old record files, and the files in `run-streams/` of runs that have
-  ended, past `runs.streamDays`. It makes `runs/` and `run-streams/` (0700) and watches the runs left going.
+  ended, past `runs.streamDays`, and the folders of watches that ended, past `watches.retentionDays` or the newest 1000. It
+  makes `runs/`, `run-streams/` and `watches/` (0700), watches the runs left going and goes on with the watches left open.
+- A watch that is open: starts the program above, which runs connectors with the person's credentials, and asks it at each poll.
+  The calls it makes are recorded by it, as `jig-watch`.
 - `runs.start` and `runs.resume`: run git in the checkout (with fixed flags), the launcher's preflight, then the agent,
   detached, with the files above. A run that ends with the agent's result appends one `turn` record (`run-turn.ts`):
   the model from its first line, tokens and cost from its result, with `runId`, `ticket` and `agent`, so

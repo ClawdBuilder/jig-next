@@ -1,7 +1,14 @@
 // The `daemon` section of jig.json: its three settings, their defaults, and every other key refused.
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { DEFAULT_RUN_SETTINGS, DEFAULT_SPILL_DAYS, parseDaemonSection, runSettingsOf } from "../src/config.ts";
+import {
+    DEFAULT_RUN_SETTINGS,
+    DEFAULT_SPILL_DAYS,
+    DEFAULT_WATCH_SETTINGS,
+    parseDaemonSection,
+    runSettingsOf,
+    watchSettingsOf,
+} from "../src/config.ts";
 
 describe("the daemon section", () => {
     test("left out, the port is the system's pick, spills keep 14 days and records are never deleted", () => {
@@ -30,7 +37,7 @@ describe("the daemon section", () => {
             maintenance: { spillDays: 0, recordDays: 1.5, keepSecrets: "hunter2" },
         });
         assert.deepEqual(problems, [
-            'daemon: "host" is not a setting of the daemon (port, maintenance, runs)',
+            'daemon: "host" is not a setting of the daemon (port, maintenance, runs, watches)',
             "daemon.port must be a whole number from 0 to 65535",
             'daemon.maintenance: "keepSecrets" is not a setting of the daemon (spillDays, recordDays)',
             "daemon.maintenance.spillDays must be a whole number of days from 1 to 3650",
@@ -62,5 +69,29 @@ describe("the daemon section", () => {
         ]);
         assert.deepEqual(wrong.settings.runs, DEFAULT_RUN_SETTINGS);
         assert.deepEqual(parseDaemonSection({ runs: 2 }).problems, ["daemon.runs must be an object"]);
+    });
+
+    test("watches: 16 kept, 8 for a ticket, 4 polled at once and 14 days unless set, within their bounds", () => {
+        assert.deepEqual(watchSettingsOf(parseDaemonSection({}).settings), {
+            maxActive: 16,
+            maxPerTicket: 8,
+            maxConcurrentPolls: 4,
+            retentionDays: 14,
+        });
+        const set = parseDaemonSection({ watches: { maxActive: 2, retentionDays: 3 } });
+        assert.deepEqual(set.problems, []);
+        assert.deepEqual(set.settings.watches, { ...DEFAULT_WATCH_SETTINGS, maxActive: 2, retentionDays: 3 });
+        const wrong = parseDaemonSection({
+            watches: { maxActive: 65, maxPerTicket: 0, maxConcurrentPolls: 9, retentionDays: 0, auto: true },
+        });
+        assert.deepEqual(wrong.problems, [
+            'daemon.watches: "auto" is not a setting of the daemon (maxActive, maxPerTicket, maxConcurrentPolls, retentionDays)',
+            "daemon.watches.maxActive must be a whole number from 1 to 64",
+            "daemon.watches.maxPerTicket must be a whole number from 1 to 64",
+            "daemon.watches.maxConcurrentPolls must be a whole number from 1 to 8",
+            "daemon.watches.retentionDays must be a whole number of days from 1 to 3650",
+        ]);
+        assert.deepEqual(wrong.settings.watches, DEFAULT_WATCH_SETTINGS);
+        assert.deepEqual(parseDaemonSection({ watches: [] }).problems, ["daemon.watches must be an object"]);
     });
 });

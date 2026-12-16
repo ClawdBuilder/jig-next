@@ -1,7 +1,7 @@
 // The control protocol, shared by the daemon and its client: one JSON object per line over the Unix socket, one request
 // and one reply per connection. Every request carries the token from `<stateDir>/daemon/token`. Nothing here carries a
 // power above the user's account: no approval can be answered, no policy loosened, no setting written, no secret read.
-import type { RunRecord, RunStatus } from "@clawdbuilder/jig-protocol";
+import type { RunRecord, RunStatus, WatchInfo, WatchLabels } from "@clawdbuilder/jig-protocol";
 import { DAEMON_PROTOCOL } from "./files.ts";
 
 export { DAEMON_PROTOCOL };
@@ -19,6 +19,9 @@ export const DAEMON_METHODS = [
     "runs.get",
     "runs.stop",
     "runs.resume",
+    "watches.start",
+    "watches.stop",
+    "watches.resume",
 ] as const;
 export type DaemonMethod = (typeof DAEMON_METHODS)[number];
 
@@ -43,6 +46,9 @@ export interface HelloReply {
     startedAt: string;
     /** What this daemon answers. Missing from a daemon of protocol 1. */
     methods?: readonly string[];
+    /** The protocol its watch program speaks (`WATCH_PROTOCOL`). A gateway of another version goes by this and `methods`,
+     *  not by `protocol`. Missing from a daemon of protocol 2. */
+    watchProtocol?: number;
 }
 
 /** What the last tidy-up removed. Records are counted only when their cleanup is turned on. */
@@ -55,6 +61,8 @@ export interface MaintenanceReport {
     records?: number;
     /** Files of ended runs' output deleted. */
     streams?: number;
+    /** Watches that ended long enough ago, deleted whole. */
+    watches?: number;
     problems: string[];
 }
 
@@ -65,6 +73,18 @@ export interface StatusReply extends HelloReply {
     maintenance?: MaintenanceReport;
     /** Runs that have not ended, and all runs this daemon knows. */
     runs?: { active: number; total: number };
+    watches?: WatchesStatus;
+}
+
+/** The watches that have not ended, and the program that polls them. */
+export interface WatchesStatus {
+    open: number;
+    paused: number;
+    /** `idle`: not started, since nothing asks for it. `failing`: it keeps ending, and is tried again later or not at all.
+     *  `missing`: this install has none. */
+    program: "running" | "idle" | "failing" | "missing";
+    /** Why it fails, and what did not load in it, one line each. */
+    notes?: readonly string[];
 }
 
 export interface StopReply {
@@ -120,6 +140,22 @@ export interface RunListReply {
     more: boolean;
 }
 
+/** `watches.start`: what a runtime asks of its `WatchBackend`. There is no origin: every watch is judged as an agent's. */
+export interface WatchStartParams {
+    kind: string;
+    spec: unknown;
+    timeoutMinutes?: number;
+    stallMinutes?: number;
+    labels?: WatchLabels;
+}
+
+/** `watches.stop` and `watches.resume`: whether it did something, and the watch as it is now when it is one that has not
+ *  ended or was just stopped. Reading watches needs no method: they are files (`watches-files.ts`). */
+export interface WatchChangeReply {
+    changed: boolean;
+    watch?: WatchInfo;
+}
+
 export interface ReplyFor {
     hello: HelloReply;
     status: StatusReply;
@@ -130,19 +166,37 @@ export interface ReplyFor {
     "runs.get": RunRecord;
     "runs.stop": RunRecord;
     "runs.resume": RunRecord;
+    "watches.start": WatchInfo;
+    "watches.stop": WatchChangeReply;
+    "watches.resume": WatchChangeReply;
 }
 
-/** How long a client waits for a method: a start or a resume checks the checkout and the agent first. */
+/** A run's start or resume checks the checkout and the agent first; a watch's may start the program that polls. */
+const SLOW_METHODS: ReadonlySet<DaemonMethod> = new Set([
+    "runs.start",
+    "runs.resume",
+    "watches.start",
+    "watches.resume",
+]);
+
+/** How long a client waits for a method. */
 export function methodTimeoutMs(method: DaemonMethod, base: number): number {
-    return method === "runs.start" || method === "runs.resume" ? Math.max(base, 30_000) : base;
+    return SLOW_METHODS.has(method) ? Math.max(base, 30_000) : base;
 }
 
-export type DaemonErrorCode = "unauthorized" | "bad-request" | "unknown-method" | "stopping" | "failed" | "run-refused";
+export type DaemonErrorCode =
+    | "unauthorized"
+    | "bad-request"
+    | "unknown-method"
+    | "stopping"
+    | "failed"
+    | "run-refused"
+    | "watch-refused";
 
 export interface DaemonErrorInfo {
     code: DaemonErrorCode;
     message: string;
-    /** For `run-refused`: why, as a short code (`ticket-busy`, `dirty`, ...). */
+    /** For `run-refused` and `watch-refused`: why, as a short code (`ticket-busy`, `denied`, ...). */
     reason?: string;
 }
 
@@ -150,23 +204,35 @@ export type DaemonReply = { id: number; ok: true; result: unknown } | { id: numb
 
 export const encodeLine = (value: unknown): string => `${JSON.stringify(value)}\n`;
 
-/** Gathers bytes into lines; a line over `MAX_LINE_BYTES` is an error, never a growing buffer. */
+/** Gathers bytes into lines; a line over `max` bytes is an error, never a growing buffer. It splits bytes and not text, so
+ *  a character that two chunks share stays whole. */
 export class LineReader {
-    private pending = "";
-    private bytes = 0;
+    private readonly max: number;
+    private held: Buffer[] = [];
+    private size = 0;
+
+    constructor(max = MAX_LINE_BYTES) {
+        this.max = max;
+    }
 
     push(chunk: Buffer | string): string[] {
-        const text = typeof chunk === "string" ? chunk : chunk.toString("utf8");
-        this.bytes += Buffer.byteLength(text);
-        this.pending += text;
+        let rest = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
         const lines: string[] = [];
-        for (let end = this.pending.indexOf("\n"); end >= 0; end = this.pending.indexOf("\n")) {
-            lines.push(this.pending.slice(0, end));
-            this.pending = this.pending.slice(end + 1);
+        for (let end = rest.indexOf(10); end >= 0; end = rest.indexOf(10)) {
+            this.take(rest.subarray(0, end));
+            lines.push(Buffer.concat(this.held).toString("utf8"));
+            this.held = [];
+            this.size = 0;
+            rest = rest.subarray(end + 1);
         }
-        this.bytes = Buffer.byteLength(this.pending);
-        if (this.bytes > MAX_LINE_BYTES) throw new RangeError(`a line over ${MAX_LINE_BYTES} bytes`);
+        if (rest.length > 0) this.take(rest);
         return lines;
+    }
+
+    private take(part: Buffer): void {
+        this.size += part.length;
+        if (this.size > this.max) throw new RangeError(`a line over ${this.max} bytes`);
+        this.held.push(part);
     }
 }
 

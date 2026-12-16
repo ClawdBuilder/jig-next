@@ -8,7 +8,15 @@ import { connect } from "node:net";
 import { daemonFileStatus, daemonPaths, NONCE, pidAlive, readPrivateText } from "./files.ts";
 import type { DaemonState } from "./files.ts";
 import { DAEMON_PROTOCOL, encodeLine, isHelloReply, LineReader, methodTimeoutMs, parseReply } from "./wire.ts";
-import type { DaemonMethod, HelloReply, MintParams, ReplyFor, RunResumeParams, RunStartParams } from "./wire.ts";
+import type {
+    DaemonMethod,
+    HelloReply,
+    MintParams,
+    ReplyFor,
+    RunResumeParams,
+    RunStartParams,
+    WatchStartParams,
+} from "./wire.ts";
 
 export { DAEMON_PROTOCOL } from "./wire.ts";
 export type {
@@ -21,6 +29,9 @@ export type {
     RunStartParams,
     StatusReply,
     StopReply,
+    WatchChangeReply,
+    WatchesStatus,
+    WatchStartParams,
 } from "./wire.ts";
 
 export type DaemonClientErrorCode =
@@ -42,7 +53,7 @@ export type DaemonClientErrorCode =
 export class DaemonClientError extends Error {
     readonly code: DaemonClientErrorCode;
     readonly pid: number | undefined;
-    /** Why a run was refused, as a short code (`ticket-busy`, `dirty`, ...). */
+    /** Why a run or a watch was refused, as a short code (`ticket-busy`, `denied`, ...). */
     readonly reason: string | undefined;
 
     constructor(code: DaemonClientErrorCode, message: string, pid?: number, reason?: string) {
@@ -72,6 +83,14 @@ export interface DaemonClient {
     mintBootUrl(params: MintParams): Promise<ReplyFor["mint-boot-url"]>;
     /** The agents the daemon starts. Check `runsProblem(hello)` first: a daemon of protocol 1 has none. */
     runs: RunsClient;
+    /** The watches it polls. Check `hello.methods` first. Reading them needs no socket (`./watches-files`). */
+    watches: WatchesClient;
+}
+
+export interface WatchesClient {
+    start(params: WatchStartParams): Promise<ReplyFor["watches.start"]>;
+    stop(id: string): Promise<ReplyFor["watches.stop"]>;
+    resume(id: string): Promise<ReplyFor["watches.resume"]>;
 }
 
 export interface RunsClient {
@@ -233,6 +252,11 @@ export async function connectDaemon(stateDir: string, options: ClientOptions = {
             get: (runId) => call("runs.get", { runId }) as Promise<ReplyFor["runs.get"]>,
             stop: (runId) => call("runs.stop", { runId }) as Promise<ReplyFor["runs.stop"]>,
             resume: (params) => call("runs.resume", { ...params }) as Promise<ReplyFor["runs.resume"]>,
+        },
+        watches: {
+            start: (params) => call("watches.start", { ...params }) as Promise<ReplyFor["watches.start"]>,
+            stop: (id) => call("watches.stop", { id }) as Promise<ReplyFor["watches.stop"]>,
+            resume: (id) => call("watches.resume", { id }) as Promise<ReplyFor["watches.resume"]>,
         },
     };
 }

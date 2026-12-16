@@ -12,7 +12,9 @@
         ".": "./src/index.ts",
         "./client": "./src/client.ts",
         "./files": "./src/files.ts",
-        "./runs-files": "./src/runs-files.ts"
+        "./runs-files": "./src/runs-files.ts",
+        "./watch-client": "./src/watch-client.ts",
+        "./watches-files": "./src/watches-files.ts"
     },
     "dependencies": {
         "@clawdbuilder/jig-policy": "0.2.0-beta.2",
