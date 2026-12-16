@@ -1,7 +1,7 @@
-// A machine of its own for each test: a home, XDG folders, a state folder, and Claude Code's, Pi's and OpenCode's
-// folders, all temporary. The `claude`, `pi` and `opencode` programs are fakes and no terminal is attached unless a
-// test says so. No agent's folder is made, so Pi and OpenCode are found only by a test that gives them a version or makes
-// their folder.
+// A machine of its own for each test: a home, XDG folders, a state folder, and Claude Code's, Pi's, OpenCode's and
+// Codex's folders, all temporary. The `claude`, `pi`, `opencode` and `codex` programs are fakes and no terminal is
+// attached unless a test says so. No agent's folder is made, so Pi, OpenCode and Codex are found only by a test that
+// gives them a version or makes their folder.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -65,8 +65,16 @@ export interface Machine {
     claudeDir: string;
     piDir: string;
     opencodeDir: string;
+    codexDir: string;
     env: NodeJS.ProcessEnv;
-    files: { jig: string; settings: string; piSettings: string; opencodeSettings: string; list: string };
+    files: {
+        jig: string;
+        settings: string;
+        piSettings: string;
+        opencodeSettings: string;
+        codexConfig: string;
+        list: string;
+    };
     /** Writes a file, making its folder: text as it is, anything else as JSON. */
     put(file: string, value: unknown): string;
     /** Writes your `jig.json`. */
@@ -76,6 +84,7 @@ export interface Machine {
         claudeVersion?: string | null,
         piVersion?: string | null,
         opencodeVersion?: string | null,
+        codexVersion?: string | null,
     ): RegisteredAdapter[];
     run(argv: string[], options?: RunOptions): Promise<Result>;
     /** Every file under the machine, to show that nothing was written. */
@@ -99,6 +108,7 @@ export function machine(): Machine {
     const claudeDir = path.join(root, "claude");
     const piDir = path.join(root, "pi-agent");
     const opencodeDir = path.join(root, "opencode");
+    const codexDir = path.join(root, "codex");
     mkdirSync(cwd, { recursive: true });
     const env: NodeJS.ProcessEnv = {
         HOME: home,
@@ -108,12 +118,14 @@ export function machine(): Machine {
         CLAUDE_CONFIG_DIR: claudeDir,
         PI_CODING_AGENT_DIR: piDir,
         OPENCODE_CONFIG_DIR: opencodeDir,
+        CODEX_HOME: codexDir,
     };
     const files = {
         jig: path.join(configDir, "jig.json"),
         settings: path.join(claudeDir, "settings.json"),
         piSettings: path.join(piDir, "settings.json"),
         opencodeSettings: path.join(opencodeDir, "opencode.json"),
+        codexConfig: path.join(codexDir, "config.toml"),
         list: path.join(stateDir, "setup-list.json"),
     };
     const put = (file: string, value: unknown): string => {
@@ -125,16 +137,25 @@ export function machine(): Machine {
         claudeVersion: string | null = "2.1.300",
         piVersion: string | null = null,
         opencodeVersion: string | null = null,
+        codexVersion: string | null = null,
     ) =>
         defaultAdapters({
             env,
             now: () => NOW,
-            // Pi's and OpenCode's doctor say the same on every machine: the OS sandbox works.
+            // Pi's, OpenCode's and Codex's doctor say the same on every machine: the OS sandbox works.
             probeSandbox: async () => ({ ok: true, backend: "bwrap", version: "0.9.0" }),
             runProgram: async (file) => {
-                const version = file === "pi" ? piVersion : file === "opencode" ? opencodeVersion : claudeVersion;
+                const version =
+                    file === "pi"
+                        ? piVersion
+                        : file === "opencode"
+                          ? opencodeVersion
+                          : file === "codex"
+                            ? codexVersion
+                            : claudeVersion;
                 if (version === null) throw new Error("no such program");
                 if (file === "opencode") return `opencode v${version}\n`;
+                if (file === "codex") return `codex-cli ${version}\n`;
                 return file === "pi" ? `${version}\n` : `${version} (Claude Code)\n`;
             },
         });
@@ -147,6 +168,7 @@ export function machine(): Machine {
         claudeDir,
         piDir,
         opencodeDir,
+        codexDir,
         env,
         files,
         put,

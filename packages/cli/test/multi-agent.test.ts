@@ -1,5 +1,5 @@
-// Claude Code, Pi and OpenCode side by side, from one `jig.json` and the file it extends: one doctor, one status, a
-// setup of each in one setup list, and one skill sync into all three.
+// Claude Code, Pi, OpenCode and Codex side by side, from one `jig.json` and the file it extends: one doctor, one status,
+// a setup of each in one setup list, and one skill sync into all four.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
@@ -11,7 +11,7 @@ import type { Machine } from "./support.ts";
 
 const JIG = `npm:@clawdbuilder/jig-pi@${CLI_VERSION}`;
 
-/** The three agents installed, your `jig.json` extending a company file that names a skill and its overlay. */
+/** The four agents installed, your `jig.json` extending a company file that names a skill and its overlay. */
 function all() {
     const m = machine();
     m.put(path.join(m.root, "company/skills/review/SKILL.md"), "---\nname: review\n---\n\nCompany review.\n");
@@ -25,7 +25,7 @@ function all() {
             ],
         },
     });
-    const adapters = m.adapters("2.1.300", "1.7.2", "2.0.27");
+    const adapters = m.adapters("2.1.300", "1.7.2", "2.0.27", "0.25.0");
     const run: Machine["run"] = (argv, options = {}) => m.run(argv, { adapters, ...options });
     const extend = () => m.settings({ extends: path.join(m.root, "company/jig.json") });
     const listed = () => Object.keys(readJson(m.files.list).agents).sort();
@@ -40,8 +40,8 @@ const errorsOf = (lines: any[]) =>
             !(line.agent === "opencode" && /OpenCode plugin|Jig gateway|OpenCode sandbox shell/.test(line.label)),
     );
 
-describe("Claude Code, Pi and OpenCode side by side", () => {
-    test("doctor and status report all three, and say what the shared settings are once", async () => {
+describe("Claude Code, Pi, OpenCode and Codex side by side", () => {
+    test("doctor and status report all four, and say what the shared settings are once", async () => {
         const m = all();
         m.extend();
         const report = (await m.run(["doctor", "--json"])).json();
@@ -49,6 +49,7 @@ describe("Claude Code, Pi and OpenCode side by side", () => {
             { agent: "claude-code", detected: true, version: "2.1.300", configDir: m.claudeDir },
             { agent: "pi", detected: true, version: "1.7.2", configDir: m.piDir },
             { agent: "opencode", detected: true, version: "2.0.27", configDir: m.opencodeDir },
+            { agent: "codex", detected: true, version: "0.25.0", configDir: m.codexDir },
         ]);
         assert.equal(report.lines.filter((line: any) => line.label === "Jig configuration").length, 1);
         assert.deepEqual(
@@ -72,13 +73,13 @@ describe("Claude Code, Pi and OpenCode side by side", () => {
         const status = await m.run(["status"]);
         assert.match(
             status.stdout,
-            /^agent +claude-code 2\.1\.300: detected\nagent +pi 1\.7\.2: detected\nagent +opencode 2\.0\.27: detected$/m,
+            /^agent +claude-code 2\.1\.300: detected\nagent +pi 1\.7\.2: detected\nagent +opencode 2\.0\.27: detected\nagent +codex 0\.25\.0: detected$/m,
         );
         assert.match(status.stdout, /^extends +.*company\/jig\.json$/m);
         const json = (await m.run(["status", "--json"])).json();
         assert.deepEqual(
             json.agents.map((agent: any) => agent.agent),
-            ["claude-code", "pi", "opencode"],
+            ["claude-code", "pi", "opencode", "codex"],
         );
     });
 
@@ -95,7 +96,7 @@ describe("Claude Code, Pi and OpenCode side by side", () => {
         const m = all();
         const unnamed = await m.run(["setup", "--yes"]);
         assert.equal(unnamed.code, 2);
-        assert.match(unnamed.stderr, /more than one agent: name one of claude-code, pi, opencode/);
+        assert.match(unnamed.stderr, /more than one agent: name one of claude-code, pi, opencode, codex/);
         assert.deepEqual(
             await m.run(["setup", "pi", "--allow-gateway-tools", "--yes"]).then((result) => result.code),
             2,
@@ -119,30 +120,39 @@ describe("Claude Code, Pi and OpenCode side by side", () => {
         );
         assert.ok(existsSync(path.join(m.opencodeDir, "plugins", "jig.js")));
         assert.ok(existsSync(path.join(m.opencodeDir, "jig-sh")));
-        assert.deepEqual(m.listed(), ["claude-code", "opencode", "pi"]);
+        const codex = await m.run(["setup", "codex", "--yes"]);
+        assert.equal(codex.code, 0, codex.stderr);
+        assert.match(read(m.files.codexConfig), /# BEGIN JIG MANAGED\n\[mcp_servers\.jig\]/);
+        assert.match(read(m.files.codexConfig), /jig-gateway\.mjs/);
+        assert.deepEqual(m.listed(), ["claude-code", "codex", "opencode", "pi"]);
         assert.equal(read(m.files.jig), "{}\n");
-        for (const name of ["pi", "claude-code", "opencode"]) {
+        for (const name of ["pi", "claude-code", "opencode", "codex"]) {
             assert.match((await m.run(["setup", name, "--yes"])).stdout, /Nothing to change/, name);
         }
         assert.deepEqual(errorsOf((await m.run(["doctor", "--json"])).json().lines), []);
 
         const which = await m.run(["setup", "--remove", "--yes"]);
         assert.equal(which.code, 2);
-        assert.match(which.stderr, /more than one agent is set up: name one of claude-code, pi, opencode/);
+        assert.match(which.stderr, /more than one agent is set up: name one of claude-code, pi, opencode, codex/);
         const claudeSettings = read(m.files.settings);
         assert.equal((await m.run(["setup", "pi", "--remove", "--yes"])).code, 0);
-        assert.deepEqual(m.listed(), ["claude-code", "opencode"]);
+        assert.deepEqual(m.listed(), ["claude-code", "codex", "opencode"]);
         assert.ok(!existsSync(m.files.piSettings));
         assert.equal(read(m.files.settings), claudeSettings);
         assert.equal((await m.run(["setup", "opencode", "--remove", "--yes"])).code, 0);
-        assert.deepEqual(m.listed(), ["claude-code"]);
+        assert.deepEqual(m.listed(), ["claude-code", "codex"]);
         assert.ok(!existsSync(m.files.opencodeSettings));
         assert.ok(!existsSync(path.join(m.opencodeDir, "plugins", "jig.js")));
+        assert.equal((await m.run(["setup", "codex", "--remove", "--yes"])).code, 0);
+        assert.deepEqual(m.listed(), ["claude-code"]);
+        assert.ok(!existsSync(m.files.codexConfig));
         assert.equal((await m.run(["setup", "--remove", "--yes"])).code, 0);
-        for (const file of [m.files.list, m.files.settings, m.files.jig]) assert.ok(!existsSync(file), file);
+        for (const file of [m.files.list, m.files.settings, m.files.codexConfig, m.files.jig]) {
+            assert.ok(!existsSync(file), file);
+        }
     });
 
-    test("one skills sync copies the extended skill and its overlay into all three", async () => {
+    test("one skills sync copies the extended skill and its overlay into all four", async () => {
         const m = all();
         m.extend();
         const result = await m.run(["skills", "sync", "--json"]);
@@ -151,8 +161,9 @@ describe("Claude Code, Pi and OpenCode side by side", () => {
             { agent: "claude-code", ok: true },
             { agent: "pi", ok: true },
             { agent: "opencode", ok: true },
+            { agent: "codex", ok: true },
         ]);
-        for (const folder of [m.claudeDir, m.piDir, m.opencodeDir]) {
+        for (const folder of [m.claudeDir, m.piDir, m.opencodeDir, m.codexDir]) {
             assert.match(
                 read(path.join(folder, "skills/review/SKILL.md")),
                 /Company review\.\n\n## Orders rules\n\nUse the staging orders service\./,
@@ -172,12 +183,12 @@ describe("Claude Code, Pi and OpenCode side by side", () => {
         assert.ok(existsSync(path.join(m.claudeDir, "skills/review/SKILL.md")));
     });
 
-    test("with the three adapters at work, a new process loads no Pi, OpenCode plugin, MCP, node:http or marked", () => {
+    test("with the four adapters at work, a new process loads no Pi, OpenCode plugin, MCP, node:http or marked", () => {
         const m = all();
         m.extend();
         // No real program is run: PATH holds none, and the folders alone make the agents detected.
         const empty = path.join(m.root, "no-programs");
-        for (const folder of [empty, m.claudeDir, m.piDir, m.opencodeDir]) mkdirSync(folder);
+        for (const folder of [empty, m.claudeDir, m.piDir, m.opencodeDir, m.codexDir]) mkdirSync(folder);
         m.env.PATH = empty;
         const commands = [
             ["doctor"],
@@ -185,13 +196,15 @@ describe("Claude Code, Pi and OpenCode side by side", () => {
             ["setup", "pi", "--yes"],
             ["setup", "claude-code", "--yes"],
             ["setup", "opencode", "--yes"],
+            ["setup", "codex", "--yes"],
             ["doctor"],
             ["skills", "sync"],
             ["setup", "pi", "--remove", "--yes"],
             ["setup", "opencode", "--remove", "--yes"],
+            ["setup", "codex", "--remove", "--yes"],
         ];
         const loaded = loadedBy(commands, m.env, m.cwd);
-        for (const adapter of ["pi", "claude-code", "opencode"]) {
+        for (const adapter of ["pi", "claude-code", "opencode", "codex"]) {
             for (const part of ["doctor", "setup", "skills"]) {
                 assert.ok(
                     loaded.some((url) => url.endsWith(`/adapters/${adapter}/src/${part}.ts`)),
@@ -206,8 +219,8 @@ describe("Claude Code, Pi and OpenCode side by side", () => {
             ),
             [],
         );
-        // The commands did their work in that process, for all three.
-        for (const folder of [m.claudeDir, m.piDir, m.opencodeDir]) {
+        // The commands did their work in that process, for all four.
+        for (const folder of [m.claudeDir, m.piDir, m.opencodeDir, m.codexDir]) {
             assert.ok(existsSync(path.join(folder, "skills/review/SKILL.md")));
         }
         assert.deepEqual(m.listed(), ["claude-code"]);

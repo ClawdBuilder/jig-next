@@ -3,6 +3,7 @@
 // that no command names an agent.
 import { createClaudeCodeAdapter, pluginInstallSteps, readSetupManifest } from "@clawdbuilder/jig-claude-code";
 import type { ClaudeCodeAdapterOptions } from "@clawdbuilder/jig-claude-code";
+import { createCodexAdapter, readCodexSetupManifest } from "@clawdbuilder/jig-codex";
 import { createOpenCodeAdapter, readOpenCodeSetupManifest } from "@clawdbuilder/jig-opencode";
 import type { SandboxProber } from "@clawdbuilder/jig-opencode";
 import { createPiAdapter, readPiSetupManifest } from "@clawdbuilder/jig-pi";
@@ -17,8 +18,9 @@ import { CLI_VERSION } from "./version.ts";
  *  and one `npm install -g` of the CLI is the whole upgrade. */
 export const PI_PACKAGE_SPEC = `npm:@clawdbuilder/jig-pi@${CLI_VERSION}`;
 
-/** Where Jig for OpenCode's bundles are when this code runs from the bundled CLI: beside it, in `dist/` (the CLI's build
- *  puts them there). Undefined from the sources, where the adapter finds its own `adapters/opencode/dist`. */
+/** Where Jig's adapter bundles (OpenCode's plugin/gateway and Codex's gateway path) are when this code runs from the
+ *  bundled CLI: beside it, in `dist/` (the CLI's build puts them there). Undefined from the sources, where the adapter
+ *  finds its own `adapters/opencode/dist`. */
 export function bundledOpenCodeDir(from: string = import.meta.url): string | undefined {
     const dir = path.dirname(fileURLToPath(from));
     return existsSync(path.join(dir, "jig-plugin.js")) ? dir : undefined;
@@ -39,6 +41,8 @@ export interface RegisteredAdapter {
     createWithOptions?(options: AdapterSetupOptions): AgentAdapter;
     /** What the person still does by hand after setup, which `setup` prints: Claude Code installs its plugin itself. */
     nextSteps?(): NextSteps;
+    /** True when the adapter prunes stale managed folders, so skills sync hands it the whole set at once. */
+    syncSkillsAllAtOnce?: boolean;
 }
 
 /** Commands for the person to run after setup, with what they are for. */
@@ -62,8 +66,8 @@ export interface DefaultAdapterOptions {
     skillsDir?: ClaudeCodeAdapterOptions["skillsDir"];
     allowGatewayTools?: ClaudeCodeAdapterOptions["allowGatewayTools"];
     allowedDomains?: ClaudeCodeAdapterOptions["allowedDomains"];
-    /** How Pi's and OpenCode's doctor check that Jig's OS sandbox works. Default: jig-sandbox's probe. A test gives its
-     *  own. */
+    /** How Pi's, OpenCode's and Codex's doctor check that Jig's OS sandbox works. Default: jig-sandbox's probe. A test
+     *  gives its own. */
     probeSandbox?: SandboxProber;
 }
 
@@ -76,10 +80,11 @@ export function defaultAdapters(options: DefaultAdapterOptions = {}): Registered
         allowedDomains: _allowedDomains,
         ...shared
     } = options;
-    // Claude Code's sandbox is its own, so the probe goes to Pi and OpenCode alone.
+    // Claude Code's sandbox is its own, so the probe goes to Pi, OpenCode and Codex.
     const { probeSandbox: _probeSandbox, ...claude } = options;
     const bundleDir = bundledOpenCodeDir();
     const opencode = bundleDir === undefined ? shared : { ...shared, bundleDir };
+    const codex = bundleDir === undefined ? shared : { ...shared, bundleDir };
     return [
         {
             adapter: createClaudeCodeAdapter(claude),
@@ -106,6 +111,11 @@ export function defaultAdapters(options: DefaultAdapterOptions = {}): Registered
                 }
                 return createOpenCodeAdapter({ ...opencode, allowGatewayTools: setup.allowGatewayTools === true });
             },
+        },
+        {
+            adapter: createCodexAdapter(codex),
+            readManifest: readCodexSetupManifest,
+            syncSkillsAllAtOnce: true,
         },
     ];
 }

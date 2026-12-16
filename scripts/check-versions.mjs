@@ -22,6 +22,7 @@ export const JIG_PACKAGE = /^@clawdbuilder\/jig-[a-z0-9-]+$/;
 /** The constants that state Jig's version in the sources: `const NAME = "x.y.z";`, once in each file. */
 export const VERSION_CONSTANTS = [
     { file: "adapters/claude-code/src/setup.ts", name: "ADAPTER_VERSION" },
+    { file: "adapters/codex/src/setup.ts", name: "ADAPTER_VERSION" },
     { file: "adapters/opencode/src/setup.ts", name: "ADAPTER_VERSION" },
     { file: "adapters/pi/src/setup.ts", name: "ADAPTER_VERSION" },
     { file: "connectors/api/src/connector.ts", name: "API_VERSION" },

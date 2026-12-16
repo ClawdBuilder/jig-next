@@ -405,6 +405,7 @@ describe("jig ui", () => {
                     ["claude-code", true],
                     ["pi", false],
                     ["opencode", false],
+                    ["codex", false],
                 ],
             );
             assert.ok(status.doctor.some((line: any) => line.label === "Jig configuration"));

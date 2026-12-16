@@ -282,7 +282,20 @@ interface Synced {
 const bare = ({ name, path: where }: SkillInEffect): SkillSource => ({ name, path: where });
 
 /** The named skills all or nothing, as before; then each built-in one on its own, which may be left out. */
-async function syncOne({ adapter }: RegisteredAdapter, plan: Plan, overlays: readonly SkillOverlay[]): Promise<Synced> {
+async function syncOne(
+    { adapter, syncSkillsAllAtOnce }: RegisteredAdapter,
+    plan: Plan,
+    overlays: readonly SkillOverlay[],
+): Promise<Synced> {
+    if (syncSkillsAllAtOnce === true) {
+        const all = [...plan.explicit, ...plan.implicit].map(bare);
+        try {
+            if (all.length > 0) await adapter.syncSkills(all, overlays);
+            return { agent: adapter.name, ok: true };
+        } catch (error) {
+            return { agent: adapter.name, ok: false, error: messageOf(error) };
+        }
+    }
     if (plan.explicit.length > 0) {
         try {
             await adapter.syncSkills(plan.explicit.map(bare), overlays);

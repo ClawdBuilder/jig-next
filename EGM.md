@@ -30,6 +30,7 @@ Nothing here needs Pi, OpenCode, a Jig home folder or a company's code. A compan
 | `adapters/claude-code` | `@clawdbuilder/jig-claude-code` | The Claude Code plugin (hook, gateway, skill) and its `AgentAdapter` | [EGM](adapters/claude-code/EGM.md) · [README](adapters/claude-code/README.md) |
 | `adapters/pi` | `@clawdbuilder/jig-pi` | Jig for Pi: the Pi extension (`dist/jig-pi.mjs`) that judges every tool call, runs `bash` in the OS sandbox and runs Jig's tools, and Pi's `AgentAdapter`: detect, doctor, setup, skills | [EGM](adapters/pi/EGM.md) · [README](adapters/pi/README.md) |
 | `adapters/opencode` | `@clawdbuilder/jig-opencode` | Jig for OpenCode: the plugin (`dist/jig-plugin.js`) that judges every tool call and hands every shell to `jig-sh` and the OS sandbox, the gateway it pins as the `jig` MCP server, and OpenCode's `AgentAdapter` | [EGM](adapters/opencode/EGM.md) · [README](adapters/opencode/README.md) |
+| `adapters/codex` | `@clawdbuilder/jig-codex` | Jig's thin private Codex adapter: detect, doctor, marked-block TOML setup and removal, skills sync, protected paths, outer-session builder and headless launcher (`codex exec --json`); no hooks | [EGM](adapters/codex/EGM.md) |
 | `scripts/` | | Build and repository checks (below) | |
 | `docs/` | | Public documentation | [docs/README.md](docs/README.md) |
 
@@ -61,6 +62,9 @@ flowchart BT
     gateway --> ocgw["opencode gateway bundle"]
     connectors --> ocgw
     oc --> cli
+    policy --> codex["adapters/codex"]
+    sandbox -. "/pure" .-> codex
+    codex --> cli
     protocol --> ui
     ui -. "await import(), jig ui and jig serve only" .-> cli
     policy --> daemon

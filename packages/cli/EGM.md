@@ -103,11 +103,12 @@ answers the form while a rule is typed (the value and a name are checked and siz
 and `newGitProblem` is the one check a save adds for git: only a problem the change *brings* stops it, through the policy
 package's `gitSectionProblems`. `doctor` reports the rules it cannot read (`gitRuleLines`).
 
-**Agents.** `defaultAdapters(options)` gives [Claude Code](../../adapters/claude-code/EGM.md) (`claude-code`) and
-[Pi](../../adapters/pi/EGM.md) (`pi`), in that order, sharing `env`, `home`, `now` and `runProgram` (which is told which
-program to run). `skillsDir`, `allowGatewayTools` and `allowedDomains` reach Claude Code alone. With both detected, `setup` needs a name,
-and so does `setup --remove` once both are set up; `doctor`, `status` and `skills sync` take every detected one. Both
-read the one `jig.json` and record setup in the one `setup-list.json`.
+**Agents.** `defaultAdapters(options)` gives [Claude Code](../../adapters/claude-code/EGM.md) (`claude-code`),
+[Pi](../../adapters/pi/EGM.md) (`pi`), [OpenCode](../../adapters/opencode/EGM.md) (`opencode`) and
+[Codex](../../adapters/codex/EGM.md) (`codex`), in that order, sharing `env`, `home`, `now` and `runProgram` (which is
+told which program to run). `skillsDir`, `allowGatewayTools` and `allowedDomains` reach Claude Code alone. With more
+than one detected, `setup` needs a name, and so does `setup --remove` once more than one is set up; `doctor`, `status`
+and `skills sync` take every detected one. They read the one `jig.json` and record setup in the one `setup-list.json`.
 
 **The published package** is a bundle (`scripts/build-cli.mjs`, run by `prepack` and `npm run build:cli`): `dist/jig.mjs`
 and its chunks, split so that only `ui` and `pin` load the UI, the gateway, the runtime and MCP; Jig for OpenCode beside
@@ -119,7 +120,9 @@ the connectors' packages; and the notices. It has no `dependencies`: the Jig pac
 is built from. `setup pi` adds `npm:@clawdbuilder/jig-pi@<this version>` (`PI_PACKAGE_SPEC`).
 
 **A new agent** is one more entry in `defaultAdapters()`. `RegisteredAdapter` adds what the `AgentAdapter` contract does not
-have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allow-gateway-tools` and `--allow-domain`). No command names an agent.
+have: `readManifest` (for `setup --remove`), `createWithOptions` (for `--allow-gateway-tools` and `--allow-domain`) and
+`syncSkillsAllAtOnce` (for an adapter such as Codex's that prunes stale managed skills and needs the whole set at once).
+No command names an agent.
 
 ## Settings
 
