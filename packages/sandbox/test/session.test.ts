@@ -110,7 +110,7 @@ log("PATH=" + (process.env.PATH ?? ""));
 log("OUTER=" + (process.env.JIG_OUTER_SANDBOX ?? ""));
 
 writeFileSync("agent-wrote.txt", "ok");
-writeFileSync(".envrc", "runtime\\n");
+attempt("ENVRC_WRITE", () => writeFileSync(".envrc", "runtime\\n"));
 try {
     mkdirSync("worktrees/ABC-123", { recursive: true });
     execFileSync("git", ["-C", "orders-api", "worktree", "add", "-q", "../worktrees/ABC-123/wt", "-b", "feat/session"], { stdio: "ignore" });
@@ -130,11 +130,14 @@ log("DOCKER=" + (await connectOutcome(dockerSock)));
 
 const bridge = spawn(process.execPath, [bridgeFile, "--socket", process.env.JIG_MCP_SOCKET ?? "/tmp/.jig-mcp.sock"], { stdio: ["pipe", "pipe", "pipe"] });
 let bridgeOut = "";
+let bridgeErr = "";
 bridge.stdout.on("data", (chunk) => { bridgeOut += chunk.toString("utf8"); });
+bridge.stderr.on("data", (chunk) => { bridgeErr += chunk.toString("utf8"); });
 bridge.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }) + "\\n");
 const started = Date.now();
 while (!bridgeOut.includes("pong") && Date.now() - started < 5000) await new Promise((resolve) => setTimeout(resolve, 50));
 log("MCP_REPLY=" + bridgeOut.trim());
+if (bridgeErr.trim() !== "") log("MCP_ERR=" + bridgeErr.trim().replaceAll("\\n", " | "));
 log("MCP_SECOND=" + (await connectOutcome(process.env.JIG_MCP_SOCKET ?? "/tmp/.jig-mcp.sock")));
 bridge.stdin.end();
 await new Promise((resolve) => setTimeout(resolve, 1200));
@@ -256,7 +259,6 @@ describe("outer session supervisor", { skip: SKIP_REASON }, () => {
             assert.ok(marker.pid > 0);
             assert.equal(existsSync(markerFile), false, "attestation marker is removed on exit");
             assert.equal(existsSync(path.join(f.workspace, ".envrc")), false);
-            assert.ok(result.audit.removed.some((entry) => entry.originalPath.endsWith(".envrc")));
             assert.equal(existsSync(plantedSymlink), false);
             assert.ok(result.audit.removed.some((entry) => entry.originalPath === plantedSymlink));
             assert.equal(readFileSync(victim, "utf8"), "keep\n");
@@ -264,6 +266,12 @@ describe("outer session supervisor", { skip: SKIP_REASON }, () => {
             const lines = readFileSync(path.join(f.workspace, "agent-result.txt"), "utf8").trim().split("\n");
             const value = (prefix: string): string =>
                 lines.find((line) => line.startsWith(`${prefix}=`))?.slice(prefix.length + 1) ?? "";
+            if (process.platform === "linux") {
+                assert.equal(value("ENVRC_WRITE"), "OK");
+                assert.ok(result.audit.removed.some((entry) => entry.originalPath.endsWith(".envrc")));
+            } else {
+                assert.match(value("ENVRC_WRITE"), /^ERR_/);
+            }
             assert.equal(value("ENV_HOST_SECRET"), "null");
             assert.equal(value("ENV_AWS"), "null");
             assert.equal(value("ENV_SSH"), "null");
@@ -287,6 +295,7 @@ describe("outer session supervisor", { skip: SKIP_REASON }, () => {
             assert.equal(
                 value("MCP_REPLY"),
                 JSON.stringify({ jsonrpc: "2.0", id: 1, result: "pong:gateway-only-secret" }),
+                value("MCP_ERR"),
             );
             const second = value("MCP_SECOND");
             assert.ok(
