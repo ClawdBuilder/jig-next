@@ -2,7 +2,12 @@
 // user's config folder, with no socket, no child process and no network module. So these commands stay light.
 import { existsSync, lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
-import { daemonFileStatus, daemonPaths, parseDaemonSection } from "@clawdbuilder/jig-daemon/files";
+import {
+    daemonFileStatus,
+    daemonPaths,
+    notificationSettingsOf,
+    parseDaemonSection,
+} from "@clawdbuilder/jig-daemon/files";
 import {
     existingDropInDirs,
     inspectServiceFile,
@@ -295,6 +300,54 @@ function serviceDoctorLines(
     return lines;
 }
 
+function notificationDoctorLines(options: Partial<DaemonServiceOptions>): DoctorLine[] {
+    const label = "Desktop notifications";
+    const platform = options.platform ?? process.platform;
+    const env = options.env ?? process.env;
+    if (platform === "win32") {
+        return [
+            {
+                status: "warn",
+                label,
+                detail: "desktop notifications are enabled, but the daemon does not run on Windows",
+                fix: "Turn off daemon.notifications in jig.json",
+            },
+        ];
+    }
+    if (platform === "linux") {
+        if (env.WSL_DISTRO_NAME !== undefined || env.WSL_INTEROP !== undefined) {
+            return [
+                {
+                    status: "warn",
+                    label,
+                    detail: "desktop notifications are enabled, but WSL shows no desktop toast in this version",
+                    fix: "Turn off daemon.notifications in jig.json, and read `jig watches` and `jig runs` instead",
+                },
+            ];
+        }
+        if (!env.DISPLAY && !env.WAYLAND_DISPLAY && !env.DBUS_SESSION_BUS_ADDRESS) {
+            return [
+                {
+                    status: "warn",
+                    label,
+                    detail: "desktop notifications are enabled, but DISPLAY, WAYLAND_DISPLAY and DBUS_SESSION_BUS_ADDRESS are not set (a Linux login service omits them), so notifications are skipped",
+                    fix: "Start the daemon from a desktop session or turn off daemon.notifications in jig.json",
+                },
+            ];
+        }
+        return [
+            {
+                status: "info",
+                label,
+                detail: "desktop notifications are enabled; a Linux login service (`jig daemon install`) omits DISPLAY and DBUS_SESSION_BUS_ADDRESS, so notifications need a daemon started in the desktop session",
+            },
+        ];
+    }
+    if (platform === "darwin")
+        return [{ status: "ok", label, detail: "desktop notifications are enabled (osascript)" }];
+    return [];
+}
+
 /** What `jig doctor` says of the daemon: its settings' problems, the login service when one is installed, and how it
  *  runs when it does. Nothing when no daemon runs and its settings are fine: a daemon is optional. */
 export function daemonDoctorLines(
@@ -303,7 +356,7 @@ export function daemonDoctorLines(
     options: Partial<DaemonServiceOptions> = {},
 ): DoctorLine[] {
     const lines: DoctorLine[] = [];
-    const { problems } = parseDaemonSection(mergedSection(jig, "daemon"));
+    const { settings, problems } = parseDaemonSection(mergedSection(jig, "daemon"));
     for (const problem of problems) {
         lines.push({
             status: "error",
@@ -312,6 +365,7 @@ export function daemonDoctorLines(
             fix: "Fix the daemon section of jig.json; until then `jig serve` does not start",
         });
     }
+    if (notificationSettingsOf(settings).enabled) lines.push(...notificationDoctorLines(options));
     const summary = daemonSummary(stateDir);
     const fullOptions: DaemonServiceOptions | undefined =
         options.home !== undefined && options.env !== undefined && options.configDir !== undefined

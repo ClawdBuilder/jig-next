@@ -4,6 +4,33 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
+### Daemon Phase 4B: desktop notifications, watch wake and `ops.watch.auto`
+
+- **Desktop notifications** (`daemon.notifications.enabled`, off by default): watch endings (`passed`, `failed`,
+  `timed-out`, `error`; never `stopped`), pauses (`locked`, `denied`, `errors`, `invalid`, `unknown-kind`, `child`), a
+  single stalled notice, and run endings (`completed`/`failed`; never `stopped`). Linux uses `notify-send` only outside
+  WSL and with a desktop (`DISPLAY`, `WAYLAND_DISPLAY` or `DBUS_SESSION_BUS_ADDRESS`), macOS uses `/usr/bin/osascript`
+  with argv (never interpolation); both use a minimal environment and a safe `PATH`, coalesce bursts and cap the rate.
+  Text is title + outcome/code only, sanitized and capped (never summary/details/links/prompt/secrets); WSL and Windows
+  do nothing. A Linux login service omits display/bus variables, so notifications need a daemon started in the desktop
+  session; `jig doctor` warns when enabled without a usable desktop.
+- **Watch wake** (`daemon.watches.wake`, off by default): when a watch ends with an allowed outcome (`passed`, `failed`,
+  `timed-out` by default), the daemon may resume the completed run that started it if it has an agent session, matching
+  attributed ticket/agent labels and `maxDepth` 3; active/failed/stopped runs and busy tickets/refused preflights are
+  skipped/refused, never queued or retried. Wake state (`pending`, `waking`, `woken`, `skipped`, `refused`, `failed`) is
+  persisted on `watch.json` and events; a daemon restart marks leftover `waking` as `skipped (interrupted)` and never
+  double-wakes. The wake prompt frames the watch result as untrusted data with a fresh random tag and instructions to
+  verify via `jig` `watch_show`; `jig watches show`, the `jig` tool and `jig runs show` display it. The control protocol
+  remains version 3.
+- **`ops.watch.auto`** now works and defaults **false** (`connectors/ops`): after a successful `deploy run`/`rollback`
+  with a known version or a `ci rerun`/`trigger` whose reply names the run, pipeline or build, it starts a watch. It is
+  fail-soft (no daemon, policy refusal, capacity, session-only `KUBECONFIG` or unkeepable `ops.passEnv` leaves the write
+  successful and appends a note), follows `jig.watches.start` so policy judges every watch, and does not follow `git
+  push`.
+- **Docs and skill:** `jig doctor` reports invalid `daemon.notifications`/`daemon.watches.wake`, pending/interrupted
+  wakes and notification desktop caveats; help, protocol/daemon/ops EGMs and the ops skill are updated; the Claude Code
+  `jig` skill now documents all three git-forge tools (`git` fetch/push outside the sandbox, `pr`, `release`).
+
 ### The daemon at login: `jig daemon install` and `uninstall`
 
 - `jig daemon install [--port <n>] [--no-start] [--dry-run] [--yes] [--json]` installs and enables an opt-in login

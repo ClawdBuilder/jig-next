@@ -57,11 +57,18 @@ export function wakeText(wake: WatchWake | undefined): string | undefined {
     }
 }
 
-/** What `jig doctor` says of the watches. Nothing when none is open or paused: then there is nothing to put right. */
+/** What `jig doctor` says of the watches. Nothing when none is open, paused or waiting for a wake. */
 export function watchDoctorLines(ctx: CliContext): DoctorLine[] {
     const records = readWatchRecords(ctx.stateDir);
     const { open, paused } = watchCounts(records);
-    if (open + paused === 0) return [];
+    const running = daemonFileStatus(ctx.stateDir).status === "running";
+    const waiting = records.filter(
+        (one) => one.status === "done" && (one.wake?.status === "pending" || one.wake?.status === "waking"),
+    );
+    const interrupted = records.filter(
+        (one) => one.status === "done" && one.wake?.status === "skipped" && one.wake.reason === "interrupted",
+    );
+    if (open + paused === 0 && (running || (waiting.length === 0 && interrupted.length === 0))) return [];
     const label = "Watches";
     const lines: DoctorLine[] = [];
     for (const watch of records.filter((one) => one.status === "paused").slice(0, NAMED)) {
@@ -84,7 +91,23 @@ export function watchDoctorLines(ctx: CliContext): DoctorLine[] {
     if (open > 0 && idle !== undefined) {
         lines.push({ status: "warn", label, detail: `${open} open, and ${idle}`, fix: "Run `jig daemon start`" });
     }
-    if ((ctx.gatewayEntry ?? gatewayEntry()) === undefined) {
+    if (!running && waiting.length > 0) {
+        lines.push({
+            status: "warn",
+            label,
+            detail: `${count(waiting.length, "watch wake is", "watch wakes are")} waiting for the daemon`,
+            fix: "Run `jig daemon start`",
+        });
+    }
+    if (!running && interrupted.length > 0) {
+        lines.push({
+            status: "warn",
+            label,
+            detail: `${count(interrupted.length, "watch wake was", "watch wakes were")} interrupted by a daemon restart and will not retry`,
+            fix: "Check `jig watches`; resume a run with `jig runs resume <run>` if wanted",
+        });
+    }
+    if (open + paused > 0 && (ctx.gatewayEntry ?? gatewayEntry()) === undefined) {
         lines.push({
             status: "warn",
             label,

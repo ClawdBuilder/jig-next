@@ -33,8 +33,8 @@ written correctly, no agent could be chosen, or setup had no terminal and no `--
 | `serve` | the [daemon](../daemon/EGM.md) in the foreground until SIGINT, SIGTERM, SIGHUP or `signal`; with `--daemon-child`, as `daemon start`'s child: ready or failed over IPC, SIGHUP ignored; with `--service`, scrubbed environment, `<state>/daemon` as `startCwd`, SIGHUP ignored, exit 78 on Linux (0 on macOS after logging) for a permanent refusal, else 1. It finds the gateway program (`gatewayEntry()`) at its start and hands it to the daemon, which polls watches with it | `commands/serve.ts` |
 | `daemon` | `start`, `stop [--force]`, `restart`, `status` of the daemon in the background; `install [--port] [--no-start] [--dry-run] [--yes] [--json]` and `uninstall [--dry-run] [--yes] [--json]` manage the login service: preflight, full-file preview plan, setup-style confirmation, manual-daemon stop over its socket, manager commands and rollback. Once a matching Jig-marked service is installed, `start` and `restart` delegate to systemd/launchd; `stop` stays on the socket | `commands/daemon.ts`, `commands/daemon-start.ts`, `commands/daemon-service.ts`, `daemon-service-plan.ts`, `daemon-report.ts` |
 | `work` | asks the daemon to start an agent on a ticket in a checkout (`runs.start`), with Claude Code's profile from `--claude-config-dir`, else `agents.claude-code.configDir`, else `CLAUDE_CONFIG_DIR`, else `~/.claude` (printed); waits up to 30 s for it to run governed | `commands/work.ts`, `runs-client.ts` |
-| `runs` | `list` and `show` from the files (`@clawdbuilder/jig-daemon/runs-files`, the summary from `run-streams/`); `stop` and `resume` through the daemon; `resume` says when the conversation is past the hour of the prompt cache | `commands/runs.ts`, `runs-client.ts` |
-| `watches` | `list [--open] [--ticket]` and `show` from the files (`@clawdbuilder/jig-daemon/watches-files`); `stop` and `resume` through the daemon (`/watch-client`, loaded only then). A watch is named by its id or at least 8 characters of it; more than one match is refused, with the matches. The spec of a watch is never printed | `commands/watches.ts`, `watch-report.ts` |
+| `runs` | `list` and `show` from the files (`@clawdbuilder/jig-daemon/runs-files`, the summary from `run-streams/`, and `show` reports a wake); `stop` and `resume` through the daemon; `resume` says when the conversation is past the hour of the prompt cache | `commands/runs.ts`, `runs-client.ts` |
+| `watches` | `list [--open] [--ticket]` and `show` from the files (`@clawdbuilder/jig-daemon/watches-files`, `show` reports a wake); `stop` and `resume` through the daemon (`/watch-client`, loaded only then). A watch is named by its id or at least 8 characters of it; more than one match is refused, with the matches. The spec of a watch is never printed | `commands/watches.ts`, `watch-report.ts` |
 
 The rest: `args.ts` (the parser; each command's flags are declared there), `help.ts`, `run.ts`, `context.ts` (everything a
 command is given, all injectable through `CliOptions`), `adapters.ts`, `settings.ts` and `pin-files.ts` (light readers),
@@ -50,8 +50,11 @@ mentioned. `daemon-service-plan.ts` preflights (`win32`/unsupported/root, strict
 link, npx, dlx or bunx cache, socket path, daemon section, existing marker/foreign/symlink/masked, drop-ins, open
 standalone `jig ui`, manual daemon answering/starting, manager probe), computes the durable service environment and PATH
 allow-list, renders the file and builds the full preview plan; `--dry-run` reads files and spawns nothing. `watch-report.ts` counts the watches for `status` (`watches` in its JSON: `{ open,
-paused }`) and gives `doctor` its `Watches` lines, only while one has not ended: a warning for each paused one, for open ones
-with no daemon to poll them, and for an install with no gateway program. `workflow-read.ts` reads the workflow connector's `workflow.json` (the protocol's `WorkflowStateFile`) and the
+paused }`) and gives `doctor` its `Watches` lines: a warning for each paused one, for open ones with no daemon to poll
+them, for an install with no gateway program, and (when no daemon runs) for pending or interrupted wakes. `daemon-report.ts`
+also warns when `daemon.notifications.enabled` is true without a usable desktop (headless Linux, WSL, Windows) or under
+a Linux login service, and `daemonDoctorLines` validates `daemon.notifications` and `daemon.watches.wake` through
+`parseDaemonSection`. `workflow-read.ts` reads the workflow connector's `workflow.json` (the protocol's `WorkflowStateFile`) and the
 stage ids of a workflow definition, without loading the connector. A `ticketStatus` that is not whole (a name or a
 category that is not one short line) is dropped, and a file without one is read as before. `ui-source.ts` builds the
 `UiSource` from these readers (a ticket's `ticketStatus` is passed on as stored: the page does the judging),

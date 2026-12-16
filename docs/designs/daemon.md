@@ -5,7 +5,9 @@
 * **Status:** Phase 1 built (the daemon core); Phase 2 built (runs: the registry, the Claude Code launcher, `jig work`
   and `jig runs`), not yet checked with a paid Claude Code run; Phase 3 built (watches), not yet checked against real CI
   servers or a real cluster; Phase 4A built (login service: `jig daemon install | uninstall` and `serve --service`),
-  with live launchd bootstrap/bootout awaiting one manual Mac check; later phases proposed
+  with live launchd bootstrap/bootout awaiting one manual Mac check; Phase 4B built (desktop notifications, watch wake
+  and `ops.watch.auto`), with live notifications, a real desktop wake and live CI/cluster servers unverified; later
+  phases proposed
 
 ## Overview
 
@@ -189,6 +191,42 @@ replaced or deleted. A systemd unit under a custom `XDG_CONFIG_HOME` is not yet 
   macOS privacy controls can also deny a background agent access to Desktop, Documents and Downloads. A systemd user
   manager under a desktop that does not import `DISPLAY`/`WAYLAND_DISPLAY` cannot open a browser from `jig ui`; it
   already falls back to `--print`.
+
+## Phase 4B: notifications, watch wake and `ops.watch.auto`
+
+- **Desktop notifications are off by default** (`daemon.notifications.enabled`). When enabled, a watch that ends
+  (`passed`, `failed`, `timed-out`, `error`; never `stopped`), pauses (`locked`, `denied`, `errors`, `invalid`,
+  `unknown-kind`, `child`) or stalls, and a run that ends `completed` or `failed` (never `stopped`), are shown with a
+  fixed title and a short outcome/code line; no summary, details, links, prompt or secret is shown, control/ANSI/bidi
+  characters are stripped, text is capped, bursts are coalesced, the rate is capped and pending timers are dropped on
+  stop. Linux runs `notify-send` (`--` before the arguments, no shell) only when not WSL and `DISPLAY`, `WAYLAND_DISPLAY`
+  or `DBUS_SESSION_BUS_ADDRESS` is set, with a minimal environment and a `PATH` without agent-writable folders; macOS
+  runs `/usr/bin/osascript` with `on run argv`, never string interpolation. WSL shows no toast in this phase. Headless
+  environments, WSL and Windows do nothing. Tests inject a `NotificationSink`; a real notifier is never started unless
+  notifications are enabled and no sink is injected.
+- **The login service cannot show notifications on Linux.** A systemd `--user` unit installed by `jig daemon install`
+  does not carry `DISPLAY`, `WAYLAND_DISPLAY`, `XAUTHORITY` or `DBUS_SESSION_BUS_ADDRESS` (Phase 4A's durable
+  allow-list), so notifications are skipped under the login service; a daemon started from a desktop session can show
+  them. `jig doctor` says so when notifications are enabled. A manual macOS launchd agent runs in the user's GUI session.
+- **A watch can wake the run that started it** (`daemon.watches.wake`, off by default; `on` defaults to `passed`,
+  `failed` and `timed-out`; `maxDepth` 3). A run is eligible only if it is `completed`, has an `agentSessionId`, is in
+  this state folder's run registry, and its ticket and agent labels match the watch's attributed labels. A run still
+  active is skipped (`run-active`), never queued; a failed or stopped run is skipped; a busy ticket/checkout or
+  capacity refusal is recorded (`refused`) and never retried. Wake resumes through the normal `RunHost.resume` rules
+  (same checkout, branch and profile; never `allowDirty`), so the resumed agent is governed as before. The watch
+  record keeps `wake { at, status, reason?, runId? }`; `pending` is written with `done`, `waking` before `resume`, and
+  a daemon restart marks a leftover `waking` `skipped (interrupted)` and never retries it, so a watch is woken at most
+  once. The resumed run records `wake { watchId, depth }`, and a chain past `maxDepth` stops. The wake prompt frames the
+  watch summary/details as untrusted data with a fresh random tag, a fixed data-not-instructions header and bounded
+  bytes; it never contains the spec, state or secrets. Wake requires a daemon and a real launcher; `jig watches show`
+  and the `jig` tool `watch_show` show the wake.
+- **`ops.watch.auto` is off by default and scoped to ops's own writes.** After a successful `deploy run`/`rollback`
+  (with a known version) it starts an `ops-rollout` watch; after a successful `ci rerun`/`trigger` whose reply names
+  the run, pipeline or build it starts an `ops-ci` watch. Jenkins trigger and lost/replies without an id skip with a
+  note; a `git push` does not start a watch. Every attempt is fail-soft: a missing daemon, a rule refusal, a capacity
+  cap, a session-only `KUBECONFIG` or an unkeepable `ops.passEnv` value leaves the write successful and appends one
+  short note. Starting goes through `jig.watches.start`, so the daemon judges the watch read with no screen and never
+  bypasses policy.
 
 ## Security model
 

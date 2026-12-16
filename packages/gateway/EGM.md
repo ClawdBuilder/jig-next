@@ -51,7 +51,7 @@ not set, so `jig.json` is never read from the working folder by accident; `~` is
 - **MCP server**: `createMcpServerFactory(gateway, version)` (`server.ts`), for `serveStdio`.
 - **Tool list**: `tool-list.ts` copies schemas, drops `notOffered` actions and adds `dir` for `usesFolder` tools.
 - **Status and watches**: `jig-tool.ts`, the `jig` tool. `status` is always there and reads. With `options.watches` it also has
-  the actions of `watch-actions.ts`: `watches` (with `status`) and `watch_show`, local reads, and `watch_stop` and
+  the actions of `watch-actions.ts`: `watches` (with `status`) and `watch_show` (including the wake of an ended watch), local reads, and `watch_stop` and
   `watch_resume`, local writes, each with `watch_id` (the id, or its first 8 characters or more); and `status` counts the
   session's watches when there are any. Jig for Pi uses the same tool.
 - **Upstreams**: `upstream-config.ts`, `upstream.ts`, `pins.ts`. **Connectors**: `connectors.ts`. `upstreamLaunch` and

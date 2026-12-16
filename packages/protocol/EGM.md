@@ -28,7 +28,9 @@ One entry point, `src/index.ts`, which names every export:
   that environment by that tool. A kind cannot name an action or an effect: the runtime fixes `watch` and `read`. `StartWatch` is
   what a plugin asks for; `WatchStartRequest` adds the `WatchLabels` (session, ticket, run, agent) the runtime sets, and has no
   origin. `WatchInfo` is what is told about a watch, `WatchRecord` (version 1) the file it is kept in, `WatchEvent` one line of
-  what happened to it. `WatchBackend` is where watches live, which a host hands to its runtime; its optional `problem()`
+  what happened to it, and `WatchWake`/`WatchWakeStatus` the optional wake attempt of an ended watch (written with `done`,
+  before `resume`, never retried once `waking` survived a crash), also shown in `WatchInfo`; the run it wakes records
+  `RunRecord.wake { watchId, depth }` (optional, additive). `WatchBackend` is where watches live, which a host hands to its runtime; its optional `problem()`
   says why nothing is polled now. `JigApi.watches` answers with
   promises for that reason; `JigApi.version` stays 1, because `start` always threw before. Also `WatchDoneEvent`, `isWatchId`
   (a lower-case UUID) and `WATCH_LIMITS` (4 KiB for a spec, 1 MiB for a kind's state).
@@ -55,7 +57,7 @@ One entry point, `src/index.ts`, which names every export:
 - **`usage.ts`**: `UsageReport`, what `jig usage --format json` prints and `GET /api/usage` serves: a month's `total`, `byModel`, `byAgent`, `byTicket`, `byDay`, `bySession` (`UsageSession`), `unpricedModels` and what was skipped; each row is `UsageTotals`, whose `input` is only what was not cached (`input`, `cacheWrite`, `cacheRead` and `output` do not overlap), `UsageBy`.
 - **`adapter.ts`**: `AgentAdapter` and what it is given and returns.
 - **`runs.ts`**: `TicketRef`, `ActorRef`, `RunRecord` (version 1: the daemon's `<stateDir>/runs/<runId>.json`, identities,
-  times and numbers only), `RunStatus`, `RunUsage`, `RunProcess`; and four pure guards: `isTicketKey` (the workbench's
+  times and numbers only; optional `wake { watchId, depth }` attributes a run started by a watch wake), `RunStatus`, `RunUsage`, `RunProcess`, `RunWake`; and four pure guards: `isTicketKey` (the workbench's
   ticket key shape, never with `..`), `canonicalTicketKey` (a tracker-shaped key in upper case), `ticketLockId` (the
   identity two runs may not share: case folded, tracker kept apart) and `isRunId` (a lower-case UUID). Every record line
   may carry `runId`.

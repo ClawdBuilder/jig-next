@@ -229,6 +229,50 @@ describe("jig watches", () => {
         assert.equal(json.watch.wake.runId, runId);
     });
 
+    test("doctor warns about pending and interrupted wakes when no daemon runs", async () => {
+        const m = machine();
+        const ids = ["0c4f3b8e-5f8a-4c1e-9d6b-1f0a2b3c4d5e", "1c4f3b8e-5f8a-4c1e-9d6b-1f0a2b3c4d5e"];
+        const base = {
+            version: 1,
+            kind: "fake",
+            plugin: "ops",
+            tool: "ci",
+            environment: "test",
+            title: "a watch",
+            status: "done",
+            startedAt: "2026-03-04T05:00:00.000Z",
+            updatedAt: "2026-03-04T05:05:00.000Z",
+            timeoutAt: "2026-03-04T06:00:00.000Z",
+            polls: 1,
+            errors: 0,
+            intervalMs: 1000,
+            spec: {},
+            endedAt: "2026-03-04T05:05:00.000Z",
+            result: { outcome: "passed", summary: "all passed" },
+        };
+        const wakes = [
+            { at: "2026-03-04T05:05:00.000Z", status: "pending" },
+            { at: "2026-03-04T05:05:00.000Z", status: "skipped", reason: "interrupted" },
+        ];
+        const { chmodSync } = await import("node:fs");
+        wakes.forEach((wake, index) => {
+            const id = ids[index] as string;
+            chmodSync(m.put(path.join(m.stateDir, "watches", id, "watch.json"), { ...base, id, wake }), 0o600);
+        });
+        const doctor = (await m.run(["doctor", "--json"], { gatewayEntry: FAKE_CHILD })).json();
+        const lines = doctor.lines.filter((line: { label: string }) => line.label === "Watches");
+        assert.ok(
+            lines.some((line: { detail: string }) => /1 watch wake is waiting for the daemon/.test(line.detail)),
+            JSON.stringify(lines),
+        );
+        assert.ok(
+            lines.some((line: { detail: string }) =>
+                /1 watch wake was interrupted by a daemon restart and will not retry/.test(line.detail),
+            ),
+            JSON.stringify(lines),
+        );
+    });
+
     test("list and show load no socket and no network module", () => {
         const m = machine();
         const loaded = loadedBy(

@@ -55,6 +55,9 @@ and look with the Jig status tool `jig` with action `watches` before you say tha
 `watch_show` and the id you get the details. Report what it says, never what you expect. If a start says that no daemon runs,
 tell the person to run `jig daemon start`, once, and use `status` or `rollout` with `waitFor` instead.
 
+With `ops.watch.auto` on, a successful `deploy run`/`rollback` or `ci rerun`/`trigger` may start a watch and say so in its
+result; a note that no watch started does not mean the write failed. A `git push` does not start a watch.
+
 A status that is not 2xx, a red check and a failing rollout are results: reason from them. A message about signing in, a
 VPN, or an account that may not do this is the person's to fix: say so once and stop; do not retry in a loop.
 

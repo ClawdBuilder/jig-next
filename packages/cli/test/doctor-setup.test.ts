@@ -77,6 +77,37 @@ describe("doctor", () => {
         assert.doesNotMatch(human.stdout, /\bPi\b|launcher|~\/\.jig/);
     });
 
+    test("warns about enabled desktop notifications without a desktop, and validates the daemon settings", async () => {
+        const m = machine();
+        m.settings({ daemon: { notifications: { enabled: true } } });
+        const found = await doctor(m);
+        const said = found.labelled("Desktop notifications");
+        assert.equal(said.length, 1, found.text);
+        if (process.platform === "linux") {
+            assert.equal(said[0]?.status, "warn");
+            assert.match(said[0]?.detail ?? "", /DISPLAY, WAYLAND_DISPLAY and DBUS_SESSION_BUS_ADDRESS are not set/);
+            assert.match(said[0]?.detail ?? "", /Linux login service omits them/);
+        } else if (process.platform === "darwin") {
+            assert.match(said[0]?.detail ?? "", /enabled \(osascript\)/);
+        }
+        m.settings({
+            daemon: { notifications: { enabled: "yes" }, watches: { wake: { enabled: true, maxDepth: 0 } } },
+        });
+        const wrong = await doctor(m);
+        assert.equal(wrong.code, 1);
+        const problems = wrong.labelled("Daemon settings").map((line) => line.detail ?? "");
+        assert.ok(
+            problems.some((detail) => /daemon\.notifications\.enabled must be true or false/.test(detail)),
+            wrong.text,
+        );
+        assert.ok(
+            problems.some((detail) =>
+                /daemon\.watches\.wake\.maxDepth must be a whole number from 1 to 10/.test(detail),
+            ),
+            wrong.text,
+        );
+    });
+
     test("reports a jig.json that is not JSON once, as an error", async () => {
         const m = machine();
         m.settings("{ not json");

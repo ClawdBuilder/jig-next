@@ -125,7 +125,7 @@ and the environment, and the catalog decides which environment a call acts in.
 | `health` | An https address that answers when the service is healthy. No user name, password or fragment, up to 500 characters |
 | `job` | A `ci` entry for the CI job that acts on this environment (the job that deploys it). Not GitHub Actions |
 | `passEnv` | Up to 20 names of environment variables that kubectl and helm may read from the person's environment |
-| `watch` | `timeoutMinutes` (60) and `stallMinutes` (30) of `ci watch` and `runtime watch`, and `pollSeconds` of `ci watch`. `auto` is checked and accepted, and does nothing yet |
+| `watch` | `timeoutMinutes` (60) and `stallMinutes` (30) of `ci watch` and `runtime watch`, and `pollSeconds` of `ci watch`. `auto` (default false) starts a watch after a successful `deploy run`/`rollback` with a known version, or a `ci rerun`/`trigger` whose reply names the run, pipeline or build; fail-soft, and a `git push` starts no watch |
 | `artifacts` | Checked and accepted, and not used yet |
 
 The environment's name is also the name Jig knows it by. Its rules, its masking and whether it is a test or a production
@@ -256,8 +256,10 @@ than the session, so `runtime watch` keeps what only the session knows, or refus
 
 ## What is not supported
 
-- **The events that start a watch or come from one.** No push starts a watch (`ops.watch.auto` does nothing yet), `deploy` has no
-  `watch` action, an ended watch does not wake the agent, and there is no `artifact-ready` or `ci-finished` event.
+- **The events that start a watch or come from one.** No push starts a watch (a `git push` does not start one; `ops.watch.auto`
+  only follows `deploy` and `ci` writes), `deploy` has no `watch` action, an ended watch does not wake the agent (the
+  daemon's optional `daemon.watches.wake` can resume the run that started it), and there is no `artifact-ready` or
+  `ci-finished` event.
 - **A watch of an environment's GitHub job.** An environment's own CI job is never GitHub Actions, so there is none to name.
 - **Writing a pin.** `deploy run` and `rollback` of a pin are refused; a plan shows the one-line change.
 - **Other CI systems and platforms.** Buildkite, CircleCI, Argo CD, Flux, ECS, Cloud Run and Docker Compose.

@@ -121,9 +121,14 @@ unknown field is an error, with no catalog; an error names its key and never rep
   predicates of `check.ts`), refuse a key they do not know, and never repeat a value. A number, a build name or a commit in a
   spec is part of an address. A state that is not what the kind saves is dropped (`parseState`), and the watch starts over. The
   environment of an `ops-ci` poll comes from `ciReadEnvironment`, which the `ci` tool's reads use too.
-- **A watch is started by a call and nothing else.** Nothing listens for a push, and nothing publishes an event;
-  `ops.watch.auto` and `ops.artifacts` are checked and not used. A `watch` call is classified like the read it repeats, and
-  the poll is judged again by the program that makes it, with nobody to ask.
+- **A watch is started by a call, or by `ops.watch.auto` after an ops write when configured.** `ops.watch.auto` is
+  off by default; when true, a successful `deploy run`/`rollback` with a known version starts an `ops-rollout` watch and
+  a successful `ci rerun`/`trigger` whose reply names the run, pipeline or build starts an `ops-ci` watch. Jenkins
+  trigger and lost/replies without an id skip with a note. A `git push` starts no watch, and no connector imports another.
+  Every auto-watch attempt is fail-soft: no daemon, a rule refusal, a capacity cap, a session-only `KUBECONFIG` or an
+  unkeepable `ops.passEnv` value leaves the write's successful result and appends one short note. A `watch` call and an
+  auto-watch both hand the spec to `jig.watches.start`; the poll and the start are judged again by the daemon's program
+  with nobody to ask. `ops.artifacts` is checked and not used.
 - **What only the session knows is settled when a rollout watch starts.** The program that polls has no `KUBECONFIG`:
   `runtime watch` is refused (`checkSameKubeconfig`, in `classify` and in `execute`) when the session has one and the catalog
   names none. The values of `ops.passEnv` go into the spec (`env`), are held to the catalog's own rule for names when it is

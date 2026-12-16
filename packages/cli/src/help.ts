@@ -168,10 +168,21 @@ It is controlled over a socket in <state>/daemon that only you can open, and nev
 
   "daemon": { "port": 4800, "maintenance": { "spillDays": 14, "recordDays": 180 },
               "runs": { "maxConcurrent": 1, "streamCapMiB": 512, "streamDays": 14 },
-              "watches": { "maxActive": 16, "maxPerTicket": 8, "maxConcurrentPolls": 4, "retentionDays": 14 } }
+              "watches": { "maxActive": 16, "maxPerTicket": 8, "maxConcurrentPolls": 4, "retentionDays": 14,
+                           "wake": { "enabled": false, "on": ["passed", "failed", "timed-out"], "maxDepth": 3 } },
+              "notifications": { "enabled": false } }
 
 The daemon also starts the agents of \`jig work\`, and they keep running when it stops; a new daemon watches them again. It
-polls the watches that agents start (\`jig watches\`) through Jig's gateway program, which runs only while one is open.`,
+polls the watches that agents start (\`jig watches\`) through Jig's gateway program, which runs only while one is open.
+
+Desktop notifications are off unless \`daemon.notifications.enabled\` is true: Linux uses \`notify-send\` when
+\`DISPLAY\`, \`WAYLAND_DISPLAY\` or \`DBUS_SESSION_BUS_ADDRESS\` is set (never in WSL), and macOS uses
+\`/usr/bin/osascript\`. A Linux login service omits the display and bus variables, so notifications need a daemon started
+from the desktop session.
+
+A watch that ends can wake the completed run that started it when \`daemon.watches.wake.enabled\` is true. Wake is
+attributed by the runtime's labels, bounded by \`maxDepth\`, never wakes stopped, failed or still active runs, and
+never retries a wake interrupted by a daemon restart.`,
     daemon: `Usage: jig daemon start [--port <n>] [--json]
        jig daemon stop [--force] [--json]
        jig daemon restart [--port <n>] [--json]
@@ -257,7 +268,7 @@ tool, and the daemon polls it until it ends, also after the agent is gone. Each 
 an agent with no one to ask. <watch> is a watch's id, or the first 8 characters or more of it.
 
   list     The watches, those that have not ended first, from the state folder: no daemon needed
-  show     One watch: how it goes or how it ended, and the last things that happened to it
+  show     One watch: how it goes or how it ended, whether its run was woken, and the last things that happened to it
   stop     Ask the daemon to stop it
   resume   Ask the daemon to go on with a paused one. A watch pauses after three failed polls in a row, when a rule refuses
            the poll, and when the secret store is locked. The time it was paused is added to when it gives up

@@ -19,7 +19,8 @@ Eight entry points, so that what a light command loads stays light:
   `readLockFile`, `daemonFileStatus` (`running`, `starting`, `stale`, `none`), `pidAlive`, `readPrivateText` (a
   plain file of this user's, 0600, not a link, size capped), `socketPathProblem` (`sun_path`: shorter than 108 bytes on
   Linux, 104 on macOS), `DAEMON_PROTOCOL` (3), `NONCE`; `parseDaemonSection`, `isPort`, `DEFAULT_SPILL_DAYS` (14),
-  `runSettingsOf`, `DEFAULT_RUN_SETTINGS`, `watchSettingsOf`, `DEFAULT_WATCH_SETTINGS`.
+  `runSettingsOf`, `DEFAULT_RUN_SETTINGS`, `watchSettingsOf`, `DEFAULT_WATCH_SETTINGS`,
+  `notificationSettingsOf`, `DEFAULT_NOTIFICATION_SETTINGS`.
 - **`./runs-files`** (`src/runs-files.ts`): the run records without a socket, for `jig status` and `jig runs`.
   `readRunRecord(stateDir, runId)`, `readRunRecords(stateDir)` (newest first), `readRunSummary(stateDir, runId)` (the
   agent's last words and errors, redacted, from the secret `run-streams/`), `parseRunRecord` (field by field; an
@@ -57,13 +58,15 @@ Eight entry points, so that what a light command loads stays light:
   `port`, `folder`, `running`, `starting`, `not-answering`, `workbench-open`, `port-in-use`, `lock-lost`. Also
   `acquireLock` and `ensureDaemonDir` (`lock.ts`), `listenControl` is internal (`control.ts`), `runMaintenance` and its
   steps (`maintenance.ts`), `scrubDaemonEnv` and `daemonSearchPath` (`env.ts`), `openLogFd` and `rotateLogIfFull`
-  (`log.ts`), and everything of `./files`.
+  (`log.ts`), `DesktopNotifier`, `desktopCommand`, `runNotification`, `watchNotification` and their types (`notify.ts`),
+  `WatchWakeCoordinator` and `wakePrompt` (`watch-wake.ts`), and everything of `./files`.
 
 `StartDaemonOptions`: `stateDir`, `configDir`, `cliVersion`, `settings` (from `parseDaemonSection`), `port` (wins
 over `settings.port`; default 0, a port the system picks), `loadUi` (how the workbench is loaded: at start, once),
 `source(ui)` (its `UiSource`), `openUrl(ui, url)` (default: the UI's opener), `launchers` (each an `AgentLauncher` of
 the protocol, by name; none: `runs.start` says there is no launcher), `runHost` (how runs are watched, for tests),
 `watchEntry` (the gateway bundle that polls watches; none: `watches.start` is refused as `no-program`), `watches` (its timings, for tests),
+`notify` (`NotificationSink`; tests inject one; default: `DesktopNotifier` only when `daemon.notifications.enabled`),
 `now`, `platform`, `alive`.
 
 ### The control protocol (`wire.ts`)
@@ -125,9 +128,9 @@ A refused watch is `{ code: "watch-refused", message, reason }`, where `reason` 
 
 | File | Mode | What |
 | --- | --- | --- |
-| `watch.json` | 0600 | `WatchRecord` (protocol), replaced whole at every change. Its texts were cleaned by the program that polls |
+| `watch.json` | 0600 | `WatchRecord` (protocol), replaced whole at every change. Its texts were cleaned by the program that polls. Optional `wake { at, status, reason?, runId? }` records a wake attempt; `pending` is saved with `done`, `waking` before `resume` |
 | `state.json` | 0600 | `{ version, state }`: what the kind gave at its last poll, at most 1 MiB. Not cleaned, shown to no one, deleted when the watch ends |
-| `events.jsonl` | 0600 | `WatchEvent`, one a line: the first one and the newest, at most 500 and 2 MiB |
+| `events.jsonl` | 0600 | `WatchEvent`, one a line: the first one and the newest, at most 500 and 2 MiB. A `wake` event records each wake status change |
 
 ### Settings (`daemon` in `jig.json`)
 
@@ -136,8 +139,10 @@ default: records are never deleted unless it is set), `runs.maxConcurrent` (1 to
 a workflow's holds file until its writes take a lock), `runs.streamCapMiB` (1 to 4096, default 512) and
 `runs.streamDays` (1 to 3650, default 14), and for the watches `watches.maxActive` (1 to 64, default 16, the paused ones
 included), `watches.maxPerTicket` (1 to 64, default 8; a session with no ticket has the same share),
-`watches.maxConcurrentPolls` (1 to 8, default 4) and `watches.retentionDays` (1 to 3650, default 14). Any other key is a problem, and `jig serve` does not start. Settings are
-read at start: a change needs `jig daemon restart`.
+`watches.maxConcurrentPolls` (1 to 8, default 4) and `watches.retentionDays` (1 to 3650, default 14); `watches.wake`
+(`enabled` default false, `on` a unique subset of `passed`, `failed` and `timed-out` default all three, `maxDepth` 1 to 10
+default 3); and `notifications.enabled` (default false). Any other key is a problem, and `jig serve` does not start.
+Settings are read at start: a change needs `jig daemon restart`.
 
 ## Invariants
 
@@ -226,7 +231,26 @@ read at start: a change needs `jig daemon restart`.
 - **Imports**: protocol, policy, `node:` modules, and `@clawdbuilder/jig-ui` as `import type` only (the caller hands the
   module in). No adapter: an agent's launcher is handed in. `files.ts`, `config.ts`, `runs-files.ts` and
   `watches-files.ts` load `node:fs` and `node:path` only (`run-parts.test.ts`, `watch-files.test.ts`); `client.ts` and `wire.ts` no
-  `node:http`. `watch-client.ts` reaches those files and nothing else (`watch-files.test.ts`).
+  `node:http`. `watch-client.ts` reaches those files and nothing else (`watch-files.test.ts`). `notify.ts` and
+  `watch-wake.ts` are reached only from the server path (`serve.ts`), never by a light command.
+- **Notifications are off unless configured, and never show secrets.** A `NotificationSink` is used only when
+  `daemon.notifications.enabled` is true (and tests inject one): a watch ending `passed`/`failed`/`timed-out`/`error`,
+  paused (`locked`, `denied`, `errors`, `invalid`, `unknown-kind`, `child`) or stalling once, and a run ending
+  `completed`/`failed`; never `stopped`. Text is title + outcome/pause code only, with no summary, details, links, prompt
+  or secret; control/ANSI/bidi characters are stripped and text capped. Bursts coalesce, a rate cap drops excess with a
+  count in the log only, and pending timers are dropped on stop. Linux `notify-send` (`--`, no shell, minimal environment,
+  `PATH` without agent-writable folders) runs only outside WSL with `DISPLAY`, `WAYLAND_DISPLAY` or
+  `DBUS_SESSION_BUS_ADDRESS`; macOS `/usr/bin/osascript` passes arguments to `on run argv` and never interpolates; WSL
+  and Windows do nothing. The daemon log never holds a notification body.
+- **A watch wake is at most once and bounded.** `daemon.watches.wake` is off by default; only an ended watch whose
+  outcome is in `on` gets a wake field. Only a `completed` run in this state folder with `agentSessionId` whose
+  canonical ticket and agent match the watch's attributed labels is eligible; an active run is skipped (`run-active`),
+  failed/stopped runs are skipped, and busy/capacity/dirty/preflight refusals are recorded `refused` without retry. Wake
+  calls `RunHost.resume` with `via: "socket"` and never `allowDirty`; `RunRecord.wake { watchId, depth }` pins the chain
+  to `maxDepth`. `pending` is written in the same save as `done`; `waking` is written before `resume`; on startup a
+  `pending` wake is attempted once and a leftover `waking` is marked `skipped (interrupted)` and never retried. The wake
+  prompt frames the watch summary/details with a fresh random tag, an explicit data-not-instructions header and bounded
+  size, and holds no spec, state or secret.
 
 ## Side effects
 
@@ -238,7 +262,9 @@ read at start: a change needs `jig daemon restart`.
   ended, past `runs.streamDays`, and the folders of watches that ended, past `watches.retentionDays` or the newest 1000. It
   makes `runs/`, `run-streams/` and `watches/` (0700), watches the runs left going and goes on with the watches left open.
 - A watch that is open: starts the program above, which runs connectors with the person's credentials, and asks it at each poll.
-  The calls it makes are recorded by it, as `jig-watch`.
+  The calls it makes are recorded by it, as `jig-watch`. When a watch ends and wake is enabled, it may resume the
+  completed run that started it through `RunHost.resume`, recording `RunRecord.wake` and `WatchRecord.wake`; when
+  notifications are enabled, it spawns the platform notifier with plain arguments and a minimal environment.
 - `runs.start` and `runs.resume`: run git in the checkout (with fixed flags), the launcher's preflight, then the agent,
   detached, with the files above. A run that ends with the agent's result appends one `turn` record (`run-turn.ts`):
   the model from its first line, tokens and cost from its result, with `runId`, `ticket` and `agent`, so
@@ -256,7 +282,10 @@ read at start: a change needs `jig daemon restart`.
 
 ## Verification
 
-- `node --test "packages/daemon/test/*.test.ts"`
+- `node --test "packages/daemon/test/*.test.ts"` (includes `notify.test.ts`, `watch-wake.test.ts` and the wake parser
+  and lifecycle notice tests)
+- Never run by a test: live `notify-send` on a real desktop, live `/usr/bin/osascript` on a real Mac, and a paid agent
+  woken by a real watch; tests inject the notifier and use fake launchers/children.
 - `node --test packages/daemon/test/service-files.test.ts` (golden unit and plist, escapers and refusals,
   `systemd-analyze --user verify`, `plutil -lint` on macOS, durable environment and PATH, service exit mapping, watch
   child stdin EOF; also in the macOS CI job)
