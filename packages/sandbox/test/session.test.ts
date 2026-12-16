@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
+    chmodSync,
     existsSync,
     mkdirSync,
     mkdtempSync,
@@ -36,7 +37,8 @@ after(() => {
 });
 
 function setupEnv(jig: unknown = {}) {
-    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "jig-session-test-")));
+    const tempBase = existsSync("/tmp") ? "/tmp" : tmpdir();
+    const root = realpathSync(mkdtempSync(path.join(tempBase, "jig-session-test-")));
     temps.push(root);
     const home = path.join(root, "home");
     const configDir = path.join(home, ".config", "jig");
@@ -61,6 +63,15 @@ function setupEnv(jig: unknown = {}) {
         TESTCONTAINERS_RYUK_DISABLED: "true",
     };
     return { root, home, configDir, stateDir, workspace, repo, tools, attestDir, cfgPath, config, env };
+}
+
+/** Puts a 0700 `node` wrapper outside writable roots so world-writable CI toolcaches do not fail binary trust checks. */
+function installNodeShim(dir: string): string {
+    const target = path.join(dir, "node");
+    const quoted = `'${process.execPath.replaceAll("'", "'\\''")}'`;
+    writeFileSync(target, `#!/bin/sh\nexec ${quoted} "$@"\n`, { mode: 0o700 });
+    chmodSync(target, 0o700);
+    return realpathSync(target);
 }
 
 function initGitRepo(dir: string): void {
@@ -99,7 +110,7 @@ log("PATH=" + (process.env.PATH ?? ""));
 log("OUTER=" + (process.env.JIG_OUTER_SANDBOX ?? ""));
 
 writeFileSync("agent-wrote.txt", "ok");
-writeFileSync(".envrc", "runtime\\n");
+attempt("ENVRC_WRITE", () => writeFileSync(".envrc", "runtime\\n"));
 try {
     mkdirSync("worktrees/ABC-123", { recursive: true });
     execFileSync("git", ["-C", "orders-api", "worktree", "add", "-q", "../worktrees/ABC-123/wt", "-b", "feat/session"], { stdio: "ignore" });
@@ -119,11 +130,14 @@ log("DOCKER=" + (await connectOutcome(dockerSock)));
 
 const bridge = spawn(process.execPath, [bridgeFile, "--socket", process.env.JIG_MCP_SOCKET ?? "/tmp/.jig-mcp.sock"], { stdio: ["pipe", "pipe", "pipe"] });
 let bridgeOut = "";
+let bridgeErr = "";
 bridge.stdout.on("data", (chunk) => { bridgeOut += chunk.toString("utf8"); });
+bridge.stderr.on("data", (chunk) => { bridgeErr += chunk.toString("utf8"); });
 bridge.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }) + "\\n");
 const started = Date.now();
 while (!bridgeOut.includes("pong") && Date.now() - started < 5000) await new Promise((resolve) => setTimeout(resolve, 50));
 log("MCP_REPLY=" + bridgeOut.trim());
+if (bridgeErr.trim() !== "") log("MCP_ERR=" + bridgeErr.trim().replaceAll("\\n", " | "));
 log("MCP_SECOND=" + (await connectOutcome(process.env.JIG_MCP_SOCKET ?? "/tmp/.jig-mcp.sock")));
 bridge.stdin.end();
 await new Promise((resolve) => setTimeout(resolve, 1200));
@@ -164,118 +178,143 @@ describe("outer session supervisor", { skip: SKIP_REASON }, () => {
             dockerServer.once("error", reject);
             dockerServer.listen(dockerSock, () => resolve());
         });
-        mkdirSync(path.join(f.stateDir, "daemon"), { recursive: true });
-        writeFileSync(path.join(f.stateDir, "daemon", "token"), "STATE_SECRET\n");
-        const agentScript = path.join(f.tools, "agent.mjs");
-        writeFileSync(agentScript, AGENT_SCRIPT);
-        const markerFile = path.join(f.attestDir, "session.json");
-        const mainConfigBefore = readFileSync(path.join(f.repo, ".git", "config"), "utf8");
-        mkdirSync(path.join(f.workspace, ".vscode"), { recursive: true });
-        const victim = path.join(f.root, "victim.txt");
-        writeFileSync(victim, "keep\n");
-        const plantedSymlink = path.join(f.workspace, ".vscode", "tasks.json");
-        symlinkSync(victim, plantedSymlink);
-        f.env.PATH = [f.workspace, "relative-bin", process.env.PATH ?? "/usr/bin:/bin"].join(path.delimiter);
+        dockerServer.unref();
+        try {
+            mkdirSync(path.join(f.stateDir, "daemon"), { recursive: true });
+            writeFileSync(path.join(f.stateDir, "daemon", "token"), "STATE_SECRET\n");
+            const nodeShim = installNodeShim(f.tools);
+            const agentScript = path.join(f.tools, "agent.mjs");
+            writeFileSync(agentScript, AGENT_SCRIPT);
+            const markerFile = path.join(f.attestDir, "session.json");
+            const mainConfigBefore = readFileSync(path.join(f.repo, ".git", "config"), "utf8");
+            mkdirSync(path.join(f.workspace, ".vscode"), { recursive: true });
+            const victim = path.join(f.root, "victim.txt");
+            writeFileSync(victim, "keep\n");
+            const plantedSymlink = path.join(f.workspace, ".vscode", "tasks.json");
+            symlinkSync(victim, plantedSymlink);
+            f.env.PATH = [f.workspace, "relative-bin", process.env.PATH ?? "/usr/bin:/bin"].join(path.delimiter);
 
-        const running = runOuterSession({
-            sessionRoot: f.workspace,
-            cwd: f.workspace,
-            home: f.home,
-            env: f.env,
-            config: f.config,
-            configDir: f.configDir,
-            stateDir: f.stateDir,
-            agent: "generic",
-            argv: [
-                process.execPath,
-                agentScript,
-                path.join(f.workspace, "agent-result.txt"),
-                BRIDGE,
-                markerFile,
-                f.stateDir,
-                dockerSock,
-                secretFile,
-            ],
-            neededReadPaths: [f.stateDir],
-            gatewayCommand: {
-                program: process.execPath,
-                args: ["-e", GATEWAY_SCRIPT],
-                env: { ...f.env, HOST_SECRET: "gateway-only-secret" },
+            const running = runOuterSession({
+                sessionRoot: f.workspace,
                 cwd: f.workspace,
-                stderr: "ignore",
-            },
-            markerFile,
-            captureOutput: true,
-        });
+                home: f.home,
+                env: f.env,
+                config: f.config,
+                configDir: f.configDir,
+                stateDir: f.stateDir,
+                agent: "generic",
+                argv: [
+                    nodeShim,
+                    agentScript,
+                    path.join(f.workspace, "agent-result.txt"),
+                    BRIDGE,
+                    markerFile,
+                    f.stateDir,
+                    dockerSock,
+                    secretFile,
+                ],
+                nodePath: nodeShim,
+                neededReadPaths: [f.stateDir],
+                gatewayCommand: {
+                    program: process.execPath,
+                    args: ["-e", GATEWAY_SCRIPT],
+                    env: { ...f.env, HOST_SECRET: "gateway-only-secret" },
+                    cwd: f.workspace,
+                    stderr: "ignore",
+                },
+                markerFile,
+                captureOutput: true,
+            });
+            let settled = false;
+            void running.then(
+                () => {
+                    settled = true;
+                },
+                () => {
+                    settled = true;
+                },
+            );
 
-        let markerSeen = false;
-        let markerMode = 0;
-        let markerBody = "";
-        for (let i = 0; i < 80 && !markerSeen; i++) {
-            if (existsSync(markerFile)) {
-                markerSeen = true;
-                markerMode = statSync(markerFile).mode & 0o777;
-                markerBody = readFileSync(markerFile, "utf8");
-                break;
+            let markerSeen = false;
+            let markerMode = 0;
+            let markerBody = "";
+            for (let i = 0; i < 80 && !markerSeen && !settled; i++) {
+                if (existsSync(markerFile)) {
+                    markerSeen = true;
+                    markerMode = statSync(markerFile).mode & 0o777;
+                    markerBody = readFileSync(markerFile, "utf8");
+                    break;
+                }
+                await sleep(50);
             }
-            await sleep(50);
-        }
-        const result = await running;
-        await new Promise<void>((resolve) => dockerServer.close(() => resolve()));
-        assert.equal(result.code, 0, `${result.stdout ?? ""}\n${result.stderr ?? ""}`);
-        assert.equal(result.backend, probe.backend);
-        assert.equal(markerSeen, true, "attestation marker was not written while the session ran");
-        assert.equal(markerMode, 0o600);
-        const marker = JSON.parse(markerBody) as { version: number; backend: string; agent: string; pid: number };
-        assert.equal(marker.version, 1);
-        assert.equal(marker.backend, probe.backend);
-        assert.equal(marker.agent, "generic");
-        assert.ok(marker.pid > 0);
-        assert.equal(existsSync(markerFile), false, "attestation marker is removed on exit");
-        assert.equal(existsSync(path.join(f.workspace, ".envrc")), false);
-        assert.ok(result.audit.removed.some((entry) => entry.originalPath.endsWith(".envrc")));
-        assert.equal(existsSync(plantedSymlink), false);
-        assert.ok(result.audit.removed.some((entry) => entry.originalPath === plantedSymlink));
-        assert.equal(readFileSync(victim, "utf8"), "keep\n");
+            const result = await running;
+            assert.equal(result.code, 0, `${result.stdout ?? ""}\n${result.stderr ?? ""}`);
+            assert.equal(result.backend, probe.backend);
+            assert.equal(markerSeen, true, "attestation marker was not written while the session ran");
+            assert.equal(markerMode, 0o600);
+            const marker = JSON.parse(markerBody) as { version: number; backend: string; agent: string; pid: number };
+            assert.equal(marker.version, 1);
+            assert.equal(marker.backend, probe.backend);
+            assert.equal(marker.agent, "generic");
+            assert.ok(marker.pid > 0);
+            assert.equal(existsSync(markerFile), false, "attestation marker is removed on exit");
+            assert.equal(existsSync(path.join(f.workspace, ".envrc")), false);
+            assert.equal(existsSync(plantedSymlink), false);
+            assert.ok(result.audit.removed.some((entry) => entry.originalPath === plantedSymlink));
+            assert.equal(readFileSync(victim, "utf8"), "keep\n");
 
-        const lines = readFileSync(path.join(f.workspace, "agent-result.txt"), "utf8").trim().split("\n");
-        const value = (prefix: string): string =>
-            lines.find((line) => line.startsWith(`${prefix}=`))?.slice(prefix.length + 1) ?? "";
-        assert.equal(value("ENV_HOST_SECRET"), "null");
-        assert.equal(value("ENV_AWS"), "null");
-        assert.equal(value("ENV_SSH"), "null");
-        assert.equal(value("ENV_DOCKER"), "null");
-        assert.equal(value("ENV_TESTCONTAINERS"), "null");
-        assert.equal(value("OUTER"), "1");
-        assert.ok(
-            !value("PATH")
-                .split(path.delimiter)
-                .some((entry) => entry.startsWith(f.workspace)),
-            value("PATH"),
-        );
-        assert.ok(!value("PATH").split(path.delimiter).includes("relative-bin"), value("PATH"));
-        assert.equal(value("GIT"), "OK");
-        assert.match(value("MAIN_CONFIG"), /^ERR_/);
-        assert.match(value("MAIN_HOOK"), /^ERR_/);
-        assert.match(value("SECRET_READ"), /^ERR_/);
-        assert.match(value("DAEMON_READ"), /^ERR_/);
-        assert.match(value("MARKER_WRITE"), /^ERR_/);
-        assert.match(value("DOCKER"), /^ERR_/);
-        assert.equal(value("MCP_REPLY"), JSON.stringify({ jsonrpc: "2.0", id: 1, result: "pong:gateway-only-secret" }));
-        const second = value("MCP_SECOND");
-        assert.ok(
-            second === "ERR_ECONNREFUSED" || second === "ERR_ENOENT",
-            `expected refused second MCP connection, got ${second}`,
-        );
-        if (process.platform === "linux") assert.equal(second, "ERR_ECONNREFUSED");
-        assert.equal(readFileSync(path.join(f.repo, ".git", "config"), "utf8"), mainConfigBefore);
-        assert.equal(existsSync(path.join(f.workspace, "agent-wrote.txt")), true);
-        assert.equal(existsSync(path.join(f.workspace, "worktrees", "ABC-123", "wt", "agent.txt")), true);
-        assert.ok(!result.audit.removed.some((entry) => entry.originalPath.endsWith(path.join("wt", ".git"))));
+            const lines = readFileSync(path.join(f.workspace, "agent-result.txt"), "utf8").trim().split("\n");
+            const value = (prefix: string): string =>
+                lines.find((line) => line.startsWith(`${prefix}=`))?.slice(prefix.length + 1) ?? "";
+            if (process.platform === "linux") {
+                assert.equal(value("ENVRC_WRITE"), "OK");
+                assert.ok(result.audit.removed.some((entry) => entry.originalPath.endsWith(".envrc")));
+            } else {
+                assert.match(value("ENVRC_WRITE"), /^ERR_/);
+            }
+            assert.equal(value("ENV_HOST_SECRET"), "null");
+            assert.equal(value("ENV_AWS"), "null");
+            assert.equal(value("ENV_SSH"), "null");
+            assert.equal(value("ENV_DOCKER"), "null");
+            assert.equal(value("ENV_TESTCONTAINERS"), "null");
+            assert.equal(value("OUTER"), "1");
+            assert.ok(
+                !value("PATH")
+                    .split(path.delimiter)
+                    .some((entry) => entry.startsWith(f.workspace)),
+                value("PATH"),
+            );
+            assert.ok(!value("PATH").split(path.delimiter).includes("relative-bin"), value("PATH"));
+            assert.equal(value("GIT"), "OK");
+            assert.match(value("MAIN_CONFIG"), /^ERR_/);
+            assert.match(value("MAIN_HOOK"), /^ERR_/);
+            assert.match(value("SECRET_READ"), /^ERR_/);
+            assert.match(value("DAEMON_READ"), /^ERR_/);
+            assert.match(value("MARKER_WRITE"), /^ERR_/);
+            assert.match(value("DOCKER"), /^ERR_/);
+            assert.equal(
+                value("MCP_REPLY"),
+                JSON.stringify({ jsonrpc: "2.0", id: 1, result: "pong:gateway-only-secret" }),
+                value("MCP_ERR"),
+            );
+            const second = value("MCP_SECOND");
+            assert.ok(
+                second === "ERR_ECONNREFUSED" || second === "ERR_ENOENT",
+                `expected refused second MCP connection, got ${second}`,
+            );
+            if (process.platform === "linux") assert.equal(second, "ERR_ECONNREFUSED");
+            assert.equal(readFileSync(path.join(f.repo, ".git", "config"), "utf8"), mainConfigBefore);
+            assert.equal(existsSync(path.join(f.workspace, "agent-wrote.txt")), true);
+            assert.equal(existsSync(path.join(f.workspace, "worktrees", "ABC-123", "wt", "agent.txt")), true);
+            assert.ok(!result.audit.removed.some((entry) => entry.originalPath.endsWith(path.join("wt", ".git"))));
+        } finally {
+            await new Promise<void>((resolve) => dockerServer.close(() => resolve()));
+        }
     });
 
     test("fail-closed probe failure and bwrap setup failure throw without running the command", async () => {
         const f = setupEnv();
+        const nodeShim = installNodeShim(f.tools);
         await assert.rejects(
             () =>
                 runOuterSession({
@@ -286,7 +325,8 @@ describe("outer session supervisor", { skip: SKIP_REASON }, () => {
                     configDir: f.configDir,
                     stateDir: f.stateDir,
                     agent: "generic",
-                    argv: [process.execPath, "-e", "process.exit(0)"],
+                    argv: [nodeShim, "-e", "process.exit(0)"],
+                    nodePath: nodeShim,
                     probeFn: async () => ({ ok: false, backend: "none", reason: "no sandbox here" }),
                 }),
             /OS sandbox refused/,
@@ -301,7 +341,8 @@ describe("outer session supervisor", { skip: SKIP_REASON }, () => {
                     configDir: f.configDir,
                     stateDir: f.stateDir,
                     agent: "generic",
-                    argv: [process.execPath, "-e", "process.exit(0)"],
+                    argv: [nodeShim, "-e", "process.exit(0)"],
+                    nodePath: nodeShim,
                     platform: "linux",
                     probeFn: async () => ({ ok: true, backend: "bwrap", program: "/bin/false" }),
                 }),
@@ -311,6 +352,7 @@ describe("outer session supervisor", { skip: SKIP_REASON }, () => {
 
     test("interactive TIOCSTI gate refuses legacy_tiocsti 1 or unreadable", async () => {
         const f = setupEnv();
+        const nodeShim = installNodeShim(f.tools);
         const fakeProbe = async () => ({ ok: true, backend: "bwrap" as const, program: "/bin/true" });
         for (const value of ["1", undefined]) {
             await assert.rejects(
@@ -323,7 +365,8 @@ describe("outer session supervisor", { skip: SKIP_REASON }, () => {
                         configDir: f.configDir,
                         stateDir: f.stateDir,
                         agent: "generic",
-                        argv: [process.execPath, "-e", "process.exit(0)"],
+                        argv: [nodeShim, "-e", "process.exit(0)"],
+                        nodePath: nodeShim,
                         platform: "linux",
                         interactive: true,
                         readTiocsti: () => value,
