@@ -28,7 +28,8 @@ after(() => {
 });
 
 function setupEnv(jig: unknown = {}) {
-    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "jig-sb-escape-")));
+    const tempBase = existsSync("/tmp") ? "/tmp" : tmpdir();
+    const root = realpathSync(mkdtempSync(path.join(tempBase, "jig-sb-escape-")));
     temps.push(root);
     const home = path.join(root, "home");
     const configDir = path.join(home, ".config", "jig");
@@ -288,6 +289,7 @@ describe("real OS sandbox escape tests", { skip: SKIP_REASON }, () => {
             server.once("error", reject);
             server.listen(sock, () => resolve());
         });
+        server.unref();
         f.env.DOCKER_HOST = `unix://${sock}`;
         f.env.TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE = sock;
         const sb = createSandbox({
@@ -299,8 +301,8 @@ describe("real OS sandbox escape tests", { skip: SKIP_REASON }, () => {
             stateDir: f.stateDir,
             ...(process.platform === "linux" ? { neededReadPaths: [f.home] } : {}),
         });
-        await sb.whenReady();
         try {
+            await sb.whenReady();
             assert.equal(sb.active, true, sb.note ?? "");
             const probe = `const net=require("node:net");const s=net.connect(${JSON.stringify(sock)});s.on("connect",()=>{console.log("DOCKER_CONNECTED");process.exit(0)});s.on("error",e=>{console.log("DOCKER_ERR="+e.code);process.exit(0)});`;
             const r = await sb.exec(
