@@ -24,6 +24,7 @@ import type { RuntimeState } from "./state.ts";
 import { isObject, printable } from "./text.ts";
 import { createTransports } from "./transports.ts";
 import { createTunnels } from "./tunnels.ts";
+import { checkWatch, pollWatch, WATCH_POLL_TIMEOUT_MS } from "./watch-poll.ts";
 import { createWatchKinds } from "./watches.ts";
 
 /** How long `stop()` waits for the connectors to close what they hold open. */
@@ -179,6 +180,8 @@ export function createRuntime(options: RuntimeOptions): Runtime {
         inTurn: (job) => api.approvals.inTurn(job),
     };
 
+    const watchHost = { ...host, timeoutMs: options.watchPollTimeoutMs ?? WATCH_POLL_TIMEOUT_MS };
+
     function registerConnector(connector: ConnectorModule): void {
         if (!isObject(connector) || typeof connector.name !== "string" || connector.name === "") {
             throw new TypeError("registerConnector: the connector needs a name");
@@ -243,6 +246,8 @@ export function createRuntime(options: RuntimeOptions): Runtime {
         executeCall: (request) => executeCall(host, request),
         watchKinds: () => state.watchKinds.list(),
         watchProblems: () => state.watchKinds.problems(),
+        watchValidate: (request) => checkWatch(watchHost, request),
+        watchPoll: (request, signal) => pollWatch(watchHost, request, signal),
         stop: () => {
             stopped ??= closeAll(
                 [() => previews.close(), ...registered.map((connector) => () => connector.close?.())],

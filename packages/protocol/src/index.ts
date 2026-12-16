@@ -145,3 +145,13 @@ export type {
     WorkbenchPresence,
     WorkbenchQuestion,
 } from "./workbench.ts";
+export type {
+    WatchChecked,
+    WatchCheckReply,
+    WatchCheckRequest,
+    WatchFailure,
+    WatchFailureCode,
+    WatchPolled,
+    WatchPollReply,
+    WatchPollRequest,
+} from "./watch-poll.ts";

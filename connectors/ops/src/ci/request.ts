@@ -62,8 +62,8 @@ export interface SenderOptions {
  */
 export class RequestFailure extends Error {
     readonly kind: "timeout" | "connection_lost" | "too_large" | "unreachable" | "auth" | "refused";
-    constructor(kind: RequestFailure["kind"], message: string) {
-        super(message);
+    constructor(kind: RequestFailure["kind"], message: string, cause?: unknown) {
+        super(message, cause === undefined ? undefined : { cause });
         this.name = "RequestFailure";
         this.kind = kind;
     }
@@ -187,7 +187,8 @@ function describe(error: unknown, timeoutMs: number): unknown {
             ? new RequestFailure("refused", `${error.message}${suffix}`)
             : new RequestFailure("connection_lost", `${error.message}${suffix}`);
     }
-    if (error.code === "auth_failed") return new RequestFailure("auth", error.message);
+    // The store's own error stays the cause: a watch waits for a person when the store is only locked.
+    if (error.code === "auth_failed") return new RequestFailure("auth", error.message, error.cause);
     // A transport that failed or is not registered: jig-core's own words.
     return new Error(error.message);
 }

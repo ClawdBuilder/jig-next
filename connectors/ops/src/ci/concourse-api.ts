@@ -144,8 +144,9 @@ function loginRefused(config: ConcourseConfig, status: number): Error {
 }
 
 /** The reference of the login could not be read (no login, another server, expired): the command said why. */
-function loginUnreadable(config: ConcourseConfig, why: string): Error {
-    return new Error(`Concourse login could not be read (${why}): ${renewal(config)}, then run the call again.`);
+function loginUnreadable(config: ConcourseConfig, failed: RequestFailure): Error {
+    const message = `Concourse login could not be read (${failed.message}): ${renewal(config)}, then run the call again.`;
+    return new Error(message, { cause: failed });
 }
 
 export interface ConcourseApi {
@@ -173,7 +174,7 @@ export function concourseApi(config: ConcourseConfig, ctx: CiContext): Concourse
         try {
             return await raw(request);
         } catch (error) {
-            if (error instanceof RequestFailure && error.kind === "auth") throw loginUnreadable(config, error.message);
+            if (error instanceof RequestFailure && error.kind === "auth") throw loginUnreadable(config, error);
             throw error;
         }
     };

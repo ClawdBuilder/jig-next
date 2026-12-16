@@ -15,6 +15,10 @@ import type {
     Preview,
     SandboxProvider,
     WatchBackend,
+    WatchCheckReply,
+    WatchCheckRequest,
+    WatchPollReply,
+    WatchPollRequest,
 } from "@clawdbuilder/jig-protocol";
 import type { Masker } from "./mask/index.ts";
 import type { ApprovalDecision, PreviewAnswer, PreviewServer } from "./preview-server.ts";
@@ -60,6 +64,8 @@ export interface RuntimeOptions {
     watches?: WatchBackend;
     /** How long `stop()` waits for the connectors to close. Default: `CLOSE_GRACE_MS` (5 seconds). */
     closeGraceMs?: number;
+    /** How long `watchPoll()` waits for one poll. Default: `WATCH_POLL_TIMEOUT_MS` (60 seconds). */
+    watchPollTimeoutMs?: number;
     /** How long `probe()` waits for a connection test. Default: `PROBE_TIMEOUT_MS` (20 seconds). */
     probeTimeoutMs?: number;
     /**
@@ -182,6 +188,16 @@ export interface Runtime {
     watchKinds(): readonly WatchKindInfo[];
     /** One line for each kind that was registered and cannot be run, for the host's status. */
     watchProblems(): readonly string[];
+    /**
+     * Checks a watch before it is kept: its kind, its spec, the environment it reads in, and whether Jig's rules allow that
+     * read without asking. Nothing is polled. Never rejects.
+     */
+    watchValidate(request: WatchCheckRequest): Promise<WatchCheckReply>;
+    /**
+     * Checks the same again and polls once, with a time limit. What comes back was cleaned like any result; the kind's own
+     * `state` was not, and is for the next poll only. Never rejects: `pause` says whether polling again can help.
+     */
+    watchPoll(request: WatchPollRequest, signal?: AbortSignal): Promise<WatchPollReply>;
     /** Closes the preview pages and every registered connector (`ConnectorModule.close`), waiting for them at most
      *  `closeGraceMs`. Only the first call does it; a later one gives the same promise. */
     stop(): Promise<void>;

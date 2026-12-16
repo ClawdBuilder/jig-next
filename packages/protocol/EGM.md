@@ -31,6 +31,9 @@ One entry point, `src/index.ts`, which names every export:
   what happened to it. `WatchBackend` is where watches live, which a host hands to its runtime. `JigApi.watches` answers with
   promises for that reason; `JigApi.version` stays 1, because `start` always threw before. Also `WatchDoneEvent`, `isWatchId`
   (a lower-case UUID) and `WATCH_LIMITS` (4 KiB for a spec, 1 MiB for a kind's state).
+- **`watch-poll.ts`** (types only): one check or poll of a watch and its answer, as plain JSON, so that what polls (the gateway,
+  which loads connectors) and what keeps the watches (the daemon, which may not) share no code: `WatchCheckRequest`,
+  `WatchPollRequest`, `WatchChecked`, `WatchPolled`, `WatchFailure` with its `WatchFailureCode` and `pause`.
 - **`onboarding.ts`**: setup and sign-in method types, `DETECTS`, `DetectName`.
 - **`api.ts`**: `JigApi`, `ProfileRegistration`, `ProfileSelection`, `NestedCall` and `NestedCallResult`. `JigApi.calls` is
   optional: a tool is handed one with `run` only by a runtime, for a call it is running, and the request has no origin.

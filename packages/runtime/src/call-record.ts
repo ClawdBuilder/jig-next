@@ -1,7 +1,7 @@
 // The record of one call: what it was, what was decided and how it went. A record never holds arguments or output; an
 // error is its kind and at most one line, redacted and always masked.
 import { callRecord, cleanFacts, oneLine, writeRecord } from "@clawdbuilder/jig-policy";
-import type { CallRecord, ErrorKind, Facts, Outcome } from "@clawdbuilder/jig-protocol";
+import type { CallRecord, ErrorKind, Facts, Outcome, WatchLabels } from "@clawdbuilder/jig-protocol";
 import { errorMessage } from "./errors.ts";
 import type { RuntimeState } from "./state.ts";
 
@@ -26,7 +26,12 @@ export type CallDraft = Partial<
         | "origin"
         | "parentToolCallId"
     >
-> & { tool: string; toolCallId: string };
+> & {
+    tool: string;
+    toolCallId: string;
+    /** Who a watch belongs to, when that is not this runtime's session: the poll of one is recorded as theirs. */
+    owner?: WatchLabels;
+};
 
 export interface CallEnding {
     outcome: Outcome;
@@ -53,17 +58,26 @@ export function cleanedFacts(state: RuntimeState, facts: Readonly<Record<string,
     }
 }
 
+/** The environment a record takes its labels from. For a watch, the owner's: the program that polls has none to give. */
+function labelEnv(env: NodeJS.ProcessEnv, owner: WatchLabels | undefined): NodeJS.ProcessEnv {
+    if (owner === undefined) return env;
+    const none = { JIG_PARENT_SESSION: undefined, JIG_AGENT_ROLE: undefined };
+    return { ...env, ...none, JIG_RUN_ID: owner.runId, JIG_TICKET: owner.ticket };
+}
+
 /** Writes the record. A failure is noted, never thrown: appending a line must not break a call. */
-export function record(state: RuntimeState, draft: CallDraft, ending: CallEnding, facts?: Facts): void {
+export function record(state: RuntimeState, full: CallDraft, ending: CallEnding, facts?: Facts): void {
     try {
+        const { owner, ...draft } = full;
+        const ticket = owner === undefined ? state.ticket : owner.ticket;
         const now = state.now();
         const error = ending.error === undefined ? undefined : recordLine(state, ending.error);
         const line = callRecord(
             {
                 ...draft,
                 tool: state.redactor.text(draft.tool).slice(0, 200),
-                session: state.sessionId,
-                ...(state.ticket === undefined ? {} : { ticket: state.ticket }),
+                session: owner?.sessionId ?? state.sessionId,
+                ...(ticket === undefined ? {} : { ticket }),
                 opKind: "tool.call",
                 outcome: ending.outcome,
                 ...(ending.errorKind === undefined ? {} : { errorKind: ending.errorKind }),
@@ -71,7 +85,7 @@ export function record(state: RuntimeState, draft: CallDraft, ending: CallEnding
                 ...(facts === undefined ? {} : { facts }),
             },
             now,
-            state.env,
+            labelEnv(state.env, owner),
         );
         writeRecord(line, now, state.env, state.stateDir);
     } catch (error) {

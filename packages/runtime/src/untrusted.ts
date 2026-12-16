@@ -46,6 +46,58 @@ export function framed(lines: readonly string[], what: string, whose: string, ta
     ];
 }
 
+const BEGIN = /^--- begin untrusted (.+ [a-z]{8}) ---$/;
+const INTRO = /^The (?:line|\d+ lines) between the two markers tagged [a-z]{8} /;
+const CUT = "[cut to fit]";
+
+/** The end marker a line asks for, when the line begins a frame. */
+function endOf(line: string): string | undefined {
+    const name = BEGIN.exec(line)?.[1];
+    return name === undefined ? undefined : `--- end untrusted ${name} ---`;
+}
+
+/** The lines up to the first frame that is never closed. */
+function closedLines(lines: string[]): string[] {
+    for (let at = 0; at < lines.length; at++) {
+        const end = endOf(lines[at] ?? "");
+        if (end === undefined) continue;
+        const close = lines.indexOf(end, at + 1);
+        if (close < 0) return lines.slice(0, INTRO.test(lines[at - 1] ?? "") ? at - 1 : at);
+        at = close;
+    }
+    return lines;
+}
+
+/**
+ * Text that may already hold frames, at most `max` characters. A cut inside a frame keeps its end marker, so what is put
+ * after the text never reads as part of the frame. A frame that is never closed is left out, with all that follows it.
+ */
+export function cutFramed(text: string, max: number): string {
+    const lines = closedLines(text.split("\n"));
+    const whole = lines.join("\n");
+    if (whole.length <= max) return whole;
+    const out: string[] = [];
+    let room = max - CUT.length;
+    let end: string | undefined;
+    for (const line of lines) {
+        const opens = end === undefined ? endOf(line) : undefined;
+        // Inside a frame, room stays for its end marker.
+        const open = opens ?? (line === end ? undefined : end);
+        const left = room - (open === undefined ? 0 : open.length + 1) - 1;
+        if (line.length > left) {
+            if (opens === undefined && !INTRO.test(line) && left > 80) out.push(`${line.slice(0, left - 1)}…`);
+            break;
+        }
+        out.push(line);
+        room -= line.length + 1;
+        end = open;
+    }
+    if (end !== undefined) out.push(end);
+    else if (INTRO.test(out.at(-1) ?? "")) out.pop();
+    out.push(CUT);
+    return out.join("\n");
+}
+
 /** Lines that fit in `room` characters (counting a line break after each), and whether any were left out or cut. */
 export function fitted(lines: readonly string[], room: number): { lines: string[]; cut: boolean } {
     const kept: string[] = [];

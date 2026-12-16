@@ -23,7 +23,7 @@ import {
 import type { GitlabWorld } from "./support/fake-gitlab.ts";
 import { build, jenkinsResponder, jenkinsWorld, TOKEN as JENKINS_TOKEN } from "./support/fake-jenkins.ts";
 import type { JenkinsWorld } from "./support/fake-jenkins.ts";
-import { gitlabCi, jenkinsCi, section } from "./support/section.ts";
+import { concourseCi, gitlabCi, jenkinsCi, section } from "./support/section.ts";
 import type { Raw } from "./support/section.ts";
 
 const SINCE = Date.parse("2026-10-30T10:00:00Z");
@@ -441,6 +441,28 @@ describe("the kind", () => {
         const jenkinsSaved = JSON.stringify([own, (await poll(other, own)).state]);
         for (const text of ["ci.example.test", "orders/build", "JENKINS_TOKEN", JENKINS_TOKEN, "ci-bot"])
             assert.ok(!jenkinsSaved.includes(text), text);
+    });
+
+    test("a token in a locked store keeps the store's error as the cause, so the watch can wait for a person", async (t) => {
+        const locked = Object.assign(new Error("the pass store is locked"), { name: "SecretError", code: "locked" });
+        const worlds = [
+            { g: await gitlab(t, gitlabWorld({})), spec: glSpec() },
+            {
+                g: await ciWorld(t, { ci: concourseCi(), responder: () => assert.fail("nothing is sent") }),
+                spec: { system: "concourse", service: "orders-api", finish: { kind: "build" } } as const,
+            },
+        ];
+        for (const { g, spec } of worlds) {
+            const secrets = g.h.jig.api.secrets as { resolve(): Promise<string> };
+            secrets.resolve = () => Promise.reject(locked);
+            await assert.rejects(poll(g, spec), (error: Error) => {
+                const causes: unknown[] = [];
+                for (let at: unknown = error; at instanceof Error; at = at.cause) causes.push(at);
+                assert.equal(causes.at(-1), locked);
+                assert.ok(causes.length > 1);
+                return true;
+            });
+        }
     });
 
     test("a request that fails is a failed poll, and says why without the credential", async (t) => {

@@ -17,7 +17,8 @@ One entry point, `src/index.ts`, which names every export.
 - **The container**: `createRuntime(options)` (`runtime.ts`; shapes in `runtime-types.ts`). Options: `cwd` (required),
   `configDir`, `fallbackConfigDirs`, `stateDir`, `env`, `home`, `connectors`, `agentName`, `sessionId`, `now`, `hasUI`,
   `sandbox`, `watches`, `askApproval`, `closeGraceMs`. It gives `api`, `config`, `configFile`, `stateDir`, `sessionId`, `tools`,
-  `redactor`, `masker`, `previews`, `registerConnector`, `assess`, `executeCall`, `watchKinds`, `watchProblems` and `stop`. `stop()` runs once (a second
+  `redactor`, `masker`, `previews`, `registerConnector`, `assess`, `executeCall`, `watchKinds`, `watchProblems`,
+  `watchValidate`, `watchPoll` and `stop`. `stop()` runs once (a second
   call gives the same promise): it closes the preview pages and calls `close()` of every connector that registered whole,
   waiting for them at most `CLOSE_GRACE_MS` (5 s); a `close` that throws or never ends stops nothing else.
 - **One call**: `executeCall` (`execute.ts`) is look up, judge (`judge.ts`: policy, then gates), ask (`approval.ts`), run,
@@ -40,6 +41,13 @@ One entry point, `src/index.ts`, which names every export.
   the rest find nothing. `runtime.watchKinds()` lists the kinds that can be run; `runtime.watchProblems()` has a line for each
   that cannot (no `tool`, `parseSpec` or `environment`, or a name that is taken: the first one keeps it). A connector that does
   not register whole leaves no kind.
+- **One poll of a watch** (`watch-poll.ts`, `watch-clean.ts`), for the program that outlives the session. `watchValidate` checks
+  a watch before it is kept, and `watchPoll` checks the same again and polls once; both answer in the shapes of the protocol's
+  `watch-poll.ts` and never reject. The kind's `parseSpec` reads the spec, its `environment` names where the poll reads, and the
+  rules and gates judge a read there by the kind's tool (action `watch`, origin `agent`, no screen): a rule that asks refuses.
+  A poll has `watchPollTimeoutMs` (default 60 s) and is cut when it ignores its signal. `pause: true` (`unknown-kind`, `invalid`,
+  `denied`, `locked`) says a person must act first; `locked` is a `SecretError` with that code anywhere in the causes of what
+  the poll threw, so a connector that wraps an error keeps its `cause`.
 - **A host that asks between two calls** (the gateway): `assess` judges and, for `ask`, builds the question and its
   digest; it runs and records nothing. `executeCall` then takes `hasUI`, `answered` (the digest, the preview shown, the
   decision) or `refusal` (the host's own reason, recorded like any other).
@@ -96,6 +104,12 @@ One entry point, `src/index.ts`, which names every export.
   `Origin`. A host must keep it out of tool results, records and logs, and may offer the buttons only where the agent's
   shell can neither reach the host's loopback nor learn the address. The runtime cannot check that.
   [AGENTS.md](../../AGENTS.md) and [Approvals](../../docs/approvals.md) do not allow such an endpoint in the Pi plugins.
+- **Nothing a poll says leaves uncleaned**: its summary, details, links, title, error and string facts are redacted, masked
+  where the environment masks (also while that is not known), and cut. A text that cannot be cleaned is withheld; the watch
+  goes on. A link is kept only when it is https, holds no login and needed no cleaning. A cut never leaves a frame open
+  (`cutFramed`). The `state` is the exception: it is the kind's own, for the next poll, and a host keeps it private.
+- **A poll is recorded when it ends the watch or is refused**, not each time, with the watch's session, ticket and run and
+  this runtime's agent name.
 - **A plugin cannot say who a watch belongs to**, nor with what origin it is judged: neither is read from what it gives.
 - **Not here**: where watches are kept and when they are polled (the host's backend), company profiles, onboarding and status lines.
 
