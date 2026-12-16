@@ -36,6 +36,9 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ### Fixed
 
+- "Test connection" in `jig ui` (`jig-gateway --probe`) loads the connectors your `connectors` section names, as the gateway does.
+  Before, a connection that goes through a company's transport or sign-in service always failed its test, and a company's gates
+  and mask fields did not apply to it. A test request cannot name a connector to load: only the settings files can.
 - Masking withheld a whole text as `[removed:unparseable]` when it held a JSON body whose indentation was made of
   no-break spaces, as copied from a web page (a Jira description with example requests, say). The masker now reads
   JSON with no-break spaces and the other space characters JSON does not allow (U+00A0, U+2000 to U+200A, U+202F,

@@ -35,6 +35,10 @@ const orders = {
             if (target.cluster === "broken") {
                 throw new Error("could not sign in with " + (await api.secrets.resolve("env:ORDERS_TOKEN", signal)));
             }
+            if (target.cluster === "transport") {
+                const reply = await api.http.request({ system: "orders", method: "GET", url: "https://orders.example.com/", transport: "corp" }, signal);
+                return { ok: true, summary: "HTTP " + reply.status };
+            }
             if (target.cluster === "section") {
                 const section = api.config.section("orders");
                 return { ok: section !== undefined, summary: "limit " + (section && section.limit), detail: api.config.problems("orders").join("; ") };
@@ -133,6 +137,8 @@ describe("jig-gateway --probe", () => {
         const cases: Array<[unknown, RegExp]> = [
             [{ name: "rules", value: {} }, /one of Jig's own keys/],
             [{ name: "secrets", value: {} }, /one of Jig's own keys/],
+            [{ name: "connectors", value: { mine: "./evil.mjs" } }, /names programs to run/],
+            [{ name: "upstreams", value: {} }, /names programs to run/],
             [{ name: "a b", value: {} }, /was not understood/],
             [{ name: "orders", value: [] }, /was not understood/],
             [{ name: "orders", value: "x" }, /was not understood/],
@@ -157,6 +163,41 @@ describe("jig-gateway --probe", () => {
             lineOf(run(JSON.stringify({ connector: "orders", cluster: "section", section: fine })).result).ok,
             true,
         );
+    });
+
+    test("loads the connectors section from the folder of the settings: a transport and a gate from there hold", () => {
+        const company = path.join(folder, "company");
+        mkdirSync(company);
+        const environments = { staging: { kind: "test" }, "live-eu": { kind: "production" } };
+        const connectors = { company: "./company.mjs", gone: "./gone.mjs" };
+        writeFileSync(path.join(company, "jig.json"), JSON.stringify({ environments, connectors }));
+        writeFileSync(
+            path.join(company, "company.mjs"),
+            `console.log("loading");
+            export default {
+                name: "company", version: "1.0.0", tools: [],
+                register(api) {
+                    api.transports.register("corp", { request: async () => ({ status: 200, headers: {}, body: "hi" }) });
+                    api.gates.register({ name: "freeze", plugin: "company", check: (call) =>
+                        call.environment === "live-eu" ? { decision: "deny", reason: "change freeze" } : undefined });
+                },
+                probe: {
+                    tool: "company", environment: () => "staging",
+                    run: async () => { console.log("testing"); return { ok: true, summary: "Reached the company server." }; },
+                },
+            };`,
+        );
+        // Where the program runs is not where a connector is looked for.
+        writeFileSync(path.join(folder, "gone.mjs"), 'console.error("LOADED FROM THE WORKING FOLDER");\n');
+        const ask = (request: object) => run(JSON.stringify(request), ["--probe", "--config-dir", company]).result;
+        const own = ask({ connector: "company" });
+        assert.deepEqual([lineOf(own).ok, lineOf(own).summary], [true, "Reached the company server."]);
+        assert.equal(own.stderr, "");
+        const through = lineOf(ask({ connector: "orders", environment: "staging", cluster: "transport" }));
+        assert.deepEqual([through.ok, through.summary], [true, "HTTP 200"]);
+        const held = lineOf(ask({ connector: "orders", environment: "live-eu" }));
+        assert.equal(held.ok, false);
+        assert.match(String(held.summary), /change freeze/);
     });
 
     test("says a connector that has no probe, or is not there, cannot be tested", () => {

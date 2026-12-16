@@ -3,14 +3,17 @@
 // standard input and reads one JSON line from its standard output.
 //
 // The runtime is made as the gateway makes it (the same settings, state folder and records, with the agent name
-// "jig-ui"), with the connectors the caller built in, and nothing else: no MCP server, no upstream, no sandbox. The test
-// is judged and recorded by `Runtime.probe`. Whatever goes wrong is an answer with `ok: false`: the program always
+// "jig-ui"), with the connectors the caller built in and the ones the `connectors` section names, and nothing else: no MCP
+// server, no upstream, no sandbox. The test is judged and recorded by `Runtime.probe`. Whatever goes wrong is an answer with `ok: false`: the program always
 // prints exactly one line and ends with status 0, and it never prints what the runtime did not clean.
 import type { ConnectorModule } from "@clawdbuilder/jig-protocol";
 import { createRuntime, isPolicyKey } from "@clawdbuilder/jig-runtime";
 import type { ConnectorProbeOutcome, Runtime } from "@clawdbuilder/jig-runtime";
 import { parseArgs } from "node:util";
+import { CONNECTORS_SECTION, startConnectors } from "./connectors.ts";
 import { folderOption } from "./folder-option.ts";
+import { ownStdout } from "./own-stdout.ts";
+import { UPSTREAMS_SECTION } from "./upstream-config.ts";
 
 /** The most the request may be: a connector, an environment and a cluster in 4 KiB, and a draft section in 16 KiB. */
 export const MAX_PROBE_REQUEST_BYTES = 20_480;
@@ -48,6 +51,10 @@ function draftOf(raw: unknown): DraftSection | string {
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return NOT_UNDERSTOOD;
     const { name, value } = raw as Record<string, unknown>;
     if (typeof name !== "string" || !SECTION_NAME.test(name)) return NOT_UNDERSTOOD;
+    // These two name programs to run, which a request must not choose: they are read from the file only.
+    if (name === CONNECTORS_SECTION || name === UPSTREAMS_SECTION) {
+        return "The test request's section names programs to run, not a connection.";
+    }
     if (isPolicyKey(name)) return "The test request's section is one of Jig's own keys, not a connection.";
     if (typeof value !== "object" || value === null || Array.isArray(value)) return NOT_UNDERSTOOD;
     return { name, value: value as Record<string, unknown> };
@@ -100,29 +107,13 @@ async function readAll(stream: AsyncIterable<unknown>, max: number): Promise<str
     return Buffer.concat(chunks).toString("utf8");
 }
 
-const print = (line: Line): Promise<void> =>
-    new Promise((done) => process.stdout.write(`${JSON.stringify(line)}\n`, () => done()));
-
-/** Makes the runtime and takes the connectors that start; one that does not is left out, as the gateway leaves it out. */
-function runtimeFor(
-    configDir: string | undefined,
-    connectors: readonly ConnectorModule[],
-    section: DraftSection | undefined,
-): Runtime {
-    const runtime = createRuntime({
+function runtimeFor(configDir: string | undefined, section: DraftSection | undefined): Runtime {
+    return createRuntime({
         cwd: process.cwd(),
         agentName: PROBE_AGENT,
         ...(configDir === undefined ? {} : { configDir }),
         ...(section === undefined ? {} : { sectionOverrides: { [section.name]: section.value } }),
     });
-    for (const connector of connectors) {
-        try {
-            runtime.registerConnector(connector);
-        } catch {
-            // The test of that connection then says it cannot be tested.
-        }
-    }
-    return runtime;
 }
 
 /**
@@ -133,6 +124,7 @@ export async function runProbeMain(
     argv: readonly string[] = process.argv.slice(2),
     extra: ProbeMainExtra = {},
 ): Promise<void> {
+    const out = ownStdout();
     let line: Line;
     let runtime: Runtime | undefined;
     try {
@@ -145,7 +137,9 @@ export async function runProbeMain(
         if (typeof request === "string") {
             line = failure(request);
         } else {
-            runtime = runtimeFor(folderOption(values["config-dir"]), extra.connectors ?? [], request.section);
+            runtime = runtimeFor(folderOption(values["config-dir"]), request.section);
+            // A connector that does not start is left out, as the gateway leaves it out: its test says it cannot be tested.
+            await startConnectors(runtime, extra.connectors ?? [], () => undefined);
             const { connector, environment, cluster } = request;
             line = await runtime.probe(connector, {
                 ...(environment === undefined ? {} : { environment }),
@@ -161,5 +155,6 @@ export async function runProbeMain(
     } catch {
         // The answer is what the person wants; a connector that does not close is left to the process ending.
     }
-    await print(line);
+    await out.line(line);
+    out.release();
 }

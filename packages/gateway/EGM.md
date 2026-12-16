@@ -23,8 +23,10 @@ not set, so `jig.json` is never read from the working folder by accident; `~` is
   connection" reaches a connector without the CLI loading one. It reads one JSON object from standard input (at most
   `MAX_PROBE_REQUEST_BYTES`, 20 KiB: `{ connector, environment?, cluster?, section?: { name, value } }`; the `section` is a draft
   that is used in place of the one in the file for this one test and is never written; a policy key such as `rules`, or a
-  section that is not a connection, is refused as "not a connection"), makes a runtime as the gateway does (the same
-  settings and state folder, `--config-dir`, the agent name `PROBE_AGENT`, "jig-ui"), registers the connectors it is given, has
+  section that is not a connection, is refused as "not a connection", and so are `connectors` and `upstreams`, which name
+  programs to run), makes a runtime as the gateway does (the same
+  settings and state folder, `--config-dir`, the agent name `PROBE_AGENT`, "jig-ui"), registers the connectors it is given and those of the
+  `connectors` section (`startConnectors`, so a company's transport, sign-in, gate or mask field holds for a test too), has
   `runtime.probe` test the one named, stops the runtime, and prints exactly one JSON line, `{ ok, summary, detail?, environment?,
   ms }`. It starts no MCP server, upstream or sandbox, and the caller ends the process with status 0. Bad input or any fault is an
   answer with `ok: false` and no message from below, never a crash or a second line.
@@ -86,13 +88,16 @@ masked), a body too long for the file is cut with a line that says so, and `prev
 
 - **Imports**: its own files, the protocol, the policy engine, the runtime, the two MCP packages and `node:` modules
   (checked by `npm run check`). **Zero Pi**, no plugin, no connector. Zero `globalThis`.
+- **A request never names code to load.** `--probe` and `--watch` load connectors only from the `connectors` section of the files,
+  resolved from the folder of `jig.json`, never from the folder they run in or from what they are asked.
 - **`--probe` answers once.** One line on standard output, nothing else, status 0 whatever happened. It reads nothing but standard
-  input and the runtime's own files, and a test it runs is judged as a read and recorded (origin `person`, agent "jig-ui").
+  input, the runtime's own files and the connectors the settings name, and a test it runs is judged as a read and recorded (origin `person`, agent "jig-ui").
 - **`--watch` never judges by old settings.** A runtime reads `jig.json` once, so before each `validate` and `poll` the child
   compares the files it was made with (`config-version.ts`: the settings, what they extend, and what is missing). After a change
   it answers every open request with `restart` and ends; the daemon starts a new one. The runtime is never rebuilt in place. The
   code of a connector that changed on disk is not looked at: it holds until the next start, as in the gateway.
-- **`--watch` prints only its protocol.** `own-stdout.ts` takes standard output, so a connector's `console.log` is dropped. A
+- **`--watch` prints only its protocol.** `own-stdout.ts` takes standard output, here and for
+  `--probe`, so a connector's `console.log` is dropped. A
   line is at most `MAX_WATCH_LINE_BYTES`; a longer one is passed over. One watch is polled by one request at a time, and at most
   `MAX_OPEN_REQUESTS` are open. What it says of a watch was cleaned by the runtime; the `state` was not, and is private.
 - **No side route.** A question is answered only by the form, by the `look` page the waiting call opened, or by a passkey
