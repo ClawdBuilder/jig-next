@@ -1,7 +1,8 @@
-// `jig daemon start | stop | status | restart`: the Jig daemon of this state folder, run in the background. `status`
-// reads the daemon's files and asks the daemon only when they say it runs; `stop` asks it over its socket and waits for
-// its process to end. `stop --force` sends SIGTERM, never SIGKILL, and only to a process whose command line is a
-// `jig ... serve`: a pid in a stale file may belong to anything by now.
+// `jig daemon start | stop | status | restart | install | uninstall`: the Jig daemon of this state folder, run in the
+// background or by the login service manager. `status` reads the daemon's files and asks the daemon only when they say
+// it runs; `stop` asks it over its socket and waits for its process to end. `stop --force` sends SIGTERM, never SIGKILL,
+// and only to a process whose command line is a `jig ... serve`: a pid in a stale file may belong to anything by now.
+// Once a managed service is installed for this config and state, `start` and `restart` delegate to systemd/launchd.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { daemonFileStatus, pidAlive } from "@clawdbuilder/jig-daemon/files";
@@ -13,9 +14,10 @@ import { messageOf, UsageError } from "../errors.ts";
 import { say, warn, writeJson } from "../output.ts";
 import { CLI_VERSION } from "../version.ts";
 import { DaemonStartRefused, logTail, spawnDaemon } from "./daemon-start.ts";
+import { daemonServiceCommand, serviceLifecycle } from "./daemon-service.ts";
 import { portFlag } from "./serve.ts";
 
-const ACTIONS = ["start", "stop", "status", "restart"] as const;
+const ACTIONS = ["start", "stop", "status", "restart", "install", "uninstall"] as const;
 type Action = (typeof ACTIONS)[number];
 const STOP_WAIT_MS = 10_000;
 
@@ -81,7 +83,7 @@ async function status(ctx: CliContext, args: ParsedArgs): Promise<number> {
     return answering === false ? 1 : 0;
 }
 
-async function start(ctx: CliContext, args: ParsedArgs): Promise<number> {
+async function start(ctx: CliContext, args: ParsedArgs, skipService = false): Promise<number> {
     const port = portFlag(args);
     if (process.platform === "win32")
         return refuse(ctx, args, "the Jig daemon does not run on Windows yet; use `jig ui`");
@@ -93,6 +95,12 @@ async function start(ctx: CliContext, args: ParsedArgs): Promise<number> {
         return 0;
     }
     if (found.status === "starting") return refuse(ctx, args, `a Jig daemon (pid ${found.lock.pid}) is starting`);
+    if (!skipService) {
+        const lifecycle = await serviceLifecycle(ctx, args, "start");
+        if (lifecycle.outcome === "done") return lifecycle.code;
+        if (lifecycle.outcome === "refused") return refuse(ctx, args, lifecycle.message);
+        if (lifecycle.outcome === "fallback") warn(ctx.io, `note: ${lifecycle.note}`);
+    }
     let result: Awaited<ReturnType<typeof spawnDaemon>>;
     try {
         result = await spawnDaemon(ctx, port);
@@ -112,6 +120,17 @@ async function start(ctx: CliContext, args: ParsedArgs): Promise<number> {
         say(ctx.io, "Run `jig ui` to open it, and `jig daemon stop` to stop it.");
     }
     return 0;
+}
+
+async function restart(ctx: CliContext, args: ParsedArgs): Promise<number> {
+    const lifecycle = await serviceLifecycle(ctx, args, "restart");
+    if (lifecycle.outcome === "done") return lifecycle.code;
+    if (lifecycle.outcome === "refused") return refuse(ctx, args, lifecycle.message);
+    if (lifecycle.outcome === "fallback") warn(ctx.io, `note: ${lifecycle.note}`);
+    // The stop is said only when it fails, so that `--json` prints one object: the start's.
+    const quiet = { ...args, flags: new Map([...args.flags].filter(([name]) => name !== "json")) };
+    const code = await stop({ ...ctx, io: { ...ctx.io, stdout: () => {} } }, quiet);
+    return code === 0 ? start(ctx, args, lifecycle.outcome === "fallback") : code;
 }
 
 /** Sends SIGTERM to a daemon that does not answer, once its command line says it is one. */
@@ -177,22 +196,31 @@ export async function daemonCommand(ctx: CliContext, args: ParsedArgs): Promise<
     if (action === undefined || !ACTIONS.includes(action as Action)) {
         throw new UsageError(`jig daemon needs one of: ${ACTIONS.join(", ")}`);
     }
-    if (args.flags.has("port") && action !== "start" && action !== "restart") {
-        throw new UsageError("--port goes with `jig daemon start` and `restart`");
+    const installing = action === "install" || action === "uninstall";
+    if (args.flags.has("dry-run") && !installing) {
+        throw new UsageError("--dry-run goes with `jig daemon install` and `uninstall`");
+    }
+    if (args.flags.has("yes") && !installing) {
+        throw new UsageError("--yes goes with `jig daemon install` and `uninstall`");
+    }
+    if (args.flags.has("no-start") && action !== "install") {
+        throw new UsageError("--no-start goes with `jig daemon install`");
+    }
+    if (args.flags.has("port") && action !== "start" && action !== "restart" && action !== "install") {
+        throw new UsageError("--port goes with `jig daemon start`, `restart` and `install`");
     }
     if (args.flags.has("force") && action !== "stop") throw new UsageError("--force goes with `jig daemon stop`");
     switch (action as Action) {
+        case "install":
+        case "uninstall":
+            return daemonServiceCommand(ctx, args, action as "install" | "uninstall");
         case "status":
             return status(ctx, args);
         case "start":
             return start(ctx, args);
         case "stop":
             return stop(ctx, args);
-        default: {
-            // The stop is said only when it fails, so that `--json` prints one object: the start's.
-            const quiet = { ...args, flags: new Map([...args.flags].filter(([name]) => name !== "json")) };
-            const code = await stop({ ...ctx, io: { ...ctx.io, stdout: () => {} } }, quiet);
-            return code === 0 ? start(ctx, args) : code;
-        }
+        default:
+            return restart(ctx, args);
     }
 }

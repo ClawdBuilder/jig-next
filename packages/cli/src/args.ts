@@ -45,7 +45,7 @@ export const COMMAND_FLAGS: Readonly<Record<string, FlagSpec>> = {
     pin: { check: "boolean", accept: "boolean" },
     ui: { "no-open": "boolean", standalone: "boolean", print: "boolean" },
     serve: { port: "string", "daemon-child": "boolean", service: "boolean" },
-    daemon: { port: "string", force: "boolean" },
+    daemon: { port: "string", force: "boolean", "dry-run": "boolean", yes: "boolean", "no-start": "boolean" },
     work: {
         repo: "string",
         agent: "string",

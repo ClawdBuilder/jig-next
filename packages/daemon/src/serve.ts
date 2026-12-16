@@ -11,16 +11,15 @@
 import { randomBytes } from "node:crypto";
 import { unlinkSync } from "node:fs";
 import { createPrivateFile, privateDirIn, replacePrivateFile } from "@clawdbuilder/jig-policy";
-import { WATCH_PROTOCOL, WORKBENCH_APPROVALS } from "@clawdbuilder/jig-protocol";
+import { WATCH_PROTOCOL } from "@clawdbuilder/jig-protocol";
 import type { AgentLauncher } from "@clawdbuilder/jig-protocol";
-import path from "node:path";
 import type { UiOptions, UiServer } from "@clawdbuilder/jig-ui";
 import { connectDaemon, DaemonClientError } from "./client.ts";
 import { isPort, runSettingsOf, watchSettingsOf } from "./config.ts";
 import type { DaemonSettings } from "./config.ts";
 import { ControlError, listenControl } from "./control.ts";
 import type { ControlServer } from "./control.ts";
-import { DAEMON_PROTOCOL, daemonPaths, pidAlive, readPrivateText, socketPathProblem } from "./files.ts";
+import { DAEMON_PROTOCOL, daemonPaths, openWorkbench, pidAlive, socketPathProblem } from "./files.ts";
 import type { DaemonState } from "./files.ts";
 import { acquireLock, DaemonFolderError } from "./lock.ts";
 import type { DaemonLock } from "./files.ts";
@@ -136,23 +135,7 @@ async function heldError(stateDir: string, holder: DaemonLock | undefined): Prom
     }
 }
 
-/** The process of an open standalone workbench, which a daemon must not take the approval questions from. */
-export function openWorkbench(
-    stateDir: string,
-    alive: (pid: number) => boolean = pidAlive,
-): { pid: number; origin: string } | undefined {
-    const file = path.join(stateDir, WORKBENCH_APPROVALS.dir, WORKBENCH_APPROVALS.presenceFile);
-    const text = readPrivateText(file, 4096);
-    if (text === undefined) return undefined;
-    try {
-        const { pid, origin } = JSON.parse(text) as { pid?: unknown; origin?: unknown };
-        if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0) return undefined;
-        if (pid === process.pid || !alive(pid)) return undefined;
-        return { pid, origin: typeof origin === "string" ? origin : "" };
-    } catch {
-        return undefined;
-    }
-}
+export { openWorkbench } from "./files.ts";
 
 function portInUse(error: unknown): boolean {
     return (error as NodeJS.ErrnoException | undefined)?.code === "EADDRINUSE";

@@ -10,6 +10,7 @@
 //   daemon.log, daemon.log.1
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import path from "node:path";
+import { WORKBENCH_APPROVALS } from "@clawdbuilder/jig-protocol";
 
 export {
     DEFAULT_RUN_SETTINGS,
@@ -193,6 +194,24 @@ export type DaemonFileStatus =
     | { status: "starting"; lock: DaemonLock }
     | { status: "stale"; pid?: number }
     | { status: "none" };
+
+/** The process of an open standalone workbench, which a daemon must not take the approval questions from. */
+export function openWorkbench(
+    stateDir: string,
+    alive: (pid: number) => boolean = pidAlive,
+): { pid: number; origin: string } | undefined {
+    const file = path.join(stateDir, WORKBENCH_APPROVALS.dir, WORKBENCH_APPROVALS.presenceFile);
+    const text = readPrivateText(file, 4096);
+    if (text === undefined) return undefined;
+    try {
+        const { pid, origin } = JSON.parse(text) as { pid?: unknown; origin?: unknown };
+        if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0) return undefined;
+        if (pid === process.pid || !alive(pid)) return undefined;
+        return { pid, origin: typeof origin === "string" ? origin : "" };
+    } catch {
+        return undefined;
+    }
+}
 
 export function daemonFileStatus(stateDir: string, alive: (pid: number) => boolean = pidAlive): DaemonFileStatus {
     const state = readDaemonState(stateDir);

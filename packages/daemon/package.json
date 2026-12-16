@@ -13,6 +13,7 @@
         "./client": "./src/client.ts",
         "./files": "./src/files.ts",
         "./runs-files": "./src/runs-files.ts",
+        "./service": "./src/service.ts",
         "./service-files": "./src/service-files.ts",
         "./watch-client": "./src/watch-client.ts",
         "./watches-files": "./src/watches-files.ts"

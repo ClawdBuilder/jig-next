@@ -796,8 +796,48 @@ async function checkWatches(m, { bin, installed }) {
     await start(13);
 }
 
+/** Every file under a folder, with its bytes, to show that a dry run wrote nothing. */
+function treeSnapshot(folder) {
+    if (!existsSync(folder)) return [];
+    const out = [];
+    const walk = (dir) => {
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+            const full = path.join(dir, entry.name);
+            const rel = path.relative(folder, full);
+            if (entry.isDirectory()) {
+                out.push(`d:${rel}`);
+                walk(full);
+            } else out.push(`f:${rel}:${readFileSync(full).toString("base64")}`);
+        }
+    };
+    walk(folder);
+    return out.sort();
+}
+
 /** The daemon in the background: started, attached to by `ui`, its workbench used, and stopped with nothing left. */
 async function checkDaemon(m, { bin, installed }) {
+    const homeBefore = treeSnapshot(m.home);
+    const stateBefore = treeSnapshot(m.stateDir);
+    const expectedEntry = realpathSync(path.join(installed, "dist", "jig.mjs"));
+    const dry = json(
+        jig(m, installed, bin, ["daemon", "install", "--dry-run", "--json"]),
+        "daemon install --dry-run --json",
+    );
+    const unit = path.join(m.home, ".config", "systemd", "user", "jig-daemon.service");
+    if (dry.action !== "install" || dry.dryRun !== true || dry.applied !== false || dry.manager !== "systemd") {
+        fail(`daemon install --dry-run --json: ${JSON.stringify({ ...dry, rendered: undefined })}`);
+    }
+    if (dry.file !== unit) fail(`daemon install --dry-run --json names ${dry.file}, not ${unit}`);
+    if (!String(dry.rendered).includes(expectedEntry) || !String(dry.rendered).includes('"serve" "--service"')) {
+        fail(`daemon install --dry-run did not render the installed dist/jig.mjs: ${dry.rendered}`);
+    }
+    if (existsSync(unit)) fail(`daemon install --dry-run wrote ${unit}`);
+    if (JSON.stringify(treeSnapshot(m.home)) !== JSON.stringify(homeBefore)) {
+        fail("daemon install --dry-run wrote under the fake home");
+    }
+    if (JSON.stringify(treeSnapshot(m.stateDir)) !== JSON.stringify(stateBefore)) {
+        fail("daemon install --dry-run wrote under the state folder");
+    }
     const dir = path.join(m.stateDir, "daemon");
     const files = ["lock", "control.sock", "token", "state.json"].map((name) => path.join(dir, name));
     const presence = path.join(m.stateDir, "approvals", "workbench.json");

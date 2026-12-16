@@ -12,8 +12,7 @@ them polled by a program of their own, and tidies the state folder. It is privat
 
 ## Interface
 
-Seven entry points so far (Phase 4A adds `./service` for the manager, so eight), so that what a light command loads stays
-light:
+Eight entry points, so that what a light command loads stays light:
 
 - **`./files`** (`src/files.ts`, with `src/config.ts`): the daemon's files without a socket, for `jig status`,
   `jig doctor` and the first look of `jig ui`. `daemonPaths(stateDir)`, `readDaemonState`, `readDaemonLock`,
@@ -35,6 +34,11 @@ light:
   `parseServiceMetadata`, `inspectServiceFile`, `serviceEnvironment`, `filterServicePath`, `systemdExecArgument`,
   `systemdEnvironmentEntry`, `systemdWorkingDirectory`, `xmlEscape`, `existingDropInDirs` and `existingDropInFiles`.
   `node:fs` and `node:path` only.
+- **`./service`** (`src/service.ts`): the service manager lifecycle behind `jig daemon install | uninstall` and the
+  delegation of `start | restart`. `probeServiceManager`, `installService`, `uninstallService`, `delegateService`,
+  `waitForServiceReady`, `defaultServiceRunner`, `systemctlProgram`, `ServiceError` and their option/result types. Fixed
+  absolute `/usr/bin/systemctl` (else `/bin/systemctl`) and `/bin/launchctl`, argv arrays, bounded waits, injected runner.
+  Never loaded by a light command; `daemon install` imports it with `await import()`.
 - **`./watch-client`** (`src/watch-client.ts`): `daemonWatchBackend({ stateDir, configDir, timeoutMs? })`, the protocol's
   `WatchBackend` over this daemon, which the agents' entry files hand to their gateway or runtime. `list` and `get` read the
   files; `start`, `stop` and `resume` go over the socket, to a daemon that has the methods, speaks the same `WATCH_PROTOCOL`
@@ -229,6 +233,13 @@ read at start: a change needs `jig daemon restart`.
   run's session has a `turn` line for each message (the Claude Code hook writes those), so a run is counted once. `runs.stop`: signals the agent's process group.
 - `mint-boot-url` with `open`: starts the person's browser through the UI's opener.
 - `connectDaemon`: reads the files, connects to the socket.
+- `daemon install`: writes the unit/plist through `replacePrivateFile` (plain `mkdir` for missing parents), reloads,
+  verifies `FragmentPath`/`DropInPaths` (Linux), enables and restarts (unless `--no-start`), waits ready, and rolls back
+  the file plus `daemon-reload` if a step fails; macOS also pre-creates/truncates `<state>/daemon/service.log` 0600.
+  `daemon uninstall`: disables/boots out, removes the marked file/wants link, reloads/resets failed. `daemon start` and
+  `restart` delegate to the manager when a Jig-marked unit matches this config and state folder, its entry is this CLI
+  and no `--port` is given. `serve --service` scrubs its environment, uses `<state>/daemon` as `startCwd`, ignores
+  SIGHUP and exits 78 on Linux / 0 on macOS for permanent refusals.
 
 ## Verification
 

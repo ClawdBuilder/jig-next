@@ -18,6 +18,7 @@ export {
     DAEMON_PROTOCOL,
     daemonFileStatus,
     daemonPaths,
+    openWorkbench,
     pidAlive,
     readDaemonLock,
     readDaemonState,

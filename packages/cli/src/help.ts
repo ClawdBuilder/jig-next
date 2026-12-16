@@ -14,7 +14,7 @@ Commands:
   pin           List, check or accept the pinned tools of upstream MCP servers
   ui            Open the read-only browser workbench: tickets, the trace, plugins and agents
   serve         Run the Jig daemon in this terminal: the workbench stays up, and \`jig ui\` opens it at once
-  daemon        Start, stop, restart or show the Jig daemon in the background
+  daemon        Start, stop, restart or show the Jig daemon, or install it as a login service
   work          Have the daemon start a coding agent on a ticket, governed, in a checkout
   runs          List, show, stop or resume the agents the daemon started
   watches       List, show, stop or resume what the daemon waits for: pipelines, pull requests, rollouts
@@ -172,6 +172,8 @@ polls the watches that agents start (\`jig watches\`) through Jig's gateway prog
        jig daemon stop [--force] [--json]
        jig daemon restart [--port <n>] [--json]
        jig daemon status [--json]
+       jig daemon install [--port <n>] [--no-start] [--dry-run] [--yes] [--json]
+       jig daemon uninstall [--dry-run] [--yes] [--json]
 
 Runs \`jig serve\` in the background, in a session of its own that outlives this terminal. It starts the installed jig,
 never one in npx's cache, with a short list of environment variables (no NODE_OPTIONS, LD_*, DYLD_* or BROWSER, and no
@@ -182,7 +184,20 @@ PATH folder inside the folder you run it in), in <state>/daemon, and writes its 
   --force    With stop: send SIGTERM when it does not answer, only to a process whose command line is jig ... serve
   restart    Stop it, then start it: after an upgrade of jig
   status     Show whether it runs, from its files; exits 1 when it runs but does not answer
-  --port <n> With start or restart: as \`jig serve --port\``,
+  install    Install and enable a login service for this config and state folder: systemd --user on Linux,
+             launchd ~/Library/LaunchAgents on macOS. Shows the whole unit/plist and the manager commands, asks like
+             setup, and stops a running manual daemon over its socket first. It needs an installed @clawdbuilder/jig-cli
+             package, never a checkout, npm link, npx, dlx or bunx cache. Once installed, start and restart delegate to
+             the service manager when its config and state folders match; --port and a different entry are refused
+             there (reinstall with --port). Linux: linger is never enabled, so logging out stops the user manager; a
+             custom XDG_CONFIG_HOME unit is not yet protected from agent writes. macOS: launchd is not checked on a Mac
+             by CI; run one manual install/stop/uninstall pass before relying on it
+  uninstall  Stop (through the socket, which exits 0 so neither manager restarts it), remove Jig's marked file and
+             disable/forget the unit; it never stops a manual daemon
+  --dry-run  With install or uninstall: read files, show the plan and write or spawn nothing
+  --yes, -y  With install or uninstall: apply without asking
+  --no-start With install: enable only; the unit starts at the next login (on macOS write only)
+  --port <n> With start, restart or install: as \`jig serve --port\``,
     work: `Usage: jig work <TICKET> --repo <path> [--agent claude-code] [--claude-config-dir <dir>] [--prompt <text>]
                 [--allow-dirty] [--config-dir <dir>] [--json]
 

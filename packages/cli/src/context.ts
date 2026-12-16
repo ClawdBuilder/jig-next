@@ -22,6 +22,21 @@ export interface CliIo {
     confirm(question: string): Promise<boolean>;
 }
 
+/** How `jig daemon install` reaches systemctl or launchctl. For tests, and to exercise macOS off a Mac. */
+export interface ServiceRuntime {
+    platform?: NodeJS.Platform;
+    uid?: number;
+    run?: (
+        program: string,
+        args: readonly string[],
+        timeoutMs: number,
+    ) => { status: number | null; stdout?: string; stderr?: string; error?: string };
+    readyWaitMs?: number;
+    readyPollMs?: number;
+    sleep?: (ms: number) => Promise<void>;
+    alive?: (pid: number) => boolean;
+}
+
 export interface CliOptions {
     /** Default: this process's environment. */
     env?: NodeJS.ProcessEnv;
@@ -44,6 +59,8 @@ export interface CliOptions {
     sendToParent?: (message: DaemonChildMessage) => void;
     /** The gateway bundle the workbench tests connections through (`--probe`). Default: beside the bundled CLI. For tests. */
     gatewayEntry?: string;
+    /** How `jig daemon install | uninstall` drives the OS service manager. Default: the real systemd or launchd. */
+    service?: ServiceRuntime;
 }
 
 /** What a daemon started by `jig daemon start` tells its parent, once. */
@@ -67,6 +84,7 @@ export interface CliContext {
     readonly cliEntry: string | undefined;
     readonly sendToParent: ((message: DaemonChildMessage) => void) | undefined;
     readonly gatewayEntry: string | undefined;
+    readonly service: ServiceRuntime | undefined;
 }
 
 /** Questions go to standard error, so that standard output stays what the command reports. */
@@ -123,5 +141,6 @@ export function createContext(options: CliOptions, configDirFlag: string | undef
         cliEntry: options.cliEntry,
         sendToParent: options.sendToParent,
         gatewayEntry: options.gatewayEntry,
+        service: options.service,
     };
 }
