@@ -2,12 +2,12 @@
 
 ## What each system does
 
-| | status, runs, run, log | rerun | trigger |
-| --- | --- | --- | --- |
-| GitHub Actions | yes | the failed jobs, or the whole run | no |
-| GitLab CI | yes | the failed jobs of a pipeline | a pipeline on a `ref`, with `parameters` |
-| Jenkins | yes | no | a build, with `parameters` |
-| Concourse | yes | no | the job, with no `ref` and no `parameters` |
+| | status, runs, run, log | watch `until` | rerun | trigger |
+| --- | --- | --- | --- | --- |
+| GitHub Actions | yes | finished, check, merged, approved | the failed jobs, or the whole run | no |
+| GitLab CI | yes | finished, check (a job) | the failed jobs of a pipeline | a pipeline on a `ref`, with `parameters` |
+| Jenkins | yes | finished, check (a stage) | no | a build, with `parameters` |
+| Concourse | yes | finished | no | the job, with no `ref` and no `parameters` |
 
 An action or a parameter the service's system does not have is refused, naming what it does have and the usage line.
 Jenkins has no `rerun` because its API has none; Concourse runs what its pipeline pins, so it has no `ref`. GitHub Actions has
@@ -33,8 +33,25 @@ ends and returns what `status` would. `timeoutSec` is 120 by default and at most
 longer) and the person sees that it is waiting. If time runs out you get the state it saw: call again, or tell the person.
 When the person cancels the call, or Jig stops, the wait ends.
 
-Nothing starts a watch for you after a push, and there is no `watch` action. Never call `status` in a loop; one wait is
-enough.
+Never call `status` in a loop; one wait is enough. For a run that takes longer, start a watch.
+
+## Watching in the background
+
+`{"action":"watch","service":"orders-api","number":12}` returns an id at once. Jig's daemon polls the run until it ends, or for
+`timeoutMinutes` (60 by default, at most 1440). Nothing tells you when it ends: look with `jig`, action `watches`.
+
+- `until`: `finished` (the default) is the required checks of a pull request, branch or commit, or the whole `run_id`,
+  pipeline or build. `check` is one check, job or stage, named in `check`. `merged` and `approved` are the pull request in
+  `number`. What the system does not have is refused, naming what it has.
+- Name one run: on GitHub `number`, `branch`, `sha` or `run_id`; on GitLab `branch`, `sha` or `run_id`; on Jenkins and Concourse
+  `run_id`, or nothing for the next build. A `sha` is the whole commit id.
+- A GitLab `branch`, and Jenkins or Concourse without `run_id`, follow the first run that starts after the call. For one that
+  is going already give its `sha` or `run_id`: after a push on GitLab, the `sha` you pushed.
+- `stallMinutes` (30) notes a watch that is still waiting. It goes on.
+- A paused watch could not read: its reason says why, such as a locked secret store. The person puts that right; then
+  `watch_resume` goes on with it.
+
+Nothing starts a watch for you after a push.
 
 ## When it is red
 

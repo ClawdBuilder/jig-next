@@ -21,10 +21,11 @@ Parent: [root](../../EGM.md).
   (where a kubeconfig and `ops.passEnv` are read from).
 - `OPS_VERSION`, `OPS_REPLACE`, `readOps(raw)`, `validateOps(raw)`, `CI_KIND`, `ROLLOUT_KIND`, and the types `Catalog`,
   `Service`, `Environment` and `OpsOptions`.
-- **`ci` actions**: `services` (a local read), `status`, `runs`, `run`, `log` (reads at the CI host) and `rerun`, `trigger` (writes).
-  `status` takes `waitFor: "finished"` and `timeoutSec` (at most 300). **`deploy` actions**: `plan`, `status` (reads), `run`,
-  `rollback` (writes). **`runtime` actions**: `pods`, `rollout` (with `waitFor`), `logs`, `events`, `health`, all reads. No tool has a
-  `watch` action. The input of each is plain JSON Schema (`schema.ts`), one flat object whose parameter table (`TAKES`, the
+- **`ci` actions**: `services` (a local read), `status`, `watch`, `runs`, `run`, `log` (reads at the CI host) and `rerun`, `trigger` (writes).
+  `status` takes `waitFor: "finished"` and `timeoutSec` (at most 300). `watch` takes what names the run, `until` (`finished`,
+  `check`, `merged`, `approved`: what a system has is `CiSystemInfo.until`), `check`, `timeoutMinutes` and `stallMinutes`. **`deploy` actions**: `plan`, `status` (reads), `run`,
+  `rollback` (writes). **`runtime` actions**: `pods`, `rollout` (with `waitFor`), `watch` (a version in `waitFor`), `logs`, `events`, `health`, all
+  reads. A `watch` calls `jig.watches.start` with a spec of the kind `ops-ci` or `ops-rollout` and returns its id. The input of each is plain JSON Schema (`schema.ts`), one flat object whose parameter table (`TAKES`, the
   adapters' `TABLE`) says which parameters each action takes.
 - **Classification** reads the catalog on purpose, because the catalog is part of the decision (`classify` has no other way
   to know which environment a CI call acts in). It gives `{ action, environment, effect }`: `ci` reads are in the CI
@@ -48,15 +49,15 @@ unknown field is an error, with no catalog; an error names its key and never rep
   methods `jig setup` offers, and the setup summary), `schema.ts` (the `Type` builder), `values.ts` (`InputError`, `NEUTRAL_CWD`,
   small helpers), `messages.ts` (sentences more than one tool says), `framing.ts` (untrusted text: `frame`, `budgeted`, the
   budgets), `files.ts` (a file a program reads as code, which the agent must not have been able to write), `catalog.ts`
-  (the section, `findService`, `findEnvironment`), `watch.ts` (the `ops-rollout` kind), `saved.ts` (reading
-  a watch's spec back).
+  (the section, `findService`, `findEnvironment`), `watch.ts` (the `ops-rollout` kind, and the spec of a `runtime watch`),
+  `watch-start.ts` (what both `watch` actions share: the times and the answer), `saved.ts` (reading a watch's spec back).
 - `ci/`: `tool.ts` (`classify`, `preview`, `execute`), `params.ts` (`parseCall`), `check.ts` (every bound of a value, since the
   engine does not check a schema), `trigger.ts` (what a trigger may send), `wait.ts` (`status` with `waitFor`), `failure.ts` (what
   the outside said about a failure, apart from our words), `adapter.ts` (what a system must do, and the action
   tables), `adapters.ts` (the list of systems), `config.ts` (a `ci` entry), `services.ts`, `environment.ts`, `model.ts` (a check, and
   how checks are counted), `settings.ts` (`watch` and `artifacts`), `request.ts` and `http.ts` (a request to a CI server through
   Jig), `gh.ts` (the one place gh is started), `logs.ts`, `lost.ts` (a lost reply), `pin-line.ts` (the "Deploys" row of a trigger
-  preview), `artifacts.ts`, `watch.ts` (the `ops-ci` kind), `watch-spec.ts` (its spec and state, checked), and one family for
+  preview), `artifacts.ts`, `watch.ts` (the `ops-ci` kind), `watch-call.ts` (a `ci watch` call: its rules and the spec for each system), `watch-spec.ts` (its spec and state, checked), and one family for
   each system: `github-actions.ts`, `github-checks.ts`, `github-target.ts` (the repository and the way gh is asked), `github-read.ts` (status, runs, run),
   `github-log.ts`, `github-rerun.ts`, `github-watch.ts`; `gitlab.ts`, `gitlab-api.ts`, `gitlab-watch.ts`; `jenkins.ts`, `jenkins-api.ts`,
   `jenkins-watch.ts`; `concourse.ts`, `concourse-api.ts`, `concourse-events.ts`, `concourse-watch.ts`.
@@ -120,9 +121,14 @@ unknown field is an error, with no catalog; an error names its key and never rep
   predicates of `check.ts`), refuse a key they do not know, and never repeat a value. A number, a build name or a commit in a
   spec is part of an address. A state that is not what the kind saves is dropped (`parseState`), and the watch starts over. The
   environment of an `ops-ci` poll comes from `ciReadEnvironment`, which the `ci` tool's reads use too.
-- **Watch kinds are registered, not started.** `ops-ci` and `ops-rollout` have `poll` functions with tests; no action starts one,
-  nothing listens for a push, and nothing publishes an event. The day a runtime runs watches, a `watch` action is one enum
-  entry and one call to `watches.start`.
+- **A watch is started by a call and nothing else.** Nothing listens for a push, and nothing publishes an event;
+  `ops.watch.auto` and `ops.artifacts` are checked and not used. A `watch` call is classified like the read it repeats, and
+  the poll is judged again by the program that makes it, with nobody to ask.
+- **What only the session knows is settled when a rollout watch starts.** The program that polls has no `KUBECONFIG`:
+  `runtime watch` is refused (`checkSameKubeconfig`, in `classify` and in `execute`) when the session has one and the catalog
+  names none. The values of `ops.passEnv` go into the spec (`env`), are held to the catalog's own rule for names when it is
+  read back, and reach kubectl only while the catalog still names them. The spec is in no answer and no `WatchInfo`.
+- **`runtime/` names no watch and no write**: `connector.ts` hands `createRuntimeTool` what starts one (`deploy-guard.test.ts`).
 - **The gh account is chosen for each call** from `git.accounts` when that section is there (read as data, never by importing
   git-forge) and is returned with the failure it may have caused.
 - **A catalog message never repeats a value**, because it may be shown to the model and a pasted value may be a secret.

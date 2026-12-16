@@ -16,6 +16,14 @@ Every change that matters to someone using Jig is written here. Versions follow 
 - `jig watches` lists them (`--open`, `--ticket <KEY>`), `jig watches show <id>` tells how one goes or ended, and `stop` and
   `resume` ask the daemon. `list` and `show` read files and need no daemon. `jig status` counts the watches, and `jig doctor`
   names each paused one with its reason and what to run.
+- `ci watch` starts one from the agent: `until` a run has finished, one `check`, job or stage passed, or a pull request is
+  `merged` or `approved`. `runtime watch` waits until a version runs. Both give an id at once, take `timeoutMinutes` and
+  `stallMinutes`, and need a running daemon that reads the same `jig.json`. They work in Claude Code, OpenCode and Pi.
+- The `jig` tool has `watches`, `watch_show`, `watch_stop` and `watch_resume`, for the watches of the agent's own session and
+  ticket. Nothing wakes an agent when a watch ends; the tools and the `ops` skill tell it to look.
+- `runtime watch` is refused when the cluster is named only by the session's `KUBECONFIG`: add `kubeconfig` to the catalog. The
+  values of `ops.passEnv` are kept with the watch for its polls.
+- An agent's shell that runs `jig watches` asks a person first, since that command shows and changes every session's watches.
 - The control protocol is version 3: run `jig daemon restart` after the update.
 
 ### Usage: what your agents cost

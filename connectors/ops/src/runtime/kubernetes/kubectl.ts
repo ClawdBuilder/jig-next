@@ -8,7 +8,7 @@ import path from "node:path";
 import type { JigApi, RunResult } from "@clawdbuilder/jig-protocol";
 import type { Ops } from "../../context.ts";
 import { checkFile } from "../../files.ts";
-import { NEUTRAL_CWD } from "../../values.ts";
+import { InputError, NEUTRAL_CWD } from "../../values.ts";
 import type { Target } from "./config.ts";
 import { explain } from "./failure.ts";
 
@@ -59,6 +59,31 @@ export function kubeconfigOf(jig: JigApi, ops: Ops, target: Target, cwd: string 
 
 const environ = (ops: Ops): Readonly<Record<string, string | undefined>> => ops.options.env ?? process.env;
 
+/** The variables `ops.passEnv` names, as this process has them. */
+export function passedEnv(jig: JigApi, ops: Ops): Record<string, string> {
+    const env: Record<string, string> = {};
+    const from = environ(ops);
+    for (const name of ops.catalog(jig)?.passEnv ?? []) {
+        const value = from[name];
+        if (value !== undefined) env[name] = value;
+    }
+    return env;
+}
+
+/**
+ * Throws an InputError for a watch that would not read the cluster this session reads. A watch is polled by a program with
+ * an environment of its own, which has no `KUBECONFIG`: without a kubeconfig in the catalog it would use kubectl's default
+ * file, where the same context name may be another cluster.
+ */
+export function checkSameKubeconfig(ops: Ops, target: Target): void {
+    if (target.kubeconfig !== undefined || (environ(ops).KUBECONFIG ?? "") === "") return;
+    throw new InputError(
+        `runtime watch is refused for ${target.service} in ${target.environment}: KUBECONFIG is set in this session, the ` +
+            "catalog names no kubeconfig for it, and the program that polls watches would read another file. Add " +
+            '"kubeconfig" to its runtime.kubernetes in the ops catalog, or use rollout with waitFor',
+    );
+}
+
 /**
  * What a kubectl or helm run is given besides its arguments: the checked kubeconfig and the passed-on variables. `tag`
  * is the call's, for the frames of its result (see framing.ts).
@@ -72,12 +97,7 @@ export function kubeOf(
     tag?: string,
 ): Kube {
     const kubeconfig = kubeconfigOf(jig, ops, target, cwd);
-    const env: Record<string, string> = {};
-    const from = environ(ops);
-    for (const name of ops.catalog(jig)?.passEnv ?? []) {
-        const value = from[name];
-        if (value !== undefined) env[name] = value;
-    }
+    const env = passedEnv(jig, ops);
     if (kubeconfig.length > 0) env.KUBECONFIG = kubeconfig.join(path.delimiter);
     return { jig, target, signal, kubeconfig, env, ...(tag === undefined ? {} : { tag }) };
 }

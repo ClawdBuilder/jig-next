@@ -44,10 +44,10 @@ const SYSTEMS: Array<[string, () => void]> = [
 
 describe("reads are external reads", () => {
     for (const [label, use] of SYSTEMS) {
-        test(`status, runs, run and log of ${label}`, () => {
+        test(`status, watch, runs, run and log of ${label}`, () => {
             use();
-            for (const action of ["status", "runs", "run", "log"]) {
-                const extra = action === "run" ? { run_id: 1 } : {};
+            for (const action of ["status", "watch", "runs", "run", "log"]) {
+                const extra = action === "run" || action === "watch" ? { run_id: 1 } : {};
                 assert.deepEqual(
                     said({ action, ...extra }),
                     { action, environment: "external", effect: "read" },
@@ -200,14 +200,10 @@ describe("the CI host is external unless the catalog names an environment", () =
     });
 });
 
-describe("there is no watch action: a watch is the ops-ci kind, started by deploy and its pin line", () => {
-    test("watch is refused as an action, and its old parameters as unknown", () => {
+describe("the v1 plugin's watch parameters", () => {
+    test("are unknown: what a watch waits for is until", () => {
         h.configure();
-        assert.match(
-            said({ action: "watch", branch: "main" }) as string,
-            /^ci: action must be one of services, status, runs, run, log, rerun, trigger \(got "watch"\)/,
-        );
-        for (const key of ["finish", "check", "pattern", "bot", "timeoutMinutes"]) {
+        for (const key of ["finish", "pattern", "bot"]) {
             assert.match(
                 said({ action: "status", [key]: "x" }) as string,
                 new RegExp(`^ci status: "${key}" is not a parameter of ci\\.`),
@@ -222,7 +218,7 @@ describe("an action an adapter does not have is invalid input, and the message n
         h.configure();
         assert.equal(
             said({ action: "trigger", ref: "main" }),
-            "ci trigger: GitHub Actions (orders-api) does not support trigger. It supports: status, runs, run, log, rerun",
+            "ci trigger: GitHub Actions (orders-api) does not support trigger. It supports: status, watch, runs, run, log, rerun",
         );
     });
 
@@ -230,7 +226,7 @@ describe("an action an adapter does not have is invalid input, and the message n
         h.configure(withCi(jenkinsCi()));
         assert.equal(
             said({ action: "rerun", run_id: 1 }),
-            "ci rerun: Jenkins (orders-api) does not support rerun. It supports: status, runs, run, log, trigger",
+            "ci rerun: Jenkins (orders-api) does not support rerun. It supports: status, watch, runs, run, log, trigger",
         );
     });
 
@@ -238,7 +234,7 @@ describe("an action an adapter does not have is invalid input, and the message n
         h.configure(withCi(concourseCi()));
         assert.equal(
             said({ action: "rerun", run_id: 1 }),
-            "ci rerun: Concourse (orders-api) does not support rerun. It supports: status, runs, run, log, trigger",
+            "ci rerun: Concourse (orders-api) does not support rerun. It supports: status, watch, runs, run, log, trigger",
         );
     });
 
@@ -280,11 +276,11 @@ describe("a call with the wrong shape is refused with the usage line", () => {
     test("a missing or unknown action", () => {
         assert.match(
             said({}) as string,
-            /^ci needs action: services, status, runs, run, log, rerun, trigger\. Usage: ci \{action, service\?, \.\.\.\}/,
+            /^ci needs action: services, status, watch, runs, run, log, rerun, trigger\. Usage: ci \{action, service\?, \.\.\.\}/,
         );
         assert.match(
             said({ action: "delete" }) as string,
-            /^ci: action must be one of services, status, runs, run, log, rerun, trigger \(got "delete"\)/,
+            /^ci: action must be one of services, status, watch, runs, run, log, rerun, trigger \(got "delete"\)/,
         );
     });
 

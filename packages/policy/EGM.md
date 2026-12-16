@@ -29,9 +29,9 @@ One entry point, `src/index.ts`, which names every export.
   `PolicyEvalContext.origin` is who made the call, default `agent`: a rule with an origin matches only that one, and
   `sessionKey` keeps a session yes apart for each non-agent origin); `matchShipped`, `SHIPPED_RULES`
   (`shipped-match.ts`, `shipped-rules.ts`: forge writes with `gh` and `glab` are refused, and `jig` or `jig-v2` with
-  `serve`, `daemon` or `ui`, and `work`, `runs stop` or `runs resume`, asks a person, since a workbench address can
-  answer approvals, a daemon outlives the session and an agent must not start agents (`runs list` and `runs show` do not
-  ask); a rule's `valueFlags`, such as `--config-dir`, are flags whose next word is not a subcommand); `buildEnvironments` (`environments.ts`).
+  `serve`, `daemon`, `ui` or `watches`, and `work`, `runs stop` or `runs resume`, asks a person, since a workbench address can
+  answer approvals, a daemon outlives the session, an agent must not start agents, and `jig watches` shows and changes the watches
+  of every session (`runs list` and `runs show` do not ask); a rule's `valueFlags`, such as `--config-dir`, are flags whose next word is not a subcommand); `buildEnvironments` (`environments.ts`).
 - **Paths**: `defaultProtectedPaths`, `stateFolderPaths`, `earlyStateSecretFolders` (the secret state folders a sandbox
   must find in place, `daemon`, `watches` and `run-streams`) (`protected-defaults.ts`); `checkOperationPath`, `mergeProtected`
   (`protected-paths.ts`; path reading in `path-forms.ts`); `RUNS_LATER` (`runs-later.ts`). The state folder's guarded names

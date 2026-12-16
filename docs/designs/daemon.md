@@ -3,15 +3,16 @@
 * **Author:** Jig maintainers
 * **Date:** 2026-12-11
 * **Status:** Phase 1 built (the daemon core); Phase 2 built (runs: the registry, the Claude Code launcher, `jig work`
-  and `jig runs`), not yet checked with a paid Claude Code run; later phases proposed
+  and `jig runs`), not yet checked with a paid Claude Code run; Phase 3 built (watches), not yet checked against real CI
+  servers or a real cluster; later phases proposed
 
 ## Overview
 
 `jig ui` starts a workbench, and it stops when its terminal closes. Approval questions wait in the workbench, so
 when nothing is open they have nowhere to go. The daemon is one long-lived process per state folder. It keeps the
-workbench up on `127.0.0.1`, so `jig ui` opens it at once, and it tidies the state folder. Later phases give it the
-runs of agents it starts and the watches of the ops connector. This page records what Phase 1 does and why, and what
-Phase 2's runs do.
+workbench up on `127.0.0.1`, so `jig ui` opens it at once, and it tidies the state folder. It also keeps the
+runs of agents it starts and the watches of the ops connector. This page records what Phase 1 does and why, what
+Phase 2's runs do, and what Phase 3's watches do.
 
 ## What Phase 1 is
 
@@ -60,7 +61,7 @@ launcher; `jig work` starts a run and `jig runs` lists, shows, stops and resumes
 - **Signals only to the agent.** A run keeps the agent's pid, start time and boot id; every signal is sent to its
   process group only after all three are checked again. A stop is SIGTERM, then SIGKILL after 10 s.
 - **The daemon's stop never stops an agent.** A new daemon watches each going agent again before it is ready, by the
-  same three, and reads its output from the start. `DAEMON_PROTOCOL` is 2, and `hello` lists its methods, so a client
+  same three, and reads its output from the start. `hello` lists the daemon's methods (`DAEMON_PROTOCOL` is 3 now), so a client
   tells a daemon without runs apart and says to restart it: running agents keep running.
 
 **The Claude Code launch.** `claude -p --output-format stream-json --verbose --permission-mode acceptEdits
@@ -94,6 +95,37 @@ id; and the `result` line's usage fields.
 Not covered: an agent a person started by hand on the same ticket or checkout. A launched agent's hook judges with no
 screen, so what would ask is denied. Records carry `runId` and `ticket` from the environment: attributed, not proven.
 
+## Phase 3: watches
+
+A watch waits for something outside: a pipeline, a pull request, a rollout. An agent starts one with `ci watch` or
+`runtime watch` and goes on; the daemon polls it until it ends, also after the session.
+
+- **The daemon loads no connector.** Polling needs the connectors and the person's credentials, and the daemon holds the
+  control token. So it starts one program, the gateway bundle with `--watch`, and speaks JSON lines with it. That program
+  ends after five minutes with nothing to watch and is started again after a failure, later each time.
+- **Judged every time, with nobody to ask.** The program judges a watch at its start and at each poll as a read by an agent
+  with no screen. A rule that asks refuses. A changed `jig.json` ends the program, and the next one reads the new file.
+- **Three failed polls pause a watch**, and a locked secret store or a refusal does so at once. A paused watch is not
+  polled until a person, or the agent whose watch it is, resumes it. The program's environment has no display and no
+  D-Bus address, so no passphrase window opens from the background.
+- **Files first.** `watches/<id>/` holds the record, what the polls remember and the events. It is a secret folder. Reading
+  watches is reading those files, so `jig watches list` and the `jig` tool work with no daemon; the socket has
+  `watches.start`, `watches.stop` and `watches.resume` only, and no method to read.
+- **The agents' gateways are clients.** Each entry file hands its gateway or runtime `daemonWatchBackend`. It refuses a
+  daemon that lacks the methods, speaks another `WATCH_PROTOCOL` or reads another `jig.json` folder, whose rules would not
+  be the ones the call was judged by.
+- **An agent has its own.** Labels (session, ticket, run) are set by the runtime, never by a call. The `jig` tool shows and
+  changes the watches of the session and its ticket. `jig watches` shows all of them, for the person: in an agent's
+  sandboxed shell the folder is empty, and outside one the shipped rule asks first.
+- **What only the session knows.** The program has no `KUBECONFIG` and none of the variables `ops.passEnv` names. `runtime watch`
+  is refused when the catalog names no kubeconfig and the session has one, and the `passEnv` values are kept with the watch. The
+  daemon's own environment stays as narrow as it was.
+
+Not in Phase 3: waking an agent when a watch ends, or telling it without being asked; starting a watch after a push
+(`ops.watch.auto` is accepted and does nothing).
+
+**Not covered by a test:** a real GitHub, GitLab, Jenkins or Concourse server, a real cluster, a cold `gpg-agent`, and macOS.
+
 ## Security model
 
 Who can reach the daemon, and with what:
@@ -106,14 +138,15 @@ Who can reach the daemon, and with what:
 | Another user | No: the folder is 0700, the socket and token 0600, and the client checks them | No session without an address |
 | A web page | No: a browser cannot reach a Unix socket | Host and Origin checks, a token in the fragment |
 
-So the socket carries nothing stronger than the user's account: `hello`, `status`, `stop` and `mint-boot-url`. It
-cannot answer an approval, loosen a rule, write a setting or return a secret. Minting an address is the strongest of
+So the socket carries nothing stronger than the user's account: `hello`, `status`, `stop`, `mint-boot-url`, and the
+methods of runs and watches. It cannot answer an approval, loosen a rule, write a setting or return a secret. Minting an address is the strongest of
 these, because a workbench session can answer approval questions (passkeys are off for now). That is why:
 
 - every request needs the token from `<state>/daemon/token` (0600, new at every start, compared in constant time).
   The OS sandbox already keeps agents out, and the token is a second lock behind it;
 - `jig ui` prints the full address only with `--print` or `--json`, so it does not land in a terminal transcript;
-- a shipped policy rule asks a person before an agent's shell runs `jig` or `jig-v2` with `serve`, `daemon` or `ui`.
+- a shipped policy rule asks a person before an agent's shell runs `jig` or `jig-v2` with `serve`, `daemon`, `ui`, `work`,
+  `runs stop`, `runs resume` or `watches`.
 
 The client checks the server in turn. The folder must be this user's and 0700, the socket a socket of this user's,
 and the token file 0600. The nonce `hello` gives must be the one in `state.json`. So a stale socket, or another

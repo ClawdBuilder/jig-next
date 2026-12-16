@@ -10,6 +10,7 @@
 // browser" only shows the preview here, always (`lookApproval: false`): OpenCode's codemode and an allowed browser MCP
 // server still reach loopback outside any sandbox, so the person answers in OpenCode's form.
 import { createApiConnector } from "@clawdbuilder/jig-api";
+import { daemonWatchBackend } from "@clawdbuilder/jig-daemon/watch-client";
 import { createGitForgeConnector } from "@clawdbuilder/jig-git-forge";
 import { createJiraConnector } from "@clawdbuilder/jig-jira";
 import { createLogsConnector } from "@clawdbuilder/jig-logs";
@@ -88,7 +89,13 @@ if (process.argv.includes("--probe")) {
     // Before anything is started too. It runs until the daemon ends it, and prints only lines of its protocol.
     void runWatchMain(process.argv.slice(2), { connectors }).then((status) => process.exit(status));
 } else {
-    runGatewayMain(process.argv.slice(2), { connectors, lookApproval: false, prepare }).catch((error: unknown) => {
+    runGatewayMain(process.argv.slice(2), {
+        connectors,
+        lookApproval: false,
+        prepare,
+        // Kept by the Jig daemon, over its client. The program it starts to poll them (`--watch`) gets none of this.
+        watches: daemonWatchBackend,
+    }).catch((error: unknown) => {
         process.stderr.write(`jig-gateway: ${error instanceof Error ? error.message : String(error)}\n`);
         process.exit(1);
     });

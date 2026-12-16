@@ -1,6 +1,6 @@
 // `ci status` with `waitFor`: polls the status of a run, a pipeline or a build until it has finished, or the time is up.
-// Until a runtime runs background watches, this is how a model waits for CI. It reads and sends nothing, and it is not
-// the `ops-ci` watch kind (watch.ts), which polls on its own timer.
+// This is how a model waits for CI inside one call, five minutes at most. `ci watch` (watch-call.ts) waits longer, in the
+// background: it starts a watch of the kind in watch.ts, which is polled outside the session.
 //
 // A poll is at least 15 seconds after the last one, and longer when the CI system asks for it (GitHub's `X-Poll-Interval`).
 // When the next poll would fall after the time limit, the wait ends there instead of polling early, so a wait shorter than

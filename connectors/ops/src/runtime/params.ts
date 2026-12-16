@@ -8,8 +8,12 @@ import type { Catalog, Environment } from "../catalog.ts";
 import { InputError, isObject, shortList, shown } from "../values.ts";
 import { DNS_LABEL, DNS_SUBDOMAIN } from "./kubernetes/config.ts";
 import type { Target } from "./kubernetes/config.ts";
+import { MAX_WATCH_MINUTES } from "../ci/settings.ts";
+import type { WatchSettings } from "../ci/settings.ts";
+import { minutesOf, watchTimes } from "../watch-start.ts";
+import type { WatchTimes } from "../watch-start.ts";
 
-export const ACTIONS = ["pods", "rollout", "logs", "events", "health"] as const;
+export const ACTIONS = ["pods", "rollout", "watch", "logs", "events", "health"] as const;
 export type Action = (typeof ACTIONS)[number];
 
 export const DEFAULT_TAIL = 200;
@@ -27,7 +31,7 @@ const MAX_CONTAINER_CHARS = 63;
 
 export const parameters = Type.Object(
     {
-        action: stringEnum(ACTIONS, { description: "pods, rollout, logs, events or health" }),
+        action: stringEnum(ACTIONS, { description: "pods, rollout, watch, logs, events or health" }),
         service: Type.String({
             maxLength: MAX_NAME_CHARS,
             description: "A service from the ops catalog. An unknown name is refused with the names there are",
@@ -39,7 +43,8 @@ export const parameters = Type.Object(
         waitFor: Type.Optional(
             Type.String({
                 maxLength: MAX_TAG_CHARS,
-                description: "rollout: wait until every pod is ready on this image tag or version, as pods shows it",
+                description:
+                    "rollout, watch: wait until every pod is ready on this image tag or version, as pods shows it. watch needs it",
             }),
         ),
         timeoutSec: Type.Optional(
@@ -47,6 +52,20 @@ export const parameters = Type.Object(
                 minimum: 1,
                 maximum: MAX_WAIT_SECONDS,
                 description: `rollout with waitFor: seconds to wait, at most ${MAX_WAIT_SECONDS} (default ${DEFAULT_WAIT_SECONDS})`,
+            }),
+        ),
+        timeoutMinutes: Type.Optional(
+            Type.Integer({
+                minimum: 1,
+                maximum: MAX_WATCH_MINUTES,
+                description: "watch: when it gives up (default ops.watch.timeoutMinutes, 60)",
+            }),
+        ),
+        stallMinutes: Type.Optional(
+            Type.Integer({
+                minimum: 1,
+                maximum: MAX_WATCH_MINUTES,
+                description: "watch: when it is noted as still waiting (default ops.watch.stallMinutes, 30)",
             }),
         ),
         pod: Type.Optional(
@@ -99,6 +118,7 @@ export type HealthHow = { kind: "url"; url: string } | { kind: "pod"; target: Ta
 export type Call =
     | { action: "pods"; env: Environment; target: Target }
     | { action: "rollout"; env: Environment; target: Target; waitFor: string | undefined; timeoutSec: number }
+    | ({ action: "watch"; env: Environment; target: Target; waitFor: string } & WatchTimes)
     | {
           action: "logs";
           env: Environment;
@@ -118,12 +138,14 @@ export type Call =
 const TAKES: Readonly<Record<Action, { required: readonly string[]; optional: readonly string[] }>> = {
     pods: { required: [], optional: [] },
     rollout: { required: [], optional: ["waitFor", "timeoutSec"] },
+    watch: { required: ["waitFor"], optional: ["timeoutMinutes", "stallMinutes"] },
     logs: { required: [], optional: ["pod", "container", "tail", "sinceSeconds", "previous", "grep"] },
     events: { required: [], optional: [] },
     health: { required: [], optional: [] },
 };
 
-const USAGE = "Usage: runtime {action, service, environment, ...} with action pods, rollout, logs, events or health";
+const USAGE =
+    "Usage: runtime {action, service, environment, ...} with action pods, rollout, watch, logs, events or health";
 
 /** Ends every error about the shape of a call, so the model can correct it at once. */
 export function usage(action: Action): string {
@@ -284,6 +306,23 @@ function parseRollout(action: "rollout", input: Readonly<Record<string, unknown>
     return { action, env, target, waitFor, timeoutSec: timeoutSec ?? DEFAULT_WAIT_SECONDS };
 }
 
+function parseWatch(
+    action: "watch",
+    input: Readonly<Record<string, unknown>>,
+    env: Environment,
+    settings: WatchSettings,
+): Call {
+    const who = "runtime watch";
+    const target = kubernetesOf(action, env);
+    // `checkKeys` has said so already when it is missing.
+    const waitFor = text(action, input.waitFor, "waitFor", TAG) as string;
+    const asked = {
+        timeoutMinutes: minutesOf(who, input.timeoutMinutes, "timeoutMinutes"),
+        stallMinutes: minutesOf(who, input.stallMinutes, "stallMinutes"),
+    };
+    return { action, env, target, waitFor, ...watchTimes(who, asked, settings) };
+}
+
 /**
  * Checks a call and returns it in a typed form. Every problem is an InputError, a `TypeError` that says what to change,
  * with the usage line when the shape is wrong, so the model can correct the call at once. The engine does not check a call
@@ -305,6 +344,8 @@ export function parseCall(input: Readonly<Record<string, unknown>>, catalog: Cat
             return { action, env, how: healthHow(env) };
         case "rollout":
             return parseRollout(action, input, env);
+        case "watch":
+            return parseWatch(action, input, env, catalog.watch);
         case "logs":
             return parseLogs(action, input, env);
     }

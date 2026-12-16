@@ -5,9 +5,9 @@
 // needs a package it does not hold. dist/THIRD-PARTY-NOTICES.txt lists every package in it, with its license. dist/ is
 // never committed; `npm pack` of the adapter builds it (`prepack`).
 //
-// The extension takes four plain modules of the gateway: its tool list, the `jig` status tool, the browser opener and
-// its version. The gateway's index also starts MCP servers, and esbuild cannot leave out a module that does something
-// when it loads, so the index would bring both MCP SDKs along unused. The build reads those four modules directly
+// The extension takes five plain modules of the gateway: its tool list, the `jig` tool and its actions on watches, the
+// browser opener and its version. The gateway's index also starts MCP servers, and esbuild cannot leave out a module that does something
+// when it loads, so the index would bring both MCP SDKs along unused. The build reads those five modules directly
 // instead. A name the extension imports that they do not export fails the build.
 //   node scripts/build-pi-extension.mjs [--out <folder>]
 import { cpSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -56,7 +56,8 @@ const gatewayParts = {
             const manifest = JSON.parse(readFileSync(path.join(GATEWAY_SRC, "../package.json"), "utf8"));
             const from = (file) => JSON.stringify(path.join(GATEWAY_SRC, file));
             const contents = [
-                `export { jigTool, STATUS_OUTCOMES, statusText } from ${from("jig-tool.ts")};`,
+                `export { jigTool, STATUS_OUTCOMES, statusText, WATCHES_DESCRIPTION } from ${from("jig-tool.ts")};`,
+                `export { WATCH_ACTIONS, watchSource } from ${from("watch-actions.ts")};`,
                 `export { DIR_DESCRIPTION, describeTool, mcpInputSchema } from ${from("tool-list.ts")};`,
                 `export { browserCommand, openBrowserUrl } from ${from("browser.ts")};`,
                 `export const GATEWAY_VERSION = ${JSON.stringify(manifest.version)};`,

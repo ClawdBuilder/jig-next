@@ -10,13 +10,15 @@ import type { Catalog } from "../catalog.ts";
 import { notSetUp } from "../catalog.ts";
 import { stringEnum, Type } from "../schema.ts";
 import { InputError, shortList } from "../values.ts";
-import { CI_ACTIONS, rowOf, usage } from "./adapter.ts";
+import { CI_ACTIONS, rowOf, usage, WATCH_UNTIL } from "./adapter.ts";
 import type { ActionRow, CiAction, CiSystemInfo, Params } from "./adapter.ts";
 import { SYSTEMS } from "./adapters.ts";
 import { checkedValue, environmentName, fail, serviceName } from "./check.ts";
 import type { CiService } from "./services.ts";
 import { findCiService } from "./services.ts";
+import { MAX_WATCH_MINUTES } from "./settings.ts";
 import { DEFAULT_WAIT_SECONDS, MAX_WAIT_SECONDS } from "./wait.ts";
+import { checkUntil, checkWatchCall } from "./watch-call.ts";
 import { MAX_PARAMETERS } from "./trigger.ts";
 import { DEFAULT_LIMIT, DEFAULT_TAIL, MAX_LIMIT, MAX_TAIL } from "./check.ts";
 
@@ -25,7 +27,7 @@ export { DEFAULT_LIMIT, DEFAULT_TAIL, MAX_LIMIT, MAX_PARAMETERS, MAX_TAIL };
 export const parameters = Type.Object(
     {
         action: stringEnum(CI_ACTIONS, {
-            description: "What to do: services status runs run log rerun trigger",
+            description: "What to do: services status watch runs run log rerun trigger",
         }),
         service: Type.Optional(
             Type.String({
@@ -50,7 +52,11 @@ export const parameters = Type.Object(
             }),
         ),
         sha: Type.Optional(
-            Type.String({ minLength: 4, maxLength: 64, description: "A commit. GitLab needs all 40 characters." }),
+            Type.String({
+                minLength: 4,
+                maxLength: 64,
+                description: "A commit. GitLab and watch need all 40 characters.",
+            }),
         ),
         run_id: Type.Optional(
             Type.Integer({
@@ -69,6 +75,34 @@ export const parameters = Type.Object(
                 minimum: 1,
                 maximum: MAX_WAIT_SECONDS,
                 description: `status with waitFor: the longest wait in seconds (default ${DEFAULT_WAIT_SECONDS}); the status is read at most every 15 s.`,
+            }),
+        ),
+        until: Type.Optional(
+            stringEnum(WATCH_UNTIL, {
+                description:
+                    "watch: what ends it (default finished). check: one check, job or stage, named in check. " +
+                    "merged, approved: the pull request in number (GitHub Actions).",
+            }),
+        ),
+        check: Type.Optional(
+            Type.String({
+                minLength: 1,
+                maxLength: 200,
+                description: "watch with until check: the exact name of the check, job or stage.",
+            }),
+        ),
+        timeoutMinutes: Type.Optional(
+            Type.Integer({
+                minimum: 1,
+                maximum: MAX_WATCH_MINUTES,
+                description: "watch: when it gives up (default ops.watch.timeoutMinutes, 60).",
+            }),
+        ),
+        stallMinutes: Type.Optional(
+            Type.Integer({
+                minimum: 1,
+                maximum: MAX_WATCH_MINUTES,
+                description: "watch: when it is noted as still waiting (default ops.watch.stallMinutes, 30).",
             }),
         ),
         state: Type.Optional(
@@ -220,5 +254,8 @@ export function parseCall(input: Readonly<Record<string, unknown>>, catalog: Cat
         present(input.environment) ? environmentName(action, input.environment) : undefined,
     );
     const info = SYSTEMS[service.ci.system];
-    return { action, service, info, params: rowCheck(action, service, info, input) };
+    if (action !== "watch") return { action, service, info, params: rowCheck(action, service, info, input) };
+    checkUntil(info, service.name, input.until);
+    const params = rowCheck(action, service, info, input);
+    return { action, service, info, params: checkWatchCall({ service, info, params }, catalog.watch) };
 }

@@ -32,6 +32,7 @@ say "ops is not set up" and do nothing.
 | no deploy method | `deploy` of that environment. Production has none on purpose |
 | needs runtime.kubernetes | `runtime.kubernetes`: `context`, `namespace`, `selector` |
 | a kubeconfig that is relative, or inside a folder you can write | `runtime.kubernetes.kubeconfig`, or `KUBECONFIG` |
+| `runtime watch` is refused because `KUBECONFIG` is set | `runtime.kubernetes.kubeconfig` |
 | a cloud sign-in fails (AWS, GCP, Azure) | `ops.passEnv` |
 | a chart or values file that is relative, or inside a folder you can write | `deploy.chart`, `deploy.chartVersion`, `deploy.valuesFile` |
 | a trigger parameter that is not allowed | `ci.trigger.parameters` of the service, or of the environment's `job` |
@@ -55,4 +56,5 @@ say "ops is not set up" and do nothing.
   says `allowDangerous: true`.
 - **`ci.environment` names the Jig environment the CI server acts in.** Without it a read is `external`, and a rerun or trigger
   is a write in the most restricted environment of the service.
-- **`watch` and `artifacts`** are checked and accepted, and do nothing until Jig runs background watches.
+- **`watch`** sets how `ci watch` and `runtime watch` wait: `timeoutMinutes` (60), `stallMinutes` (30), `pollSeconds` for CI.
+  `watch.auto` and **`artifacts`** are checked and accepted, and do nothing yet: no push starts a watch.

@@ -159,6 +159,7 @@ const status = await tools.get("jig").execute("t1", { action: "status" }, undefi
 const mongo = await tools.get("mongo").execute("t8", { action: "access", environment: "staging" }, undefined, undefined, ctx);
 const apiList = await tools.get("api").execute("t9", { action: "list" }, undefined, undefined, ctx);
 const opsList = await tools.get("ci").execute("t10", { action: "services" }, undefined, undefined, ctx);
+const watches = await tools.get("jig").execute("t11", { action: "watches" }, undefined, undefined, ctx);
 const secretRead = await emit("tool_call", {
     toolName: "read",
     toolCallId: "t2",
@@ -201,6 +202,7 @@ console.log(JSON.stringify({
     mongo,
     apiList,
     opsList,
+    watches,
     statuses,
     leaked: JSON.stringify(cleaned).includes(token),
 }));
@@ -216,6 +218,9 @@ function checkLifecycle(bundle, { env, cwd, home, stateDir }) {
     if (seen.early?.isError !== true) fail("a tool call before session_start was not refused");
     const statusText = seen.status?.content?.[0]?.text ?? "";
     if (seen.status?.isError === true || !statusText.startsWith("Jig for Pi")) fail("jig status failed");
+    // The daemon's client is in the bundle: without it the jig tool would have `status` alone.
+    if (seen.watches?.content?.[0]?.text !== "No watches of this session.")
+        fail("jig watches did not look for watches");
     if (seen.secretRead?.block !== true) fail("a read of ~/.aws/credentials was not blocked");
     if (seen.workspaceRead !== null) fail("a workspace read was blocked");
     if (!seen.frozen) fail("the judged arguments of an allowed read were not frozen");

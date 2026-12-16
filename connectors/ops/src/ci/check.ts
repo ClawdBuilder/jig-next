@@ -2,6 +2,7 @@
 // states is enforced here, and a value that breaks one is refused with the limit it broke: never cut to fit, because
 // what is shown to the user and what is sent must be the same text.
 import { InputError, shortList, shown } from "../values.ts";
+import { minutesOf } from "../watch-start.ts";
 import type { CiAction } from "./adapter.ts";
 import type { CiService } from "./services.ts";
 import {
@@ -222,9 +223,16 @@ export function checkedValue(action: CiAction, name: string, value: unknown, ser
             return flag(action, value, name);
         case "grep":
         case "job":
+        case "check":
             return line(action, value, name, MAX_LINE_CHARS);
         case "parameters":
             return variables(action, value, service);
+        case "timeoutMinutes":
+        case "stallMinutes":
+            return minutesOf(`ci ${action}`, value, name);
+        // Looked at before the others (`checkUntil`), since what it may be depends on the CI system.
+        case "until":
+            return value;
         case "waitFor":
             if (value === "finished") return value;
             return fail(action, `waitFor must be "finished" (got ${shown(value)})`);

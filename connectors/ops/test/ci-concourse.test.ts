@@ -203,7 +203,7 @@ describe("reads", () => {
         const g = await start(t);
         assert.match(
             (await g.call({ action: "rerun", run_id: 19 })).blocked ?? "",
-            /ci rerun: Concourse \(orders-api\) does not support rerun\. It supports: status, runs, run, log, trigger$/,
+            /ci rerun: Concourse \(orders-api\) does not support rerun\. It supports: status, watch, runs, run, log, trigger$/,
         );
         assert.match(
             (await g.call({ action: "trigger", ref: "main" })).blocked ?? "",

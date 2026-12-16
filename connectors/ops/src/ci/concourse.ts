@@ -25,6 +25,7 @@ import type { CiService } from "./services.ts";
 
 export const TABLE: ActionTable = {
     status: { optional: ["run_id", ...WAIT_PARAMETERS] },
+    watch: { optional: ["run_id", "until", "timeoutMinutes", "stallMinutes"] },
     runs: { optional: ["state", "limit"] },
     run: { optional: ["run_id"] },
     log: { optional: ["run_id", "tail", "grep"] },
@@ -274,4 +275,10 @@ function concourse(service: CiService, ctx: CiContext): CiAdapter {
     };
 }
 
-export const CONCOURSE: CiSystemInfo = { system: "concourse", label: "Concourse", table: TABLE, create: concourse };
+export const CONCOURSE: CiSystemInfo = {
+    system: "concourse",
+    label: "Concourse",
+    table: TABLE,
+    until: ["finished"],
+    create: concourse,
+};

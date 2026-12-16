@@ -4,6 +4,7 @@ import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { createApiConnector } from "@clawdbuilder/jig-api";
+import { daemonWatchBackend } from "@clawdbuilder/jig-daemon/watch-client";
 import { createGitForgeConnector } from "@clawdbuilder/jig-git-forge";
 import { createJiraConnector } from "@clawdbuilder/jig-jira";
 import { createLogsConnector } from "@clawdbuilder/jig-logs";
@@ -11,6 +12,7 @@ import { createMongoConnector } from "@clawdbuilder/jig-mongo";
 import { createOpsConnector } from "@clawdbuilder/jig-ops";
 import type { ConnectorModule } from "@clawdbuilder/jig-protocol";
 import { createReviewConnector } from "@clawdbuilder/jig-review";
+import type { WatchBackendFor } from "@clawdbuilder/jig-runtime";
 import type { ManagedSandbox } from "@clawdbuilder/jig-sandbox";
 import { createWorkflowConnector } from "@clawdbuilder/jig-workflow";
 import { registerJigBash } from "./bash.ts";
@@ -34,6 +36,8 @@ export interface JigPiOptions {
     connectors?: () => ConnectorModule[];
     /** Makes the OS sandbox of one session. Default: jig-sandbox. Tests give one that needs no bwrap. */
     sandbox?: (input: PiSandboxInput) => ManagedSandbox;
+    /** Makes the place where one session's background watches are kept. Default: the Jig daemon of its state folder. */
+    watches?: WatchBackendFor;
     /** Opens a view-only preview page. Default: the platform's opener. */
     openBrowser?: (url: string) => Promise<boolean>;
     /** How long a question waits. Default: 10 minutes. */
@@ -80,6 +84,7 @@ export function createJigPiExtension(options: JigPiOptions = {}): (pi: PiExtensi
             selfSource: realOf(options.selfSource ?? fileURLToPath(import.meta.url)),
             connectors: options.connectors ?? builtInConnectors,
             sandbox: options.sandbox ?? defaultPiSandbox,
+            watches: options.watches ?? daemonWatchBackend,
             openBrowser: options.openBrowser,
             approvalTimeoutMs: options.approvalTimeoutMs,
         };

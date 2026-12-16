@@ -12,7 +12,7 @@ Parent: [root](../../EGM.md).
 (`main.ts`): MCP over stdio, notes on standard error. A blank `--config-dir`, or an unfilled `${...}` placeholder, means
 not set, so `jig.json` is never read from the working folder by accident; `~` is the home folder.
 
-- **Entry**: `runGatewayMain(argv?, { connectors?, lookApproval?, workbenchApproval?, prepare? })` is the whole command, with connectors built
+- **Entry**: `runGatewayMain(argv?, { connectors?, lookApproval?, workbenchApproval?, watches?, prepare? })` is the whole command, with connectors built
   in by the caller. `prepare({ cwd, configDir?, agentName? })` runs after the flags are read and before the gateway
   starts; it may add connectors, hand in a `sandbox`, an `onStop` and startup `notes` (the OpenCode gateway starts
   jig-sandbox there and adds `review` only beside an active one). It resolves once the gateway listens and rejects when
@@ -40,7 +40,7 @@ not set, so `jig.json` is never read from the working folder by accident; `~` is
   no watch. It resolves with the status the caller ends the process with: 0, or 1 when it could not start.
 - **Gateway**: `createGateway(options)` (`gateway.ts`) gives `runtime`, `entries`, `instructions`, `notes`,
   `call(name, args, origin)` and `stop()`. `options.workbenchApproval` (default true; `--no-workbench-approval`) turns off asking in
-  the workbench. `options.sandbox` goes to the runtime, `onStop` runs at `stop()` with the
+  the workbench. `options.sandbox` and `options.watches` (where watches are kept: the caller hands in the daemon's client) go to the runtime, `onStop` runs at `stop()` with the
   other closers, and `startupNotes` are among the `notes` `jig status` shows. `openBrowser` and `connectClient` are injectable; tests give both.
 - **One call**: `calls.ts` returns a result or an `input_required` form; `approval-state.ts` is the signed state and the
   form, `look.ts` the browser page, `lane.ts` the order (a `sequential` tool runs alone).
@@ -50,7 +50,10 @@ not set, so `jig.json` is never read from the working folder by accident; `~` is
   only when it is a plain file of this user's.
 - **MCP server**: `createMcpServerFactory(gateway, version)` (`server.ts`), for `serveStdio`.
 - **Tool list**: `tool-list.ts` copies schemas, drops `notOffered` actions and adds `dir` for `usesFolder` tools.
-- **Status**: `jig-tool.ts`, the read-only `jig` tool; its one action is `status`.
+- **Status and watches**: `jig-tool.ts`, the `jig` tool. `status` is always there and reads. With `options.watches` it also has
+  the actions of `watch-actions.ts`: `watches` (with `status`) and `watch_show`, local reads, and `watch_stop` and
+  `watch_resume`, local writes, each with `watch_id` (the id, or its first 8 characters or more); and `status` counts the
+  session's watches when there are any. Jig for Pi uses the same tool.
 - **Upstreams**: `upstream-config.ts`, `upstream.ts`, `pins.ts`. **Connectors**: `connectors.ts`. `upstreamLaunch` and
   `pinnableTools` (how a server is started, and the tools a pin covers) are exported for [`jig pin`](../cli/EGM.md), so
   that a pin accepted by hand is the one the gateway expects.
@@ -87,7 +90,7 @@ masked), a body too long for the file is cut with a line that says so, and `prev
 ## Invariants
 
 - **Imports**: its own files, the protocol, the policy engine, the runtime, the two MCP packages and `node:` modules
-  (checked by `npm run check`). **Zero Pi**, no plugin, no connector. Zero `globalThis`.
+  (checked by `npm run check`). **Zero Pi**, no plugin, no connector, no daemon. Zero `globalThis`.
 - **A request never names code to load.** `--probe` and `--watch` load connectors only from the `connectors` section of the files,
   resolved from the folder of `jig.json`, never from the folder they run in or from what they are asked.
 - **`--probe` answers once.** One line on standard output, nothing else, status 0 whatever happened. It reads nothing but standard
@@ -100,6 +103,9 @@ masked), a body too long for the file is cut with a line that says so, and `prev
   `--probe`, so a connector's `console.log` is dropped. A
   line is at most `MAX_WATCH_LINE_BYTES`; a longer one is passed over. One watch is polled by one request at a time, and at most
   `MAX_OPEN_REQUESTS` are open. What it says of a watch was cleaned by the runtime; the `state` was not, and is private.
+- **An agent has its own watches only.** The `jig` tool lists, shows, stops and resumes those of its session and of the ticket
+  it works on (`runtime.watchOwner()`, read at each call). For any other id it says that the watch belongs to another ticket or
+  session and nothing more. Nothing tells an agent that a watch ended: the instructions say to look.
 - **No side route.** A question is answered only by the form, by the `look` page the waiting call opened, or by a passkey
   assertion this gateway verified itself (the workbench). There is no "not run yet" reply and no command that answers.
 - **The workbench is a relay and approves nothing.** A yes from `answers/<id>.json` runs a call only after `verifyAssertion`

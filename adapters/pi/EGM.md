@@ -30,8 +30,9 @@ Parent: [root](../../EGM.md).
   named `@clawdbuilder/jig-pi` (`@clawdbuilder/jig`); an entry is a string or `{ source }`. Without the location, a
   relative path starts in the default agent folder.
 - **Extension** (`extension-main.ts`): the default export `(pi) => void` that Pi calls. `createJigPiExtension(options)` in
-  `extension/extension.ts` takes `env`, `home`, `now`, `selfSource`, `connectors`, `openBrowser`, `approvalTimeoutMs` and
-  `sandbox` (makes the session's `ManagedSandbox`; default `createSandbox` with the proxy) for tests.
+  `extension/extension.ts` takes `env`, `home`, `now`, `selfSource`, `connectors`, `openBrowser`, `approvalTimeoutMs`,
+  `watches` (makes the place a session's watches are kept; default `daemonWatchBackend` of
+  `@clawdbuilder/jig-daemon/watch-client`) and `sandbox` (makes the session's `ManagedSandbox`; default `createSandbox` with the proxy) for tests.
   `extension/pi-types.ts` writes out the parts of Pi's API it uses, `outputSchema` included.
 - **Jig's `bash`** (`extension/bash.ts`): registered under Pi's name `bash`, with `BASH_OUTPUT_SCHEMA` (`output`,
   `truncated`, `full_output_path`, `exit_code`, …). `runBash` runs a command through `session.sandbox.exec`, or, with the
@@ -83,6 +84,8 @@ Parent: [root](../../EGM.md).
   `sandbox-exec` per command, the filtered-network proxy when asked) and stops it at `session_shutdown`, may open
   a loopback preview page and a browser, and through its connectors runs `gh`, `glab`, `git` and reaches the services
   `jig.json` names. It reads `jig.json` (and what it extends) at `session_start` only.
+  A `ci watch` or `runtime watch` asks the Jig daemon over its socket; the `jig` tool reads `watches/` and asks the daemon to
+  stop or resume one.
 - **`applySetup`**: writes `jig.json` when there is none, adds the package to `<piDir>/settings.json`, and records both in
   `<stateDir>/setup-list.json`. It runs no `pi install` and reaches no network.
 - **`detect` and `doctor`**: run `pi --version` without a shell, with relative `PATH` entries left out, its input closed and a

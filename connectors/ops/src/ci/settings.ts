@@ -1,5 +1,5 @@
-// The `watch` and `artifacts` parts of the `ops` section: how often a CI watch polls and when it gives up, whether one
-// starts by itself after a push, and the rules that say when "the artifact is ready". They were `git.watch` and
+// The `watch` and `artifacts` parts of the `ops` section: how often a CI watch polls, when a watch gives up, and the rules
+// that say when "the artifact is ready". `watch.auto` is read and checked, and nothing uses it yet: a push starts no watch. They were `git.watch` and
 // `git.artifacts` while jig-git ran the watch; the watch moved here with CI, and so did the settings.
 import { isObject } from "../values.ts";
 
@@ -19,8 +19,11 @@ export interface ArtifactRule {
     tag?: string;
 }
 
+/** The longest a watch may wait, in minutes: a day. */
+export const MAX_WATCH_MINUTES = 1440;
+
 export interface WatchSettings {
-    /** Start a watch by itself after a push and after a pull request is opened. */
+    /** Meant to start a watch by itself after a push. It does nothing yet. */
     auto: boolean;
     pollSeconds: number;
     stallMinutes: number;
@@ -62,8 +65,10 @@ export function checkWatch(raw: unknown, errors: string[]): WatchSettings {
     for (const key of Object.keys(raw)) if (!WATCH_FIELDS.has(key)) errors.push(`ops.watch.${key}: unknown field`);
     if (raw.auto !== undefined && typeof raw.auto !== "boolean") errors.push("ops.watch.auto: must be true or false");
     if (raw.pollSeconds !== undefined) checkNumber(raw.pollSeconds, "ops.watch.pollSeconds", 5, 3600, errors);
-    if (raw.stallMinutes !== undefined) checkNumber(raw.stallMinutes, "ops.watch.stallMinutes", 1, 1440, errors);
-    if (raw.timeoutMinutes !== undefined) checkNumber(raw.timeoutMinutes, "ops.watch.timeoutMinutes", 1, 1440, errors);
+    if (raw.stallMinutes !== undefined)
+        checkNumber(raw.stallMinutes, "ops.watch.stallMinutes", 1, MAX_WATCH_MINUTES, errors);
+    if (raw.timeoutMinutes !== undefined)
+        checkNumber(raw.timeoutMinutes, "ops.watch.timeoutMinutes", 1, MAX_WATCH_MINUTES, errors);
     return errors.length > before ? DEFAULT_WATCH : { ...DEFAULT_WATCH, ...(raw as Partial<WatchSettings>) };
 }
 

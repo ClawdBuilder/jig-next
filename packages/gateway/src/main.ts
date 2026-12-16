@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { folderOption } from "./folder-option.ts";
 import { createGateway } from "./gateway.ts";
+import type { GatewayOptions } from "./gateway.ts";
 import { createMcpServerFactory } from "./server.ts";
 
 const USAGE =
@@ -26,6 +27,8 @@ export interface GatewayMainExtra {
     lookApproval?: boolean;
     /** The default of `GatewayOptions.workbenchApproval`; `--no-workbench-approval` turns it off whatever it is. Default true. */
     workbenchApproval?: boolean;
+    /** Where watches are kept and polled (`GatewayOptions.watches`). */
+    watches?: GatewayOptions["watches"];
     /** Optional async setup run after command-line flags are parsed, such as probing the OS sandbox. */
     prepare?: (context: { cwd: string; configDir?: string; agentName?: string }) => Promise<{
         connectors?: readonly ConnectorModule[];
@@ -71,6 +74,7 @@ export async function runGatewayMain(
         ...(configDir === undefined ? {} : { configDir }),
         ...(values.agent === undefined ? {} : { agentName: values.agent }),
         ...(connectors.length === 0 ? {} : { connectors }),
+        ...(extra.watches === undefined ? {} : { watches: extra.watches }),
         ...(lookApproval === undefined ? {} : { lookApproval }),
         ...(workbenchApproval === undefined ? {} : { workbenchApproval }),
         ...(prepared?.sandbox === undefined ? {} : { sandbox: prepared.sandbox }),

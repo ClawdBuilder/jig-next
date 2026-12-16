@@ -500,7 +500,7 @@ test("GitHub Actions has no trigger: starting a workflow by hand is not offered,
     const result = await call({ action: "trigger", ref: "main" });
     assert.match(
         result.blocked ?? "",
-        /GitHub Actions \(orders-api\) does not support trigger\. It supports: status, runs, run, log, rerun$/,
+        /GitHub Actions \(orders-api\) does not support trigger\. It supports: status, watch, runs, run, log, rerun$/,
     );
     assert.deepEqual(h.gh.calls(), []);
 });

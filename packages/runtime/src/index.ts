@@ -52,7 +52,9 @@ export type {
     ExecuteRequest,
     ExecuteResult,
     Runtime,
+    RuntimeFolders,
     RuntimeOptions,
+    WatchBackendFor,
     WatchKindInfo,
 } from "./runtime-types.ts";
 export { frozenSection, layered, removedBySection, withoutRemoved } from "./section-defaults.ts";

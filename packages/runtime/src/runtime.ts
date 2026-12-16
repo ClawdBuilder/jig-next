@@ -25,7 +25,7 @@ import { isObject, printable } from "./text.ts";
 import { createTransports } from "./transports.ts";
 import { createTunnels } from "./tunnels.ts";
 import { checkWatch, pollWatch, WATCH_POLL_TIMEOUT_MS } from "./watch-poll.ts";
-import { createWatchKinds } from "./watches.ts";
+import { createWatchKinds, labelsOf } from "./watches.ts";
 
 /** How long `stop()` waits for the connectors to close what they hold open. */
 export const CLOSE_GRACE_MS = 5000;
@@ -152,7 +152,10 @@ function createState(options: RuntimeOptions): { state: RuntimeState; configFile
         calls: new Map(),
         sessionAllows: new Set(),
         watchKinds: createWatchKinds(),
-        watchBackend: options.watches,
+        watchBackend:
+            typeof options.watches === "function"
+                ? options.watches({ stateDir, configDir: configFile.dir })
+                : options.watches,
         sandbox: options.sandbox,
         ticket: undefined,
         registering: undefined,
@@ -244,6 +247,8 @@ export function createRuntime(options: RuntimeOptions): Runtime {
                 target,
             ),
         executeCall: (request) => executeCall(host, request),
+        watches: state.watchBackend,
+        watchOwner: () => labelsOf(state),
         watchKinds: () => state.watchKinds.list(),
         watchProblems: () => state.watchKinds.problems(),
         watchValidate: (request) => checkWatch(watchHost, request),

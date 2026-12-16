@@ -17,6 +17,7 @@ import type {
     WatchBackend,
     WatchCheckReply,
     WatchCheckRequest,
+    WatchLabels,
     WatchPollReply,
     WatchPollRequest,
 } from "@clawdbuilder/jig-protocol";
@@ -40,6 +41,15 @@ export interface ApprovalRequest {
     origin: CallOriginName;
 }
 
+/** The folders a runtime keeps its state in and reads `jig.json` from. */
+export interface RuntimeFolders {
+    stateDir: string;
+    configDir: string;
+}
+
+/** Makes the watch backend of one runtime. */
+export type WatchBackendFor = (folders: RuntimeFolders) => WatchBackend;
+
 export interface RuntimeOptions {
     /** The folder of `jig.json`. Default: as `resolveConfigFile` finds it. */
     configDir?: string;
@@ -60,8 +70,9 @@ export interface RuntimeOptions {
     hasUI?: boolean;
     /** The sandbox around the agent's shell, when there is one. */
     sandbox?: SandboxProvider;
-    /** Where the watches connectors start are kept and polled. Without it, `jig.watches.start` rejects. */
-    watches?: WatchBackend;
+    /** Where the watches connectors start are kept and polled, or what makes it for this runtime's folders: the backend must
+     *  judge by the same `jig.json`. Without it, `jig.watches.start` rejects. */
+    watches?: WatchBackend | WatchBackendFor;
     /** How long `stop()` waits for the connectors to close. Default: `CLOSE_GRACE_MS` (5 seconds). */
     closeGraceMs?: number;
     /** How long `watchPoll()` waits for one poll. Default: `WATCH_POLL_TIMEOUT_MS` (60 seconds). */
@@ -184,6 +195,10 @@ export interface Runtime {
      * come back as `ok: false` with words a person can read.
      */
     probe(connector: string, target: ConnectorProbeTarget): Promise<ConnectorProbeOutcome>;
+    /** Where this runtime's watches are, as its host gave it. */
+    readonly watches: WatchBackend | undefined;
+    /** Who a watch started now would belong to: this session, the ticket it works on and its run. */
+    watchOwner(): WatchLabels;
     /** The kinds of watch the connectors registered that can be run. */
     watchKinds(): readonly WatchKindInfo[];
     /** One line for each kind that was registered and cannot be run, for the host's status. */

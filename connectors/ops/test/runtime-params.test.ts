@@ -48,14 +48,14 @@ describe("the shape of a call", () => {
         );
     });
 
-    test("an action is needed, and is one of five", () => {
+    test("an action is needed, and is one of six", () => {
         refused(
             { ...POD },
-            /^runtime needs action: pods, rollout, logs, events, health\. Usage: runtime \{action, service, environment, \.\.\.\}/,
+            /^runtime needs action: pods, rollout, watch, logs, events, health\. Usage: runtime \{action, service, environment, \.\.\.\}/,
         );
         refused(
             { action: "restart", ...POD },
-            /^runtime: action must be one of pods, rollout, logs, events, health \(got "restart"\)\. Usage: /,
+            /^runtime: action must be one of pods, rollout, watch, logs, events, health \(got "restart"\)\. Usage: /,
         );
         for (const action of [
             "delete",
@@ -72,7 +72,7 @@ describe("the shape of a call", () => {
             ["pods"],
             {},
         ]) {
-            refused({ action, ...POD }, /^runtime: action must be one of pods, rollout, logs, events, health/);
+            refused({ action, ...POD }, /^runtime: action must be one of pods, rollout, watch, logs, events, health/);
         }
     });
 

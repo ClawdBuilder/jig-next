@@ -3,8 +3,9 @@
 // Jig's own workbench and daemon (`jig serve`, `jig daemon`, `jig ui`), and starting, stopping or resuming an agent
 // through it (`jig work`, `jig runs stop`, `jig runs resume`) asks a person: whoever gets a workbench address can
 // answer approval questions in it, a daemon outlives the agent that started it, and an agent must not start agents.
-// Listing and reading runs is left alone. They only ever make a decision stricter (see decide.ts), and a person's rule
-// that names the command wins over them.
+// Listing and reading runs is left alone. `jig watches` asks too, listing included: it shows and changes the watches of
+// every session, and Jig's own `jig` tool keeps an agent to those of its session and ticket. They only ever make a
+// decision stricter (see decide.ts), and a person's rule that names the command wins over them.
 
 export interface ShippedRule {
     /** The program, by its base name: `gh`. */
@@ -48,11 +49,12 @@ function askForJig(program: string): ShippedRule {
             Object.freeze(["work"]),
             Object.freeze(["runs", "stop"]),
             Object.freeze(["runs", "resume"]),
+            Object.freeze(["watches"]),
         ]),
         decision: "ask",
         tool: "ui",
         pointer:
-            "Jig's workbench can approve calls, and its daemon outlives this session and starts agents: a person starts, stops and opens them.",
+            "Jig's workbench can approve calls, and its daemon outlives this session and starts agents: a person starts, stops and opens them. For the watches of your own session, use Jig's `jig` tool, action `watches`.",
         valueFlags: Object.freeze(["--config-dir"]),
     });
 }

@@ -46,7 +46,7 @@ test("each tool is the connector's, uses no folder, and has a plain JSON Schema 
         assert.equal(tool.input.type, "object", tool.tool);
         assert.equal(tool.input.additionalProperties, false, tool.tool);
         const actions = (tool.input.properties as Record<string, { enum?: string[] }>).action?.enum ?? [];
-        assert.ok(!actions.includes("watch"), `${tool.tool} has no watch action`);
+        assert.equal(actions.includes("watch"), tool.tool !== "deploy", `${tool.tool}: a watch only reads`);
     }
 });
 

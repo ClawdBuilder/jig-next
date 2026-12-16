@@ -16,6 +16,7 @@ every write to production is denied, and nothing is ever deployed to production.
 | --- | --- | --- |
 | `services` | read | The catalog's services with a `ci` entry, one line each with its CI system |
 | `status` | read | The checks, jobs or stages of a pull request, branch, commit or run, counted as pass, fail, pending and skipped. With `waitFor: "finished"` it waits for the run to end, for `timeoutSec` seconds at most (300) |
+| `watch` | read | Waits in the background for a run to finish, one check, job or stage to pass, or a pull request to be merged or approved (`until`). It gives an id at once (see "Waiting") |
 | `runs` | read | Recent workflow runs, pipelines or builds, by branch, commit or state |
 | `run` | read | One run's jobs and steps (GitHub also its artifacts), a pipeline's jobs, or a build's stages |
 | `log` | read | A failed job's log: the tail (400 lines at most, 80 by default), or the lines that contain `grep`, whatever their case |
@@ -37,6 +38,7 @@ every write to production is denied, and nothing is ever deployed to production.
 | --- | --- | --- |
 | `pods` | read | A service's pods: ready, status, restarts, age, image tag |
 | `rollout` | read | The verdict (Running, Still rolling, Failing, No pods). With `waitFor` it waits for a version, up to `timeoutSec` (600) |
+| `watch` | read | The same wait in the background, for a version in `waitFor`. It gives an id at once (see "Waiting") |
 | `logs` | read | The last lines of one pod's log, or of its previous run; with `grep`, the lines that contain it, whatever their case |
 | `events` | read | Recent events about the service's own objects, such as a failed scheduling |
 | `health` | read | One GET on the health address, or curl in a pod where the catalog says so, in local and test environments only |
@@ -123,7 +125,8 @@ and the environment, and the catalog decides which environment a call acts in.
 | `health` | An https address that answers when the service is healthy. No user name, password or fragment, up to 500 characters |
 | `job` | A `ci` entry for the CI job that acts on this environment (the job that deploys it). Not GitHub Actions |
 | `passEnv` | Up to 20 names of environment variables that kubectl and helm may read from the person's environment |
-| `watch`, `artifacts` | Checked and accepted, and not used until Jig runs background watches (see "Waiting") |
+| `watch` | `timeoutMinutes` (60) and `stallMinutes` (30) of `ci watch` and `runtime watch`, and `pollSeconds` of `ci watch`. `auto` is checked and accepted, and does nothing yet |
+| `artifacts` | Checked and accepted, and not used yet |
 
 The environment's name is also the name Jig knows it by. Its rules, its masking and whether it is a test or a production
 environment come from that name, and a name Jig does not know counts as production. Define test environments in
@@ -227,16 +230,35 @@ this connector masks nothing itself.
 
 ## Waiting
 
-There is no background watch in this version. `ci status` with `waitFor: "finished"` waits up to 300 seconds, looking about
+Inside a call, `ci status` with `waitFor: "finished"` waits up to 300 seconds, looking about
 every 15 seconds (GitHub may ask for longer), with progress shown, and `runtime rollout` with `waitFor` waits for a version.
-Both end when the call is cancelled or Jig stops. The `ops-ci` and `ops-rollout` watch kinds are registered, so a runtime that
-runs background watches can use them; no action starts one, and no push does. `ops.watch` and `ops.artifacts` (the "artifact
-is ready" rules) are checked and kept for that day.
+Both end when the call is cancelled or Jig stops.
+
+In the background, `ci watch` and `runtime watch` start a watch and give its id at once. The Jig daemon keeps it and polls it,
+also after the session ends, so `jig daemon start` comes first: with no daemon, or one that reads another `jig.json`, the call
+says so and nothing is started. Every poll is judged by your rules as a read with nobody to ask, so a rule that asks about
+such a read refuses the watch at its start. The agent looks with the `jig` tool (`watches`, `watch_show`, `watch_stop`,
+`watch_resume`), you with `jig watches`. Nothing is pushed to the agent when a watch ends.
+
+| `until` | GitHub Actions | GitLab | Jenkins | Concourse |
+| --- | --- | --- | --- | --- |
+| `finished` (default) | The required checks of `number`, `branch` or `sha`, or the run `run_id` | The pipeline of `branch`, `sha` or `run_id` | The build `run_id`, or the next one | The build `run_id`, or the next one |
+| `check` (with `check`) | One check | One job | One stage | Not there |
+| `merged`, `approved` | The pull request `number` | Not there | Not there | Not there |
+
+`timeoutMinutes` (1 to 1440) ends a watch, and `stallMinutes` notes one that is still waiting. A poll runs in another program
+than the session, so `runtime watch` keeps what only the session knows, or refuses:
+
+- With `KUBECONFIG` set in the session and no `runtime.kubernetes.kubeconfig` in the catalog, it is refused: the polls would
+  read kubectl's default file, where the same context name may be another cluster.
+- The values of the variables `ops.passEnv` names are kept with the watch, in a private folder of the state folder, and given
+  to kubectl at each poll. They are never credentials, since the catalog refuses such names.
 
 ## What is not supported
 
-- **Background watches, and the events that start them.** There is no `watch` action on `ci` or `deploy`, no watch after a push,
-  and no `artifact-ready` or `ci-finished` event.
+- **The events that start a watch or come from one.** No push starts a watch (`ops.watch.auto` does nothing yet), `deploy` has no
+  `watch` action, an ended watch does not wake the agent, and there is no `artifact-ready` or `ci-finished` event.
+- **A watch of an environment's GitHub job.** An environment's own CI job is never GitHub Actions, so there is none to name.
 - **Writing a pin.** `deploy run` and `rollback` of a pin are refused; a plan shows the one-line change.
 - **Other CI systems and platforms.** Buildkite, CircleCI, Argo CD, Flux, ECS, Cloud Run and Docker Compose.
 - **Only github.com** for GitHub. More than 100 check runs of one commit are read page by page, up to 300; any beyond that are not seen.
@@ -245,7 +267,8 @@ is ready" rules) are checked and kept for that day.
 
 ## Moving from the v1 plugin
 
-- `watch` is gone from `ci` and `deploy`; wait with `ci status` and `runtime rollout`. Nothing starts after a push.
+- `watch` is gone from `deploy`, and `ci watch` takes `until` in place of `finish`, `pattern` and `bot`. It needs the Jig daemon.
+  Nothing starts after a push.
 - A CI write with no `ci.environment` is judged in the service's most restricted environment, not as `external`.
 - A chart is `oci://` or `repo/name` with `chartVersion`, or an absolute path outside writable folders, never a relative one.
 - A kubeconfig is `kubeconfig` or an absolute `KUBECONFIG` outside writable folders; cloud variables go in `passEnv`.

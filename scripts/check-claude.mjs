@@ -312,6 +312,11 @@ async function checkGateway(gatewayFile, { env, cwd, configDir }) {
         if (ops.result?.isError !== true || !JSON.stringify(ops.result).includes('\\"ops\\" section')) {
             throw new Error(`ops with no section did not name its section: ${JSON.stringify(ops)}`);
         }
+        // The daemon's client is in the bundle: without it the jig tool would have `status` alone.
+        const watches = await request(7, "tools/call", { name: "jig", arguments: { action: "watches" } });
+        if (!JSON.stringify(watches.result).includes("No watches of this session.")) {
+            throw new Error(`jig watches did not look for watches: ${JSON.stringify(watches)}`);
+        }
     } finally {
         child.stdin.end();
         const kill = setTimeout(() => child.kill("SIGKILL"), 10_000);

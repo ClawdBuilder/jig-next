@@ -278,7 +278,7 @@ describe("what the model sends", () => {
             const result = await h.runtime.call({ action, service: "orders-api", environment: "staging" });
             assert.match(
                 result.blocked ?? "",
-                /^Blocked by jig-core: runtime cannot run with this input: runtime: action must be one of pods, rollout, logs, events, health/,
+                /^Blocked by jig-core: runtime cannot run with this input: runtime: action must be one of pods, rollout, watch, logs, events, health/,
                 action,
             );
         }

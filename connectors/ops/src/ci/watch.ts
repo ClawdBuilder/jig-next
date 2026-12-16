@@ -1,5 +1,6 @@
-// The watch kind `ops-ci`: waits in the background until a CI run ends, whatever the CI system. jig-core's watch engine
-// calls `poll` on a timer, saves the state it returns, and sends the result to the agent once. Each spec says which
+// The watch kind `ops-ci`: waits in the background until a CI run ends, whatever the CI system. `ci watch` starts one
+// (watch-call.ts); the program the Jig daemon runs calls `poll` on a timer, and the daemon saves the state it returns and
+// the result. Each spec says which
 // system it is for, and the adapter of that system polls it. This kind was jig-git's `github`; the GitHub rules moved
 // with it, and GitLab and Jenkins have probes of their own.
 //
@@ -99,9 +100,7 @@ export async function pollCi(
 }
 
 /**
- * Registers the watch kind with Jig, so a runtime that runs watches can poll it. No tool action starts one yet: the
- * kind is here so that the day watches run, `ci watch` is an entry in the action list and a call to `watches.start`.
- * Each spec that action makes carries the `environment` of a job it follows (see GitlabSpec, JenkinsSpec and
+ * Registers the watch kind with Jig, so the program that polls watches can poll it. Each spec `ci watch` makes carries the `environment` of a job it follows (see GitlabSpec, JenkinsSpec and
  * ConcourseSpec); GitHub has no job. A poll is judged and masked in the environment the `ci` tool reads that CI in. The
  * spec and the state are checked each time they are read back (watch-spec.ts).
  */

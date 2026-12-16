@@ -17,7 +17,7 @@ One entry point, `src/index.ts`, which names every export.
 - **The container**: `createRuntime(options)` (`runtime.ts`; shapes in `runtime-types.ts`). Options: `cwd` (required),
   `configDir`, `fallbackConfigDirs`, `stateDir`, `env`, `home`, `connectors`, `agentName`, `sessionId`, `now`, `hasUI`,
   `sandbox`, `watches`, `askApproval`, `closeGraceMs`. It gives `api`, `config`, `configFile`, `stateDir`, `sessionId`, `tools`,
-  `redactor`, `masker`, `previews`, `registerConnector`, `assess`, `executeCall`, `watchKinds`, `watchProblems`,
+  `redactor`, `masker`, `previews`, `registerConnector`, `assess`, `executeCall`, `watches`, `watchOwner`, `watchKinds`, `watchProblems`,
   `watchValidate`, `watchPoll` and `stop`. `stop()` runs once (a second
   call gives the same promise): it closes the preview pages and calls `close()` of every connector that registered whole,
   waiting for them at most `CLOSE_GRACE_MS` (5 s); a `close` that throws or never ends stops nothing else.
@@ -35,7 +35,9 @@ One entry point, `src/index.ts`, which names every export.
   `PROBE_TIMEOUT_MS`, 20 s) and a probe that ignores it is cut anyway; what it says is cleaned (redacted, masked for a masking
   or unknown environment) and capped at 500 characters; one record line is written. It never rejects: a connector with no
   probe, a refusal, a timeout and a probe that throws each give `{ ok: false, summary, ms }`.
-- **Watches** (`watches.ts`): `RuntimeOptions.watches` is the host's `WatchBackend`. `jig.watches.start` reads `kind`, `spec`,
+- **Watches** (`watches.ts`): `RuntimeOptions.watches` is the host's `WatchBackend`, or a `WatchBackendFor` that makes it from
+  this runtime's `{ stateDir, configDir }`, so that it judges by the same `jig.json`; `runtime.watches` is what came of it, and
+  `runtime.watchOwner()` the labels a watch started now would get. `jig.watches.start` reads `kind`, `spec`,
   `timeoutMinutes` and `stallMinutes` and nothing else of what a plugin gives, checks their shape, and adds the labels itself: the
   session, the ticket (`setTicket`, else `JIG_TICKET`), the run (`JIG_RUN_ID`) and the agent. With no backend `start` rejects and
   the rest find nothing. `runtime.watchKinds()` lists the kinds that can be run; `runtime.watchProblems()` has a line for each

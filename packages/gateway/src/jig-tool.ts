@@ -1,6 +1,9 @@
-// The `jig` tool: what the gateway lately decided and what is wrong with it. It reads only what the gateway already holds,
-// so it changes nothing, and it works while the configuration is broken.
+// The `jig` tool: what the gateway lately decided and what is wrong with it. `status` reads only what the gateway already
+// holds, so it changes nothing, and it works while the configuration is broken. With a place that keeps watches, the tool
+// also shows, stops and resumes the session's own (watch-actions.ts).
 import type { Decision, EngineTool, ErrorKind, Outcome } from "@clawdbuilder/jig-protocol";
+import { classifyWatchCall, isWatchAction, WATCH_ACTIONS, watchCountLine, watchText } from "./watch-actions.ts";
+import type { WatchSource } from "./watch-actions.ts";
 
 /** How many of the latest calls the status shows. */
 export const STATUS_OUTCOMES = 20;
@@ -29,6 +32,8 @@ export interface StatusSource {
     tools(): readonly string[];
     /** The latest calls, oldest first. */
     outcomes(): readonly GatewayOutcome[];
+    /** The session's watches. Without it, the tool has `status` alone. */
+    watches?: WatchSource | undefined;
 }
 
 function section(title: string, lines: readonly string[], none: string): string[] {
@@ -42,7 +47,8 @@ function outcomeLine(entry: GatewayOutcome): string {
     return `${entry.time} ${call}: ${entry.decision}, ${entry.outcome}${kind}${note}`;
 }
 
-export function statusText(source: StatusSource): string {
+/** `watches`: the line that counts the session's, when there is something to say. */
+export function statusText(source: StatusSource, watches?: string): string {
     const config = source.configFile();
     const problems = source.configProblems();
     const settings = [
@@ -52,6 +58,7 @@ export function statusText(source: StatusSource): string {
     return [
         `Jig gateway ${source.version}`,
         `Tools: ${source.tools().join(", ")}`,
+        ...(watches === undefined ? [] : [watches]),
         ...section("Settings", settings, "none"),
         ...section("Configuration problems", problems, "none"),
         ...(problems.length === 0
@@ -66,24 +73,74 @@ export function statusText(source: StatusSource): string {
     ].join("\n");
 }
 
+const STATUS_ONLY = {
+    description:
+        "Reads the state of the Jig gateway that governs these tools. action status: the latest decisions and " +
+        "refusals, configuration problems, settings and startup notes. It changes nothing.",
+    input: {
+        type: "object",
+        properties: { action: { type: "string", enum: ["status"], description: "status: read the state." } },
+        required: ["action"],
+        additionalProperties: false,
+    },
+};
+
+/** What the actions on watches do, for the description of a tool that has them. */
+export const WATCHES_DESCRIPTION =
+    "action watches: the background watches of this session and its ticket (started with ci watch or runtime watch), and " +
+    "how each goes or ended; nothing tells you when one ends, so look before you report. watch_show: one of them, with " +
+    "its details. watch_stop and watch_resume: end one, or go on with a paused one.";
+
+const WITH_WATCHES = {
+    description:
+        "The state of the Jig gateway that governs these tools. action status: the latest decisions and refusals, " +
+        `configuration problems, settings and startup notes. ${WATCHES_DESCRIPTION}`,
+    input: {
+        type: "object",
+        properties: {
+            action: {
+                type: "string",
+                enum: ["status", ...WATCH_ACTIONS],
+                description: "What to read or do.",
+            },
+            status: {
+                type: "string",
+                enum: ["open", "paused", "done"],
+                description: "watches: only those. Default: all.",
+            },
+            watch_id: {
+                type: "string",
+                minLength: 8,
+                maxLength: 36,
+                description:
+                    "watch_show, watch_stop, watch_resume: the id of the watch, or its first 8 characters or more.",
+            },
+        },
+        required: ["action"],
+        additionalProperties: false,
+    },
+};
+
 export function jigTool(source: StatusSource): EngineTool {
+    const { watches } = source;
     return {
         tool: "jig",
         plugin: "gateway",
         label: "Jig status",
-        description:
-            "Reads the state of the Jig gateway that governs these tools. action status: the latest decisions and " +
-            "refusals, configuration problems, settings and startup notes. It changes nothing.",
-        input: {
-            type: "object",
-            properties: { action: { type: "string", enum: ["status"], description: "status: read the state." } },
-            required: ["action"],
-            additionalProperties: false,
-        },
+        ...(watches === undefined ? STATUS_ONLY : WITH_WATCHES),
         classify(input) {
-            if (input.action !== "status") throw new TypeError('jig has one action: "status"');
-            return { action: "status", environment: "local", effect: "read" };
+            const { action } = input;
+            if (action === "status") return { action: "status", environment: "local", effect: "read" };
+            if (watches === undefined) throw new TypeError('jig has one action: "status"');
+            if (!isWatchAction(action)) {
+                throw new TypeError(`jig: action must be one of status, ${WATCH_ACTIONS.join(", ")}`);
+            }
+            return classifyWatchCall(action, input);
         },
-        execute: async () => ({ text: statusText(source) }),
+        async execute(input) {
+            if (watches === undefined) return { text: statusText(source) };
+            if (isWatchAction(input.action)) return { text: await watchText(watches, input.action, input) };
+            return { text: statusText(source, await watchCountLine(watches)) };
+        },
     };
 }

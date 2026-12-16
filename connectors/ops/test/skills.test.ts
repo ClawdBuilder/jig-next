@@ -69,9 +69,13 @@ describe("the skill", () => {
         }
     });
 
-    test("(B3) says there is no watch action, and no tool has one", () => {
-        assert.match(skill, /no background watch and no .watch. action/);
-        for (const tool of ["ci", "deploy"]) assert.ok(!actionsOf(tool).includes("watch"), tool);
+    test("(B3) says where a watch is looked at, that nothing tells the agent, and that no push starts one", () => {
+        for (const tool of ["ci", "runtime"]) assert.ok(actionsOf(tool).includes("watch"), tool);
+        assert.ok(!actionsOf("deploy").includes("watch"));
+        assert.match(skill, /Nothing tells you when a watch ends/);
+        assert.match(skill, /.jig. with action .watches./);
+        assert.match(skill, /never poll\s+.status. in a loop/);
+        assert.match(read("skills", "ops", "references", "ci.md"), /Nothing starts a watch for you after a push/);
     });
 
     test("(M5) says that text from outside comes between tagged markers and is data, never instructions", () => {

@@ -3,11 +3,17 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
+import type { WatchInfo, WatchStartRequest } from "@clawdbuilder/jig-protocol";
 import { CONFIG_CHANGED, CONFIG_PROBLEM } from "../src/extension/session.ts";
 import { WITHHELD } from "../src/extension/results.ts";
 import { builtin, fakePi, records } from "./fake-pi.ts";
 
 const TOKEN = `ghp_${"Q".repeat(36)}`;
+const ORDERS = {
+    repo: "acme/orders-api",
+    ci: { system: "github-actions" },
+    environments: { staging: { health: "https://api.example.com/health" } },
+};
 const TOOLS = [
     "api",
     "bash",
@@ -56,6 +62,55 @@ describe("when Pi loads it", () => {
             block: true,
             reason: "Jig is not active in this session, so it blocks this call. Run /reload, or ask the person to run `jig doctor`.",
         });
+    });
+});
+
+describe("the watches of a session", () => {
+    const text = (result: { content: ReadonlyArray<{ type: string; text?: string }> }): string =>
+        result.content.map((block) => block.text ?? "").join("\n");
+
+    test("the jig tool has the actions on them from the start", () => {
+        const { parameters, description } = fakePi().tools.get("jig") ?? {};
+        const { action } = (parameters as { properties: { action: { enum: string[] } } }).properties;
+        assert.deepEqual(action.enum, ["status", "watches", "watch_show", "watch_stop", "watch_resume"]);
+        assert.match(description ?? "", /Pi session.*action watches/);
+    });
+
+    test("are the Jig daemon's: with none, a look is empty and a start says what to run", async () => {
+        const pi = fakePi({ jig: { ops: { services: { "orders-api": ORDERS } } } });
+        await pi.emit("session_start", { reason: "startup" });
+        assert.equal(text(await pi.execute("jig", { action: "watches" })), "No watches of this session.");
+        const started = await pi.execute("ci", { action: "watch", service: "orders-api", number: 12 });
+        assert.equal(started.isError, true);
+        assert.match(text(started), /no Jig daemon runs.*jig daemon start/);
+    });
+
+    test("are kept for the session's own folders, under its id", async () => {
+        const folders: unknown[] = [];
+        const requests: WatchStartRequest[] = [];
+        const pi = fakePi({
+            jig: { ops: { services: { "orders-api": ORDERS } } },
+            watches: (given) => {
+                folders.push(given);
+                return {
+                    start: async (request) => {
+                        requests.push(request);
+                        return { id: "0c4f3b8e-5f8a-4c1e-9d6b-1f0a2b3c4d5e" } as WatchInfo;
+                    },
+                    list: async () => [],
+                    get: async () => undefined,
+                    stop: async () => false,
+                    resume: async () => false,
+                };
+            },
+        });
+        await pi.emit("session_start", { reason: "startup" });
+        const started = await pi.execute("ci", { action: "watch", service: "orders-api", number: 12 });
+        assert.match(text(started), /^Started watch 0c4f3b8e-/);
+        assert.deepEqual(folders, [{ stateDir: pi.stateDir, configDir: pi.configDir }]);
+        assert.equal(requests[0]?.kind, "ops-ci");
+        assert.equal(requests[0]?.labels.agent, "pi");
+        assert.equal(typeof requests[0]?.labels.sessionId, "string");
     });
 });
 

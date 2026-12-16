@@ -8,7 +8,7 @@
 import { outsideName } from "../framing.ts";
 import { digest, duration, InputError, plural } from "../values.ts";
 import type { Outcome } from "../values.ts";
-import { WAIT_PARAMETERS } from "./adapter.ts";
+import { WAIT_PARAMETERS, WATCH_PARAMETERS } from "./adapter.ts";
 import type { ActionTable, CiAdapter, CiContext, CiSystemInfo, Params, Plan, StatusOutcome } from "./adapter.ts";
 import type { JenkinsConfig } from "./config.ts";
 import { environmentOf, inEnvironment } from "./environment.ts";
@@ -25,6 +25,7 @@ import { variableLines } from "./variables.ts";
 
 export const TABLE: ActionTable = {
     status: { optional: ["run_id", ...WAIT_PARAMETERS] },
+    watch: { optional: ["run_id", ...WATCH_PARAMETERS] },
     runs: { optional: ["state", "limit"] },
     run: { optional: ["run_id"] },
     log: { optional: ["run_id", "tail", "grep"] },
@@ -225,4 +226,10 @@ function jenkins(service: CiService, ctx: CiContext): CiAdapter {
     };
 }
 
-export const JENKINS: CiSystemInfo = { system: "jenkins", label: "Jenkins", table: TABLE, create: jenkins };
+export const JENKINS: CiSystemInfo = {
+    system: "jenkins",
+    label: "Jenkins",
+    table: TABLE,
+    until: ["finished", "check"],
+    create: jenkins,
+};

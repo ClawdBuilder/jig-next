@@ -8,7 +8,9 @@ and syncs skills, without loading OpenCode. The plugin (`src/plugin-main.ts`, `s
 `dist/jig-plugin.js`, is what OpenCode loads through the `plugins/jig.js` loader setup writes. The gateway
 (`src/gateway-main.ts`), bundled to `dist/jig-gateway.mjs`, is the `jig` MCP server; with `--probe` the same bundle instead tests one
 saved connection for the workbench (`runProbeMain`, with the same connectors, those of the `connectors` section too, but no `review`, no MCP and no sandbox) and ends, and with
-`--watch` it polls the daemon's watches in the same way until the daemon ends it (`runWatchMain`). Two more bundles come from
+`--watch` it polls the daemon's watches in the same way until the daemon ends it (`runWatchMain`). As a gateway it is handed
+`daemonWatchBackend` (`@clawdbuilder/jig-daemon/watch-client`), so `ci watch` and `runtime watch` start watches there; the `--watch`
+program is not. Two more bundles come from
 [jig-sandbox](../../packages/sandbox/EGM.md): `dist/jig-sandbox-shim.mjs`, which `jig-sh` runs for every shell, and
 `dist/jig-sandbox-proxy.mjs`, the filtered-network proxy the plugin starts as its own process. Parent:
 [root](../../EGM.md).

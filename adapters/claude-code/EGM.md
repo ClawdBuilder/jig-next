@@ -15,7 +15,8 @@ MCP server entry) and Jig's `AgentAdapter` for Claude Code. Parent: [root](../..
   [`packages/gateway`](../../packages/gateway/EGM.md) with the [`git-forge`](../../connectors/git-forge/EGM.md),
   [`logs`](../../connectors/logs/EGM.md) and [`jira`](../../connectors/jira/EGM.md) connectors built in, so the plugin's
   `jig` server has the tools `jig`, `pr`, `release`, `logs` and `jira`. The connectors' own skills are not shipped in
-  the plugin; `skills/jig/SKILL.md` says when to use the four tools.
+  the plugin; `skills/jig/SKILL.md` says when to use the four tools. Watches are kept by the Jig daemon: the gateway is handed
+  `daemonWatchBackend` (`@clawdbuilder/jig-daemon/watch-client`).
 - **Hook**: `handleHook(stdinText, { env?, home?, now? })` gives `{ stdout?, exitCode }`; `hook-main.ts` wraps it.
   `PreToolUse` prints a `deny` or an `ask`, and nothing for an allow, so Claude Code's own permissions still apply.
   In an agent the daemon started (`JIG_RUN_ID` is a UUID) nobody is at a screen, so it judges with `hasUI: false`: an
@@ -61,7 +62,7 @@ MCP server entry) and Jig's `AgentAdapter` for Claude Code. Parent: [root](../..
 
 - **Zero Pi.** `src/` imports its own files, the protocol, the policy engine and `node:` modules (verified by `npm run check` and `npm run check:claude`).
   The one exception is `gateway-main.ts`, which may also import `@clawdbuilder/jig-gateway`,
-  `@clawdbuilder/jig-git-forge`, `@clawdbuilder/jig-jira` and `@clawdbuilder/jig-logs`. No file imports it, and `index.ts` does not export it. The hook bundle holds no
+  `@clawdbuilder/jig-daemon/watch-client` and the connector packages. No file imports it, and `index.ts` does not export it. The hook bundle holds no
   connector, MCP or HTTP code (`plugin.test.ts`).
 - **The usage events never answer Claude Code.** They print nothing, exit 0 and block nothing, whatever the transcript holds: missing, a
   folder, garbage, a state file that cannot be read (that session is then not counted, rather than counted again) or a full disk. They have

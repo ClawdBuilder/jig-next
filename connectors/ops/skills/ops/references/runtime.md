@@ -8,6 +8,7 @@ as `runtime logs {service, environment, pod?, container?, tail?, sinceSeconds?, 
 | --- | --- | --- |
 | `pods` | | each pod: ready, status, restarts, age, image tag |
 | `rollout` | `waitFor` (a version), `timeoutSec` (1 to 600, 300 by default, only with `waitFor`) | a verdict, the workload and the pods |
+| `watch` | `waitFor` (a version, needed), `timeoutMinutes` (1 to 1440, 60 by default), `stallMinutes` (30) | the id of a background watch that ends when every pod is ready on the version, or one fails |
 | `logs` | `pod`, `container`, `tail` (1 to 2000, 200), `sinceSeconds`, `previous`, `grep` | the pod's log lines; with `grep`, only those that contain it (plain text, any case, never a pattern) |
 | `events` | | the latest 30 events about the service's pods and workloads, oldest first |
 | `health` | | one GET on the health address, or curl in a pod |
@@ -21,6 +22,11 @@ as `runtime logs {service, environment, pod?, container?, tail?, sinceSeconds?, 
 - **Failing**: a pod waits for a reason that does not pass by itself (`CrashLoopBackOff`, `ImagePullBackOff`, `ErrImagePull`,
   `CreateContainerConfigError`, `InvalidImageName`). A wait ends at once on one. It names the pod: read its logs next.
 - **No pods**: nothing matches the selector. A wait goes on, as pods may yet appear.
+
+`watch` is for a rollout that takes longer than a call should wait. Nothing tells you when it ends: look with `jig`, action
+`watches`, before you say that the version runs. It is refused when the cluster is named only by the `KUBECONFIG` of this
+session, because the program that polls would read another file: use `rollout` with `waitFor`, and tell the person that the
+catalog needs a `kubeconfig`.
 
 ## When it fails
 

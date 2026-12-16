@@ -11,7 +11,7 @@
 //
 // The actions are in github-read.ts (status, runs, run), github-log.ts (log) and github-rerun.ts (rerun); what they
 // share is in github-target.ts.
-import { WAIT_PARAMETERS } from "./adapter.ts";
+import { WAIT_PARAMETERS, WATCH_PARAMETERS, WATCH_UNTIL } from "./adapter.ts";
 import type { ActionTable, CiAdapter, CiContext, CiSystemInfo } from "./adapter.ts";
 import { log } from "./github-log.ts";
 import { runs, run, status } from "./github-read.ts";
@@ -22,6 +22,7 @@ import type { CiService } from "./services.ts";
 
 export const TABLE: ActionTable = {
     status: { optional: ["number", "branch", "sha", "required_only", ...WAIT_PARAMETERS] },
+    watch: { optional: ["number", "branch", "sha", "run_id", ...WATCH_PARAMETERS] },
     runs: { optional: ["branch", "sha", "state", "limit"] },
     run: { required: ["run_id"] },
     log: { optional: ["run_id", "number", "branch", "sha", "job", "tail", "grep"] },
@@ -49,5 +50,6 @@ export const GITHUB_ACTIONS: CiSystemInfo = {
     system: "github-actions",
     label: "GitHub Actions",
     table: TABLE,
+    until: WATCH_UNTIL,
     create: githubActions,
 };

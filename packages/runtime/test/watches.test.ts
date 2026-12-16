@@ -107,6 +107,24 @@ describe("jig.watches with a backend", () => {
         ]);
     });
 
+    test("makes the backend for the folders it judges by and keeps its state in, when it is given a maker", async () => {
+        const made = world();
+        const kept = backend();
+        const folders: unknown[] = [];
+        const runtime = made.runtime({
+            connectors: [registering("orders", KIND)],
+            watches: (given) => {
+                folders.push(given);
+                return kept.watches;
+            },
+        });
+        assert.deepEqual(folders, [{ stateDir: runtime.stateDir, configDir: runtime.configFile.dir }]);
+        assert.equal(runtime.watches, kept.watches);
+        assert.equal(await runtime.api.watches.start({ kind: "orders-import", spec: {} }), ID);
+        runtime.api.setTicket("abc-12");
+        assert.deepEqual(runtime.watchOwner(), { sessionId: "session-1", ticket: "ABC-12" });
+    });
+
     test("takes no ticket, session, run or origin from the plugin", async () => {
         const kept = backend();
         const { api } = world().runtime({ connectors: [registering("orders", KIND)], watches: kept.watches });

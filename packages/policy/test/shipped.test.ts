@@ -106,7 +106,7 @@ describe("what goes on", () => {
 
 describe("what asks a person: Jig's own workbench and daemon, and the agents it starts", () => {
     const POINTER =
-        "Jig's workbench can approve calls, and its daemon outlives this session and starts agents: a person starts, stops and opens them.";
+        "Jig's workbench can approve calls, and its daemon outlives this session and starts agents: a person starts, stops and opens them. For the watches of your own session, use Jig's `jig` tool, action `watches`.";
 
     const asked: Record<string, string> = {
         "jig serve": "jig serve",
@@ -131,6 +131,11 @@ describe("what asks a person: Jig's own workbench and daemon, and the agents it 
         "jig runs resume 0c4f3b8e-5f8a-4c1e-9d6b-1f0a2b3c4d5e": "jig runs resume",
         "jig-v2 --json runs stop all": "jig-v2 runs stop",
         "cd repo && jig work orders-api-7": "jig work",
+        "jig watches": "jig watches",
+        "jig watches list --open --json": "jig watches",
+        "jig watches show 0c4f3b8e": "jig watches",
+        "jig --config-dir d watches stop 0c4f3b8e": "jig watches",
+        "jig-v2 watches resume 0c4f3b8e": "jig-v2 watches",
     };
     for (const [command, words] of Object.entries(asked)) {
         test(command, () => {
@@ -152,6 +157,8 @@ describe("what asks a person: Jig's own workbench and daemon, and the agents it 
         "jig runs",
         "jig --json runs show 0c4f3b8e-5f8a-4c1e-9d6b-1f0a2b3c4d5e",
         "jig help work",
+        "jig help watches",
+        "jig watchesx",
         "jig workflows",
         "jigsaw serve",
         "echo jig serve",

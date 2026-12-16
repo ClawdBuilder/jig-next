@@ -26,7 +26,7 @@ export { CONNECTORS_SECTION, connectorProblem, loadConnectorModule, validateConn
 export type { LoadedConnector } from "./connectors.ts";
 export { createGateway, GATEWAY_VERSION } from "./gateway.ts";
 export type { Gateway, GatewayOptions } from "./gateway.ts";
-export { jigTool, STATUS_OUTCOMES, statusText } from "./jig-tool.ts";
+export { jigTool, STATUS_OUTCOMES, statusText, WATCHES_DESCRIPTION } from "./jig-tool.ts";
 export type { GatewayOutcome, StatusSource } from "./jig-tool.ts";
 export { PREVIEW_NOT_SHOWN, PREVIEW_SHOWN } from "./look.ts";
 export { runGatewayMain } from "./main.ts";
@@ -38,6 +38,8 @@ export { DIR_DESCRIPTION, describeTool, mcpInputSchema } from "./tool-list.ts";
 export type { SchemaOptions, ToolListEntry } from "./tool-list.ts";
 export { MAX_PROBE_REQUEST_BYTES, PROBE_AGENT, runProbeMain } from "./probe-main.ts";
 export type { ProbeMainExtra } from "./probe-main.ts";
+export { WATCH_ACTIONS, watchSource } from "./watch-actions.ts";
+export type { WatchAction, WatchSource } from "./watch-actions.ts";
 export { MAX_OPEN_REQUESTS, runWatchMain, WATCH_AGENT } from "./watch-main.ts";
 export type { WatchMainExtra } from "./watch-main.ts";
 export { pinnableTools, stdioConnector, upstreamLaunch } from "./upstream.ts";

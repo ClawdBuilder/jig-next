@@ -1,5 +1,5 @@
-// The watch kind `ops-rollout`. No tool action starts it yet (a runtime that runs watches will), so it is polled here the way
-// jig-core's engine polls it, with a clock that only moves when a test moves it, so a rollout of fifteen minutes takes a few
+// The watch kind `ops-rollout`, polled here the way the program of the Jig daemon polls it (runtime-watch.test.ts has the
+// action that starts one), with a clock that only moves when a test moves it, so a rollout of fifteen minutes takes a few
 // milliseconds.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";

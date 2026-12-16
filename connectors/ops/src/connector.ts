@@ -11,7 +11,7 @@ import type { OpsOptions } from "./context.ts";
 import { createDeployTool } from "./deploy/tool.ts";
 import { OPS_METHODS, OPS_SETUP } from "./onboarding.ts";
 import { createRuntimeTool } from "./runtime/tool.ts";
-import { registerRolloutWatch } from "./watch.ts";
+import { registerRolloutWatch, startRolloutWatch } from "./watch.ts";
 
 export const OPS_VERSION = "0.2.0-beta.2";
 
@@ -34,7 +34,11 @@ export function createOpsConnector(options: OpsOptions = {}): ConnectorModule {
     return {
         name: "ops",
         version: OPS_VERSION,
-        tools: [createCiTool(ops), createDeployTool(ops), createRuntimeTool(ops)],
+        tools: [
+            createCiTool(ops),
+            createDeployTool(ops),
+            createRuntimeTool(ops, (jig, call) => startRolloutWatch(jig, ops, call)),
+        ],
         sections: [opsSection],
         skillsDir: fileURLToPath(new URL("../skills", import.meta.url)),
         register(given) {

@@ -3,13 +3,13 @@
 // object; a second `session_start` stops the first one.
 import { realpathSync, statSync } from "node:fs";
 import { basename, isAbsolute, join, resolve } from "node:path";
-import { GATEWAY_VERSION, jigTool } from "@clawdbuilder/jig-gateway";
+import { GATEWAY_VERSION, jigTool, WATCHES_DESCRIPTION, watchSource } from "@clawdbuilder/jig-gateway";
 import type { GatewayOutcome, StatusSource } from "@clawdbuilder/jig-gateway";
 import { describeProblem, readRolePolicy } from "@clawdbuilder/jig-policy";
 import type { LoadedPolicyConfig, ProtectedPath } from "@clawdbuilder/jig-policy";
 import type { ConnectorModule, EngineTool } from "@clawdbuilder/jig-protocol";
 import { createRuntime, errorMessage, oneLine } from "@clawdbuilder/jig-runtime";
-import type { Runtime } from "@clawdbuilder/jig-runtime";
+import type { Runtime, WatchBackendFor } from "@clawdbuilder/jig-runtime";
 import { createSandbox } from "@clawdbuilder/jig-sandbox";
 import type { ManagedSandbox } from "@clawdbuilder/jig-sandbox";
 import { startSandboxProxy } from "@clawdbuilder/jig-sandbox/proxy";
@@ -45,6 +45,8 @@ export interface ExtensionSettings {
     connectors: () => ConnectorModule[];
     /** Makes the session's OS sandbox. Default: jig-sandbox with its filtered-network proxy. */
     sandbox: (input: PiSandboxInput) => ManagedSandbox;
+    /** Makes the place where the session's background watches are kept. */
+    watches: WatchBackendFor;
     openBrowser?: ((url: string) => Promise<boolean>) | undefined;
     approvalTimeoutMs?: number | undefined;
 }
@@ -138,7 +140,7 @@ export function piJigTool(source: StatusSource): EngineTool {
         plugin: "pi",
         description:
             "Reads the state of Jig, which judges every tool call in this Pi session. action status: the latest " +
-            "decisions and refusals of Jig's own tools, configuration problems, settings and notes. It changes nothing.",
+            `decisions and refusals of Jig's own tools, configuration problems, settings and notes. ${WATCHES_DESCRIPTION}`,
         execute: async (input, call) => {
             const result = await base.execute(input, call);
             return { ...result, text: result.text.replace(/^Jig gateway /, "Jig for Pi ") };
@@ -146,7 +148,8 @@ export function piJigTool(source: StatusSource): EngineTool {
     };
 }
 
-/** A status source with nothing in it, for the tool's schema before any session. */
+/** A status source with nothing in it, for the tool's schema before any session. It has watches, so that the schema has the
+ *  actions on them. */
 export const EMPTY_STATUS: StatusSource = {
     version: GATEWAY_VERSION,
     configFile: () => ({ file: "", exists: false }),
@@ -155,6 +158,17 @@ export const EMPTY_STATUS: StatusSource = {
     notes: () => [],
     tools: () => [],
     outcomes: () => [],
+    watches: {
+        backend: {
+            start: () => Promise.reject(new Error("no session has started")),
+            list: () => Promise.resolve([]),
+            get: () => Promise.resolve(undefined),
+            stop: () => Promise.resolve(false),
+            resume: () => Promise.resolve(false),
+        },
+        owner: () => ({}),
+        since: 0,
+    },
 };
 
 function stampOf(file: string): number {
@@ -266,6 +280,7 @@ export async function startSession(settings: ExtensionSettings, ctx: PiContext):
         env: settings.env,
         ...(settings.homeGiven ? { home: settings.home } : {}),
         agentName: PI_AGENT,
+        watches: settings.watches,
         ...(typeof sessionId === "string" && sessionId !== "" ? { sessionId } : {}),
         now: settings.now,
         hasUI: canAsk(ctx),
@@ -304,6 +319,7 @@ export async function startSession(settings: ExtensionSettings, ctx: PiContext):
         notes: () => notes,
         tools: () => [...runtime.tools.keys()],
         outcomes: () => outcomes,
+        watches: watchSource(runtime, settings.now()),
     };
     runtime.registerConnector({ name: "jig", version: GATEWAY_VERSION, tools: [piJigTool(status)] });
     for (const connector of settings.connectors()) {

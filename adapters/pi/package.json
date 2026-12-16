@@ -42,6 +42,7 @@
     },
     "devDependencies": {
         "@clawdbuilder/jig-api": "0.2.0-beta.2",
+        "@clawdbuilder/jig-daemon": "0.2.0-beta.2",
         "@clawdbuilder/jig-gateway": "0.2.0-beta.2",
         "@clawdbuilder/jig-git-forge": "0.2.0-beta.2",
         "@clawdbuilder/jig-jira": "0.2.0-beta.2",

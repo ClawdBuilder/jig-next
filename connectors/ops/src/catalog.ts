@@ -54,7 +54,7 @@ export interface Service {
 export interface Catalog {
     /** By service name. A Map, so that a name such as `constructor` is only ever a name. */
     services: ReadonlyMap<string, Service>;
-    /** How CI watches poll and when they give up, with the defaults filled in. */
+    /** How CI watches poll, and when every watch gives up, with the defaults filled in. */
     watch: WatchSettings;
     /** When "the artifact is ready", for every watch that passes. */
     artifacts: readonly ArtifactRule[];
@@ -224,7 +224,11 @@ const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 /** Names that hold a credential, or that change what a program loads or where it looks: never passed on. */
 const NOT_PASSED =
     /TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|COOKIE|SESSION|PRIVATE|APIKEY|_KEY$|_KEY_|^KEY$|_PASS$|^(PATH|HOME|KUBECONFIG|LD_.*|DYLD_.*|NODE_OPTIONS|BASH_ENV|ENV|SHELL|SSL_CERT_.*|HTTPS?_PROXY|NO_PROXY|ALL_PROXY)$/i;
-const MAX_PASS_ENV = 20;
+export const MAX_PASS_ENV = 20;
+
+/** Whether a name may be in `passEnv`: a watch that was saved with the values is held to the same. */
+export const isPassedName = (name: unknown): name is string =>
+    typeof name === "string" && VARIABLE.test(name) && !NOT_PASSED.test(name);
 
 /** `passEnv`: names only, each read from this process when kubectl or helm starts. A credential's name is refused. */
 function checkPassEnv(raw: unknown, errors: string[]): string[] {

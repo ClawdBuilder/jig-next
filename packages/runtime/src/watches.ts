@@ -92,7 +92,7 @@ function minutes(value: unknown, name: string): number | undefined {
 }
 
 /** Who a watch belongs to: what this runtime knows of itself, never what the plugin says. */
-function labelsOf(state: RuntimeState): WatchLabels {
+export function labelsOf(state: RuntimeState): WatchLabels {
     const ticket = canonicalTicketKey(state.ticket) ?? ticketOf(state.env);
     const runId = runIdOf(state.env);
     return {

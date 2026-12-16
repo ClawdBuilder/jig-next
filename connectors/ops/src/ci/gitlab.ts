@@ -8,7 +8,7 @@
 import { outsideName } from "../framing.ts";
 import { digest, InputError, plural } from "../values.ts";
 import type { Outcome } from "../values.ts";
-import { WAIT_PARAMETERS } from "./adapter.ts";
+import { WAIT_PARAMETERS, WATCH_PARAMETERS } from "./adapter.ts";
 import type { ActionTable, CiAdapter, CiContext, CiSystemInfo, Params, Plan, StatusOutcome } from "./adapter.ts";
 import type { GitlabConfig } from "./config.ts";
 import { environmentOf, inEnvironment } from "./environment.ts";
@@ -25,6 +25,7 @@ import { variableLines } from "./variables.ts";
 
 export const TABLE: ActionTable = {
     status: { optional: ["branch", "sha", "run_id", "required_only", ...WAIT_PARAMETERS] },
+    watch: { optional: ["branch", "sha", "run_id", ...WATCH_PARAMETERS] },
     runs: { optional: ["branch", "sha", "state", "limit"] },
     run: { required: ["run_id"] },
     log: { optional: ["run_id", "branch", "sha", "job", "tail", "grep"] },
@@ -348,4 +349,10 @@ function gitlab(service: CiService, ctx: CiContext): CiAdapter {
     };
 }
 
-export const GITLAB: CiSystemInfo = { system: "gitlab", label: "GitLab CI", table: TABLE, create: gitlab };
+export const GITLAB: CiSystemInfo = {
+    system: "gitlab",
+    label: "GitLab CI",
+    table: TABLE,
+    until: ["finished", "check"],
+    create: gitlab,
+};

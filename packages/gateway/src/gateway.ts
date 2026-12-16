@@ -3,7 +3,7 @@
 import { describeProblem } from "@clawdbuilder/jig-policy";
 import type { ConnectorModule, SandboxProvider } from "@clawdbuilder/jig-protocol";
 import { createRuntime, errorMessage, oneLine } from "@clawdbuilder/jig-runtime";
-import type { Runtime } from "@clawdbuilder/jig-runtime";
+import type { Runtime, RuntimeOptions } from "@clawdbuilder/jig-runtime";
 import { fromJsonSchema } from "@modelcontextprotocol/server";
 import type { JsonSchemaType } from "@modelcontextprotocol/server";
 import { readFileSync } from "node:fs";
@@ -19,6 +19,7 @@ import { describeTool } from "./tool-list.ts";
 import type { ToolListEntry } from "./tool-list.ts";
 import { parseUpstreamsSection, UPSTREAMS_SECTION, validateUpstreamsSection } from "./upstream-config.ts";
 import { openUpstream } from "./upstream.ts";
+import { watchSource } from "./watch-actions.ts";
 import type { ConnectUpstream } from "./upstream.ts";
 import { createWorkbench } from "./workbench.ts";
 
@@ -32,6 +33,7 @@ const INSTRUCTIONS = [
     "has the Jig workbench open, there; production writes are always denied. A refusal says why: do not retry a call the",
     "person declined, and do not work around a refusal.",
     'The jig tool with action "status" shows recent refusals, configuration problems and what did not start.',
+    'A background watch (ci or runtime, action "watch") reports to nobody: look with the jig tool, action "watches".',
 ].join(" ");
 
 export interface GatewayOptions {
@@ -74,6 +76,9 @@ export interface GatewayOptions {
     workbenchApproval?: boolean;
     /** The OS sandbox around the agent's shell and sandboxed test runs, when there is one. */
     sandbox?: SandboxProvider;
+    /** Where watches are kept and polled, or what makes it for this gateway's folders: the Jig daemon's client, handed in by the
+     *  program that ships the gateway. Without it no tool can start a watch, and the `jig` tool has no action on them. */
+    watches?: RuntimeOptions["watches"];
     /** Stops resources the caller owns (such as a sandbox proxy) when the gateway stops. */
     onStop?: () => Promise<void>;
     /** Extra status notes to record at start (such as why a sandbox or connector is inactive). */
@@ -167,8 +172,8 @@ function settingsLines({ runtime, sections }: Assembly): string[] {
 }
 
 function runtimeFor(options: GatewayOptions, now: () => Date): Runtime {
-    const { cwd, configDir, fallbackConfigDirs, stateDir, env, home, agentName, sessionId, sandbox } = options;
-    const given = { configDir, fallbackConfigDirs, stateDir, env, home, agentName, sessionId, sandbox };
+    const { cwd, configDir, fallbackConfigDirs, stateDir, env, home, agentName, sessionId, sandbox, watches } = options;
+    const given = { configDir, fallbackConfigDirs, stateDir, env, home, agentName, sessionId, sandbox, watches };
     const set = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined));
     return createRuntime({ ...set, cwd, now });
 }
@@ -224,6 +229,7 @@ export async function createGateway(options: GatewayOptions): Promise<Gateway> {
         notes: () => notes,
         tools: () => [...assembly.entries.keys()],
         outcomes: () => calls.outcomes,
+        watches: watchSource(runtime, now()),
     };
 
     let stopped: Promise<void> | undefined;

@@ -115,6 +115,7 @@ can change them.
 | `setup-list.json` | `jig setup` | `jig setup --remove` |
 | `mask/` | the runtime | the runtime (the per-machine mask key) |
 | `daemon/` | the daemon (`jig serve`): its lock, control socket, token, `state.json` and log | `jig ui`, `jig daemon`, `jig status`, `jig doctor` ([design](designs/daemon.md)) |
+| `watches/<id>/` | the daemon: each background watch, what its polls remember and its events (secret: the sandbox hides it from every agent's shell) | the gateway and Jig for Pi (the `jig` tool), `jig watches`, `jig status`, `jig doctor` ([design](designs/daemon.md#phase-3-watches)) |
 | `spill/`, `spills/` | the runtime, Jig for Pi's `bash`: the whole of a cut result | the agent, on demand; the daemon deletes them after `daemon.maintenance.spillDays` |
 
 ### Workflow holds
