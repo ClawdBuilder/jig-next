@@ -75,8 +75,12 @@ export interface SandboxRules {
     readonly allSecrets: readonly string[];
     /** All logical guarded paths inside writable roots (for `canWrite` and macOS Seatbelt). */
     readonly allGuarded: readonly string[];
-    /** Known `.git` dirs/files before the command (for nested-repo detection in audit). */
+    /** Known `.git` dirs/files and bare repositories before the command (for nested-repo detection in audit). */
     readonly knownGitEntries: readonly string[];
+    /** Known common git directories, used to validate legitimate worktree pointers. */
+    readonly knownCommonDirs: readonly string[];
+    /** Known worktree metadata gitdirs (`<commonDir>/worktrees/*`) before the command. */
+    readonly knownWorktreeGitDirs: readonly string[];
     /** Host paths under `/tmp` that must be re-bound read-only after `--bind <sessionTmp> /tmp`. */
     readonly rebindReadOnlyUnderTmp: readonly string[];
     /** Floor violations that prevented the session root from being safely sandboxed. */

@@ -1,8 +1,7 @@
 // Filesystem rules for the OS sandbox: default read-only root, validated writable roots, ancestor binds to stop
 // rename-the-parent bypasses, expanded secret hiding, worktree `.git` file protection, and `RUNS_LATER`-derived
 // absent-guarded paths. Never modifies `packages/policy/src/protected-defaults.ts`.
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync } from "node:fs";
-import type { Dirent } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import {
     collectSecretReferences,
@@ -16,58 +15,22 @@ import {
     secretEntry,
 } from "@clawdbuilder/jig-policy";
 import type { ProtectedPath } from "@clawdbuilder/jig-policy";
+import {
+    canonicalPath,
+    discoverGitRepos,
+    findGitDirs,
+    gitGuardedPaths,
+    isGitMetadataDir,
+    isInsideOrEqual,
+    worktreeGuardedPaths,
+} from "./git-discovery.ts";
+import type { GitDirs, GitDiscovery } from "./git-discovery.ts";
+import { SANDBOX_HIDDEN_HOME } from "./hidden-home.ts";
 import type { SandboxRules, SandboxRulesInput } from "./types.ts";
 
-/** Additional sensitive paths hidden inside the OS sandbox (outside `protected-defaults.ts`, which stays untouched).
- *  Prefer owning directories where possible so host atomic-rename refreshes cannot detach a file-level bind. */
-export const SANDBOX_HIDDEN_HOME: readonly string[] = Object.freeze([
-    // Keyrings & desktop/browser credential stores
-    ".local/share/keyrings",
-    ".mozilla",
-    ".config/google-chrome",
-    ".config/chromium",
-    ".config/BraveSoftware",
-    ".config/microsoft-edge",
-    "snap/firefox",
-    ".config/Code/User/globalStorage",
-    ".vscode-server/data/User/globalStorage",
-    // macOS browser/editor/cookie stores
-    "Library/Application Support/Google/Chrome",
-    "Library/Application Support/Firefox",
-    "Library/Application Support/Code",
-    "Library/Cookies",
-    // The person's keychain files (encrypted, but no command needs them: tools reach the keychain through securityd)
-    "Library/Keychains",
-    // Shell history (holds pasted tokens) & Atuin DB
-    ".bash_history",
-    ".zsh_history",
-    ".local/share/fish/fish_history",
-    ".local/share/atuin",
-    // Other coding agents' credentials
-    ".claude/.credentials.json",
-    ".codex/auth.json",
-    ".gemini/oauth_creds.json",
-    // Package, cloud, secret-manager & API CLI credentials
-    ".cargo/credentials.toml",
-    ".terraform.d/credentials.tfrc.json",
-    ".vault-token",
-    ".config/rclone",
-    ".s3cfg",
-    ".boto",
-    ".oci",
-    ".config/doctl",
-    ".config/op",
-    ".config/sops",
-    ".m2/settings.xml",
-    ".gradle/gradle.properties",
-    ".yarnrc.yml",
-    ".config/Postman",
-    ".wrangler",
-    ".netlify",
-    ".config/hub",
-    // Owning directory for `.docker/config.json` (avoids lazy detach on `docker login` atomic rename)
-    ".docker",
-]);
+export { canonicalPath, findExistingGitEntries, findGitDirs, isInsideOrEqual } from "./git-discovery.ts";
+export type { GitDirs } from "./git-discovery.ts";
+export { SANDBOX_HIDDEN_HOME } from "./hidden-home.ts";
 
 /** Detects WSL2 on Linux without running external programs. */
 export function detectWsl(platform: NodeJS.Platform = process.platform): boolean {
@@ -77,65 +40,6 @@ export function detectWsl(platform: NodeJS.Platform = process.platform): boolean
         return readFileSync("/proc/version", "utf8").toLowerCase().includes("microsoft");
     } catch {
         return false;
-    }
-}
-
-/** Resolves symlinks when the path exists, or resolves the deepest existing ancestor for an absent path. */
-export function canonicalPath(target: string): string {
-    const resolved = path.resolve(target);
-    try {
-        return realpathSync(resolved);
-    } catch {
-        const parent = path.dirname(resolved);
-        if (parent === resolved) return resolved;
-        return path.join(canonicalPath(parent), path.basename(resolved));
-    }
-}
-
-/** True when `child` equals `parent` or sits strictly inside `parent`. */
-export function isInsideOrEqual(child: string, parent: string): boolean {
-    const rel = path.relative(parent, child);
-    return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
-}
-
-export interface GitDirs {
-    readonly repoRoot: string;
-    readonly gitDir: string;
-    readonly commonDir: string;
-    readonly dotGitIsFile: boolean;
-}
-
-/** Finds `.git` at or above `folder` (stopping before `home` or `/`) without spawning `git`. */
-export function findGitDirs(folder: string, home: string): GitDirs | undefined {
-    let cur = canonicalPath(folder);
-    const realHome = home === "" ? "" : canonicalPath(home);
-    while (true) {
-        if (cur === "/" || (realHome !== "" && cur === realHome)) return undefined;
-        const dotGit = path.join(cur, ".git");
-        try {
-            const stat = lstatSync(dotGit);
-            if (stat.isDirectory()) {
-                return { repoRoot: cur, gitDir: dotGit, commonDir: dotGit, dotGitIsFile: false };
-            }
-            if (stat.isFile()) {
-                const raw = readFileSync(dotGit, "utf8");
-                const match = /^gitdir:\s*(.+)$/m.exec(raw);
-                if (match?.[1] === undefined) return undefined;
-                const gitDir = canonicalPath(path.resolve(cur, match[1].trim()));
-                const commonFile = path.join(gitDir, "commondir");
-                let commonDir = gitDir;
-                if (existsSync(commonFile)) {
-                    const relCommon = readFileSync(commonFile, "utf8").trim();
-                    if (relCommon !== "") commonDir = canonicalPath(path.resolve(gitDir, relCommon));
-                }
-                return { repoRoot: cur, gitDir, commonDir, dotGitIsFile: true };
-            }
-        } catch {
-            // No `.git` here; walk up.
-        }
-        const up = path.dirname(cur);
-        if (up === cur) return undefined;
-        cur = up;
     }
 }
 
@@ -152,31 +56,6 @@ export function wslDriveUserDirs(): string[] {
     } catch {
         return [];
     }
-}
-
-/** Scans a writable root (up to depth 2) for existing `.git` dirs/files to establish the pre-command baseline. */
-export function findExistingGitEntries(roots: readonly string[]): string[] {
-    const found = new Set<string>();
-    const walk = (folder: string, depth: number): void => {
-        let entries: Dirent[];
-        try {
-            entries = readdirSync(folder, { withFileTypes: true });
-        } catch {
-            return;
-        }
-        for (const entry of entries) {
-            const full = path.join(folder, entry.name);
-            if (entry.name === ".git") {
-                found.add(full);
-                continue;
-            }
-            if (depth < 2 && entry.isDirectory() && !entry.name.startsWith(".") && entry.name !== "node_modules") {
-                walk(full, depth + 1);
-            }
-        }
-    };
-    for (const root of roots) walk(root, 0);
-    return [...found].sort();
 }
 
 /** Extra `ProtectedPath` entries added by `packages/sandbox` (never mutating `protected-defaults.ts`). */
@@ -242,43 +121,32 @@ function rootFloorProblem(
     return undefined;
 }
 
-/** Guarded paths for a single git directory (works for both standard `.git` and worktree gitdir/commondir). */
-function gitGuardedPaths(git: GitDirs): string[] {
-    const paths = [
-        path.join(git.gitDir, "hooks"),
-        path.join(git.gitDir, "config"),
-        path.join(git.gitDir, "config.worktree"),
-        path.join(git.gitDir, "info", "attributes"),
-        path.join(git.commonDir, "hooks"),
-        path.join(git.commonDir, "config"),
-        path.join(git.commonDir, "info", "attributes"),
-    ];
-    if (git.dotGitIsFile) {
-        paths.push(
-            path.join(git.repoRoot, ".git"),
-            path.join(git.gitDir, "commondir"),
-            path.join(git.gitDir, "gitdir"),
-        );
-    }
-    // Also guard submodule gitdirs under `<commonDir>/modules/*/{config,hooks}` if present.
-    const modulesDir = path.join(git.commonDir, "modules");
-    try {
-        for (const entry of readdirSync(modulesDir, { withFileTypes: true })) {
-            if (!entry.isDirectory()) continue;
-            const mod = path.join(modulesDir, entry.name);
-            paths.push(path.join(mod, "hooks"), path.join(mod, "config"));
+/** Adds external gitDir/commonDir writable roots for one explicit root (worktree commit support). */
+function addGitWorktreeRoots(
+    root: string,
+    home: string,
+    realHome: string,
+    allSecrets: readonly string[],
+    forbiddenContainers: readonly string[],
+    platform: NodeJS.Platform,
+    rawWritable: string[],
+): void {
+    const git = findGitDirs(root, home);
+    if (git === undefined) return;
+    for (const dir of [git.gitDir, git.commonDir]) {
+        if (isInsideOrEqual(dir, root)) continue;
+        if (rootFloorProblem(dir, realHome, allSecrets, forbiddenContainers, platform) === undefined) {
+            rawWritable.push(dir);
         }
-    } catch {
-        // No submodules.
     }
-    return paths;
 }
 
 /** Collects all guarded paths that fall inside any writable root, derived from `RUNS_LATER` + policy + git. */
 function collectGuardedInsideRoots(
     writableRoots: readonly string[],
     protectedList: readonly ProtectedPath[],
-    gitDirsList: readonly GitDirs[],
+    discovery: GitDiscovery,
+    sessionGit: GitDirs | undefined,
     home: string,
     platform: NodeJS.Platform,
 ): string[] {
@@ -291,12 +159,18 @@ function collectGuardedInsideRoots(
         if (entry.kind === "guarded") add(entry.path);
     }
     for (const root of writableRoots) {
+        // Never expand project/repository RUNS_LATER paths inside a `.git`/worktree metadata directory.
+        if (isGitMetadataDir(root)) continue;
         const folders = [root, ...projectFoldersBelowHome(root, home, platform)];
         for (const item of runsLaterPaths("project", { home, folders, platform })) add(item.path);
         for (const item of runsLaterPaths("repository", { home, folders: [root], platform })) add(item.path);
     }
-    for (const git of gitDirsList) {
-        for (const p of gitGuardedPaths(git)) add(p);
+    for (const git of discovery.gitDirs) {
+        const isSessionWorktree = sessionGit?.dotGitIsFile === true && git.gitDir === sessionGit.gitDir;
+        for (const p of gitGuardedPaths(git, isSessionWorktree)) add(p);
+    }
+    for (const worktreeDir of discovery.knownWorktreeGitDirs) {
+        for (const p of worktreeGuardedPaths(worktreeDir)) add(p);
     }
     return [...candidates].sort();
 }
@@ -363,58 +237,28 @@ function collectSecrets(allProtected: readonly ProtectedPath[]): {
     };
 }
 
-function addGitWorktreeRoots(
-    root: string,
-    home: string,
-    realHome: string,
-    allSecrets: readonly string[],
-    forbiddenContainers: readonly string[],
-    platform: NodeJS.Platform,
-    rawWritable: string[],
-    gitDirsList: GitDirs[],
-): void {
-    const git = findGitDirs(root, home);
-    if (git === undefined) return;
-    gitDirsList.push(git);
-    for (const dir of [git.gitDir, git.commonDir]) {
-        if (isInsideOrEqual(dir, root)) continue;
-        if (rootFloorProblem(dir, realHome, allSecrets, forbiddenContainers, platform) === undefined) {
-            rawWritable.push(dir);
-        }
-    }
-}
-
 function collectWritableRoots(
     input: SandboxRulesInput,
     realHome: string,
     allSecrets: readonly string[],
     forbiddenContainers: readonly string[],
     platform: NodeJS.Platform,
-): { writableRoots: string[]; gitDirsList: GitDirs[]; rootProblems: string[]; warnings: string[] } {
+): { writableRoots: string[]; rootProblems: string[]; warnings: string[] } {
     const rootProblems: string[] = [];
     const warnings: string[] = [];
     const rawWritable: string[] = [];
-    const gitDirsList: GitDirs[] = [];
-    if (input.roleReadOnly === true) {
-        return { writableRoots: [], gitDirsList, rootProblems, warnings };
-    }
+    if (input.roleReadOnly === true) return { writableRoots: [], rootProblems, warnings };
+
+    const addValidated = (candidate: string, real: string): void => {
+        rawWritable.push(real);
+        addGitWorktreeRoots(real, input.home, realHome, allSecrets, forbiddenContainers, platform, rawWritable);
+    };
 
     const sessionProblem = rootFloorProblem(input.sessionRoot, realHome, allSecrets, forbiddenContainers, platform);
     if (sessionProblem !== undefined) {
         rootProblems.push(`session folder cannot be sandboxed as writable: ${sessionProblem}`);
     } else {
-        const realSession = canonicalPath(input.sessionRoot);
-        rawWritable.push(realSession);
-        addGitWorktreeRoots(
-            realSession,
-            input.home,
-            realHome,
-            allSecrets,
-            forbiddenContainers,
-            platform,
-            rawWritable,
-            gitDirsList,
-        );
+        addValidated(input.sessionRoot, canonicalPath(input.sessionRoot));
     }
 
     for (const extra of input.extraWritableRoots ?? []) {
@@ -423,18 +267,7 @@ function collectWritableRoots(
             warnings.push(`ignored writableRoot ${extra}: ${problem}`);
             continue;
         }
-        const realExtra = canonicalPath(extra);
-        rawWritable.push(realExtra);
-        addGitWorktreeRoots(
-            realExtra,
-            input.home,
-            realHome,
-            allSecrets,
-            forbiddenContainers,
-            platform,
-            rawWritable,
-            gitDirsList,
-        );
+        addValidated(extra, canonicalPath(extra));
     }
 
     for (const allow of input.config.sandbox.allowWrite) {
@@ -445,10 +278,10 @@ function collectWritableRoots(
             warnings.push(`ignored sandbox.allowWrite "${allow}": ${problem}`);
             continue;
         }
-        if (existsSync(expanded)) rawWritable.push(canonicalPath(expanded));
+        if (existsSync(expanded)) addValidated(expanded, canonicalPath(expanded));
     }
 
-    return { writableRoots: dedupeRoots(rawWritable), gitDirsList, rootProblems, warnings };
+    return { writableRoots: dedupeRoots(rawWritable), rootProblems, warnings };
 }
 
 function partitionGuarded(allGuarded: readonly string[]): {
@@ -475,7 +308,6 @@ function partitionGuarded(allGuarded: readonly string[]): {
     };
 }
 
-/** Builds the complete, floor-checked filesystem rules for a sandboxed command. */
 /**
  * Makes the secret state folders that a long-lived process fills later (the daemon's control socket and token, watch
  * state), private, when they are not there yet. bwrap hides a secret folder only if it exists when the sandbox is built
@@ -499,6 +331,7 @@ export function makeEarlyStateFolders(stateDir: string): void {
     }
 }
 
+/** Builds the complete, floor-checked filesystem rules for a sandboxed command. */
 export function computeSandboxRules(input: SandboxRulesInput): SandboxRules {
     const platform = input.platform ?? process.platform;
     makeEarlyStateFolders(input.stateDir);
@@ -557,17 +390,25 @@ export function computeSandboxRules(input: SandboxRulesInput): SandboxRules {
         ...(input.forbiddenRootContains ?? []),
     ].filter((p) => p !== "");
 
-    const { writableRoots, gitDirsList, rootProblems, warnings } = collectWritableRoots(
+    const { writableRoots, rootProblems, warnings } = collectWritableRoots(
         input,
         realHome,
         allSecrets,
         forbiddenContainers,
         platform,
     );
-    const allGuarded = collectGuardedInsideRoots(writableRoots, allProtected, gitDirsList, input.home, platform);
+    const discovery = discoverGitRepos(writableRoots, input.home);
+    const sessionGit = findGitDirs(input.sessionRoot, input.home);
+    const allGuarded = collectGuardedInsideRoots(
+        writableRoots,
+        allProtected,
+        discovery,
+        sessionGit,
+        input.home,
+        platform,
+    );
     const { existingGuarded, absentGuarded, symlinkGuarded } = partitionGuarded(allGuarded);
     const ancestorBinds = ancestorBindsFor(writableRoots, existingGuarded);
-    const knownGitEntries = findExistingGitEntries(writableRoots);
 
     const rebindCandidates = [
         realHome,
@@ -596,7 +437,9 @@ export function computeSandboxRules(input: SandboxRulesInput): SandboxRules {
         secretFiles,
         allSecrets,
         allGuarded,
-        knownGitEntries,
+        knownGitEntries: discovery.knownGitEntries,
+        knownCommonDirs: discovery.knownCommonDirs,
+        knownWorktreeGitDirs: discovery.knownWorktreeGitDirs,
         rebindReadOnlyUnderTmp: dedupeRoots(rebindCandidates),
         rootProblems,
         warnings,

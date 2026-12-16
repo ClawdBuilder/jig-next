@@ -28,9 +28,18 @@ export const HOST_SOCKET_VARS: readonly string[] = Object.freeze([
     "OPENCODE_PASSWORD",
     "ALL_PROXY",
     "all_proxy",
+    "DOCKER_HOST",
+    "CONTAINER_HOST",
 ]);
 
 const SOCKET_VAR_SET = new Set(HOST_SOCKET_VARS.map((n) => n.toUpperCase()));
+const SOCKET_VAR_PREFIXES: readonly string[] = Object.freeze(["TESTCONTAINERS_"]);
+
+/** Host socket or container runtime variable names, including `TESTCONTAINERS_*`, that a sandbox never keeps. */
+export function isHostSocketVar(name: string): boolean {
+    const upper = name.toUpperCase();
+    return SOCKET_VAR_SET.has(upper) || SOCKET_VAR_PREFIXES.some((prefix) => upper.startsWith(prefix));
+}
 
 /** Minimum length of a scrubbed value to register with the redactor (shorter strings cause false positives). */
 const MIN_REDACT_LENGTH = 8;
@@ -56,7 +65,7 @@ function shouldScrub(
 ): boolean {
     const upper = name.toUpperCase();
     // Host socket variables are never kept — they are a sandbox escape vector.
-    if (SOCKET_VAR_SET.has(upper)) return true;
+    if (isHostSocketVar(name)) return true;
     if (keep.has(name)) return false;
     if (isSecretEnvVar(name) || refVars.has(name) || extraRemove.has(upper)) return true;
     if (CREDENTIAL_NAME.test(name)) return true;
@@ -91,7 +100,7 @@ export function scrubSandboxEnv(baseEnv: NodeJS.ProcessEnv, options: ScrubEnvOpt
         if (value === undefined) continue;
         if (shouldScrub(name, value, keep, refVars, extraRemove)) {
             unsetSet.add(name);
-            if (!SOCKET_VAR_SET.has(name.toUpperCase()) && value.length >= MIN_REDACT_LENGTH) {
+            if (!isHostSocketVar(name) && value.length >= MIN_REDACT_LENGTH) {
                 redactedSet.add(value);
             }
             continue;

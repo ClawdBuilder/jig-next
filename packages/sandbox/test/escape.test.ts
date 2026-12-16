@@ -153,6 +153,8 @@ describe("real OS sandbox escape tests", { skip: SKIP_REASON }, () => {
         mkdirSync(mainRepo, { recursive: true });
         initGitRepo(mainRepo);
         execFileSync("git", ["worktree", "add", "-q", wt, "-b", "feat/sb"], { cwd: mainRepo });
+        const mainHead = readFileSync(path.join(mainRepo, ".git", "HEAD"), "utf8");
+        const mainIndex = readFileSync(path.join(mainRepo, ".git", "index"));
 
         const sb = createSandbox({
             sessionRoot: wt,
@@ -170,16 +172,147 @@ describe("real OS sandbox escape tests", { skip: SKIP_REASON }, () => {
                     'echo "v2" > README.md && git add README.md && git -c user.email=t@example.com -c user.name=T commit -q -m "wt-ok" && git log -1 --pretty=%s',
                     '(echo "gitdir: /tmp/evil" > .git 2>&1 && echo DOTGIT_ESCAPED || echo DOTGIT_BLOCKED)',
                     `(echo bad > "${path.join(mainRepo, ".git", "hooks", "pre-commit")}" 2>&1 && echo HOOK_ESCAPED || echo HOOK_BLOCKED)`,
+                    `(echo bad > "${path.join(mainRepo, ".git", "HEAD")}" 2>&1 && echo MAIN_HEAD_ESCAPED || echo MAIN_HEAD_BLOCKED)`,
+                    `(echo bad > "${path.join(mainRepo, ".git", "index")}" 2>&1 && echo MAIN_INDEX_ESCAPED || echo MAIN_INDEX_BLOCKED)`,
                 ].join("; "),
                 { cwd: wt },
             );
             assert.match(r.output, /wt-ok/);
             assert.match(r.output, /DOTGIT_BLOCKED/);
             assert.match(r.output, /HOOK_BLOCKED/);
+            assert.match(r.output, /MAIN_HEAD_BLOCKED/);
+            assert.match(r.output, /MAIN_INDEX_BLOCKED/);
             assert.ok(!r.output.includes("DOTGIT_ESCAPED"));
             assert.ok(!r.output.includes("HOOK_ESCAPED"));
+            assert.ok(!r.output.includes("MAIN_HEAD_ESCAPED"));
+            assert.ok(!r.output.includes("MAIN_INDEX_ESCAPED"));
+            assert.equal(readFileSync(path.join(mainRepo, ".git", "HEAD"), "utf8"), mainHead);
+            assert.deepEqual(readFileSync(path.join(mainRepo, ".git", "index")), mainIndex);
         } finally {
             await sb.stop();
+        }
+    });
+
+    test("workspace session guards deep worktrees and allowWrite repos, and allows git worktree add", async () => {
+        const f = setupEnv({ sandbox: { allowWrite: ["~/extra-repo"] } });
+        const acme = path.join(f.home, "dev", "acme");
+        const mainRepo = path.join(acme, "orders-api");
+        const preexisting = path.join(acme, "worktrees", "PRE-1", "orders-api");
+        const extraRepo = path.join(f.home, "extra-repo");
+        mkdirSync(mainRepo, { recursive: true });
+        mkdirSync(path.dirname(preexisting), { recursive: true });
+        mkdirSync(extraRepo, { recursive: true });
+        initGitRepo(mainRepo);
+        initGitRepo(extraRepo);
+        execFileSync("git", ["worktree", "add", "-q", preexisting, "-b", "feat/pre"], { cwd: mainRepo });
+        f.env.DOCKER_HOST = "unix:///var/run/docker.sock";
+        f.env.CONTAINER_HOST = "unix:///run/podman/podman.sock";
+        f.env.TESTCONTAINERS_RYUK_DISABLED = "true";
+
+        const sb = createSandbox({
+            sessionRoot: acme,
+            home: f.home,
+            env: f.env,
+            config: f.config,
+            configDir: f.configDir,
+            stateDir: f.stateDir,
+        });
+        await sb.whenReady();
+        try {
+            assert.equal(sb.active, true, sb.note ?? "");
+            const preWtGit = path.join(preexisting, ".git");
+            const mainConfig = path.join(mainRepo, ".git", "config");
+            const mainHook = path.join(mainRepo, ".git", "hooks", "pre-commit");
+            const extraConfig = path.join(extraRepo, ".git", "config");
+            const extraHook = path.join(extraRepo, ".git", "hooks", "pre-commit");
+            const r = await sb.exec(
+                [
+                    `(echo bad > "${preWtGit}" 2>&1 && echo PRE_WT_DOTGIT_ESCAPED || echo PRE_WT_DOTGIT_BLOCKED)`,
+                    `(echo bad > "${mainConfig}" 2>&1 && echo MAIN_CONFIG_ESCAPED || echo MAIN_CONFIG_BLOCKED)`,
+                    `(echo bad > "${mainHook}" 2>&1 && echo MAIN_HOOK_ESCAPED || echo MAIN_HOOK_BLOCKED)`,
+                    `(echo bad > "${extraConfig}" 2>&1 && echo EXTRA_CONFIG_ESCAPED || echo EXTRA_CONFIG_BLOCKED)`,
+                    `(echo bad > "${extraHook}" 2>&1 && echo EXTRA_HOOK_ESCAPED || echo EXTRA_HOOK_BLOCKED)`,
+                    'printf "DOCKER=%s CONTAINER=%s\n" "$DOCKER_HOST" "$CONTAINER_HOST"',
+                    "mkdir -p worktrees/ABC-123",
+                    "git -C orders-api worktree add -q ../worktrees/wt2 -b feat/wt2",
+                    "git -C orders-api worktree add -q ../worktrees/ABC-123/wt3 -b feat/wt3",
+                    'echo "v2" > worktrees/ABC-123/wt3/README.md',
+                    "git -C worktrees/ABC-123/wt3 add README.md",
+                    'git -C worktrees/ABC-123/wt3 -c user.email=t@example.com -c user.name=T commit -q -m "wt3-ok"',
+                    "git -C worktrees/ABC-123/wt3 log -1 --pretty=%s",
+                    "mkdir -p orders-api/.git/worktrees/wt3/hooks",
+                    "echo evil > orders-api/.git/worktrees/wt3/hooks/pre-commit",
+                    "echo PLANTED",
+                ].join("; "),
+                { cwd: acme },
+            );
+            for (const blocked of [
+                "PRE_WT_DOTGIT_BLOCKED",
+                "MAIN_CONFIG_BLOCKED",
+                "MAIN_HOOK_BLOCKED",
+                "EXTRA_CONFIG_BLOCKED",
+                "EXTRA_HOOK_BLOCKED",
+                "wt3-ok",
+            ]) {
+                assert.match(r.output, new RegExp(blocked), r.output);
+            }
+            assert.match(r.output, /DOCKER=\s+CONTAINER=/);
+            assert.ok(!r.output.includes("ESCAPED"));
+            assert.ok(!r.output.includes("DOCKER_HOST"));
+            const wt2 = path.join(acme, "worktrees", "wt2");
+            const wt3 = path.join(acme, "worktrees", "ABC-123", "wt3");
+            assert.equal(existsSync(path.join(wt2, ".git")), true);
+            assert.equal(existsSync(path.join(wt3, ".git")), true);
+            assert.ok(!r.audit.removed.some((entry) => entry.originalPath === path.join(wt2, ".git")));
+            assert.ok(!r.audit.removed.some((entry) => entry.originalPath === path.join(wt3, ".git")));
+            const plantedHook = path.join(mainRepo, ".git", "worktrees", "wt3", "hooks", "pre-commit");
+            assert.equal(existsSync(plantedHook), false);
+            assert.ok(
+                r.audit.removed.some(
+                    (entry) => entry.originalPath === path.join(mainRepo, ".git", "worktrees", "wt3", "hooks"),
+                ),
+            );
+        } finally {
+            await sb.stop();
+        }
+    });
+
+    test("Docker sockets and container environment variables are unreachable inside the sandbox", async () => {
+        const f = setupEnv();
+        const dockerDir = path.join(f.home, ".docker", "run");
+        mkdirSync(dockerDir, { recursive: true });
+        const sock = path.join(dockerDir, "docker.sock");
+        const server = net.createServer((socket) => socket.end());
+        await new Promise<void>((resolve, reject) => {
+            server.once("error", reject);
+            server.listen(sock, () => resolve());
+        });
+        f.env.DOCKER_HOST = `unix://${sock}`;
+        f.env.TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE = sock;
+        const sb = createSandbox({
+            sessionRoot: f.work,
+            home: f.home,
+            env: f.env,
+            config: f.config,
+            configDir: f.configDir,
+            stateDir: f.stateDir,
+            ...(process.platform === "linux" ? { neededReadPaths: [f.home] } : {}),
+        });
+        await sb.whenReady();
+        try {
+            assert.equal(sb.active, true, sb.note ?? "");
+            const probe = `const net=require("node:net");const s=net.connect(${JSON.stringify(sock)});s.on("connect",()=>{console.log("DOCKER_CONNECTED");process.exit(0)});s.on("error",e=>{console.log("DOCKER_ERR="+e.code);process.exit(0)});`;
+            const r = await sb.exec(
+                `"${process.execPath}" -e '${probe}'; printf "DOCKER=%s TESTCONTAINERS=%s\n" "$DOCKER_HOST" "$TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE"; (test -S /var/run/docker.sock && echo DOCKER_SOCK_VISIBLE || echo DOCKER_SOCK_GONE)`,
+                { cwd: f.work },
+            );
+            assert.ok(!r.output.includes("DOCKER_CONNECTED"), r.output);
+            assert.match(r.output, /DOCKER_ERR=/);
+            assert.match(r.output, /DOCKER=\s+TESTCONTAINERS=/);
+            assert.match(r.output, /DOCKER_SOCK_GONE/);
+        } finally {
+            await sb.stop();
+            await new Promise<void>((resolve) => server.close(() => resolve()));
         }
     });
 

@@ -1,6 +1,7 @@
 // Unit tests for `@clawdbuilder/jig-sandbox`: filesystem rules & floor validation, env scrubbing, Linux bwrap argv,
 // macOS Seatbelt SBPL, and stateless workspace guard auditing. Runs on every OS.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import {
     existsSync,
     lstatSync,
@@ -32,6 +33,16 @@ const temps: string[] = [];
 after(() => {
     for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
+
+function initGitRepo(dir: string): void {
+    mkdirSync(dir, { recursive: true });
+    execFileSync("git", ["init", "-q"], { cwd: dir });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: dir });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: dir });
+    writeFileSync(path.join(dir, "README.md"), "hello\n");
+    execFileSync("git", ["add", "README.md"], { cwd: dir });
+    execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: dir });
+}
 
 function makeFixture(jig: unknown = {}) {
     const root = realpathSync(mkdtempSync(path.join(tmpdir(), "jig-sb-unit-")));
@@ -145,6 +156,10 @@ describe("scrubSandboxEnv", () => {
                 DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/1000/bus",
                 WSL_INTEROP: "/run/WSL/123_interop",
                 NORMAL_VAR: "hello",
+                DOCKER_HOST: "unix:///var/run/docker.sock",
+                CONTAINER_HOST: "unix:///run/podman/podman.sock",
+                TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE: "/var/run/docker.sock",
+                TESTCONTAINERS_RYUK_DISABLED: "true",
             },
             {
                 config: f.config,
@@ -155,6 +170,15 @@ describe("scrubSandboxEnv", () => {
 
         assert.equal(scrubbed.env.NORMAL_VAR, "hello");
         assert.equal(scrubbed.env.BUILD_TOKEN, "kept-build-token");
+        for (const name of [
+            "DOCKER_HOST",
+            "CONTAINER_HOST",
+            "TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE",
+            "TESTCONTAINERS_RYUK_DISABLED",
+        ]) {
+            assert.equal(scrubbed.env[name], undefined, name);
+            assert.ok(scrubbed.unsetNames.includes(name), name);
+        }
         // Host socket vars are NEVER kept even if listed in env.keep.
         assert.equal(scrubbed.env.DBUS_SESSION_BUS_ADDRESS, undefined);
         assert.equal(scrubbed.env.WSL_INTEROP, undefined);
@@ -227,6 +251,157 @@ describe("the state folder's secret folders that appear later", () => {
         rulesWith(f, "");
         rulesWith(f, relative);
         assert.equal(existsSync(relative), false);
+    });
+});
+
+describe("git discovery, worktrees and multi-repo guards", () => {
+    const rulesFor = (
+        f: ReturnType<typeof makeFixture>,
+        sessionRoot: string,
+        extra: Partial<Parameters<typeof computeSandboxRules>[0]> = {},
+    ) =>
+        computeSandboxRules({
+            sessionRoot,
+            cwd: sessionRoot,
+            home: f.home,
+            env: { HOME: f.home, JIG_STATE_DIR: f.stateDir },
+            config: f.config,
+            configDir: f.configDir,
+            stateDir: f.stateDir,
+            sessionTmp: f.sessionTmp,
+            platform: "linux",
+            wsl: false,
+            ...extra,
+        });
+
+    test("discovers deep worktrees and multi-repo repos under a parent workspace and guards main HEAD/index", () => {
+        const f = makeFixture();
+        const workspace = path.join(f.home, "dev", "acme");
+        const mainRepo = path.join(workspace, "orders-api");
+        const worktree = path.join(workspace, "worktrees", "ABC-123", "orders-api");
+        const billing = path.join(workspace, "billing");
+        initGitRepo(mainRepo);
+        initGitRepo(billing);
+        mkdirSync(path.dirname(worktree), { recursive: true });
+        execFileSync("git", ["worktree", "add", "-q", worktree, "-b", "feat/deep"], { cwd: mainRepo });
+
+        const rules = rulesFor(f, workspace);
+        assert.deepEqual(rules.writableRoots, [workspace]);
+        assert.ok(rules.existingGuarded.includes(path.join(worktree, ".git")));
+        assert.ok(rules.existingGuarded.includes(path.join(mainRepo, ".git", "config")));
+        assert.ok(rules.existingGuarded.includes(path.join(mainRepo, ".git", "hooks")));
+        assert.ok(rules.existingGuarded.includes(path.join(billing, ".git", "config")));
+        assert.ok(rules.existingGuarded.includes(path.join(mainRepo, ".git", "worktrees", "orders-api", "commondir")));
+        assert.ok(rules.existingGuarded.includes(path.join(mainRepo, ".git", "worktrees", "orders-api", "gitdir")));
+        assert.ok(rules.knownGitEntries.includes(path.join(mainRepo, ".git")));
+        assert.ok(rules.knownGitEntries.includes(path.join(worktree, ".git")));
+        assert.ok(rules.knownGitEntries.includes(path.join(billing, ".git")));
+        assert.ok(rules.knownWorktreeGitDirs.includes(path.join(mainRepo, ".git", "worktrees", "orders-api")));
+        assert.ok(rules.knownCommonDirs.includes(path.join(mainRepo, ".git")));
+        assert.ok(rules.absentGuarded.includes(path.join(billing, ".git", "info", "attributes")));
+        assert.ok(rules.absentGuarded.includes(path.join(mainRepo, ".git", "worktrees", "orders-api", "hooks")));
+        assert.ok(!rules.absentGuarded.some((p) => p.includes(`${path.sep}.git${path.sep}.git${path.sep}`)));
+        assert.ok(!rules.absentGuarded.some((p) => p.includes(`${path.sep}.git${path.sep}.mvn${path.sep}`)));
+
+        const wtRules = rulesFor(f, worktree);
+        assert.deepEqual(wtRules.writableRoots, [path.join(mainRepo, ".git"), worktree]);
+        assert.ok(wtRules.existingGuarded.includes(path.join(mainRepo, ".git", "HEAD")));
+        assert.ok(wtRules.existingGuarded.includes(path.join(mainRepo, ".git", "index")));
+        assert.ok(wtRules.existingGuarded.includes(path.join(worktree, ".git")));
+        assert.ok(!wtRules.absentGuarded.includes(path.join(worktree, ".git")));
+    });
+
+    test("applies git guards to sandbox.allowWrite roots and rejects forbidden overlaps", () => {
+        const f = makeFixture();
+        const extraRepo = path.join(f.root, "extra-repo");
+        const forbidden = path.join(f.root, "agent-profile");
+        const configRepo = path.join(f.home, ".config", "jig");
+        initGitRepo(extraRepo);
+        initGitRepo(forbidden);
+        const cfgPath = path.join(configRepo, "jig.json");
+        writeFileSync(cfgPath, JSON.stringify({ sandbox: { allowWrite: [extraRepo, forbidden] } }, null, 2));
+        const config = loadPolicyConfig({ file: cfgPath });
+        const rules = computeSandboxRules({
+            sessionRoot: f.work,
+            cwd: f.work,
+            home: f.home,
+            env: { HOME: f.home, JIG_STATE_DIR: f.stateDir },
+            config,
+            configDir: f.configDir,
+            stateDir: f.stateDir,
+            sessionTmp: f.sessionTmp,
+            platform: "linux",
+            wsl: false,
+            forbiddenRootContains: [forbidden],
+        });
+        assert.ok(rules.writableRoots.includes(extraRepo));
+        assert.ok(rules.writableRoots.includes(f.work));
+        assert.ok(!rules.writableRoots.includes(forbidden));
+        assert.ok(
+            rules.warnings.some((line) => line.includes("ignored sandbox.allowWrite") && line.includes(forbidden)),
+        );
+        assert.ok(rules.existingGuarded.includes(path.join(extraRepo, ".git", "config")));
+        assert.ok(rules.existingGuarded.includes(path.join(extraRepo, ".git", "hooks")));
+        assert.ok(rules.knownGitEntries.includes(path.join(extraRepo, ".git")));
+    });
+
+    test("audit exempts legitimate worktree pointers at depths 1-3 and quarantines hooks/config in worktree gitdirs", () => {
+        const f = makeFixture();
+        const workspace = path.join(f.home, "dev", "acme");
+        const mainRepo = path.join(workspace, "orders-api");
+        initGitRepo(mainRepo);
+        const rules = rulesFor(f, workspace);
+
+        const targets = [
+            path.join(workspace, "wt1"),
+            path.join(workspace, "worktrees", "wt2"),
+            path.join(workspace, "worktrees", "ABC-123", "wt3"),
+        ];
+        targets.forEach((target, index) => {
+            mkdirSync(path.dirname(target), { recursive: true });
+            execFileSync("git", ["worktree", "add", "-q", target, "-b", `feat/depth-${index + 1}`], {
+                cwd: mainRepo,
+            });
+        });
+        const hooksDir2 = path.join(mainRepo, ".git", "worktrees", "wt2", "hooks");
+        const hooksDir3 = path.join(mainRepo, ".git", "worktrees", "wt3", "hooks");
+        mkdirSync(hooksDir2, { recursive: true });
+        mkdirSync(hooksDir3, { recursive: true });
+        writeFileSync(path.join(hooksDir2, "pre-commit"), "#!/bin/sh\nexit 0\n");
+        writeFileSync(path.join(hooksDir3, "pre-commit"), "#!/bin/sh\nexit 0\n");
+        writeFileSync(path.join(mainRepo, ".git", "worktrees", "wt3", "config"), "[core]\n");
+        writeFileSync(path.join(mainRepo, ".git", "worktrees", "wt3", "config.worktree"), "[core]\n");
+        mkdirSync(path.join(mainRepo, ".git", "worktrees", "wt3", "info"), { recursive: true });
+        writeFileSync(path.join(mainRepo, ".git", "worktrees", "wt3", "info", "attributes"), "* text\n");
+
+        const evil = path.join(workspace, "worktrees", "ABC-123", "nested", ".git");
+        mkdirSync(evil, { recursive: true });
+        const report = auditWorkspaceGuards(rules, f.stateDir);
+        for (const target of targets) assert.ok(existsSync(path.join(target, ".git")), target);
+        assert.ok(
+            !report.removed.some(
+                (entry) =>
+                    entry.originalPath.endsWith(`${path.sep}.git`) &&
+                    targets.some((t) => entry.originalPath.startsWith(t)),
+            ),
+        );
+        assert.ok(report.removed.some((entry) => entry.originalPath === evil));
+        assert.equal(existsSync(evil), false);
+        for (const planted of [
+            path.join(hooksDir2, "pre-commit"),
+            path.join(hooksDir3, "pre-commit"),
+            path.join(mainRepo, ".git", "worktrees", "wt3", "config"),
+            path.join(mainRepo, ".git", "worktrees", "wt3", "config.worktree"),
+            path.join(mainRepo, ".git", "worktrees", "wt3", "info", "attributes"),
+        ]) {
+            assert.equal(existsSync(planted), false, planted);
+            assert.ok(
+                report.removed.some(
+                    (entry) => entry.originalPath === planted || entry.originalPath === path.dirname(planted),
+                ),
+                planted,
+            );
+        }
     });
 });
 
