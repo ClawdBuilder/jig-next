@@ -12,7 +12,8 @@ them polled by a program of their own, and tidies the state folder. It is privat
 
 ## Interface
 
-Six entry points, so that what a light command loads stays light:
+Seven entry points so far (Phase 4A adds `./service` for the manager, so eight), so that what a light command loads stays
+light:
 
 - **`./files`** (`src/files.ts`, with `src/config.ts`): the daemon's files without a socket, for `jig status`,
   `jig doctor` and the first look of `jig ui`. `daemonPaths(stateDir)`, `readDaemonState`, `readDaemonLock`,
@@ -29,6 +30,11 @@ Six entry points, so that what a light command loads stays light:
   `readWatchRecords(stateDir)` (`watchOrder`: those that have not ended first, then the newest), `readWatchEvents(stateDir, id)`,
   `watchInfo(record)` (what may be told: the record without the kind's spec), `parseWatchRecord`, `WATCHES_DIR`. This is the
   only way to read watches: the socket has no method for it.
+- **`./service-files`** (`src/service-files.ts`): the service files without a socket or child process, for
+  `jig daemon install`, `jig status` and `jig doctor`. `serviceLayout`, `renderSystemdUnit`, `renderLaunchdPlist`,
+  `parseServiceMetadata`, `inspectServiceFile`, `serviceEnvironment`, `filterServicePath`, `systemdExecArgument`,
+  `systemdEnvironmentEntry`, `systemdWorkingDirectory`, `xmlEscape`, `existingDropInDirs` and `existingDropInFiles`.
+  `node:fs` and `node:path` only.
 - **`./watch-client`** (`src/watch-client.ts`): `daemonWatchBackend({ stateDir, configDir, timeoutMs? })`, the protocol's
   `WatchBackend` over this daemon, which the agents' entry files hand to their gateway or runtime. `list` and `get` read the
   files; `start`, `stop` and `resume` go over the socket, to a daemon that has the methods, speaks the same `WATCH_PROTOCOL`

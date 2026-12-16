@@ -159,6 +159,8 @@ It is controlled over a socket in <state>/daemon that only you can open, and nev
                an error, never a reason to pick another
   --json       { schema, pid, origin, port, stateDir } once it has started
   --daemon-child  How \`jig daemon start\` runs it: says it is ready over IPC, and ignores SIGHUP
+  --service    How a service manager runs it: scrubbed environment, <state>/daemon as its folder, ignores SIGHUP, and
+               exits 78 on Linux (0 on macOS) for a permanent refusal, else 1
 
   "daemon": { "port": 4800, "maintenance": { "spillDays": 14, "recordDays": 180 },
               "runs": { "maxConcurrent": 1, "streamCapMiB": 512, "streamDays": 14 },

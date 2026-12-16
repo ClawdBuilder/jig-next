@@ -183,6 +183,47 @@ describe("jig serve stops cleanly", () => {
         assert.equal(result.code, 1);
         assert.match(result.stderr, /daemon\.port must be a whole number/);
         assert.equal(existsSync(daemonPaths(m.stateDir).dir), false);
+        const service = await m.run(["serve", "--service"]);
+        assert.equal(service.code, process.platform === "darwin" ? 0 : 78);
+        assert.match(service.stderr, /daemon\.port must be a whole number/);
+    });
+
+    test("--service ignores SIGHUP, writes nothing to stdout and stops on SIGTERM", async () => {
+        const m = machine();
+        const env = { ...m.env, NODE_OPTIONS: "--max-old-space-size=300", BROWSER: "/bin/false", GITHUB_TOKEN: "x" };
+        const child = spawn(process.execPath, [MAIN, "serve", "--service"], {
+            cwd: m.cwd,
+            env,
+            stdio: ["ignore", "pipe", "pipe"],
+        });
+        children.push(child);
+        let out = "";
+        child.stdout?.on("data", (chunk) => {
+            out += String(chunk);
+        });
+        const stateFile = daemonPaths(m.stateDir).state;
+        const end = Date.now() + 15_000;
+        let state: any;
+        while (Date.now() < end) {
+            if (child.exitCode !== null || child.signalCode !== null)
+                assert.fail(`serve --service exited early: ${out}`);
+            if (existsSync(stateFile)) {
+                try {
+                    state = JSON.parse(readFileSync(stateFile, "utf8"));
+                    break;
+                } catch {}
+            }
+            await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        assert.equal(state?.pid, child.pid);
+        assert.equal(out, "", "a service manager's log gets no banner");
+        child.kill("SIGHUP");
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        assert.equal(child.exitCode, null, "SIGHUP did not stop it");
+        child.kill("SIGTERM");
+        assert.deepEqual(await within(exited(child), 10_000, "serve --service to stop"), { code: 0, signal: null });
+        assert.deepEqual(daemonFiles(m).filter(existsSync), []);
+        assert.equal(out, "", "a clean stop logs nothing to stdout");
     });
 });
 

@@ -137,7 +137,10 @@ async function heldError(stateDir: string, holder: DaemonLock | undefined): Prom
 }
 
 /** The process of an open standalone workbench, which a daemon must not take the approval questions from. */
-function openWorkbench(stateDir: string, alive: (pid: number) => boolean): { pid: number; origin: string } | undefined {
+export function openWorkbench(
+    stateDir: string,
+    alive: (pid: number) => boolean = pidAlive,
+): { pid: number; origin: string } | undefined {
     const file = path.join(stateDir, WORKBENCH_APPROVALS.dir, WORKBENCH_APPROVALS.presenceFile);
     const text = readPrivateText(file, 4096);
     if (text === undefined) return undefined;
