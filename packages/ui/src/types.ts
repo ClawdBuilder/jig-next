@@ -10,6 +10,7 @@ import type {
     WorkbenchQuestion,
 } from "@clawdbuilder/jig-protocol";
 import type { UiRunsController } from "./runs-types.ts";
+import type { UiAgentProfileInfo, UiSetupController } from "./setup-types.ts";
 
 export type {
     UiRun,
@@ -23,6 +24,17 @@ export type {
     UiRunsController,
     UiRunState,
 } from "./runs-types.ts";
+export type {
+    UiAgentProfileInfo,
+    UiSetupChange,
+    UiSetupController,
+    UiSetupJigChange,
+    UiSetupNextSteps,
+    UiSetupPreview,
+    UiSetupProfile,
+    UiSetupRequest,
+    UiSetupResult,
+} from "./setup-types.ts";
 
 /** The parts of the page that a change can touch, each with its own fingerprint. */
 export type UiSection = "tickets" | "trace" | "status" | "runs" | "approvals";
@@ -207,6 +219,10 @@ export interface UiAgent {
     configDir?: string;
     detail?: string;
     problem?: string;
+    /** True when this state folder records a setup for this agent (so the page offers Update setup and Remove setup). */
+    setUp?: boolean;
+    /** The separate and usual profile folders, what jig.json remembers, and any company lock. */
+    profile?: UiAgentProfileInfo;
 }
 
 export type UiDoctorLine = DoctorLine & { agent?: string };
@@ -431,6 +447,11 @@ export interface UiSource {
      * routes answer 404 and the page shows no Runs view.
      */
     runs?: UiRunsController;
+    /**
+     * Setting up or removing one detected agent from the Plugins page. Left out, the `/api/agents` routes answer 404 and
+     * the page shows the command to copy instead.
+     */
+    agentSetup?: UiSetupController;
 }
 
 /** The connectors the page has forms for. `git` is the git section: its rules, protected branches and accounts. */

@@ -25,6 +25,7 @@ import {
 import type { Fail, Listed, PassSettings, PathLists, SecretSettings } from "./config-parse.ts";
 import { buildEnvironments } from "./environments.ts";
 import type { Environments, PolicyProblem } from "./environments.ts";
+import { checkAgentsSection } from "./agents-config.ts";
 import { lockProblems, parseLocks } from "./locks.ts";
 import { mergeSandbox, parseSandbox } from "./sandbox-config.ts";
 import type { SandboxLayer, SandboxPolicyConfig } from "./sandbox-config.ts";
@@ -246,6 +247,7 @@ function parseLayer(source: Source, extended: boolean, problems: PolicyProblem[]
         locks: part("locks", (raw, report) => parseLocks(raw, report, POLICY_KEYS), []),
         ...(value.sandbox === undefined ? {} : { sandbox: parseSandbox(value.sandbox, fail) }),
     };
+    checkAgentsSection(layer.sections.agents, fail);
     if (extended && layer.secrets.disabledBackends !== undefined) {
         fail("secrets.disabledBackends", "only your own jig.json turns a backend off");
     }

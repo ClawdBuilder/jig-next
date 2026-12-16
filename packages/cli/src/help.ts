@@ -40,18 +40,20 @@ When a login service is installed (\`jig daemon install\`), doctor also checks i
 drop-ins, its enabled state and whether a daemon is running, from files only (no manager command is run).
 
 Exits 1 when any line is an error. Warnings do not fail it.`,
-    setup: `Usage: jig setup [agent] [--dry-run] [--yes] [--remove] [--allow-gateway-tools] [--allow-domain <host>]...
-                 [--config-dir <dir>] [--json]
+    setup: `Usage: jig setup [agent] [--profile <dir>] [--dry-run] [--yes] [--remove] [--allow-gateway-tools]
+                 [--allow-domain <host>]... [--config-dir <dir>] [--json]
 
 Shows what would change, asks, then applies it. The agent may be left out when one is detected; with --remove, when one
 is set up. With no terminal to ask at, nothing changes without --yes.
 
-  --dry-run               Show the changes and write nothing
+  --profile <dir>         Set this agent up in that profile folder: an absolute path or one starting with ~/. Default:
+                          agents.<agent>.configDir in jig.json, else the agent's usual folder
+  --dry-run               Show the changes and write nothing (JSON reports the target folder as profileDir)
   -y, --yes               Apply without asking
   --remove                Take out what setup applied; what you changed since stays
   --allow-gateway-tools   Also let the agent run Jig's gateway tools without its own question (Jig still asks)
   --allow-domain <host>   Also allow this outbound host in the sandbox (repeatable, e.g. github.com; Claude Code)
-  --json                  { schema, agent, action, dryRun, applied, changes }`,
+  --json                  { schema, agent, action, dryRun, applied, profileDir, changes, nextSteps? }`,
     status: `Usage: jig status [--config-dir <dir>] [--json]
 
 Shows the configuration file and what it extends, the state folder, the secret backends that are on, the detected

@@ -15,7 +15,12 @@ Jig's local browser workbench, started by `jig ui`. It shows, for whichever codi
   (the company's file, yours, or yours over the company's) and, for each secret reference, whether it is there. A
   reference is only looked at (`env:` in the server's environment, `pass:` and `file:` by whether the file exists,
   `cmd:` by whether it is declared) and never resolved, so no `gpg` PIN prompt, Keychain dialog or command runs.
-- **Plugins & Agents**: connectors, upstream MCP servers and their pins, skills, agents and `jig doctor`'s lines.
+- **Plugins & Agents**: connectors, upstream MCP servers and their pins, skills, agents and `jig doctor`'s lines. A
+  detected agent has **Set up** (or **Update setup** and **Remove setup** once set up) where the host offers setup: it
+  asks for a separate Jig profile (recommended, with an editable folder such as `~/.claude-jig`, `~/.pi/jig-next-agent`
+  or `~/.config/opencode-jig`) or the agent's usual profile, shows the exact changes and the `jig.json` diff, then
+  applies or removes them after review. After a separate setup it shows the one sign-in command and a short command to
+  start that profile by hand.
 
 A saved Jira, Mongo or log-store connection has a **Test connection** button on its page. It asks the connection one
 small question that only reads (who is signed in, a ping and a list of collections, a count of the last minute's log
@@ -26,11 +31,12 @@ one at a time); `jig ui` runs it in `jig-gateway --probe`, a short-lived program
 A Jira site, a Mongo environment's connection or the log store can be **added, changed and removed** from the page:
 "Add connection" on the overview, "Edit" on a connection's page (see [Changing connections](#changing-connections)).
 
-The server itself starts nothing and runs no connector. It writes two things: your answer to an agent's approval question
-([Approvals](#approvals)), and, when its source can, a change to your own `jig.json` that you reviewed. It also passes a
-person's request to start, stop or reply to a run to its source (`runs`, `POST /api/runs/{preview,start,stop,reply}`),
-which asks the Jig daemon; the daemon owns the agents and run files. Any other change is shown as a CLI command (`jig pin
-<name> --accept`, `jig skills sync`, `jig setup <agent>`) for the person to run in their own terminal.
+The server itself starts nothing and runs no connector. It writes three things: your answer to an agent's approval question
+([Approvals](#approvals)), when its source can, a reviewed change to your own `jig.json` (a connection edit or an agent
+setup/removal), and, through its source, the agent's own setup files after a reviewed choice. It also passes a person's
+request to start, stop or reply to a run to its source (`runs`, `POST /api/runs/{preview,start,stop,reply}`), which asks
+the Jig daemon; the daemon owns the agents and run files. Any other change is shown as a CLI command (`jig pin <name>
+--accept`, `jig skills sync`) for the person to run in their own terminal.
 
 ## Use
 
@@ -73,6 +79,23 @@ page shows no control.
 - `POST /api/connections/test-draft` with `{ draft }`: tests a draft that is not saved, as `POST /api/connections/test` tests a
   saved connection. Nothing is written. One test runs at a time, a saved one or a draft.
 
+## Setting up agents
+
+Where the host has the controller (`/api/meta` says `agentSetup`), a detected agent on the Plugins page can be set up or
+removed from the page:
+
+- `POST /api/agents/preview` with `{ agent, profile: "separate" | "usual", dir?, action? }`: `profileDir`, the
+  change list `jig setup <agent> --dry-run --json` gives, `jigConfigChange` (key `agents.<agent>.configDir`, its diff)
+  and a single-use five-minute token bound to that plan. Writes nothing. `dir` is the separate profile's folder (absolute or
+  `~/`, outside Jig's config and state folders, not a link or another user's); `action: "remove"` reviews taking out
+  what setup recorded.
+- `POST /api/agents/apply` with `{ token }`: runs the same setup or removal the CLI uses and saves the `jig.json` change
+  through the settings save path (history copy in `<state>/settings-history`, a `settings` record, digest checks),
+  refusing if anything changed since the review. A new separate folder is created 0700, and switching or removing never
+  deletes an old profile folder.
+- `/api/meta` has `agentSetup` as `true` when the host can do this. A host without the controller
+  answers 404 and the row keeps the command to copy (`jig setup <agent>`).
+
 A secret is never accepted as a value: a credential field takes a reference (`pass:`, `env:`, `keychain:`, `op://`, `cmd:`,
 `file:`), and an address with a user or password is refused. What the company locks (`locks` in a file `jig.json` extends) has
 no control. See [the design](../../docs/designs/connections-in-the-workbench.md), including what protects a save and what it
@@ -89,8 +112,8 @@ Any local program, the agent's shell included, can reach a port on `127.0.0.1`. 
   once and swaps it, with `POST /api/session` from its own origin, for a session token kept in that tab's
   `sessionStorage` and sent as `Authorization: Bearer`. The live stream is read with `fetch`, so it carries the
   header too.
-- `POST /api/session`, `POST /api/approvals/answer` and `POST /api/connections/{test,preview,save,test-draft}` are the only
-  routes that are not a `GET`. All need the exact `Origin` of the page and a JSON body. The answer also needs the session, at
+- `POST /api/session`, `POST /api/approvals/answer`, `POST /api/connections/{test,preview,save,test-draft,explain-git}`,
+  `POST /api/agents/{preview,apply}` and the runs routes are the only routes that are not a `GET`. All need the exact `Origin` of the page and a JSON body. The answer also needs the session, at
   most 64 KiB, a question that waits and a choice it offers, and it is written only if that question has no answer yet. A
   connection route needs the session too, checked after the `Origin` and before the source, the content type or the body: a
   test or a save takes at most 1 KiB, a draft 16 KiB. Every other method is `405`, a cross-origin preflight included. No
@@ -111,7 +134,7 @@ Any local program, the agent's shell included, can reach a port on `127.0.0.1`. 
 
 `startUi({ source })` takes any `UiSource`: `overview`, `tickets`, `ticketFile`, `trace`, `status` and
 `revision`, and optionally `runs`, `testConnection`, `connectionForm`, `previewConnection`, `saveConnection`,
-`testConnectionDraft` and `explainGitRule`. `approvals: { stateDir }` turns on approvals. `jig ui` gives a source built
+`testConnectionDraft`, `explainGitRule` and `agentSetup` (setup preview and apply). `approvals: { stateDir }` turns on approvals. `jig ui` gives a source built
 from the CLI's readers, and its state folder. See [EGM.md](EGM.md).
 
 ## Development

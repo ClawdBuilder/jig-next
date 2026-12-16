@@ -98,6 +98,25 @@ jig setup claude-code --yes --allow-gateway-tools --allow-domain github.com
 
 Without a terminal to answer at, setup changes nothing unless you pass `--yes`.
 
+**Profiles.** Jig's setup is strict (its sandbox is forced on, with its deny rules and plugin), so you can keep it in a
+separate profile and leave your everyday agent settings untouched. Pass `--profile <dir>` (an absolute folder or one
+starting with `~/`) to choose the folder, or set `agents.<agent>.configDir` in `jig.json` and `jig setup <agent>` uses it
+when no flag is given. The workbench's Plugins page offers the same choice:
+
+- Claude Code's separate profile: `~/.claude-jig` (`CLAUDE_CONFIG_DIR`)
+- Pi's separate profile: `~/.pi/jig-next-agent` (`PI_CODING_AGENT_DIR`)
+- OpenCode's separate profile: `~/.config/opencode-jig` (`OPENCODE_CONFIG_DIR`)
+
+`jig setup <agent> --dry-run --json` reports the target folder as `profileDir`. With a separate
+profile, sign in once inside it, for example:
+
+```bash
+CLAUDE_CONFIG_DIR=~/.claude-jig claude    # then /login inside Claude Code
+```
+
+`jig doctor` and setup read the configured folder when one is set. Switching profiles later leaves the old profile
+folder as it was.
+
 ### 3. Start Claude Code with the plugin (from a checkout)
 
 For one session:
@@ -251,9 +270,12 @@ terminal closes, run `jig daemon start` once: `jig ui` then opens the daemon's w
   the skills, each agent and what `jig doctor` says, and the connection settings with their origin and secrets'
   presence.
 
-A change is shown before it happens: a connection edit is reviewed as a diff and saved, and starting a run is reviewed
-before **Start**. Every other change, such as accepting a pin or setting an agent up, is shown as a command to copy and
-run in your own terminal. The address it prints holds a token that works once, for five minutes; open it in one browser
+A detected agent gets **Set up** (or **Update setup** / **Remove setup** once set up) on the Plugins page: choose the
+separate Jig profile (recommended, with an editable folder) or the usual profile, review the changes and the `jig.json`
+diff, then set it up or remove it. After a separate setup the page shows the sign-in command once and a short command to
+start that profile by hand. A change is shown before it happens: a connection edit is reviewed as a diff and saved,
+starting a run is reviewed before **Start**, and agent setup or removal is reviewed before **Set up** / **Remove**.
+Every other change, such as accepting a pin, is shown as a command to copy and run in your own terminal. The address it prints holds a token that works once, for five minutes; open it in one browser
 tab. Press Ctrl+C to stop it. [jig-ui](../packages/ui/README.md) explains how the page is kept to you.
 
 ## Copy skills into the agent
@@ -291,6 +313,9 @@ export JIG_STATE_DIR=$TRIAL/state          # records, pins, setup list
 jig setup claude-code --yes --allow-gateway-tools
 claude --plugin-dir "$PWD/adapters/claude-code"
 ```
+
+To try a separate profile instead, pass `--profile "$TRIAL/claude-jig"` to `jig setup` and start Claude Code with
+`CLAUDE_CONFIG_DIR=$TRIAL/claude-jig`.
 
 The hook and the gateway inherit `JIG_CONFIG_DIR` from the shell that started Claude Code, unless the plugin's
 `jig_config_dir` option names another folder. Claude Code keeps its sign-in in `CLAUDE_CONFIG_DIR`, so it may ask you

@@ -63,7 +63,7 @@ flowchart LR
   SHA-256. It asks the person through the agent's native MCP form or a local browser page.
 - **Adapters** set up an agent (`jig setup`), check it (`jig doctor`) and copy skills into it (`jig skills sync`).
 - **The workbench** (`jig ui`) shows tickets, the trace and the setup in a browser page on `127.0.0.1`, whichever agent
-  and terminal you use.
+  and terminal you use, and can set a detected agent up or remove its setup after a reviewed profile choice.
 
 [Architecture](docs/architecture.md) explains the layers in depth.
 

@@ -17,6 +17,7 @@ export const COMMAND_FLAGS: Readonly<Record<string, FlagSpec>> = {
         "dry-run": "boolean",
         yes: "boolean",
         remove: "boolean",
+        profile: "string",
         "allow-gateway-tools": "boolean",
         "allow-domain": "list",
     },

@@ -1,7 +1,7 @@
 // What is wrong with Jig's setup in OpenCode, and what to do about each thing. It reads and changes nothing.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { configFile, describeProblem, loadPolicyConfig } from "@clawdbuilder/jig-policy";
+import { configFile, configuredAgentConfigDir, describeProblem, loadPolicyConfig } from "@clawdbuilder/jig-policy";
 import type { LoadedPolicyConfig } from "@clawdbuilder/jig-policy";
 import type { AgentDoctorContext, DoctorLine } from "@clawdbuilder/jig-protocol";
 import { effectiveNetworkMode, probeSandbox } from "@clawdbuilder/jig-sandbox/pure";
@@ -230,7 +230,8 @@ export async function doctor(
     options: { run: OpenCodeProgramRunner; home: string; probeSandbox?: SandboxProber },
 ): Promise<DoctorLine[]> {
     const jig = loadPolicyConfig({ file: configFile(ctx.configDir) });
-    const found = await findOpenCode(ctx.env, options.run, options.home);
+    const profileDir = configuredAgentConfigDir(jig, "opencode", options.home);
+    const found = await findOpenCode(ctx.env, options.run, options.home, profileDir);
     return [
         ...configLines(jig),
         installLine(found),

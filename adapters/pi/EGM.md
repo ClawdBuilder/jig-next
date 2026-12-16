@@ -15,7 +15,8 @@ Parent: [root](../../EGM.md).
 - **Adapter** (`createPiAdapter(options)`): `detect`, `doctor`, `planSetup`, `applySetup`, `removeSetup`, `syncSkills`.
   `PiAdapterOptions`: `runProgram`, `home`, `env`, `skillsDir`, `packageSpec`, `now`, `probeSandbox` (the doctor's sandbox
   probe; default jig-sandbox's). `readPiSetupManifest(stateDir)` gives
-  what `removeSetup` takes. `ctx.configDir` is the folder of `jig.json`, never Pi's folder.
+  what `removeSetup` takes. `ctx.configDir` is the folder of `jig.json`, never Pi's folder; `ctx.profileDir`, else
+  `agents.pi.configDir`, else `PI_CODING_AGENT_DIR`, else `~/.pi/agent` is the folder setup and doctor use.
 - **Folders** (`paths.ts`): `piAgentDir(env, home)` is `PI_CODING_AGENT_DIR` (empty is unset, a leading `~` expands), else
   `~/.pi/agent`. `piProtectedPaths({ piDir, home })` is what the extension adds to the policy engine's defaults: logins
   are secret; settings, `models.json`, `jig.json` and installed code are guarded; a write to skills, prompts, agents or
@@ -86,8 +87,8 @@ Parent: [root](../../EGM.md).
   `jig.json` names. It reads `jig.json` (and what it extends) at `session_start` only.
   A `ci watch` or `runtime watch` asks the Jig daemon over its socket; the `jig` tool reads `watches/` and asks the daemon to
   stop or resume one.
-- **`applySetup`**: writes `jig.json` when there is none, adds the package to `<piDir>/settings.json`, and records both in
-  `<stateDir>/setup-list.json`. It runs no `pi install` and reaches no network.
+- **`applySetup`**: writes `jig.json` when there is none, adds the package to `<piDir>/settings.json` (the targeted
+  profile folder), and records both in `<stateDir>/setup-list.json`. It runs no `pi install` and reaches no network.
 - **`detect` and `doctor`**: run `pi --version` without a shell, with relative `PATH` entries left out, its input closed and a
   5 second limit; `doctor` also runs the sandbox probe (a smoke command in `bwrap` or `sandbox-exec`). They write nothing.
 - **`syncSkills`**: writes `<piDir>/skills/<name>/`.

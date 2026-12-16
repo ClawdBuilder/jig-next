@@ -12,6 +12,8 @@ Nothing in this repository needs Pi installed. The older `@clawdbuilder/jig` Pi 
 ## Folders
 
 - Pi's agent folder: `$PI_CODING_AGENT_DIR` (empty means unset, and a leading `~` expands), else `~/.pi/agent`.
+  Setup and doctor use `--profile <dir>`, else `agents.pi.configDir` in `jig.json` when set, else that folder; the
+  workbench's separate default is `~/.pi/jig-next-agent`.
 - `jig.json`: the same file as every other Jig command ([Configuration](../../docs/configuration.md#where-jigjson-is)),
   inside Pi too. A `jig.json` in Pi's agent folder is a Jig v1 file that is not read.
 - Records: `<state folder>/records/YYYY-MM-DD.jsonl`, with `enforcedBy: "pi"` and `agent: "pi"`. Each turn is also a `turn` record

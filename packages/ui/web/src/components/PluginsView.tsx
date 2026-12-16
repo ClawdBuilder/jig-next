@@ -1,14 +1,19 @@
 // Plugins: the agents, the upstream MCP servers and their pins, the connectors, the skills, what `jig doctor` says and
 // the configuration. Every plugin is one row: a tile, its name and tags, one line, and at the far right a slot with its
 // state and the command that changes it. A later version puts a passkey-gated control in that same slot.
+import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
-import type { UiDoctorLine, UiStatus } from "../../../src/types.ts";
+import type { UiAgent, UiDoctorLine, UiStatus } from "../../../src/types.ts";
 import { formatAgo } from "../format.ts";
 import type { Loaded } from "../hooks.ts";
 import { activityPresetOf } from "../model.ts";
+import type { UiAgentSetupApplied } from "../setup-flow.ts";
+import type { SetupMode } from "../setup.ts";
+import { AgentSetupPanel } from "./AgentSetupPanel.tsx";
 import { agentMark, connectorMark, Icon } from "./Icon.tsx";
 import { fillOf, PluginRow, State } from "./PluginRow.tsx";
 import type { Fill } from "./PluginRow.tsx";
+import { SetupDone } from "./SetupParts.tsx";
 import { Chip, CopyCommand, Empty, ErrorNote, Loading, Ticks } from "./ui.tsx";
 import type { Tone } from "./ui.tsx";
 
@@ -75,7 +80,21 @@ function Problems({ problems }: { problems: readonly string[] }) {
 
 type ShowActivity = (preset: { days: number; blockedOnly: boolean }) => void;
 
-function Body({ data, onShowActivity }: { data: UiStatus; onShowActivity: ShowActivity }) {
+function Body({
+  data,
+  canSetup,
+  onSetUp,
+  panelAgent,
+  panel,
+  onShowActivity,
+}: {
+  data: UiStatus;
+  canSetup: boolean;
+  onSetUp: (agent: string, mode: SetupMode) => void;
+  panelAgent?: string;
+  panel?: ReactNode;
+  onShowActivity: ShowActivity;
+}) {
   const general = data.doctor.filter((line) => line.agent === undefined);
   // Setting up an agent is already in that agent's row.
   const commands = data.commands.filter((command) => !command.command.startsWith("jig setup "));
@@ -88,28 +107,56 @@ function Body({ data, onShowActivity }: { data: UiStatus; onShowActivity: ShowAc
             const worst = lines.some((line) => line.status === "error") ? "deny" : lines.some((line) => line.status === "warn") ? "ask" : undefined;
             // An agent's tile is lime and black when it is there; its warnings are told on the right, not on its logo.
             const fill: Fill = agent.detected ? "brand" : "outline";
+            const canAct = canSetup && agent.detected;
+            const action: ReactNode =
+              canAct && agent.setUp === true ? (
+                <>
+                  <button type="button" className="btn" onClick={() => onSetUp(agent.agent, "install")}>
+                    Update setup
+                  </button>
+                  <button type="button" className="btn" onClick={() => onSetUp(agent.agent, "remove")}>
+                    Remove setup
+                  </button>
+                </>
+              ) : canAct ? (
+                <button type="button" className="btn" onClick={() => onSetUp(agent.agent, "install")}>
+                  Set up
+                </button>
+              ) : undefined;
             return (
-              <PluginRow
-                key={agent.agent}
-                name={agent.agent}
-                mark={agentMark(agent.agent)}
-                fill={fill}
-                tags={agent.version === undefined ? [] : [agent.version]}
-                line={
-                  agent.problem ?? (agent.configDir === undefined ? agent.detail : <span className="mono">{agent.configDir}</span>)
-                }
-                state={
-                  agent.problem !== undefined ? (
-                    <State tone="deny">Could not look</State>
-                  ) : worst !== undefined ? (
-                    <State tone={worst}>{worst === "deny" ? "Needs setup" : "Check setup"}</State>
-                  ) : (
-                    <State tone="quiet">{agent.detected ? "Detected" : <span className="text-muted">Not detected</span>}</State>
-                  )
-                }
-                command={`jig setup ${agent.agent}`}
-                {...(lines.length === 0 ? {} : { details: <DoctorLines lines={lines} /> })}
-              />
+              <Fragment key={agent.agent}>
+                <PluginRow
+                  name={agent.agent}
+                  mark={agentMark(agent.agent)}
+                  fill={fill}
+                  tags={agent.version === undefined ? [] : [agent.version]}
+                  line={
+                    agent.problem ??
+                    (agent.configDir === undefined ? (
+                      agent.detail
+                    ) : (
+                      <span className="prow-agent-dir">
+                        <span className="mono">{agent.configDir}</span>
+                        <span className="prow-agent-profile">
+                          {agent.profile?.usualDir === agent.configDir ? "your usual profile" : "Jig profile"}
+                        </span>
+                      </span>
+                    ))
+                  }
+                  state={
+                    agent.problem !== undefined ? (
+                      <State tone="deny">Could not look</State>
+                    ) : worst !== undefined ? (
+                      <State tone={worst}>{worst === "deny" ? "Needs setup" : "Check setup"}</State>
+                    ) : (
+                      <State tone="quiet">{agent.detected ? "Detected" : <span className="text-muted">Not detected</span>}</State>
+                    )
+                  }
+                  {...(action === undefined ? { command: `jig setup ${agent.agent}` } : { action })}
+                  {...(lines.length === 0 ? {} : { details: <DoctorLines lines={lines} /> })}
+                />
+                {panelAgent === agent.agent && panel !== undefined ? <li className="prow-panel">{panel}</li> : null}
+              </Fragment>
             );
           })}
         </ul>
@@ -260,14 +307,26 @@ function Body({ data, onShowActivity }: { data: UiStatus; onShowActivity: ShowAc
 
 export function PluginsView({
   status,
+  canSetup = false,
   onRefresh,
   onShowActivity,
 }: {
   status: Loaded<UiStatus>;
+  canSetup?: boolean;
   onRefresh: () => void;
   onShowActivity: ShowActivity;
 }) {
+  const [panelAgent, setPanelAgent] = useState<string | undefined>();
+  const [panelMode, setPanelMode] = useState<SetupMode>("install");
+  const [applied, setApplied] = useState<UiAgentSetupApplied | undefined>();
   const data = status.data;
+  const selected: UiAgent | undefined =
+    panelAgent === undefined ? undefined : data?.agents.find((agent) => agent.agent === panelAgent);
+  const openPanel = (agent: string, mode: SetupMode): void => {
+    setApplied(undefined);
+    setPanelAgent(agent);
+    setPanelMode(mode);
+  };
   const errors = data?.doctor.filter((line) => line.status === "error").length ?? 0;
   const warnings = data?.doctor.filter((line) => line.status === "warn").length ?? 0;
   return (
@@ -293,7 +352,37 @@ export function PluginsView({
       </header>
       <div className="view-body">
         {status.error === undefined ? null : <ErrorNote message={status.error} />}
-        {data === undefined ? status.error === undefined ? <Loading what="plugins" /> : <Empty title="Nothing to show" /> : <Body data={data} onShowActivity={onShowActivity} />}
+        {applied === undefined ? null : <SetupDone applied={applied} onDismiss={() => setApplied(undefined)} />}
+        {data === undefined ? (
+          status.error === undefined ? (
+            <Loading what="plugins" />
+          ) : (
+            <Empty title="Nothing to show" />
+          )
+        ) : (
+          <Body
+            data={data}
+            canSetup={canSetup}
+            onSetUp={openPanel}
+            panelAgent={panelAgent}
+            panel={
+              selected === undefined ? undefined : (
+                <AgentSetupPanel
+                  key={`${selected.agent}:${panelMode}`}
+                  agent={selected}
+                  mode={panelMode}
+                  onClose={() => setPanelAgent(undefined)}
+                  onApplied={(done) => {
+                    setApplied(done);
+                    setPanelAgent(undefined);
+                    onRefresh();
+                  }}
+                />
+              )
+            }
+            onShowActivity={onShowActivity}
+          />
+        )}
       </div>
     </div>
   );

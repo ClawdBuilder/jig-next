@@ -4,6 +4,33 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
+### Workbench: set up agents from the page
+
+- The Plugins page sets up detected Claude Code, Pi and OpenCode agents from the workbench when the host offers it
+  (`/api/meta` says `agentSetup`). Each detected agent gets **Set up**, or **Update setup** and **Remove setup** once a setup
+  is recorded; hosts without the controller and undetected agents keep the command to copy. A row's control opens an
+  in-place panel asking once which profile Jig sets up: **A separate Jig profile (recommended)**, with an editable
+  folder (Claude Code `~/.claude-jig`, Pi `~/.pi/jig-next-agent`, OpenCode `~/.config/opencode-jig`), or **My usual
+  profile** (the folder the agent uses today). **Review** shows the exact changes and the `jig.json` diff, then **Set
+  up** or **Remove** applies it. After setting up a separate profile the page shows the sign-in step once with the exact
+  command to copy (such as `CLAUDE_CONFIG_DIR=~/.claude-jig claude` then `/login`, or the Pi/OpenCode equivalent) and a
+  short command to start that profile by hand; it never edits shell rc files.
+- The choice is saved as `agents.<agent>.configDir` in `jig.json`, now read and validated for all three agents. The new
+  routes `POST /api/agents/preview` (`{ agent, profile: "separate"|"usual", dir?, action? }`) and `POST /api/agents/apply`
+  (`{ token }`) follow the workbench's write rules (exact Origin, bearer session, strict size-capped JSON, POST only).
+  Preview writes nothing and returns `profileDir`, the change list `jig setup --dry-run --json` gives, `jigConfigChange`
+  with the `jig.json` diff and a single-use five-minute token bound to that plan. Apply runs the same setup or removal
+  function the CLI uses first, then saves `jig.json` through the settings save path (history copy in
+  `<state>/settings-history`, a `settings` record, digest checks); it refuses if `jig.json` or a target file changed
+  since the review, or if the token expired or was used. A failed adapter leaves `jig.json` unchanged; a failed
+  `jig.json` save after the adapter ran says what was applied in the folder and how to finish. Profile folders must be absolute or `~/`, outside the config and state folders, plain and owned by the person;
+  a new separate folder is created 0700.
+- `jig setup <agent>` gains `--profile <dir>` (absolute or `~/`) targeting a profile folder; with no flag it uses
+  `agents.<agent>.configDir` when set, else the agent's usual folder. `--dry-run --json` reports the target folder as
+  `profileDir`. `jig doctor`, the workbench status and the adapters' setup and doctor use the configured folder when set,
+  and the Plugins row shows which profile the folder is in plain words. A
+  person can switch profiles later; switching never deletes the old profile.
+
 ### Daemon Phase 4B: desktop notifications, watch wake and `ops.watch.auto`
 
 - **Desktop notifications** (`daemon.notifications.enabled`, off by default): watch endings (`passed`, `failed`,

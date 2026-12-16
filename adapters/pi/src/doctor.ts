@@ -1,6 +1,6 @@
 // What is wrong with Jig's setup in Pi, and what to do about each thing. It reads and changes nothing.
 import { join } from "node:path";
-import { configFile, describeProblem, loadPolicyConfig } from "@clawdbuilder/jig-policy";
+import { configFile, configuredAgentConfigDir, describeProblem, loadPolicyConfig } from "@clawdbuilder/jig-policy";
 import type { LoadedPolicyConfig } from "@clawdbuilder/jig-policy";
 import type { AgentDoctorContext, DoctorLine } from "@clawdbuilder/jig-protocol";
 import { effectiveNetworkMode, probeSandbox } from "@clawdbuilder/jig-sandbox/pure";
@@ -240,7 +240,8 @@ export async function doctor(
     options: { run: PiProgramRunner; home: string; packageSpec: string; probeSandbox?: SandboxProber },
 ): Promise<DoctorLine[]> {
     const jig = loadPolicyConfig({ file: configFile(ctx.configDir) });
-    const found = await findPi(ctx.env, options.run, options.home);
+    const profileDir = configuredAgentConfigDir(jig, "pi", options.home);
+    const found = await findPi(ctx.env, options.run, options.home, profileDir);
     const location: PiLocation = { piDir: found.configDir, home: options.home };
     const settings = settingsLines(location, options.packageSpec);
     return [

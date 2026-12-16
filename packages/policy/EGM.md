@@ -17,6 +17,10 @@ One entry point, `src/index.ts`, which names every export.
 
 - **One call**: `evaluateOperation(op, context)` (`evaluate.ts`) runs the protected paths, classification, the decision, the role
   policy and the configuration check. It never throws: a call it cannot judge is denied.
+- **Agent profiles** (`agents-config.ts`): `checkAgentsSection` validates the `agents` section's shape and each
+  `agents.<agent>.configDir` (absolute or `~/`; pi and opencode accept only `configDir`), and
+  `configuredAgentConfigDir(jig, agent, home)` reads the merged folder from extended files and the person's own
+  `jig.json` (for any agent; the adapters use it for setup and doctor).
 - **Configuration**: `loadPolicyConfig({ file, text?, maxDepth?, additions? })` (`extends.ts`; checks in `config-parse.ts`) follows
   `extends`. `text` is the person's own file as it would be written, read in place of the file's content, so a workbench
   save can be checked before it is written. `additions` is what code adds, such as a connector: checked like an extended file, weaker than every file, the

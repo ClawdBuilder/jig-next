@@ -13,7 +13,9 @@ Nothing in this repository needs OpenCode installed.
 ## Folders
 
 - OpenCode's config folder: `$OPENCODE_CONFIG_DIR` (empty means unset, a leading `~` expands), else
-  `$XDG_CONFIG_HOME/opencode` when that is absolute, else `~/.config/opencode`. Its data and state folders follow
+  `$XDG_CONFIG_HOME/opencode` when that is absolute, else `~/.config/opencode`. Setup and doctor use `--profile <dir>`,
+  else `agents.opencode.configDir` when set, else that folder; the workbench's separate default is
+  `$XDG_CONFIG_HOME/opencode-jig` (usually `~/.config/opencode-jig`). Its data and state folders follow
   `XDG_DATA_HOME` and `XDG_STATE_HOME` the same way.
 - `jig.json`: the same file as every other Jig command ([Configuration](../../docs/configuration.md#where-jigjson-is)).
 - Records: `<state folder>/records/YYYY-MM-DD.jsonl`, with `enforcedBy: "hook"` and `agent: "opencode"`. Each model step is also a
