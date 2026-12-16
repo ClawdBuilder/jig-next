@@ -2,22 +2,24 @@
 
 ## Overview
 
-`@clawdbuilder/jig-sandbox`: the OS sandbox around an agent's shell. It turns the `sandbox` key of `jig.json` and the
-protected paths into bubblewrap arguments (Linux) or a Seatbelt profile (macOS), runs commands in it, and audits the
-workspace after each one. It sits on [`packages/policy`](../policy/EGM.md) and [`packages/protocol`](../protocol/EGM.md).
-Parent: [root](../../EGM.md). What a person sees: [README.md](README.md).
+`@clawdbuilder/jig-sandbox`: the OS sandbox around an agent. It turns the `sandbox` key of `jig.json` and the protected
+paths into bubblewrap arguments (Linux) or a Seatbelt profile (macOS), runs commands or a whole outer session in it,
+audits the workspace after each one, and bridges the outer session to host-side Jig services through a one-shot Unix
+socket. It sits on [`packages/policy`](../policy/EGM.md) and [`packages/protocol`](../protocol/EGM.md). Parent:
+[root](../../EGM.md). What a person sees: [README.md](README.md).
 
 ## Interface
 
-Four entries (`package.json` `exports`), each naming its exports:
+Eight entries (`package.json` `exports`), each naming its exports:
 
 - **`.`** (`src/index.ts`): `createSandbox(options)` (`provider.ts`) gives a `ManagedSandbox`, which is the protocol's
   `SandboxProvider` plus `active`, `effectiveMode`, `note`, `whenReady()`, `exec(command, StreamRunOptions)` (streams
   output through `onData`; `writableRoots`, `extraEnv`, `shell`), `canWrite`, `sweep` and `stop()`, which kills every
   command still running and the proxy. Also `probeSandbox` (`probe.ts`), `computeSandboxRules` and the path helpers
-  (`paths.ts`, among them `makeEarlyStateFolders`), `auditWorkspaceGuards` (`audit.ts`), `scrubSandboxEnv` (`env.ts`), `buildLinuxBwrapArgs`,
-  `parseBwrapJsonStatus`, `bwrapSetupFailed` (`linux.ts`) and `buildMacosSeatbeltProfile`, `buildMacosSandboxArgs`
-  (`macos.ts`).
+  (`paths.ts`, among them `makeEarlyStateFolders`), `auditWorkspaceGuards` (`audit.ts`), `scrubSandboxEnv` (`env.ts`,
+  including `HOST_SOCKET_VARS` and `isHostSocketVar`), `buildLinuxBwrapArgs`, `parseBwrapJsonStatus`,
+  `bwrapSetupFailed` (`linux.ts`) and `buildMacosSeatbeltProfile`, `buildMacosSandboxArgs` (`macos.ts`), `findGitDirs`,
+  `findExistingGitEntries`, `canonicalPath`, `isInsideOrEqual`, `IN_SANDBOX_MCP_SOCK`.
 - **`./pure`** (`src/pure.ts`): `probeSandbox`, `computeSandboxRules`, `canonicalPath`, `isInsideOrEqual`, `detectWsl`,
   `auditWorkspaceGuards`, `formatAuditReport`, `scrubSandboxEnv`, `HOST_SOCKET_VARS`, `effectiveNetworkMode`,
   `SHIM_SPEC_ENV` and their types. Nothing that builds a backend's arguments, runs a command in one, or listens.
@@ -27,26 +29,66 @@ Four entries (`package.json` `exports`), each naming its exports:
 - **`./shim`** (`src/shim-main.ts`): the program `jig-sh` runs for OpenCode as `jig-sh -c <command>`. It reads and removes
   `JIG_SANDBOX_SPEC`, refuses anything else, runs the command in the sandbox, audits, and exits with the command's code
   (`128 + n` for a signal, 126 when the sandbox cannot start).
+- **`./mcp-bridge`** (`src/mcp-bridge-main.ts`): `jig-mcp-bridge --socket <path>` (or `JIG_MCP_SOCKET`), a tiny
+  zero-dependency stdio ↔ Unix-socket bridge. Only bridged bytes reach stdout; errors go to stderr and exit non-zero.
+- **`./mcp-socket`** (`src/mcp-socket.ts`): host-side per-session one-shot Unix socket. `startMcpSocket(options)` makes a
+  `0700` directory under a short temp root holding a `0600` socket, closes the listener and unlinks the host path on the
+  first accept, pipes the accepted connection to a host child program's stdio (or an injected handler), and removes the
+  directory on `close()`. Also `makeSessionDir`, `removeSessionDir`, `sweepSessionDirs`, `SESSION_DIR_PREFIX` and
+  `IN_SANDBOX_MCP_SOCK`.
+- **`./session`** (`src/session.ts`): `runOuterSession(options)` runs one whole outer-sandboxed agent session. It probes
+  fail-closed, computes rules (with subpath/extra-write floors and recursive git/worktree guards), splits host service env
+  from a clean sandbox env, starts the filtered proxy and one-shot MCP socket + host gateway when asked, spawns an
+  arbitrary argv inside `bwrap`/`sandbox-exec`, writes an optional `0600` host attestation marker, audits the workspace at
+  start and exit, forwards signals, and cleans up the session temp/socket dirs and host children. `./session-main`
+  (`src/session-main.ts`) reads a JSON session plan on stdin, loads `jig.json`, and runs it as `jig-session`.
 
 ## Invariants
 
 - **No third-party dependency**: only `@clawdbuilder/jig-policy`, `@clawdbuilder/jig-protocol` and `node:` modules.
   `"sideEffects": false`, so a bundler keeps only what an entry uses.
 - **`./pure` holds no network code**: no `node:http`, `node:https`, `node:net`, `node:tls`, `node:dns`, `node:dgram`
-  or `node:http2`, and no import of `linux.ts`, `macos.ts`, `provider.ts` or the proxy. The OpenCode plugin bundles it,
-  and `build-opencode.mjs` fails if anything else gets in.
-- **Fail closed.** A sandbox that is enabled and cannot start refuses every command with the reason and the fix; it never
-  runs one outside. A configuration with a problem refuses. A bwrap that fails while it sets up is told apart from the
-  command's own exit code by `--json-status-fd`: bwrap writes `child-pid` before it mounts anything and `exit-code` only
-  after the command ran, so no `exit-code` (and no signal) is a setup failure.
-- **No shell quoting.** The command goes to the inner shell as one `-c` argument; paths reach Seatbelt as `-D`
-  parameters, never written into the profile.
+  or `node:http2`, and no import of `linux.ts`, `macos.ts`, `provider.ts`, the proxy, `mcp-socket.ts`,
+  `mcp-bridge-main.ts`, `session.ts` or `session-main.ts`. The OpenCode plugin bundles it, and `build-opencode.mjs`
+  fails if anything else gets in.
+- **Fail closed.** A sandbox that is enabled and cannot start refuses every command or outer session with the reason
+  and the fix; it never runs one outside. A configuration with a problem refuses. A bwrap that fails while it sets up is
+  told apart from the command's own exit code by `--json-status-fd`: bwrap writes `child-pid` before it mounts anything
+  and `exit-code` only after the command ran, so no `exit-code` (and no signal) is a setup failure. An outer session
+  with `sandbox.enabled: false` is refused by the supervisor, never run unsandboxed.
+- **No shell quoting.** A shell command goes to the inner shell as one `-c` argument; the outer session runs its argv
+  directly (`-- program ...args`), and the filtered-mode TCP→Unix bridge forwards argv directly without a shell too. Paths
+  reach Seatbelt as `-D` parameters, never written into the profile.
 - **Writable roots have a floor**: never `/`, the home folder, or a folder that holds Jig's or the agent's configuration
-  or state (`forbiddenRootContains`). A read-only role (`roleReadOnly`) gets no writable root but its `/tmp`.
+  or state (`forbiddenRootContains`). `sandbox.allowWrite` and `extraWritableRoots` pass the same floor and run git
+  discovery/guards; extra writable/read-only binds passed to the builders are refused when they would expose a secret or
+  make a guarded path writable. A read-only role (`roleReadOnly`) gets no writable root but its `/tmp`.
 - **Secrets last.** In the Seatbelt profile, where the last matching rule wins, guarded-write denials come after the
-  writable roots and secret read-and-write denials after everything. After the network rules, every secret folder also
-  denies `connect()` and `bind()` on a Unix socket in it (`network-outbound`/`network-bind` with a `unix-socket`
-  filter): Seatbelt judges those as network operations, which `open` mode allows and the file denials do not cover.
+  writable roots and secret read-and-write denials after everything. After the network rules, the one-shot MCP socket
+  allowance (when there is one) comes before every secret folder's `connect()`/`bind()` denial on a Unix socket
+  (`network-outbound`/`network-bind` with a `unix-socket` filter): Seatbelt judges those as network operations, which
+  `open` mode allows and the file denials do not cover.
+- **Git discovery and audit are recursive and bounded.** Repositories, bare repos and worktrees are discovered up to
+  depth six, skipping `node_modules` and non-git dot-directories while descending into `.git/worktrees` and
+  `.worktrees`. A worktree session guards the main checkout's `<commonDir>/HEAD` and `<commonDir>/index` read-only while
+  keeping the worktree's own HEAD and common objects/refs writable for commits. A newly created `.git` file is exempted
+  only when its `gitdir:` resolves inside a known `<commonDir>/worktrees/`; any `hooks`, `config`, `config.worktree` or
+  `info/attributes` inside worktree gitdirs is quarantined. `sandbox.allowWrite` roots get the same git guards. A `.git`
+  writable root never gets project/repository `RUNS_LATER` expansions.
+- **The one-shot MCP socket accepts once.** The listener closes and its host path is unlinked on the first accept, so a
+  second `connect()` cannot get through (a `--ro-bind` mount keeps the socket inode visible in Linux, where a second
+  connect fails `ECONNREFUSED`). Stale `jig-s-*` session directories are swept on start. The sandbox never gets a
+  persistent/multiplexed gateway socket.
+- **Host env and sandbox env are separate.** The gateway child runs with the host/service env and secrets; the sandbox
+  gets a clean allow-listed env with no real credentials, host socket variables (including `DOCKER_HOST`,
+  `CONTAINER_HOST` and `TESTCONTAINERS_*`), Docker vars, or `PATH` entries inside writable roots/temp/secrets. The
+  program and filtered node path must be trusted absolute files outside writable roots, temp and secrets.
+- **Interactive Linux sessions gate on TIOCSTI.** `runOuterSession` drops `--new-session` only when `interactive` is
+  true, the platform is Linux, and `/proc/sys/dev/tty/legacy_tiocsti` is exactly `0`; otherwise it refuses interactive
+  mode. It wraps `bwrap` to ignore terminal signals so the inner agent receives them, ignores host `SIGINT`, and forwards
+  `SIGTERM`/`SIGHUP`/`SIGWINCH` to bwrap's host `child-pid`. Non-interactive sessions always use `--new-session`.
+- **Attestation markers stay outside writable roots.** A session marker is written `0600` (atomic rename) only after
+  bwrap reports `child-pid` (or Seatbelt spawns), never inside writable roots/temp/secrets, and is removed on exit.
 - **Secret folders that appear later are hidden from the start.** bwrap hides a secret folder only if it exists when
   the sandbox is built, so `computeSandboxRules` first makes the state folder's `daemon`, `watches` and `run-streams`
   (`earlyStateSecretFolders` in policy) when they are absent. A command that started before the daemon did never sees
@@ -59,11 +101,15 @@ Four entries (`package.json` `exports`), each naming its exports:
 
 - A private `/tmp` per sandbox (`jig-sb-<uid>-<random>` under `/tmp` on Linux, the system temp folder on macOS), mode
   0700, removed by `stop()`.
+- For outer sessions, per-session private `jig-s-*` directories (mode 0700) under `/tmp` (or the system temp folder) for
+  the session temp folder and the one-shot MCP socket; removed on exit, stale ones swept on start. The host gateway
+  child and filtered proxy are stopped on exit.
+- An optional host attestation marker file (`0600`) outside writable roots while a session runs, removed on exit.
 - `<state folder>/sandbox/removed/`: what the audit moves out of the workspace.
 - `<state folder>/daemon/`, `<state folder>/watches/` and `<state folder>/run-streams/`, mode 0700, made by `computeSandboxRules` when absent (the state
   folder too, when it is absent). Nothing outside the state folder, and nothing already there is changed.
-- Runs `bwrap` or `sandbox-exec`, and the person's shell inside it. In `filtered` mode, a proxy on a Unix socket (Linux)
-  or `127.0.0.1` (macOS) that resolves names and connects to the allowed hosts.
+- Runs `bwrap` or `sandbox-exec`, and the person's shell or the outer session's argv inside it. In `filtered` mode, a
+  proxy on a Unix socket (Linux) or `127.0.0.1` (macOS) that resolves names and connects to the allowed hosts.
 
 ## Verification
 
@@ -72,6 +118,7 @@ node --test "packages/sandbox/test/*.test.ts"                          # escape 
 JIG_REQUIRE_SANDBOX=1 node --test "packages/sandbox/test/*.test.ts"    # and fail instead
 ```
 
-`unit.test.ts` checks the rules, the arguments, the profile and the status parsing on every OS; `proxy.test.ts` the proxy
-with a fake resolver; `escape.test.ts` real escapes on Linux and macOS. CI runs the last two with
-`JIG_REQUIRE_SANDBOX=1` in `sandbox-linux` and `sandbox-macos`.
+`unit.test.ts` checks the rules, git discovery/audit, the arguments, the profiles and the status parsing on every OS;
+`proxy.test.ts` the proxy with a fake resolver; `mcp-socket.test.ts` the one-shot socket, bridge and stale sweep;
+`escape.test.ts` and `session.test.ts` real escapes and an outer session on Linux and macOS. CI runs the real tests
+with `JIG_REQUIRE_SANDBOX=1` in `sandbox-linux` and `sandbox-macos`.

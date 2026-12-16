@@ -3,8 +3,10 @@
 // `--json-status-fd` setup-failure detection, and a zero-`socat` pure-Node in-sandbox TCP->Unix bridge for `filtered`.
 import { existsSync } from "node:fs";
 import type { SandboxNetworkSetting } from "@clawdbuilder/jig-policy";
+import { validateExtraBinds } from "./extra-binds.ts";
 import { effectiveNetworkMode } from "./mode.ts";
 import { canonicalPath, isInsideOrEqual } from "./paths.ts";
+import { IN_SANDBOX_MCP_SOCK } from "./types.ts";
 import type { SandboxRules, ScrubbedEnv } from "./types.ts";
 
 export interface LinuxWrapOptions {
@@ -13,17 +15,27 @@ export interface LinuxWrapOptions {
     /** Effective network mode (`ask` is treated as `off` in Phase 1). */
     mode: SandboxNetworkSetting;
     /** Command string passed directly via argv (never shell-re-quoted). */
-    command: string;
+    command?: string;
     /** Inner shell inside the sandbox (e.g. `/bin/bash` or `/bin/sh`). */
-    innerShell: string;
+    innerShell?: string;
+    /** Program and arguments to run directly instead of `innerShell -c command`. */
+    argv?: readonly string[];
     /** Working directory for the command (`--chdir`). */
     cwd: string;
     /** Whether `bwrap >= 0.8` supports `--disable-userns`. */
     supportsDisableUserns: boolean;
     /** File descriptor for `--json-status-fd` (e.g. `3`). Omit when spawning without an extra pipe. */
     jsonStatusFd?: number;
+    /** Use bubblewrap `--new-session` (default true; interactive outer sessions may turn it off after the TIOCSTI gate). */
+    newSession?: boolean;
     /** Host Unix socket path of the filtered network proxy (required when `mode === "filtered"`). */
     proxySocket?: string;
+    /** Host Unix socket path of the one-shot MCP gateway, mounted read-only at `/tmp/.jig-mcp.sock`. */
+    mcpSocket?: string;
+    /** Extra writable binds (such as an agent profile), validated against the sandbox floor. */
+    extraWritable?: readonly string[];
+    /** Extra read-only binds inside writable roots. */
+    extraReadOnly?: readonly string[];
     /** Host Node binary path used inside the sandbox to run the TCP->Unix bridge in `filtered` mode. */
     nodePath?: string;
 }
@@ -38,7 +50,8 @@ const IN_SANDBOX_PROXY_SOCK = "/tmp/.jig-proxy.sock";
  */
 const IN_SANDBOX_BRIDGE_SCRIPT = `const net = process.getBuiltinModule("node:net");
 const { spawn } = process.getBuiltinModule("node:child_process");
-const [sockPath, shell, cmd] = process.argv.slice(1);
+const [sockPath, mode, ...rest] = process.argv.slice(1);
+const target = mode === 'argv' ? rest : [rest[0], '-c', rest[1]];
 const server = net.createServer((client) => {
   const upstream = net.connect(sockPath);
   client.pipe(upstream);
@@ -51,7 +64,7 @@ server.listen(0, '127.0.0.1', () => {
   const proxy = 'http://127.0.0.1:' + port;
   const env = { ...process.env, HTTP_PROXY: proxy, HTTPS_PROXY: proxy, http_proxy: proxy, https_proxy: proxy, NO_PROXY: '', no_proxy: '', NODE_USE_ENV_PROXY: '1' };
   delete env.ALL_PROXY; delete env.all_proxy;
-  const child = spawn(shell, ['-c', cmd], { stdio: 'inherit', env });
+  const child = spawn(target[0], target.slice(1), { stdio: 'inherit', env });
   const forward = (sig) => { try { child.kill(sig); } catch {} };
   process.on('SIGTERM', () => forward('SIGTERM'));
   process.on('SIGINT', () => forward('SIGINT'));
@@ -94,8 +107,23 @@ function appendSecretMounts(args: string[], rules: SandboxRules): void {
 }
 
 /** Builds the complete `bwrap` argv array (excluding the `bwrap` program name itself). */
+function validateLinuxOptions(options: LinuxWrapOptions): void {
+    if (options.argv === undefined && (options.innerShell === undefined || options.command === undefined)) {
+        throw new Error("buildLinuxBwrapArgs needs argv or innerShell and command");
+    }
+    if (options.argv !== undefined && options.argv.length === 0) {
+        throw new Error("buildLinuxBwrapArgs needs at least one argv element");
+    }
+    validateExtraBinds({
+        rules: options.rules,
+        ...(options.extraWritable === undefined ? {} : { extraWritable: options.extraWritable }),
+        ...(options.extraReadOnly === undefined ? {} : { extraReadOnly: options.extraReadOnly }),
+    });
+}
+
 export function buildLinuxBwrapArgs(options: LinuxWrapOptions): string[] {
     const { rules, scrubbed, supportsDisableUserns } = options;
+    validateLinuxOptions(options);
     const mode = effectiveNetworkMode(options.mode);
     const args: string[] = [
         "--unshare-user",
@@ -107,7 +135,7 @@ export function buildLinuxBwrapArgs(options: LinuxWrapOptions): string[] {
         "--unshare-uts",
         ...(mode === "open" ? [] : ["--unshare-net"]),
         "--die-with-parent",
-        "--new-session",
+        ...(options.newSession === false ? [] : ["--new-session"]),
     ];
     if (options.jsonStatusFd !== undefined) {
         args.push("--json-status-fd", String(options.jsonStatusFd));
@@ -128,13 +156,19 @@ export function buildLinuxBwrapArgs(options: LinuxWrapOptions): string[] {
     for (const root of rules.writableRoots) {
         args.push("--bind", root, root);
     }
+    for (const root of options.extraWritable ?? []) {
+        args.push("--bind", root, root);
+    }
 
     // 4. Ancestor directory binds between writable roots and existing guarded paths (defeats `mv .git` bypass).
     for (const ancestor of rules.ancestorBinds) {
         args.push("--bind", ancestor, ancestor);
     }
 
-    // 5. Existing guarded paths inside writable roots (read-only). Never non-existent paths (avoids host stubs).
+    // 5. Extra read-only binds and existing guarded paths (read-only). Never non-existent paths (avoids host stubs).
+    for (const readOnly of options.extraReadOnly ?? []) {
+        args.push("--ro-bind", readOnly, readOnly);
+    }
     for (const guarded of rules.existingGuarded) {
         args.push("--ro-bind", guarded, guarded);
     }
@@ -142,10 +176,13 @@ export function buildLinuxBwrapArgs(options: LinuxWrapOptions): string[] {
     // 6. Secrets ALWAYS LAST so hidden paths override everything.
     appendSecretMounts(args, rules);
 
-    // 7. Filtered proxy Unix socket (`--ro-bind` permits UNIX-CONNECT while blocking rm/replace).
+    // 7. Filtered proxy and one-shot MCP Unix sockets (`--ro-bind` permits UNIX-CONNECT while blocking rm/replace).
     const useBridge = mode === "filtered" && options.proxySocket !== undefined && options.proxySocket !== "";
     if (useBridge && options.proxySocket !== undefined) {
         args.push("--ro-bind", options.proxySocket, IN_SANDBOX_PROXY_SOCK);
+    }
+    if (options.mcpSocket !== undefined && options.mcpSocket !== "") {
+        args.push("--ro-bind", options.mcpSocket, IN_SANDBOX_MCP_SOCK);
     }
 
     // 8. Environment: explicitly unset scrubbed vars and set clean values.
@@ -173,19 +210,16 @@ export function buildLinuxBwrapArgs(options: LinuxWrapOptions): string[] {
     args.push("--chdir", existsSync(realCwd) ? realCwd : "/");
 
     // 9. Command execution via argv (zero shell re-quoting!).
+    const finalArgv = options.argv ?? [options.innerShell as string, "-c", options.command as string];
     if (useBridge) {
         const node = options.nodePath ?? process.execPath;
-        args.push(
-            "--",
-            node,
-            "-e",
-            IN_SANDBOX_BRIDGE_SCRIPT,
-            IN_SANDBOX_PROXY_SOCK,
-            options.innerShell,
-            options.command,
-        );
+        const bridgeArgs =
+            options.argv === undefined
+                ? ["shell", options.innerShell as string, options.command as string]
+                : ["argv", ...finalArgv];
+        args.push("--", node, "-e", IN_SANDBOX_BRIDGE_SCRIPT, IN_SANDBOX_PROXY_SOCK, ...bridgeArgs);
     } else {
-        args.push("--", options.innerShell, "-c", options.command);
+        args.push("--", ...finalArgv);
     }
     return args;
 }

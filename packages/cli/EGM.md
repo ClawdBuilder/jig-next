@@ -112,10 +112,11 @@ read the one `jig.json` and record setup in the one `setup-list.json`.
 **The published package** is a bundle (`scripts/build-cli.mjs`, run by `prepack` and `npm run build:cli`): `dist/jig.mjs`
 and its chunks, split so that only `ui` and `pin` load the UI, the gateway, the runtime and MCP; Jig for OpenCode beside
 it, which `defaultAdapters` points `setup opencode` at when `jig-plugin.js` is there (`bundledOpenCodeDir`); the
-workbench page in `dist/ui-web` (`defaultWebRoot` of jig-ui looks there too); the eight skills in `dist/skills`, which
-`builtInSkillDir` takes before the connectors' packages; and the notices. It has no `dependencies`: the Jig packages it
-imports are devDependencies it is built from. `setup pi` adds `npm:@clawdbuilder/jig-pi@<this version>`
-(`PI_PACKAGE_SPEC`).
+standalone outer-sandbox entry points `dist/jig-session.mjs` and `dist/jig-mcp-bridge.mjs` beside it (no command of
+the CLI loads them at startup yet: Phase 5A ships the foundations only); the workbench page in `dist/ui-web`
+(`defaultWebRoot` of jig-ui looks there too); the eight skills in `dist/skills`, which `builtInSkillDir` takes before
+the connectors' packages; and the notices. It has no `dependencies`: the Jig packages it imports are devDependencies it
+is built from. `setup pi` adds `npm:@clawdbuilder/jig-pi@<this version>` (`PI_PACKAGE_SPEC`).
 
 **A new agent** is one more entry in `defaultAdapters()`. `RegisteredAdapter` adds what the `AgentAdapter` contract does not
 have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allow-gateway-tools` and `--allow-domain`). No command names an agent.
@@ -144,7 +145,8 @@ have: `readManifest` (for `setup --remove`) and `createWithOptions` (for `--allo
   its start and an upgrade under it cannot take it away.
 - **Only `pin --check` and `pin --accept` load the gateway and the runtime.** No other command loads
   `@modelcontextprotocol/*`, `node:http` or `marked`, and none loads Pi (`cli.test.ts` and `multi-agent.test.ts` audit
-  the modules a new process loads, with `module-audit.ts`).
+  the modules a new process loads, with `module-audit.ts`). The standalone `dist/jig-session.mjs` and
+  `dist/jig-mcp-bridge.mjs` bundles are separate entry points and are never in the CLI's startup closure.
 - **`settings.ts` and `pin-files.ts` repeat a little of the gateway**: the `upstreams` shape check and the pin file's name.
   `pin.test.ts` holds them to the gateway's. Change both together.
 - **A pin is the gateway's.** `pin` takes the launch (`upstreamLaunch`), the tools a pin covers (`pinnableTools`: the

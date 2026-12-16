@@ -11,7 +11,9 @@
         "./proxy": "./src/proxy.ts",
         "./shim": "./src/shim-main.ts",
         "./mcp-bridge": "./src/mcp-bridge-main.ts",
-        "./mcp-socket": "./src/mcp-socket.ts"
+        "./mcp-socket": "./src/mcp-socket.ts",
+        "./session": "./src/session.ts",
+        "./session-main": "./src/session-main.ts"
     },
     "files": [
         "src/**",

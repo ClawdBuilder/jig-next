@@ -60,6 +60,8 @@ const REQUIRED_FILES = [
     "dist/jig-gateway.mjs",
     "dist/jig-sandbox-shim.mjs",
     "dist/jig-sandbox-proxy.mjs",
+    "dist/jig-session.mjs",
+    "dist/jig-mcp-bridge.mjs",
     "dist/review-web/index.html",
     "dist/ui-web/index.html",
     "dist/ui-web/THIRD-PARTY-NOTICES.txt",
@@ -396,6 +398,26 @@ async function checkGateway(m, installed, command) {
     );
     if (stray.length > 0) fail(`the gateway loaded what is not in the package:\n  ${stray.join("\n  ")}`);
     return names;
+}
+
+/** The standalone outer-sandbox bundles run from the installed package and fail cleanly without stdout. */
+function checkSandboxBundles({ installed }) {
+    const dist = path.join(installed, "dist");
+    const bridge = spawnSync(process.execPath, [path.join(dist, "jig-mcp-bridge.mjs")], {
+        encoding: "utf8",
+        timeout: 30_000,
+    });
+    if (bridge.status !== 2 || bridge.stdout !== "" || !bridge.stderr.includes("jig-mcp-bridge:")) {
+        fail(`dist/jig-mcp-bridge.mjs did not refuse without arguments: ${bridge.status}\n${bridge.stderr}`);
+    }
+    const session = spawnSync(process.execPath, [path.join(dist, "jig-session.mjs")], {
+        input: "not-json",
+        encoding: "utf8",
+        timeout: 30_000,
+    });
+    if (session.status !== 2 || session.stdout !== "" || !session.stderr.includes("jig-session:")) {
+        fail(`dist/jig-session.mjs did not refuse a bad plan: ${session.status}\n${session.stderr}`);
+    }
 }
 
 async function checkSetup(m, { bin, installed }, version) {
@@ -926,6 +948,7 @@ async function main() {
         const installation = install(tarball, root);
         const m = machine(root);
         const skills = checkCommands(m, installation, version);
+        checkSandboxBundles(installation);
         const tools = await checkSetup(m, installation, version);
         const loaded = await checkUi(m, installation, version);
         await checkDaemon(m, installation);

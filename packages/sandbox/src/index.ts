@@ -2,7 +2,7 @@
 // `node:http`, `node:https`, `node:net`, `node:tls`, `node:dns`, `node:dgram` or `node:http2`; the filtered-network proxy
 // is `@clawdbuilder/jig-sandbox/proxy`. A policy-only plugin takes the narrower `@clawdbuilder/jig-sandbox/pure`.
 export { auditWorkspaceGuards, formatAuditReport } from "./audit.ts";
-export { HOST_SOCKET_VARS, scrubSandboxEnv } from "./env.ts";
+export { HOST_SOCKET_VARS, isHostSocketVar, scrubSandboxEnv } from "./env.ts";
 export type { ScrubEnvOptions } from "./env.ts";
 export { buildLinuxBwrapArgs, bwrapSetupFailed, parseBwrapJsonStatus } from "./linux.ts";
 export type { LinuxWrapOptions } from "./linux.ts";
@@ -33,7 +33,7 @@ export {
     tailBytes,
 } from "./provider.ts";
 export type { CreateSandboxOptions, ProxyLauncher } from "./provider.ts";
-export { SHIM_SPEC_ENV } from "./types.ts";
+export { IN_SANDBOX_MCP_SOCK, SHIM_SPEC_ENV } from "./types.ts";
 export type {
     AuditEntry,
     ManagedSandbox,

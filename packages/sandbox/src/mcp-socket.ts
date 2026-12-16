@@ -9,8 +9,7 @@ import type { Socket } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-/** Where the host socket is mounted inside the sandbox on Linux and referenced in macOS Seatbelt profiles. */
-export const IN_SANDBOX_MCP_SOCK = "/tmp/.jig-mcp.sock";
+export { IN_SANDBOX_MCP_SOCK } from "./types.ts";
 
 /** Prefix of every per-session socket/temp directory, so stale ones can be swept on start. */
 export const SESSION_DIR_PREFIX = "jig-s-";

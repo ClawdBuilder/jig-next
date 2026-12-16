@@ -2,6 +2,7 @@
 // string interpolation), canonicalized paths (`/private/tmp`, `/private/var`), and last-match-wins layering.
 // Note: Seatbelt runtime behavior must be verified on macOS CI (`sandbox-macos`).
 import type { SandboxNetworkSetting } from "@clawdbuilder/jig-policy";
+import { validateExtraBinds } from "./extra-binds.ts";
 import { effectiveNetworkMode } from "./mode.ts";
 import { canonicalPath } from "./paths.ts";
 import type { SandboxRules } from "./types.ts";
@@ -9,10 +10,26 @@ import type { SandboxRules } from "./types.ts";
 export interface MacosWrapOptions {
     rules: SandboxRules;
     mode: SandboxNetworkSetting;
-    command: string;
-    innerShell: string;
+    command?: string;
+    innerShell?: string;
+    /** Program and arguments to run directly instead of `innerShell -c command`. */
+    argv?: readonly string[];
     /** Localhost proxy port on macOS when `mode === "filtered"`. */
     proxyPort?: number;
+    /** Host Unix socket path of the one-shot MCP gateway. */
+    mcpSocket?: string;
+    /** Extra writable binds (such as an agent profile), validated against the sandbox floor. */
+    extraWritable?: readonly string[];
+    /** Extra read-only binds inside writable roots. */
+    extraReadOnly?: readonly string[];
+    /** Ignored on macOS (Seatbelt has no `--new-session` concept); kept for option symmetry with Linux. */
+    newSession?: boolean;
+}
+
+export interface SeatbeltExtras {
+    mcpSocket?: string;
+    extraWritable?: readonly string[];
+    extraReadOnly?: readonly string[];
 }
 
 /** Safe mach services needed for basic POSIX/Node/git/compiler tools, excluding LaunchServices, Apple Events, and DNS. */
@@ -30,7 +47,13 @@ export function buildMacosSeatbeltProfile(
     rules: SandboxRules,
     modeSetting: SandboxNetworkSetting,
     proxyPort?: number,
+    extras?: SeatbeltExtras,
 ): { profile: string; params: Record<string, string> } {
+    validateExtraBinds({
+        rules,
+        ...(extras?.extraWritable === undefined ? {} : { extraWritable: extras.extraWritable }),
+        ...(extras?.extraReadOnly === undefined ? {} : { extraReadOnly: extras.extraReadOnly }),
+    });
     const mode = effectiveNetworkMode(modeSetting);
     const params: Record<string, string> = {};
     const lines: string[] = [
@@ -68,6 +91,11 @@ export function buildMacosSeatbeltProfile(
         params[key] = canonicalPath(root);
         lines.push(`(allow file-write* (subpath (param "${key}")))`);
     });
+    (extras?.extraWritable ?? []).forEach((root, index) => {
+        const key = `EXTRA_W_${index}`;
+        params[key] = canonicalPath(root);
+        lines.push(`(allow file-write* (subpath (param "${key}")))`);
+    });
 
     // Last matching rule wins in SBPL: block renaming/unlinking ancestor directories of existing guarded paths
     // (defeats `mv .git .gitold` bypass) while keeping normal writes inside them (e.g. `.git/index`, `.git/HEAD`).
@@ -75,6 +103,11 @@ export function buildMacosSeatbeltProfile(
         const key = `ANC_${index}`;
         params[key] = canonicalPath(ancestor);
         lines.push(`(deny file-write-unlink (literal (param "${key}")))`);
+    });
+    (extras?.extraReadOnly ?? []).forEach((root, index) => {
+        const key = `EXTRA_RO_${index}`;
+        params[key] = canonicalPath(root);
+        lines.push(`(deny file-write* (subpath (param "${key}")))`);
     });
 
     // Deny guarded writes after allowing roots.
@@ -101,6 +134,11 @@ export function buildMacosSeatbeltProfile(
         lines.push("(deny network*)");
     }
 
+    if (extras?.mcpSocket !== undefined && extras.mcpSocket !== "") {
+        params.MCP_SOCK = canonicalPath(extras.mcpSocket);
+        lines.push('(allow network-outbound (remote unix-socket (literal (param "MCP_SOCK"))))');
+    }
+
     // A Unix socket in a secret folder, such as the daemon's control socket: Seatbelt judges `connect()` and `bind()` on
     // one as network operations, which the file denials above do not cover, and `open` mode allows every network
     // operation. After the network rules, so that nothing allows it again.
@@ -115,12 +153,23 @@ export function buildMacosSeatbeltProfile(
 
 /** Builds the complete `sandbox-exec` argv array (excluding `/usr/bin/sandbox-exec`). */
 export function buildMacosSandboxArgs(options: MacosWrapOptions): string[] {
-    const { profile, params } = buildMacosSeatbeltProfile(options.rules, options.mode, options.proxyPort);
+    if (options.argv === undefined && (options.innerShell === undefined || options.command === undefined)) {
+        throw new Error("buildMacosSandboxArgs needs argv or innerShell and command");
+    }
+    if (options.argv !== undefined && options.argv.length === 0) {
+        throw new Error("buildMacosSandboxArgs needs at least one argv element");
+    }
+    const { profile, params } = buildMacosSeatbeltProfile(options.rules, options.mode, options.proxyPort, {
+        ...(options.mcpSocket === undefined ? {} : { mcpSocket: options.mcpSocket }),
+        ...(options.extraWritable === undefined ? {} : { extraWritable: options.extraWritable }),
+        ...(options.extraReadOnly === undefined ? {} : { extraReadOnly: options.extraReadOnly }),
+    });
     const args: string[] = [];
     for (const [key, value] of Object.entries(params)) {
         if (value.includes("\0")) throw new Error(`sandbox-exec parameter ${key} contains NUL`);
         args.push("-D", `${key}=${value}`);
     }
-    args.push("-p", profile, "--", options.innerShell, "-c", options.command);
+    const finalArgv = options.argv ?? [options.innerShell as string, "-c", options.command as string];
+    args.push("-p", profile, "--", ...finalArgv);
     return args;
 }

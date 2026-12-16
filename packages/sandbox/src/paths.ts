@@ -249,7 +249,7 @@ function collectWritableRoots(
     const rawWritable: string[] = [];
     if (input.roleReadOnly === true) return { writableRoots: [], rootProblems, warnings };
 
-    const addValidated = (candidate: string, real: string): void => {
+    const addValidated = (real: string): void => {
         rawWritable.push(real);
         addGitWorktreeRoots(real, input.home, realHome, allSecrets, forbiddenContainers, platform, rawWritable);
     };
@@ -258,7 +258,7 @@ function collectWritableRoots(
     if (sessionProblem !== undefined) {
         rootProblems.push(`session folder cannot be sandboxed as writable: ${sessionProblem}`);
     } else {
-        addValidated(input.sessionRoot, canonicalPath(input.sessionRoot));
+        addValidated(canonicalPath(input.sessionRoot));
     }
 
     for (const extra of input.extraWritableRoots ?? []) {
@@ -267,7 +267,7 @@ function collectWritableRoots(
             warnings.push(`ignored writableRoot ${extra}: ${problem}`);
             continue;
         }
-        addValidated(extra, canonicalPath(extra));
+        addValidated(canonicalPath(extra));
     }
 
     for (const allow of input.config.sandbox.allowWrite) {
@@ -278,7 +278,7 @@ function collectWritableRoots(
             warnings.push(`ignored sandbox.allowWrite "${allow}": ${problem}`);
             continue;
         }
-        if (existsSync(expanded)) addValidated(expanded, canonicalPath(expanded));
+        if (existsSync(expanded)) addValidated(canonicalPath(expanded));
     }
 
     return { writableRoots: dedupeRoots(rawWritable), rootProblems, warnings };

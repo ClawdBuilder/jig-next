@@ -4,6 +4,32 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
+### Universal outer sandbox Phase 5A: foundations
+
+- **Git discovery and audit fixes** (`@clawdbuilder/jig-sandbox`): recursive bounded repository, bare-repo and worktree
+  discovery (up to depth six, skipping `node_modules` and non-git dot-directories while entering `.git/worktrees` and
+  `.worktrees`), so multi-repo parent folders such as `~/dev/acme` with `worktrees/ABC-123/orders-api` are discovered and
+  guarded. Legitimate new worktree `.git` pointer files (`gitdir:` under a known `<commonDir>/worktrees/`) are no longer
+  quarantined by `git worktree add`; hooks, `config`, `config.worktree` and `info/attributes` planted in worktree gitdirs
+  are quarantined. Worktree sessions guard the main checkout's `<commonDir>/HEAD` and `<commonDir>/index` read-only while
+  keeping commits in the worktree working. `sandbox.allowWrite` roots now get the same git guards and floor checks.
+  `.git` roots no longer pick up `RUNS_LATER` absent-guard noise. `DOCKER_HOST`, `CONTAINER_HOST` and `TESTCONTAINERS_*`
+  are scrubbed from sandbox environments.
+- **One-shot host MCP socket and bridge:** `startMcpSocket` creates a private `0700` per-session dir with a `0600` Unix
+  socket, closes the listener and unlinks the host path on the first accept, and pipes the accepted connection to a host
+  child program or test handler. `jig-mcp-bridge` (`--socket` or `JIG_MCP_SOCKET`) bridges stdio to it without writing
+  anything but bridged bytes to stdout. Stale `jig-s-*` session dirs are swept on start.
+- **Outer session supervisor:** `@clawdbuilder/jig-sandbox/session` (`runOuterSession`) probes fail-closed, computes
+  rules, splits host service env from a clean sandbox env, starts the filtered proxy and one-shot MCP gateway when asked,
+  runs an arbitrary argv inside bwrap/Seatbelt, gates interactive Linux sessions on `legacy_tiocsti == 0` (dropping
+  `--new-session` only then and forwarding signals to bwrap's `child-pid`), writes and removes an optional `0600` host
+  attestation marker outside writable roots, audits at start and exit, and cleans up session dirs/children. The Linux and
+  Seatbelt builders accept `argv`, `mcpSocket`, `newSession` and validated extra writable/read-only binds; the Seatbelt
+  profile allows the MCP Unix socket before secret-socket denials.
+- **CLI build:** `dist/jig-session.mjs` and `dist/jig-mcp-bridge.mjs` are bundled beside `jig.mjs` as standalone entry
+  points; the CLI's light startup closure and existing commands are unchanged. Tests cover the git/audit rules, the
+  one-shot socket/bridge, real bwrap escape/socket/session behavior, Seatbelt profile syntax and the packed checks.
+
 ### Daemon Phase 4B: desktop notifications, watch wake and `ops.watch.auto`
 
 - **Desktop notifications** (`daemon.notifications.enabled`, off by default): watch endings (`passed`, `failed`,

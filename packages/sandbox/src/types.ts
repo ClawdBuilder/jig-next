@@ -125,6 +125,9 @@ export interface StreamRunResult extends SandboxRunResult {
 
 export const SHIM_SPEC_ENV = "JIG_SANDBOX_SPEC";
 
+/** Where the host MCP socket is mounted inside the sandbox and named in macOS Seatbelt profiles. */
+export const IN_SANDBOX_MCP_SOCK = "/tmp/.jig-mcp.sock";
+
 /** Specification handed from OpenCode's `shell.create.before` hook to `jig-sandbox-shim.mjs`. */
 export interface SandboxShimSpec {
     readonly sessionRoot: string;

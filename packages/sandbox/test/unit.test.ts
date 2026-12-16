@@ -457,6 +457,151 @@ describe("buildLinuxBwrapArgs and buildMacosSeatbeltProfile", () => {
         assert.equal(supportsDisableUserns("0.6.1"), false);
     });
 
+    test("supports argv, no-new-session, MCP socket, extra binds and rejects floor violations", () => {
+        const f = makeFixture();
+        mkdirSync(path.join(f.work, ".git", "hooks"), { recursive: true });
+        mkdirSync(path.join(f.home, ".aws"), { recursive: true });
+        const rules = computeSandboxRules({
+            sessionRoot: f.work,
+            cwd: f.work,
+            home: f.home,
+            env: { HOME: f.home },
+            config: f.config,
+            configDir: f.configDir,
+            stateDir: f.stateDir,
+            sessionTmp: f.sessionTmp,
+            platform: "linux",
+            wsl: false,
+        });
+        const scrubbed = scrubSandboxEnv(
+            { HOME: f.home, PATH: "/usr/bin" },
+            { config: f.config, secretPaths: rules.allSecrets, innerTmpDir: "/tmp" },
+        );
+        const profile = path.join(f.root, "profile");
+        mkdirSync(profile, { recursive: true });
+        const args = buildLinuxBwrapArgs({
+            rules,
+            scrubbed,
+            mode: "off",
+            argv: ["/usr/bin/node", "-e", "script with 'quotes'", "a b"],
+            cwd: f.work,
+            supportsDisableUserns: true,
+            newSession: false,
+            mcpSocket: "/tmp/jig-s-test/mcp.sock",
+            extraWritable: [profile],
+            extraReadOnly: [path.join(profile, "settings.json")],
+        });
+        assert.ok(!args.includes("--new-session"));
+        assert.ok(args.includes("--ro-bind"));
+        const mcpIdx = args.indexOf("/tmp/jig-s-test/mcp.sock");
+        assert.ok(mcpIdx > 0);
+        assert.equal(args[mcpIdx + 1], "/tmp/.jig-mcp.sock");
+        assert.ok(args.includes(profile));
+        assert.deepEqual(args.slice(-5), ["--", "/usr/bin/node", "-e", "script with 'quotes'", "a b"]);
+        assert.throws(
+            () =>
+                buildLinuxBwrapArgs({
+                    rules,
+                    scrubbed,
+                    mode: "off",
+                    command: "true",
+                    innerShell: "/bin/sh",
+                    cwd: f.work,
+                    supportsDisableUserns: true,
+                    extraWritable: [path.join(f.home, ".aws")],
+                }),
+            /refused extra writable bind/,
+        );
+        assert.throws(
+            () =>
+                buildLinuxBwrapArgs({
+                    rules,
+                    scrubbed,
+                    mode: "off",
+                    command: "true",
+                    innerShell: "/bin/sh",
+                    cwd: f.work,
+                    supportsDisableUserns: true,
+                    extraWritable: [path.join(f.work, ".git", "hooks")],
+                }),
+            /refused extra writable bind/,
+        );
+        assert.throws(
+            () =>
+                buildLinuxBwrapArgs({
+                    rules,
+                    scrubbed,
+                    mode: "off",
+                    command: "true",
+                    innerShell: "/bin/sh",
+                    cwd: f.work,
+                    supportsDisableUserns: true,
+                    extraReadOnly: [path.join(f.home, ".aws")],
+                }),
+            /refused extra read-only bind/,
+        );
+        const filtered = buildLinuxBwrapArgs({
+            rules,
+            scrubbed,
+            mode: "filtered",
+            argv: ["/usr/bin/node", "-e", "argv script"],
+            cwd: f.work,
+            supportsDisableUserns: true,
+            proxySocket: "/tmp/jig-proxy.sock",
+        });
+        assert.deepEqual(filtered.slice(-5), ["/tmp/.jig-proxy.sock", "argv", "/usr/bin/node", "-e", "argv script"]);
+    });
+
+    test("emits Seatbelt MCP socket allow before secret socket denies and supports argv/extra binds", () => {
+        const f = makeFixture();
+        const dir = path.join(f.home, "dev", "acme");
+        initGitRepo(dir);
+        const rules = computeSandboxRules({
+            sessionRoot: dir,
+            cwd: dir,
+            home: f.home,
+            env: { HOME: f.home },
+            config: f.config,
+            configDir: f.configDir,
+            stateDir: f.stateDir,
+            sessionTmp: f.sessionTmp,
+            platform: "darwin",
+            wsl: false,
+        });
+        const profile = path.join(f.root, "profile");
+        mkdirSync(profile, { recursive: true });
+        const ro = path.join(profile, "settings.json");
+        writeFileSync(ro, "{}\n");
+        const built = buildMacosSeatbeltProfile(rules, "off", undefined, {
+            mcpSocket: "/private/tmp/jig-s-test/mcp.sock",
+            extraWritable: [profile],
+            extraReadOnly: [ro],
+        });
+        assert.equal(built.params.MCP_SOCK, "/private/tmp/jig-s-test/mcp.sock");
+        assert.ok(built.params.EXTRA_W_0 === profile);
+        assert.ok(built.params.EXTRA_RO_0 === ro);
+        const allow = built.profile.indexOf(
+            '(allow network-outbound (remote unix-socket (literal (param "MCP_SOCK"))))',
+        );
+        const deny = built.profile.indexOf('(deny network-outbound (remote unix-socket (subpath (param "SECRET_0"))))');
+        assert.ok(allow > 0 && deny > allow, built.profile);
+        const args = buildMacosSandboxArgs({
+            rules,
+            mode: "off",
+            argv: ["/usr/bin/node", "-e", "argv script"],
+            mcpSocket: "/private/tmp/jig-s-test/mcp.sock",
+        });
+        assert.ok(args.includes("-D"));
+        assert.deepEqual(args.slice(-4), ["--", "/usr/bin/node", "-e", "argv script"]);
+        assert.throws(
+            () =>
+                buildMacosSeatbeltProfile(rules, "off", undefined, {
+                    extraWritable: [path.join(dir, ".git", "config")],
+                }),
+            /refused extra writable bind/,
+        );
+    });
+
     test("emits macOS Seatbelt (deny default) profile with -D parameters and no dnssd in off/filtered", () => {
         const f = makeFixture();
         mkdirSync(path.join(f.work, ".git", "hooks"), { recursive: true });

@@ -4,6 +4,8 @@
 //                          for `ui`, `pin`, `serve` and `daemon` alone;
 //   jig-plugin.js, jig-gateway.mjs, jig-sandbox-shim.mjs, jig-sandbox-proxy.mjs, review-web/
 //                          Jig for OpenCode, which `jig setup opencode` points OpenCode at, here beside the CLI;
+//   jig-session.mjs, jig-mcp-bridge.mjs
+//                          the outer-sandbox supervisor entry points, standalone beside the CLI;
 //   ui-web/                the workbench page `jig ui` serves (packages/ui/web/dist, built and committed);
 //   skills/<name>/         the built-in connectors' skills, which `jig skills sync` copies into each agent;
 //   THIRD-PARTY-NOTICES.txt  every package in the bundles with its license, then the review page's and the workbench
@@ -135,6 +137,29 @@ export async function buildCli({ outDir = OUT } = {}) {
     }
     cleanOut(target);
     const opencode = await buildOpenCode({ outDir: target, clean: false });
+    const sandboxBundles = [];
+    for (const [name, entryPoint] of [
+        ["jig-session.mjs", "packages/sandbox/src/session-main.ts"],
+        ["jig-mcp-bridge.mjs", "packages/sandbox/src/mcp-bridge-main.ts"],
+    ]) {
+        const file = path.join(target, name);
+        const built = await build({
+            absWorkingDir: ROOT,
+            entryPoints: [entryPoint],
+            outfile: file,
+            platform: "node",
+            target: "node22",
+            format: "esm",
+            bundle: true,
+            packages: "bundle",
+            plugins: [inlinePackageVersion, confineToRepo],
+            metafile: true,
+            logLevel: "warning",
+        });
+        assertSelfContained(built.metafile, { label: name });
+        assertNoRuntimePackageJsonRead(outputFiles(built.metafile));
+        sandboxBundles.push({ name, file, bytes: statSync(file).size, metafile: built.metafile });
+    }
     const { metafile } = await build({
         absWorkingDir: ROOT,
         entryPoints: { jig: "packages/cli/src/main.ts" },
@@ -167,7 +192,11 @@ export async function buildCli({ outDir = OUT } = {}) {
         notices,
         collectNotices({
             title: "Jig's command line (@clawdbuilder/jig-cli)",
-            metafiles: [metafile, ...opencode.flatMap((one) => (one.metafile === undefined ? [] : [one.metafile]))],
+            metafiles: [
+                metafile,
+                ...opencode.flatMap((one) => (one.metafile === undefined ? [] : [one.metafile])),
+                ...sandboxBundles.map((one) => one.metafile),
+            ],
             extra: [
                 { title: "the review page (review-web)", file: REVIEW_WEB_NOTICES },
                 { title: "the workbench page (ui-web)", file: UI_WEB_NOTICES },
@@ -180,6 +209,7 @@ export async function buildCli({ outDir = OUT } = {}) {
         chunks: cliFiles.length - 1,
         metafile,
         opencode,
+        sandboxBundles,
         uiWeb: { file: uiWeb, bytes: folderBytes(uiWeb) },
         skills: { file: path.join(target, "skills"), bytes: folderBytes(path.join(target, "skills")) },
         notices: { file: notices, bytes: statSync(notices).size },
@@ -195,6 +225,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         `${"jig.mjs + chunks".padEnd(24)} ${kib(built.cli.bytes)}  ${where(built.cli.file)} (${built.chunks} chunks)`,
     );
     for (const { name, file, bytes } of built.opencode.filter((one) => one.name !== NOTICES))
+        console.log(`${name.padEnd(24)} ${kib(bytes)}  ${where(file)}`);
+    for (const { name, file, bytes } of built.sandboxBundles)
         console.log(`${name.padEnd(24)} ${kib(bytes)}  ${where(file)}`);
     for (const [name, part] of [
         ["ui-web/", built.uiWeb],

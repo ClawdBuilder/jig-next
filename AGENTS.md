@@ -17,7 +17,7 @@ its interface and invariants.
 | `packages/policy` | protocol; `node:crypto`, `node:fs`, `node:os`, `node:path`, `node:url`. No network, no child process |
 | `packages/runtime` | protocol, policy, `marked`, `node:` modules. No MCP |
 | `packages/gateway` | protocol, policy, runtime, `@modelcontextprotocol/{server,client}`, `node:` modules. No connector |
-| `packages/sandbox` | protocol, policy, `node:` modules. No npm package. `src/pure.ts` and what it imports: no `node:http`, `https`, `net`, `tls`, `dns`, `dgram` or `http2`, and none of `linux.ts`, `macos.ts`, `provider.ts` or the proxy |
+| `packages/sandbox` | protocol, policy, `node:` modules. No npm package. `src/pure.ts` and what it imports: no `node:http`, `https`, `net`, `tls`, `dns`, `dgram` or `http2`, and none of `linux.ts`, `macos.ts`, `provider.ts`, the proxy, `mcp-socket.ts`, `mcp-bridge-main.ts`, `session.ts` or `session-main.ts`. `./session`, `./session-main` and `./mcp-socket` may use `node:http`, `net` or child processes through their own entries; they import no gateway, runtime, connector or MCP |
 | `connectors/*` | protocol, policy, runtime, `node:` modules. No MCP, no other connector |
 | `adapters/claude-code` hook files | policy and protocol, `node:fs`, `node:os`, `node:path` |
 | `adapters/claude-code` adapter and launcher files (`src/*.ts` but the hook files and `gateway-main.ts`) | policy and protocol, `node:` modules other than HTTP. Never the daemon: the launcher is handed to it. `hook-main.ts` never reaches `launcher.ts` |

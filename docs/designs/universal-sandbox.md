@@ -2,8 +2,10 @@
 
 * **Author:** Jig maintainers
 * **Date:** 2026-12-16
-* **Status:** proposed RFC for Phase 5; Phases 5A, 5B and 5C are planned, not built. Linux bubblewrap behavior was
-  checked on kernel 6.18 / bubblewrap 0.9; macOS Seatbelt, live agent runs and real Bedrock calls are unverified (see
+* **Status:** Phase 5A built (worktree/multi-repo/allowWrite git discovery and audit fixes, one-shot MCP socket and
+  `jig-mcp-bridge`, outer session supervisor `@clawdbuilder/jig-sandbox/session` and its standalone CLI bundles);
+  Phases 5B and 5C are planned, not built. Linux bubblewrap behavior was checked on kernel 6.18 / bubblewrap 0.9;
+  macOS Seatbelt live sessions, live agent runs and real Bedrock calls are unverified (see
   [Open points](#open-points-and-unverified-items)).
 
 ## Overview and motivation
@@ -582,6 +584,31 @@ audit for interactive/headless sessions, approvals secret, stale `/tmp/jig-s-*` 
     shadowing for hooks/bridge; outer sessions make `<state>/approvals` (questions) secret and ask paths read-only;
     `sandbox.enabled: false` only from the person's own file with a loud warning/owner choice; LLM-proxy usage
     recording/dedupe in Phase 5C with a distinct `costFrom` precedence.
+
+## Phase 5A implemented
+
+Phase 5A ships the foundations with no new `jig` command and no change to bare Claude Code, Pi, OpenCode or `jig work`:
+
+- **Git discovery and audit** (`packages/sandbox/src/git-discovery.ts`, `paths.ts`, `audit.ts`): recursive bounded
+  repository/worktree discovery (including multi-repo parent folders), worktree pointer exemption for legitimate
+  `git worktree add`, quarantine of hooks/config/config.worktree/info.attributes in worktree gitdirs, main checkout
+  `HEAD`/`index` read-only in worktree sessions, `sandbox.allowWrite` git guards, and cleaning `.git` roots from
+  `RUNS_LATER` expansions. `DOCKER_HOST`, `CONTAINER_HOST` and `TESTCONTAINERS_*` join the scrubbed host-socket vars.
+- **One-shot MCP socket** (`mcp-socket.ts`) and **`jig-mcp-bridge`** (`mcp-bridge-main.ts`): host private `0700` dir,
+  `0600` socket, accept once then close listener and unlink host path; bridge pipes stdio over `--socket` or
+  `JIG_MCP_SOCKET` and writes errors only to stderr.
+- **Outer session supervisor** (`session.ts`, `session-main.ts`, `session-env.ts`, `session-marker.ts`,
+  `extra-binds.ts`): fail-closed probe, clean sandbox env vs host service env, trusted program checks, optional host
+  filtered proxy and one-shot gateway child, arbitrary argv inside bwrap/Seatbelt (including filtered bridge argv), Linux
+  interactive TIOCSTI gate with signal forwarding, `0600` host attestation marker outside writable roots, start/exit
+  workspace audit, stale `jig-s-*` sweep and cleanup. Linux/macOS profile helpers accept `mcpSocket`, `argv`,
+  `newSession` (default true) and validated extra writable/read-only binds.
+- **Published CLI build**: `dist/jig-session.mjs` and `dist/jig-mcp-bridge.mjs` beside `jig.mjs`, without entering the
+  CLI's light startup closure. Tests cover unit rules/profiles, host bridge/socket, real bwrap escape/socket/session
+  behavior and the packed checks.
+
+Not in 5A: `jig run` command, outer agent profiles/launchers, LLM proxy, outer hook broker, Codex adapter and Pi/OpenCode
+outer mode.
 
 ## Open points and unverified items
 
