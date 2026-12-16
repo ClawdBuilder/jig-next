@@ -28,6 +28,7 @@
     },
     "exports": {
         ".": "./src/index.ts",
+        "./outer": "./src/outer.ts",
         "./package.json": "./package.json"
     },
     "scripts": {

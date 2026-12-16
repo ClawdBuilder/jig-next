@@ -2,7 +2,7 @@
 // this keeps nothing between events and loads only the policy engine: no runtime, no MCP and no network. Anything that
 // stops a call from being judged blocks it.
 import { homedir } from "node:os";
-import { isAbsolute } from "node:path";
+import { isAbsolute, join } from "node:path";
 import {
     createRedactor,
     decisionRecord,
@@ -10,6 +10,7 @@ import {
     loadPolicyConfig,
     resolveConfigFile,
     runIdOf,
+    secretEntry,
     stateDir,
     writeRecord,
 } from "@clawdbuilder/jig-policy";
@@ -33,6 +34,8 @@ export interface HookOptions {
     env?: NodeJS.ProcessEnv;
     home?: string;
     now?: () => Date;
+    /** Outer OS sandbox mode: Claude's loadable paths are read-only guarded, and approvals stay secret. */
+    outerSandbox?: boolean;
 }
 
 export interface HookResult {
@@ -73,6 +76,16 @@ function judge(payload: HookPayload, event: ToolEvent, options: Required<HookOpt
     const pluginRoot = env.CLAUDE_PLUGIN_ROOT;
     const projectDir = folderOption(env.CLAUDE_PROJECT_DIR, home);
     const extraWritableDirs = projectDir !== undefined && isAbsolute(projectDir) ? [projectDir] : undefined;
+    const protectedPaths = claudeCodeProtectedPaths({
+        configDir: claudeConfigDir(env, home),
+        ...(pluginRoot === undefined ? {} : { pluginRoot }),
+        cwd: event.cwd,
+        home,
+        outerSandbox: options.outerSandbox,
+    });
+    if (options.outerSandbox) {
+        protectedPaths.push(secretEntry(join(state, "approvals"), "Jig pending approvals and previews", home));
+    }
     const evaluation = evaluateOperation(translateOperation(event), {
         config: loadPolicyConfig({ file: resolved.file }),
         cwd: event.cwd,
@@ -81,12 +94,7 @@ function judge(payload: HookPayload, event: ToolEvent, options: Required<HookOpt
         configDir: resolved.dir,
         stateDir: state,
         ...(extraWritableDirs === undefined ? {} : { extraWritableDirs }),
-        extraProtectedPaths: claudeCodeProtectedPaths({
-            configDir: claudeConfigDir(env, home),
-            ...(pluginRoot === undefined ? {} : { pluginRoot }),
-            cwd: event.cwd,
-            home,
-        }),
+        extraProtectedPaths: protectedPaths,
         declarations: claudeDeclarations(),
         // An agent the daemon started (`JIG_RUN_ID` set) has nobody at a screen: Claude Code is told to deny every
         // prompt there, so an ask is decided as a deny here, and the record says so. A forged id only makes a session
@@ -152,6 +160,7 @@ export function handleHook(stdinText: string, options: HookOptions = {}): HookRe
                     env: options.env ?? process.env,
                     home: options.home ?? homedir(),
                     now: options.now ?? (() => new Date()),
+                    outerSandbox: options.outerSandbox === true,
                 });
             }
             default:

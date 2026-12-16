@@ -199,6 +199,25 @@ function rulesFor(input: {
     return rules;
 }
 
+function startPeriodicAudit(
+    rules: SandboxRules,
+    stateDir: string,
+    intervalMs: number | undefined,
+    removed: import("./types.ts").AuditEntry[],
+): ReturnType<typeof setInterval> | undefined {
+    if (intervalMs === undefined || intervalMs <= 0) return undefined;
+    const timer = setInterval(() => {
+        try {
+            const report = auditWorkspaceGuards(rules, stateDir);
+            removed.push(...report.removed);
+        } catch {
+            // A periodic audit failure never breaks or weakens the session.
+        }
+    }, intervalMs);
+    timer.unref();
+    return timer;
+}
+
 function combineAudits(...reports: readonly { removed: readonly import("./types.ts").AuditEntry[] }[]): {
     removed: readonly import("./types.ts").AuditEntry[];
 } {
@@ -311,18 +330,7 @@ export async function runOuterSession(options: OuterSessionOptions): Promise<Out
             extraSet: services.extraSet,
         });
         startAudit = auditWorkspaceGuards(rules, options.stateDir);
-        const activeRules = rules;
-        if (options.auditIntervalMs !== undefined && options.auditIntervalMs > 0) {
-            auditTimer = setInterval(() => {
-                try {
-                    const report = auditWorkspaceGuards(activeRules, options.stateDir);
-                    periodicRemoved.push(...report.removed);
-                } catch {
-                    // A periodic audit failure never breaks or weakens the session.
-                }
-            }, options.auditIntervalMs);
-            auditTimer.unref();
-        }
+        auditTimer = startPeriodicAudit(rules, options.stateDir, options.auditIntervalMs, periodicRemoved);
         if (options.markerFile !== undefined) marker = markerWriterFor(options.markerFile);
         const cwd = canonicalPath(options.cwd ?? options.sessionRoot);
         const spawnCwd = existsSync(cwd) ? cwd : options.sessionRoot;

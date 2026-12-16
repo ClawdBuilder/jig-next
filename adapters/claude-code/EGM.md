@@ -7,7 +7,8 @@ MCP server entry) and Jig's `AgentAdapter` for Claude Code. Parent: [root](../..
 
 ## Interface
 
-`src/index.ts` names every export.
+`src/index.ts` names every export. Outer-sandbox helpers live only on the separate `./outer` entry (`src/outer.ts`) and
+are never re-exported from `src/index.ts`, so the CLI's light startup closure never pulls in their `node:net` client.
 
 - **Plugin**: `.claude-plugin/{plugin,marketplace}.json`, `hooks/hooks.json`, `skills/jig/SKILL.md`. The option
   `jig_config_dir` names the folder of `jig.json` (default `~/.config/jig`).
@@ -57,6 +58,26 @@ MCP server entry) and Jig's `AgentAdapter` for Claude Code. Parent: [root](../..
     `version`, or undefined.
   - `parseClaudeLaunchSection`: `configDir`, `command` (absolute) and `env` (names in `LAUNCH_ENV_NAMES` only, plain
     values); a problem names a key, never a value.
+- **Outer session** (`src/outer.ts`, `./outer` subpath): `prepareClaudeOuterSession(options)` checks trusted absolute
+  `claude`/`node`/hook/bridge programs and the `CLAUDE_CONFIG_DIR` profile, refuses managed settings that disable hooks
+  or allow only managed hooks, writes a temporary read-only plugin overlay (`name: "jig"`, gateway MCP over
+  `jig-mcp-bridge`, all seven hook events over `jig-hook-outer`, skills copy), and returns the CLI args
+  (`buildClaudeOuterArgs`, `CLAUDE_OUTER_SETTINGS_PIN`: hooks on, inner sandbox off, marketplace plugin copy off,
+  `--setting-sources user`), `extraWritableRoots` (profile runtime subdirs only; `settings.json`/`plugins/`/hooks/skills/
+  agents/commands stay read-only), `extraProtectedPaths` (`outerClaudeProtectedPaths` with outer-mode ask paths as guarded
+  and non-asking, approvals secret, `.credentials.json` hidden unless explicit `llmAuth`), `forbiddenRootContains`
+  (`[profileDir]`), `neededReadPaths`, `sandboxEnv`, loud `llmAuth` warnings and idempotent `cleanup()`.
+- **Outer hook broker & client** (`src/outer-hook-broker.ts`, `src/hook-outer-main.ts`): `startClaudeHookBroker(options)`
+  listens on a private `0700` dir/`0600` Unix socket, accepts multiple persistent connections, caps lines at 512 KiB,
+  idle-times sockets, rate-limits requests, validates only the seven known events and known payload fields, restricts
+  `transcript_path`/`agent_transcript_path` to real `.jsonl` files inside `<claudeConfigDir>/projects/`, rejects forged
+  payloads fail-closed, evaluates `handleHook(..., { outerSandbox: true })` with host env/state (writing host records and
+  usage), and exposes `{ socketDir, socketPath, stats(), close() }`. `hook-outer-main.ts` is the tiny standalone client
+  (bundled by the CLI as `dist/jig-hook-outer.mjs`, not by the plugin build): it reads bounded stdin, sends one
+  line-delimited `{ payload }` request over `--socket`/`JIG_HOOK_SOCKET` (default `/tmp/.jig-hook.sock`) with a 9 s
+  timeout, prints the broker's `{ stdout, exitCode }` reply, and fails closed with a Claude Code `deny` on PreToolUse or
+  unparseable input while staying silent on non-gating events. `HookOptions.outerSandbox` makes Claude's
+  skills/agents/commands guarded instead of asking and keeps `<state>/approvals` secret.
 
 ## Invariants
 
@@ -69,6 +90,10 @@ MCP server entry) and Jig's `AgentAdapter` for Claude Code. Parent: [root](../..
   a 10 second limit, read at most 32 MiB of one transcript a time (the rest next time) and keep at most 2000 message ids a session.
 - **The hook depends only on `policy`** (and the protocol's types). `translate.ts`, `protected.ts`, `usage-*.ts`, `hook-runtime.ts` and
   `hook-main.ts` import each other, those two packages and `node:fs`, `node:os` and `node:path`: no network, no child process.
+  `hook-outer-main.ts`, `outer-hook-broker.ts`, `outer-session.ts`, `outer-profile.ts` and `outer.ts` are outside that
+  closure: the plugin build never imports them and `dist/jig-hook.mjs` stays pure. The outer broker validates every
+  client field and never accepts approvals, settings or workflow-hold writes (Bash record-spam remains an accepted
+  limit).
 - **Zero `bin/`**, anywhere in this folder: Claude Code puts a plugin's `bin` on its shell's `PATH`.
 - **`dist/` is never committed.** It is gitignored and built by `prepack`, with no `node_modules` needed to run it. A source
   checkout has no hook until it is built.
@@ -104,10 +129,15 @@ MCP server entry) and Jig's `AgentAdapter` for Claude Code. Parent: [root](../..
 - **`detect` and `doctor`**: run `claude --version`, with relative `PATH` entries left out. They write nothing.
 - **Launcher `preflight`**: reads `jig.json`, the profile's `settings.json` and the managed settings, and runs
   `claude --version` and `node --version` with the run's environment. It writes nothing.
+- **Outer session prepare**: creates a private `0700` temp dir under `/tmp` (removed by `cleanup()`) holding the
+  read-only plugin overlay, may create missing runtime subdirs inside an owned Claude profile, and reads the profile and
+  managed settings. The outer hook broker creates a `0700` dir and `0600` Unix socket under `/tmp`, writes host
+  `<state>/records/` and `<state>/usage/claude-code/` for validated events, and removes its socket dir on `close()`.
 
 ## Verification
 
-- Run: `npm test` (includes `adapters/claude-code/test/*.test.ts`, which builds the bundles in a temporary folder;
+- Run: `npm test` (includes `adapters/claude-code/test/*.test.ts`, including `outer-hook-broker.test.ts` and
+  `outer-session.test.ts`; the plugin tests build the bundles in a temporary folder;
   `lock-tables.test.ts` holds the lock tables in `packages/policy/src/locks.ts` to the combine rules of the sections of the
   built-in connectors, so a connector that changes how its section is laid over a company's must change the table)
 - Run: `npm run build:claude` and `npm run check:claude`

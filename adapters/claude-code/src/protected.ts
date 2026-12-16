@@ -16,6 +16,8 @@ export interface ClaudeProtectedInput {
     home: string;
     /** Default: this process's platform. */
     platform?: NodeJS.Platform;
+    /** Outer OS sandbox mode: ask paths cannot be answered through a mount, so they are guarded read-only. */
+    outerSandbox?: boolean;
 }
 
 const trimmed = (value: string | undefined): string | undefined => value?.trim() || undefined;
@@ -58,11 +60,17 @@ export function claudeCodeProtectedPaths(input: ClaudeProtectedInput): Protected
         ...guardedEntry(target, note, home, platform),
         advice: "Ask the person to make this change themselves, outside Claude Code.",
     });
-    const asking = (target: string): ProtectedPath => ({
-        ...guardedEntry(target, "Claude Code loads it", home, platform),
-        advice: "Ask the person to allow the change.",
-        ask: true,
-    });
+    const asking = (target: string): ProtectedPath =>
+        input.outerSandbox === true
+            ? {
+                  ...guardedEntry(target, "Claude Code loads it", home, platform),
+                  advice: "Ask the person to make this change themselves, outside the outer sandbox session.",
+              }
+            : {
+                  ...guardedEntry(target, "Claude Code loads it", home, platform),
+                  advice: "Ask the person to allow the change.",
+                  ask: true,
+              };
 
     const configDirs = [configDir];
     if (home !== "" && isAbsolute(home)) {
