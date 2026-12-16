@@ -2,7 +2,7 @@
 // (`@clawdbuilder/jig-daemon/watches-files`), so no socket is opened and none of them needs a daemon.
 import { daemonFileStatus } from "@clawdbuilder/jig-daemon/files";
 import { readWatchRecords } from "@clawdbuilder/jig-daemon/watches-files";
-import type { DoctorLine, WatchInfo, WatchRecord } from "@clawdbuilder/jig-protocol";
+import type { DoctorLine, WatchInfo, WatchRecord, WatchWake } from "@clawdbuilder/jig-protocol";
 import type { CliContext } from "./context.ts";
 import { clip, count } from "./output.ts";
 import { gatewayEntry } from "./ui-connection-test.ts";
@@ -35,6 +35,27 @@ export function notPolled(stateDir: string): string | undefined {
 
 /** The first line of why a watch is paused: the rest says what to run. */
 export const pausedFor = (watch: WatchInfo): string => (watch.paused?.reason ?? "").split("\n")[0] as string;
+
+/** How the wake of a watch's ended run went, in a few words. */
+export function wakeText(wake: WatchWake | undefined): string | undefined {
+    if (wake === undefined) return undefined;
+    const run = wake.runId === undefined ? "" : ` run ${wake.runId.slice(0, 8)}`;
+    const why = wake.reason === undefined ? "" : ` (${wake.reason})`;
+    switch (wake.status) {
+        case "pending":
+            return "pending";
+        case "waking":
+            return "waking";
+        case "woken":
+            return `woken${run}`;
+        case "skipped":
+            return `skipped${why}`;
+        case "refused":
+            return `refused${why}${run}`;
+        case "failed":
+            return `failed${why}${run}`;
+    }
+}
 
 /** What `jig doctor` says of the watches. Nothing when none is open or paused: then there is nothing to put right. */
 export function watchDoctorLines(ctx: CliContext): DoctorLine[] {

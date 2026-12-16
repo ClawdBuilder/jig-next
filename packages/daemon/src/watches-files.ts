@@ -18,6 +18,8 @@ import type {
     WatchResult,
     WatchStatus,
     WatchUpdate,
+    WatchWake,
+    WatchWakeStatus,
 } from "@clawdbuilder/jig-protocol";
 import { readPrivateText } from "./files.ts";
 import { AGENT_NAME, isLine, SESSION_ID } from "./runs-files.ts";
@@ -121,6 +123,27 @@ function lastUpdateOf(value: unknown): WatchInfo["lastUpdate"] {
     return { at: value.at, summary: value.summary };
 }
 
+const WAKE_STATUSES: readonly WatchWakeStatus[] = ["pending", "waking", "woken", "skipped", "refused", "failed"];
+const WAKE_REASON = /^[a-z][a-z0-9_-]{0,39}$/;
+const WAKE_KEYS = new Set(["at", "status", "reason", "runId"]);
+
+function wakeOf(value: unknown): WatchWake | undefined {
+    if (!isRecord(value) || !isTime(value.at) || !WAKE_STATUSES.includes(value.status as WatchWakeStatus)) {
+        return undefined;
+    }
+    if (!Object.keys(value).every((key) => WAKE_KEYS.has(key))) return undefined;
+    if (value.reason !== undefined && (typeof value.reason !== "string" || !WAKE_REASON.test(value.reason))) {
+        return undefined;
+    }
+    if (value.runId !== undefined && !isRunId(value.runId)) return undefined;
+    return {
+        at: value.at,
+        status: value.status as WatchWakeStatus,
+        ...(value.reason === undefined ? {} : { reason: value.reason as string }),
+        ...(value.runId === undefined ? {} : { runId: value.runId as string }),
+    };
+}
+
 const when =
     <T>(check: (value: unknown) => value is T) =>
     (value: unknown): T | undefined =>
@@ -143,6 +166,7 @@ const OPTIONAL: readonly Check[] = [
     ["result", parseWatchResult],
     ["stallAt", when(isTime)],
     ["stalled", when((value): value is boolean => typeof value === "boolean")],
+    ["wake", wakeOf],
 ];
 
 /** The fields of `checks` that are there, or undefined when one of them is wrong. */

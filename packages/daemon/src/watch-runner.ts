@@ -16,6 +16,7 @@ import type {
     WatchPolled,
     WatchRecord,
     WatchResult,
+    WatchWake,
 } from "@clawdbuilder/jig-protocol";
 import type { WatchSettings } from "./config.ts";
 import type { ChildAnswer, WatchChild } from "./watch-child.ts";
@@ -32,6 +33,7 @@ import {
     shortInfo,
     stateText,
     timedOutSummary,
+    wakeFor,
     WATCH_RUNNER_DEFAULTS,
 } from "./watch-record.ts";
 import type { WatchNoticeKind, WatchRunnerTuning } from "./watch-record.ts";
@@ -56,6 +58,8 @@ export interface WatchRunnerOptions {
     tuning?: Partial<WatchRunnerTuning>;
     /** Reported after a change was saved: a watch ended, paused or stalled. */
     onNotice?: (kind: WatchNoticeKind, record: WatchRecord) => void;
+    /** Computes the wake field to save with `done` (when enabled), or undefined for no wake field. */
+    wakeIntent?: (record: WatchRecord, result: WatchResult) => WatchWake | undefined;
 }
 
 interface Entry {
@@ -459,9 +463,17 @@ export class WatchRunner {
         // Told first that it is over, so that an answer that comes now is too late.
         entry.polling?.abort();
         entry.polling = undefined;
+        const wake = wakeFor(this.options.wakeIntent, entry.record, result);
         this.save(
             entry,
-            { ...change, status: "done", paused: undefined, endedAt: at, result },
+            {
+                ...change,
+                status: "done",
+                paused: undefined,
+                endedAt: at,
+                result,
+                ...(wake === undefined ? {} : { wake }),
+            },
             { events: [...events, { at, type: "done", result }] },
         );
         this.entries.delete(id);

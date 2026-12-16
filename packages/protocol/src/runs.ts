@@ -36,6 +36,12 @@ export interface RunProcess {
     readonly bootId: string;
 }
 
+/** The wake of a watched run that produced this run: which watch, and how deep the wake chain is (1 is the first). */
+export interface RunWake {
+    readonly watchId: string;
+    readonly depth: number;
+}
+
 /** One run, version 1. */
 export interface RunRecord {
     readonly version: 1;
@@ -59,6 +65,8 @@ export interface RunRecord {
     readonly agentSessionId?: string;
     /** The run this one resumed. */
     readonly resumedFrom?: string;
+    /** Set when a watch woke this run. */
+    readonly wake?: RunWake;
     /** The branch the checkout was on when the run started; a resume on the same branch may find it changed. */
     readonly branch?: string;
     /** Lines of the agent's output too long to read, passed over. */

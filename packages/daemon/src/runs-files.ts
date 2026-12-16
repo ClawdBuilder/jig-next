@@ -10,8 +10,16 @@
 //   <runId>.summary.json   its last words and errors, redacted, one line each
 import { readdirSync } from "node:fs";
 import path from "node:path";
-import { isRunId, isTicketKey } from "@clawdbuilder/jig-protocol";
-import type { ActorRef, RunProcess, RunRecord, RunStatus, RunUsage, TicketRef } from "@clawdbuilder/jig-protocol";
+import { isRunId, isTicketKey, isWatchId } from "@clawdbuilder/jig-protocol";
+import type {
+    ActorRef,
+    RunProcess,
+    RunRecord,
+    RunStatus,
+    RunUsage,
+    RunWake,
+    TicketRef,
+} from "@clawdbuilder/jig-protocol";
 import { readPrivateText } from "./files.ts";
 
 export const RUNS_DIR = "runs";
@@ -119,6 +127,14 @@ function startedByOf(value: unknown): ActorRef | undefined {
     return { via: value.via };
 }
 
+function wakeOf(value: unknown): RunWake | undefined {
+    if (!isRecord(value) || !isWatchId(value.watchId) || !Number.isSafeInteger(value.depth)) return undefined;
+    const depth = value.depth as number;
+    if (depth < 1 || depth > 1000) return undefined;
+    if (!Object.keys(value).every((key) => key === "watchId" || key === "depth")) return undefined;
+    return { watchId: value.watchId, depth };
+}
+
 /** The optional fields, each checked; undefined when one is there and wrong. */
 function optionalFields(value: Record<string, unknown>): Partial<RunRecord> | undefined {
     const out: Record<string, unknown> = {};
@@ -128,6 +144,7 @@ function optionalFields(value: Record<string, unknown>): Partial<RunRecord> | un
         ["process", processOf],
         ["agentSessionId", (field) => (typeof field === "string" && SESSION_ID.test(field) ? field : undefined)],
         ["resumedFrom", (field) => (isRunId(field) ? field : undefined)],
+        ["wake", wakeOf],
         ["branch", (field) => (isLine(field, 256) ? field : undefined)],
         ["exitCode", (field) => (Number.isSafeInteger(field) ? field : undefined)],
         ["exitSignal", (field) => (typeof field === "string" && SIGNAL.test(field) ? field : undefined)],

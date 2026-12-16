@@ -104,7 +104,7 @@ export type {
     Who,
 } from "./records.ts";
 export { canonicalTicketKey, isRunId, isTicketKey, ticketLockId } from "./runs.ts";
-export type { ActorRef, RunProcess, RunRecord, RunStatus, RunUsage, TicketRef } from "./runs.ts";
+export type { ActorRef, RunProcess, RunRecord, RunStatus, RunUsage, RunWake, TicketRef } from "./runs.ts";
 export type { UsageBy, UsageReport, UsageRow, UsageSession, UsageTotals } from "./usage.ts";
 export type { SandboxNetworkMode, SandboxProvider, SandboxRunOptions, SandboxRunResult } from "./sandbox.ts";
 export { isRefusal } from "./tool.ts";
@@ -136,6 +136,8 @@ export type {
     WatchStartRequest,
     WatchStatus,
     WatchUpdate,
+    WatchWake,
+    WatchWakeStatus,
 } from "./watch.ts";
 export { WORKBENCH_APPROVALS } from "./workbench.ts";
 export type {

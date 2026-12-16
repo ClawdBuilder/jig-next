@@ -5,7 +5,14 @@
 //
 // What is shown was redacted and masked before it was kept, and text from outside keeps the markers it was framed with.
 import { canonicalTicketKey } from "@clawdbuilder/jig-protocol";
-import type { CallClass, WatchBackend, WatchInfo, WatchLabels, WatchStatus } from "@clawdbuilder/jig-protocol";
+import type {
+    CallClass,
+    WatchBackend,
+    WatchInfo,
+    WatchLabels,
+    WatchStatus,
+    WatchWake,
+} from "@clawdbuilder/jig-protocol";
 import { InputError, oneLine, RefusedError, shortList } from "@clawdbuilder/jig-runtime";
 import type { Runtime } from "@clawdbuilder/jig-runtime";
 
@@ -99,6 +106,26 @@ const polls = (watch: WatchInfo): string =>
         ? "not polled yet"
         : `polled ${watch.polls === 1 ? "once" : `${watch.polls} times, the last`} at ${watch.lastPollAt}`;
 
+/** How the wake of a watch's run went, in one line. */
+function wakeText(wake: WatchWake): string {
+    const run = wake.runId === undefined ? "" : ` run ${wake.runId.slice(0, 8)}`;
+    const why = wake.reason === undefined ? "" : ` (${wake.reason})`;
+    switch (wake.status) {
+        case "pending":
+            return "pending";
+        case "waking":
+            return "waking";
+        case "woken":
+            return `woken${run}`;
+        case "skipped":
+            return `skipped${why}`;
+        case "refused":
+            return `refused${why}${run}`;
+        case "failed":
+            return `failed${why}${run}`;
+    }
+}
+
 /** How a watch goes, in one line: how it ended, why it is paused, or what it said last. */
 function progress(watch: WatchInfo): string {
     if (watch.result !== undefined) return `${watch.result.outcome}: ${line(watch.result.summary)}`;
@@ -138,6 +165,7 @@ function showText(source: WatchSource, watch: WatchInfo): string {
         ...idleNote(source, [watch]),
         `Read as ${watch.tool} in ${watch.environment}; started at ${watch.startedAt}`,
         ...(watch.ticket === undefined ? [] : [`Ticket: ${watch.ticket}`]),
+        ...(watch.wake === undefined ? [] : [`Wake: ${wakeText(watch.wake)}`]),
         ...(lastUpdate === undefined ? [] : [`Last news, at ${lastUpdate.at}: ${line(lastUpdate.summary)}`]),
         ...(watch.status === "paused"
             ? ["Put right what paused it, or ask the person to, then use watch_resume. Nothing polls it until then."]

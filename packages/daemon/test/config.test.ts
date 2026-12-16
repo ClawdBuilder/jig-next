@@ -79,6 +79,7 @@ describe("the daemon section", () => {
             maxPerTicket: 8,
             maxConcurrentPolls: 4,
             retentionDays: 14,
+            wake: { enabled: false, on: ["passed", "failed", "timed-out"], maxDepth: 3 },
         });
         const set = parseDaemonSection({ watches: { maxActive: 2, retentionDays: 3 } });
         assert.deepEqual(set.problems, []);
@@ -87,7 +88,7 @@ describe("the daemon section", () => {
             watches: { maxActive: 65, maxPerTicket: 0, maxConcurrentPolls: 9, retentionDays: 0, auto: true },
         });
         assert.deepEqual(wrong.problems, [
-            'daemon.watches: "auto" is not a setting of the daemon (maxActive, maxPerTicket, maxConcurrentPolls, retentionDays)',
+            'daemon.watches: "auto" is not a setting of the daemon (maxActive, maxPerTicket, maxConcurrentPolls, retentionDays, wake)',
             "daemon.watches.maxActive must be a whole number from 1 to 64",
             "daemon.watches.maxPerTicket must be a whole number from 1 to 64",
             "daemon.watches.maxConcurrentPolls must be a whole number from 1 to 8",
@@ -95,6 +96,31 @@ describe("the daemon section", () => {
         ]);
         assert.deepEqual(wrong.settings.watches, DEFAULT_WATCH_SETTINGS);
         assert.deepEqual(parseDaemonSection({ watches: [] }).problems, ["daemon.watches must be an object"]);
+    });
+
+    test("watches.wake: off by default, strict outcomes and depth bounds", () => {
+        const set = parseDaemonSection({
+            watches: { wake: { enabled: true, on: ["failed", "timed-out"], maxDepth: 5 } },
+        });
+        assert.deepEqual(set.problems, []);
+        assert.deepEqual(set.settings.watches?.wake, { enabled: true, on: ["failed", "timed-out"], maxDepth: 5 });
+        const wrong = parseDaemonSection({
+            watches: { wake: { enabled: "yes", on: ["passed", "passed", "stopped"], maxDepth: 0, extra: 1 } },
+        });
+        assert.deepEqual(wrong.problems, [
+            'daemon.watches.wake: "extra" is not a setting of the daemon (enabled, on, maxDepth)',
+            "daemon.watches.wake.enabled must be true or false",
+            "daemon.watches.wake.on must be a list of unique outcomes from passed, failed and timed-out",
+            "daemon.watches.wake.maxDepth must be a whole number from 1 to 10",
+        ]);
+        assert.deepEqual(wrong.settings.watches?.wake, {
+            enabled: false,
+            on: ["passed", "failed", "timed-out"],
+            maxDepth: 3,
+        });
+        assert.deepEqual(parseDaemonSection({ watches: { wake: [] } }).problems, [
+            "daemon.watches.wake must be an object",
+        ]);
     });
 
     test("notifications: off unless explicitly enabled, and every other key refused", () => {

@@ -4,7 +4,7 @@
 // that goes stale. Not covered: an agent a person started by hand on the same ticket or checkout, which Jig cannot see.
 import { privateDirIn, replacePrivateFile } from "@clawdbuilder/jig-policy";
 import { ticketLockId } from "@clawdbuilder/jig-protocol";
-import type { ActorRef, RunRecord, TicketRef } from "@clawdbuilder/jig-protocol";
+import type { ActorRef, RunRecord, RunWake, TicketRef } from "@clawdbuilder/jig-protocol";
 import { RunRefusal } from "./run-refusal.ts";
 import { isActiveRun, newestFirst, readRunRecords, RUNS_DIR, runRecordFile } from "./runs-files.ts";
 
@@ -31,6 +31,7 @@ export interface Reservation {
     startedBy: ActorRef;
     branch?: string;
     resumedFrom?: string;
+    wake?: RunWake;
 }
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
@@ -113,6 +114,7 @@ export class RunRegistry {
             startedBy: input.startedBy,
             ...(input.branch === undefined ? {} : { branch: input.branch }),
             ...(input.resumedFrom === undefined ? {} : { resumedFrom: input.resumedFrom }),
+            ...(input.wake === undefined ? {} : { wake: input.wake }),
         };
         this.persist(record);
         return record;

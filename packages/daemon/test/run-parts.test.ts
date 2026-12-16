@@ -112,8 +112,9 @@ describe("a run's record and its output", () => {
     };
 
     test("is read field by field: unknown fields go, a wrong one refuses the record", () => {
-        const record = parseRunRecord(good);
+        const record = parseRunRecord({ ...good, wake: { watchId: RUN, depth: 1 } });
         assert.equal(record?.runId, RUN);
+        assert.deepEqual(record?.wake, { watchId: RUN, depth: 1 });
         assert.equal("prompt" in (record ?? {}), false);
         for (const wrong of [
             { status: "paused" },
@@ -123,6 +124,10 @@ describe("a run's record and its output", () => {
             { profile: { "bad key": "x" } },
             { process: { pid: -1, startTime: "", bootId: "" } },
             { startedBy: { via: "person" } },
+            { wake: { watchId: "1", depth: 1 } },
+            { wake: { watchId: RUN, depth: 0 } },
+            { wake: { watchId: RUN, depth: 1.5 } },
+            { wake: { watchId: RUN, depth: 1, extra: true } },
         ]) {
             assert.equal(parseRunRecord({ ...good, ...wrong }), undefined, JSON.stringify(wrong));
         }

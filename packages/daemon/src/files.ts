@@ -23,7 +23,14 @@ export {
     runSettingsOf,
     watchSettingsOf,
 } from "./config.ts";
-export type { DaemonSettings, NotificationSettings, RunSettings, WatchSettings } from "./config.ts";
+export type {
+    DaemonSettings,
+    NotificationSettings,
+    RunSettings,
+    WatchSettings,
+    WatchWakeOutcome,
+    WatchWakeSettings,
+} from "./config.ts";
 
 /** The version of the control protocol. A client refuses a daemon that speaks another. 2: the `runs.*` methods.
  *  3: the `watches.*` methods. */

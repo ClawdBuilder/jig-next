@@ -195,6 +195,40 @@ describe("jig watches", () => {
         for (const id of twins) assert.ok(two.stderr.includes(id), "each match is named");
     });
 
+    test("show tells how the wake of a watch's run went", async () => {
+        const m = machine();
+        const id = "0c4f3b8e-5f8a-4c1e-9d6b-1f0a2b3c4d5e";
+        const runId = "1c4f3b8e-5f8a-4c1e-9d6b-1f0a2b3c4d5e";
+        const record = {
+            version: 1,
+            id,
+            kind: "fake",
+            plugin: "ops",
+            tool: "ci",
+            environment: "test",
+            title: "a watch",
+            status: "done",
+            startedAt: "2026-03-04T05:00:00.000Z",
+            updatedAt: "2026-03-04T05:05:00.000Z",
+            timeoutAt: "2026-03-04T06:00:00.000Z",
+            polls: 1,
+            errors: 0,
+            intervalMs: 1000,
+            spec: {},
+            endedAt: "2026-03-04T05:05:00.000Z",
+            result: { outcome: "passed", summary: "all passed" },
+            wake: { at: "2026-03-04T05:05:00.000Z", status: "woken", runId },
+        };
+        const { chmodSync } = await import("node:fs");
+        chmodSync(m.put(path.join(m.stateDir, "watches", id, "watch.json"), record), 0o600);
+        const said = await m.run(["watches", "show", id]);
+        assert.equal(said.code, 0, said.stderr);
+        assert.match(said.stdout, /^Wake:\s+woken run 1c4f3b8e$/m);
+        const json = (await m.run(["watches", "show", id, "--json"])).json();
+        assert.equal(json.watch.wake.status, "woken");
+        assert.equal(json.watch.wake.runId, runId);
+    });
+
     test("list and show load no socket and no network module", () => {
         const m = machine();
         const loaded = loadedBy(

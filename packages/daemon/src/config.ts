@@ -34,7 +34,20 @@ export interface WatchSettings {
     maxConcurrentPolls: number;
     /** A watch that ended is deleted after this many days. */
     retentionDays: number;
+    /** Waking the run that started a watch when it ends. */
+    wake: WatchWakeSettings;
 }
+
+export interface WatchWakeSettings {
+    /** Off unless the person turns it on. */
+    enabled: boolean;
+    /** Which watch outcomes wake their run. Never stopped or error. */
+    on: readonly WatchWakeOutcome[];
+    /** How many wake links deep a chain may go: 1 wakes a normal run once. */
+    maxDepth: number;
+}
+
+export type WatchWakeOutcome = "passed" | "failed" | "timed-out";
 
 export interface RunSettings {
     /** How many agents may run at once. One until two runs cannot race on a workflow's holds file. */
@@ -56,6 +69,11 @@ export const DEFAULT_WATCH_SETTINGS: Readonly<WatchSettings> = Object.freeze({
     maxPerTicket: 8,
     maxConcurrentPolls: 4,
     retentionDays: 14,
+    wake: Object.freeze({
+        enabled: false,
+        on: Object.freeze(["passed", "failed", "timed-out"] as const),
+        maxDepth: 3,
+    }),
 });
 export const DEFAULT_NOTIFICATION_SETTINGS: Readonly<NotificationSettings> = Object.freeze({
     enabled: false,
@@ -65,6 +83,13 @@ const MAX_WATCHES = 64;
 /** Fewer than the requests the program that polls takes at once. */
 const MAX_POLLS = 8;
 const MAX_STREAM_MIB = 4096;
+const WAKE_OUTCOMES: readonly WatchWakeOutcome[] = ["passed", "failed", "timed-out"];
+const MAX_WAKE_DEPTH = 10;
+const DEFAULT_WAKE: Readonly<WatchWakeSettings> = Object.freeze({
+    enabled: false,
+    on: Object.freeze(["passed", "failed", "timed-out"] as const),
+    maxDepth: 3,
+});
 
 /** The run settings of a parsed section, with the defaults when it has none. */
 export function runSettingsOf(settings: DaemonSettings): RunSettings {
@@ -131,8 +156,38 @@ function parseNotifications(raw: unknown, problems: string[]): NotificationSetti
     return notifications;
 }
 
+function parseWake(raw: unknown, problems: string[]): WatchWakeSettings {
+    const wake: { enabled: boolean; on: WatchWakeOutcome[]; maxDepth: number } = {
+        enabled: DEFAULT_WAKE.enabled,
+        on: [...DEFAULT_WAKE.on],
+        maxDepth: DEFAULT_WAKE.maxDepth,
+    };
+    if (raw === undefined) return wake;
+    if (!isRecord(raw)) {
+        problems.push("daemon.watches.wake must be an object");
+        return { ...DEFAULT_WAKE };
+    }
+    const before = problems.length;
+    unknownKeys(raw, ["enabled", "on", "maxDepth"], "daemon.watches.wake", problems);
+    if (raw.enabled !== undefined) {
+        if (typeof raw.enabled === "boolean") wake.enabled = raw.enabled;
+        else problems.push("daemon.watches.wake.enabled must be true or false");
+    }
+    if (raw.on !== undefined) {
+        if (
+            !Array.isArray(raw.on) ||
+            !raw.on.every((outcome) => WAKE_OUTCOMES.includes(outcome as WatchWakeOutcome)) ||
+            new Set(raw.on).size !== raw.on.length
+        ) {
+            problems.push("daemon.watches.wake.on must be a list of unique outcomes from passed, failed and timed-out");
+        } else wake.on = [...(raw.on as WatchWakeOutcome[])];
+    }
+    wake.maxDepth = whole(raw.maxDepth, "watches.wake.maxDepth", 1, MAX_WAKE_DEPTH, "", problems) ?? wake.maxDepth;
+    return problems.length > before ? { ...DEFAULT_WAKE, on: [...DEFAULT_WAKE.on] } : wake;
+}
+
 function parseWatches(raw: unknown, problems: string[]): WatchSettings {
-    const watches = { ...DEFAULT_WATCH_SETTINGS };
+    const watches: WatchSettings = { ...DEFAULT_WATCH_SETTINGS, wake: { ...DEFAULT_WAKE, on: [...DEFAULT_WAKE.on] } };
     if (!isRecord(raw)) {
         problems.push("daemon.watches must be an object");
         return watches;
@@ -145,6 +200,7 @@ function parseWatches(raw: unknown, problems: string[]): WatchSettings {
     count("maxPerTicket", MAX_WATCHES);
     count("maxConcurrentPolls", MAX_POLLS);
     watches.retentionDays = days(raw.retentionDays, "watches.retentionDays", problems) ?? watches.retentionDays;
+    watches.wake = parseWake(raw.wake, problems);
     return watches;
 }
 

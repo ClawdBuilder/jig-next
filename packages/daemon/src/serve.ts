@@ -40,6 +40,7 @@ import { WatchRefusal } from "./watch-refusal.ts";
 import { WatchRunner } from "./watch-runner.ts";
 import type { WatchRunnerTuning } from "./watch-runner.ts";
 import { WatchStore } from "./watch-store.ts";
+import { WatchWakeCoordinator } from "./watch-wake.ts";
 import { DAEMON_METHODS } from "./wire.ts";
 import type { HelloReply, MaintenanceReport, MintReply, StatusReply } from "./wire.ts";
 
@@ -179,6 +180,7 @@ export async function startDaemon(options: StartDaemonOptions): Promise<RunningD
 
     const teardown = async (why: string): Promise<void> => {
         if (parts.timer !== undefined) clearInterval(parts.timer);
+        parts.wake?.close();
         parts.notify?.close?.();
         // The agents go on running; only the watching stops.
         parts.host?.close();
@@ -208,6 +210,7 @@ interface Parts {
     timer?: ReturnType<typeof setInterval>;
     host?: RunHost;
     watches?: WatchRunner;
+    wake?: WatchWakeCoordinator;
     notify?: NotificationSink;
 }
 
@@ -266,7 +269,9 @@ function startWatches(
     options: StartDaemonOptions,
     log: DaemonLog,
     now: () => Date,
+    store: WatchStore,
     deliver?: (event: DaemonNotification) => void,
+    wake?: WatchWakeCoordinator,
 ): WatchRunner {
     const write = (message: string): void => log.write(message);
     const child = new WatchChild({
@@ -280,7 +285,7 @@ function startWatches(
         ...(options.watches?.child === undefined ? {} : { tuning: options.watches.child }),
     });
     const runner = new WatchRunner({
-        store: new WatchStore(options.stateDir),
+        store,
         child,
         settings: watchSettingsOf(options.settings),
         log: write,
@@ -289,7 +294,9 @@ function startWatches(
         onNotice: (kind, record) => {
             const event = watchNotification(kind, record);
             if (event !== undefined) deliver?.(event);
+            if (kind === "ended" && record.wake?.status === "pending") void wake?.attempt(record.id);
         },
+        wakeIntent: wake === undefined ? undefined : (record, result) => wake.intent(record, result),
     });
     return runner;
 }
@@ -327,7 +334,17 @@ async function run(options: StartDaemonOptions, started: Started): Promise<Runni
     const { registry, host } = startRuns(options, log, now, deliver);
     registryRef = registry;
     parts.host = host;
-    const watches = startWatches(options, log, now, deliver);
+    const store = new WatchStore(options.stateDir);
+    const wake = new WatchWakeCoordinator({
+        host,
+        registry,
+        store,
+        wake: watchSettingsOf(options.settings).wake,
+        log: (message) => log.write(message),
+        now,
+    });
+    parts.wake = wake;
+    const watches = startWatches(options, log, now, store, deliver, wake);
     parts.watches = watches;
     const token = randomBytes(32).toString("base64url");
     log.secret(token);
@@ -432,6 +449,7 @@ async function run(options: StartDaemonOptions, started: Started): Promise<Runni
     log.write(`ready: workbench at ${server.origin}`);
     // Only now: a start that is refused after this point has polled nothing.
     watches.load();
+    void wake.recover().catch(() => log.write("wake recovery failed"));
     const tidy = (): void => {
         lastReport = runMaintenance({
             stateDir: options.stateDir,

@@ -9,7 +9,14 @@
 import { randomUUID } from "node:crypto";
 import type { ChildProcess } from "node:child_process";
 import path from "node:path";
-import type { AgentLauncher, LaunchCommand, LaunchSpec, RunEvent, RunRecord } from "@clawdbuilder/jig-protocol";
+import type {
+    AgentLauncher,
+    LaunchCommand,
+    LaunchSpec,
+    RunEvent,
+    RunRecord,
+    RunWake,
+} from "@clawdbuilder/jig-protocol";
 import type { RunSettings } from "./config.ts";
 import { readProcessIdentity, sameProcess } from "./process-identity.ts";
 import type { IdentityReader } from "./process-identity.ts";
@@ -128,7 +135,7 @@ export class RunHost {
         });
     }
 
-    resume(params: Record<string, unknown>): Promise<RunRecord> {
+    resume(params: Record<string, unknown>, wake?: RunWake): Promise<RunRecord> {
         return this.registry.mutex.run(async () => {
             this.ensureOpen();
             const asked = parseResumeParams(params);
@@ -160,7 +167,7 @@ export class RunHost {
                 resumeSessionId: old.agentSessionId,
                 profile: old.profile,
             };
-            return this.launch(launcher, spec, asked.via, checked.branch, old.runId);
+            return this.launch(launcher, spec, asked.via, checked.branch, old.runId, wake);
         });
     }
 
@@ -266,6 +273,7 @@ export class RunHost {
         via: RunRecord["startedBy"]["via"],
         branch: string | undefined,
         resumedFrom?: string,
+        wake?: RunWake,
     ): Promise<RunRecord> {
         const problems = await launcher.preflight(spec, this.runEnv(spec, {}));
         if (problems.length > 0) throw new RunRefusal("preflight", problems.join("; "));
@@ -290,6 +298,7 @@ export class RunHost {
             startedBy: { via },
             ...(branch === undefined ? {} : { branch }),
             ...(resumedFrom === undefined ? {} : { resumedFrom }),
+            ...(wake === undefined ? {} : { wake }),
         });
         const watch = this.watch(record, launcher, spec, command);
         let child: ChildProcess;

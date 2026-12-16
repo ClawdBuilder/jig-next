@@ -13,7 +13,14 @@ export {
     runSettingsOf,
     watchSettingsOf,
 } from "./config.ts";
-export type { DaemonSettings, NotificationSettings, RunSettings, WatchSettings } from "./config.ts";
+export type {
+    DaemonSettings,
+    NotificationSettings,
+    RunSettings,
+    WatchSettings,
+    WatchWakeOutcome,
+    WatchWakeSettings,
+} from "./config.ts";
 export { scrubDaemonEnv, daemonSearchPath } from "./env.ts";
 export {
     DAEMON_DIR,
@@ -68,6 +75,8 @@ export type {
     RunNotification,
     WatchNotification,
 } from "./notify.ts";
+export { wakePrompt, WatchWakeCoordinator } from "./watch-wake.ts";
+export type { WatchWakeOptions } from "./watch-wake.ts";
 export { DaemonStartError, startDaemon } from "./serve.ts";
 export type { DaemonStartErrorCode, RunningDaemon, StartDaemonOptions, StopReason, UiModule } from "./serve.ts";
 export { buildWatchEnv } from "./watch-child.ts";

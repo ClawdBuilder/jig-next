@@ -103,6 +103,19 @@ export type WatchStatus = "open" | "paused" | "done";
  *  the connector that polls it did not load. `child`: the program that polls keeps failing. */
 export type WatchPauseCode = "errors" | "denied" | "locked" | "invalid" | "unknown-kind" | "child";
 
+/** How far a wake of a watched run got. `pending` is written with `done`; `waking` before `resume`; `waking` left by a
+ *  crash is never retried. */
+export type WatchWakeStatus = "pending" | "waking" | "woken" | "skipped" | "refused" | "failed";
+
+/** One wake attempt of a watch's ended run. `reason` is a short code, never free text. */
+export interface WatchWake {
+    readonly at: string;
+    readonly status: WatchWakeStatus;
+    readonly reason?: string;
+    /** The resumed run when it was woken. */
+    readonly runId?: string;
+}
+
 /** What is told about a watch. All text in it was redacted and masked before it was kept. */
 export interface WatchInfo extends WatchLabels {
     readonly id: string;
@@ -127,6 +140,8 @@ export interface WatchInfo extends WatchLabels {
     readonly paused?: { readonly at: string; readonly code: WatchPauseCode; readonly reason: string };
     readonly endedAt?: string;
     readonly result?: WatchResult;
+    /** What waking the run that started it came to. */
+    readonly wake?: WatchWake;
 }
 
 /** One watch as it is kept, version 1: `<stateDir>/watches/<id>/watch.json`. The kind's own state is a file beside it. */
@@ -147,6 +162,7 @@ export type WatchEvent = { readonly at: string } & (
     | { readonly type: "error"; readonly message: string; readonly errors: number }
     | { readonly type: "paused"; readonly code: WatchPauseCode; readonly reason: string }
     | { readonly type: "done"; readonly result: WatchResult }
+    | { readonly type: "wake"; readonly wake: WatchWake }
 );
 
 /** Which watches to list. Nothing given: all of them. */

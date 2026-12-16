@@ -1,7 +1,15 @@
 // What a watch's record says of it: whose it is, what a short reply tells, the words for a pause and for a time that is up,
 // and the kind's state as it is kept.
 import { WATCH_LIMITS } from "@clawdbuilder/jig-protocol";
-import type { WatchChecked, WatchInfo, WatchLabels, WatchPauseCode, WatchRecord } from "@clawdbuilder/jig-protocol";
+import type {
+    WatchChecked,
+    WatchInfo,
+    WatchLabels,
+    WatchPauseCode,
+    WatchRecord,
+    WatchResult,
+    WatchWake,
+} from "@clawdbuilder/jig-protocol";
 import type { CheckedStart } from "./watch-params.ts";
 import { watchInfo } from "./watches-files.ts";
 
@@ -17,6 +25,19 @@ export function sendNotice(
         listener?.(kind, record);
     } catch {
         // A listener's failure is its own.
+    }
+}
+
+/** Computes a wake intent without letting its failure stop the end of the watch. */
+export function wakeFor(
+    intent: ((record: WatchRecord, result: WatchResult) => WatchWake | undefined) | undefined,
+    record: WatchRecord,
+    result: WatchResult,
+): WatchWake | undefined {
+    try {
+        return intent?.(record, result);
+    } catch {
+        return undefined;
     }
 }
 

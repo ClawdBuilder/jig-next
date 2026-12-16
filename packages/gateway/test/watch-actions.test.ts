@@ -189,6 +189,27 @@ describe("what is shown", () => {
         assert.match((await act(gateway, { action: "watch_show", watch_id: THEIRS })).text, /use watch_resume/);
     });
 
+    test("a watch that woke its run says so", async () => {
+        const { gateway } = await gatewayWith([
+            ended({
+                wake: {
+                    at: "2026-12-01T10:06:00.000Z",
+                    status: "woken",
+                    runId: "4a8c7fdd-1111-4222-8333-444455556666",
+                },
+            }),
+        ]);
+        const { text } = await act(gateway, { action: "watch_show", watch_id: MINE.slice(0, 8) });
+        assert.match(text, /^Wake: woken run 4a8c7fdd$/m);
+        const refused = await gatewayWith([
+            ended({ wake: { at: "2026-12-01T10:06:00.000Z", status: "refused", reason: "ticket-busy" } }),
+        ]);
+        assert.match(
+            (await act(refused.gateway, { action: "watch_show", watch_id: MINE.slice(0, 8) })).text,
+            /^Wake: refused \(ticket-busy\)$/m,
+        );
+    });
+
     test("what a watch says goes through the same cleaning as every result", async () => {
         const { gateway } = await gatewayWith([ended({ result: { outcome: "failed", summary: `said ${TOKEN}` } })]);
         await gateway.runtime.api.secrets.resolve("env:ORDERS_TOKEN");

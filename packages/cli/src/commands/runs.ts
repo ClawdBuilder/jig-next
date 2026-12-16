@@ -64,6 +64,12 @@ function show(ctx: CliContext, given: string | undefined, json: boolean): number
         ["Ended", record.endedAt === undefined ? undefined : time(record.endedAt)],
         ["Session", record.agentSessionId],
         ["Resumed from", record.resumedFrom],
+        [
+            "Wake",
+            record.wake === undefined
+                ? undefined
+                : `watch ${record.wake.watchId.slice(0, 8)} (depth ${record.wake.depth})`,
+        ],
         ["Process", record.process === undefined ? undefined : `pid ${record.process.pid}`],
         ["Exit", record.exitCode === undefined ? record.exitSignal : String(record.exitCode)],
         [

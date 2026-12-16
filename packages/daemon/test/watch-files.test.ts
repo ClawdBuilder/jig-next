@@ -80,9 +80,26 @@ describe("the reader", () => {
         ]) {
             assert.equal(parseWatchRecord({ ...record, ...wrong }), undefined, JSON.stringify(wrong));
         }
+        const woken = {
+            ...record,
+            status: "done",
+            endedAt: at,
+            result: { outcome: "passed", summary: "x" },
+            wake: { at, status: "woken", runId: ID },
+        };
+        assert.deepEqual(parseWatchRecord(woken)?.wake, { at, status: "woken", runId: ID });
+        for (const wrongWake of [
+            { at, status: "tired" },
+            { at, status: "skipped", reason: "Bad Code" },
+            { at, status: "woken", runId: "1" },
+            { at, status: "skipped", extra: true },
+        ]) {
+            assert.equal(parseWatchRecord({ ...record, wake: wrongWake }), undefined, JSON.stringify(wrongWake));
+        }
         const info = watchInfo({ ...record, stallAt: at, stalled: false });
         for (const own of ["spec", "version", "intervalMs", "stallAt", "stalled"])
             assert.equal(own in info, false, own);
+        assert.deepEqual(watchInfo(parseWatchRecord(woken) as WatchRecord).wake, { at, status: "woken", runId: ID });
     });
 
     test("passes over links, files of others, and names that are no watch", () => {

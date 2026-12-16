@@ -12,7 +12,7 @@ import type { ParsedArgs } from "../args.ts";
 import type { CliContext } from "../context.ts";
 import { UsageError } from "../errors.ts";
 import { clip, columns, say, warn, writeJson } from "../output.ts";
-import { notPolled, pausedFor, watchCounts } from "../watch-report.ts";
+import { notPolled, pausedFor, wakeText, watchCounts } from "../watch-report.ts";
 
 const TABLE_ROWS = 50;
 /** The newest of what happened to a watch that `show` prints; all of it with --json. */
@@ -91,6 +91,8 @@ function eventLine(event: WatchEvent): string {
             return `paused (${event.code})`;
         case "done":
             return `ended: ${event.result.outcome}`;
+        case "wake":
+            return `wake: ${wakeText(event.wake) ?? event.wake.status}`;
         case "stalled":
             return "still waiting";
         default:
@@ -117,7 +119,9 @@ function show(ctx: CliContext, args: ParsedArgs, given: string | undefined): num
         ["Run", record.runId],
         ["Agent", record.agent],
         ["Started", time(record.startedAt)],
-        [record.status === "done" ? "Ended" : "Gives up", time(record.endedAt ?? record.timeoutAt)],
+        ["Ended", record.status === "done" ? time(record.endedAt) : undefined],
+        ["Wake", wakeText(record.wake)],
+        ["Gives up", record.status === "done" ? undefined : time(record.timeoutAt)],
         ["Polls", record.lastPollAt === undefined ? "0" : `${record.polls}, the last at ${time(record.lastPollAt)}`],
         ["Last news", record.lastUpdate?.summary],
         ["Last error", record.lastError?.split("\n")[0]],
