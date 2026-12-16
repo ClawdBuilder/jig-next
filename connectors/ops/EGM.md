@@ -48,15 +48,16 @@ unknown field is an error, with no catalog; an error names its key and never rep
   methods `jig setup` offers, and the setup summary), `schema.ts` (the `Type` builder), `values.ts` (`InputError`, `NEUTRAL_CWD`,
   small helpers), `messages.ts` (sentences more than one tool says), `framing.ts` (untrusted text: `frame`, `budgeted`, the
   budgets), `files.ts` (a file a program reads as code, which the agent must not have been able to write), `catalog.ts`
-  (the section, `findService`, `findEnvironment`), `watch.ts` (the `ops-rollout` kind).
+  (the section, `findService`, `findEnvironment`), `watch.ts` (the `ops-rollout` kind), `saved.ts` (reading
+  a watch's spec back).
 - `ci/`: `tool.ts` (`classify`, `preview`, `execute`), `params.ts` (`parseCall`), `check.ts` (every bound of a value, since the
   engine does not check a schema), `trigger.ts` (what a trigger may send), `wait.ts` (`status` with `waitFor`), `failure.ts` (what
   the outside said about a failure, apart from our words), `adapter.ts` (what a system must do, and the action
   tables), `adapters.ts` (the list of systems), `config.ts` (a `ci` entry), `services.ts`, `environment.ts`, `model.ts` (a check, and
   how checks are counted), `settings.ts` (`watch` and `artifacts`), `request.ts` and `http.ts` (a request to a CI server through
   Jig), `gh.ts` (the one place gh is started), `logs.ts`, `lost.ts` (a lost reply), `pin-line.ts` (the "Deploys" row of a trigger
-  preview), `artifacts.ts`, `watch.ts` (the `ops-ci` kind), and one family for each system: `github-actions.ts`,
-  `github-checks.ts`, `github-target.ts` (the repository and the way gh is asked), `github-read.ts` (status, runs, run),
+  preview), `artifacts.ts`, `watch.ts` (the `ops-ci` kind), `watch-spec.ts` (its spec and state, checked), and one family for
+  each system: `github-actions.ts`, `github-checks.ts`, `github-target.ts` (the repository and the way gh is asked), `github-read.ts` (status, runs, run),
   `github-log.ts`, `github-rerun.ts`, `github-watch.ts`; `gitlab.ts`, `gitlab-api.ts`, `gitlab-watch.ts`; `jenkins.ts`, `jenkins-api.ts`,
   `jenkins-watch.ts`; `concourse.ts`, `concourse-api.ts`, `concourse-events.ts`, `concourse-watch.ts`.
 - `deploy/`: `tool.ts`, `params.ts`, `actions.ts` and `execute.ts` (plan, run, status, rollback), `plan.ts` (the plan and its
@@ -115,6 +116,10 @@ unknown field is an error, with no catalog; an error names its key and never rep
   redaction of credential-shaped text in logs stay as a second net.
 - **Waits end with the call or the connector.** `ops.joined(signal)` is the call's signal and `close`'s together, and every
   wait (`ci status` and `runtime rollout` with `waitFor`) uses it.
+- **A watch's spec is read back strictly.** `parseCiSpec` and `parseRolloutSpec` hold each value to what a call may say (the
+  predicates of `check.ts`), refuse a key they do not know, and never repeat a value. A number, a build name or a commit in a
+  spec is part of an address. A state that is not what the kind saves is dropped (`parseState`), and the watch starts over. The
+  environment of an `ops-ci` poll comes from `ciReadEnvironment`, which the `ci` tool's reads use too.
 - **Watch kinds are registered, not started.** `ops-ci` and `ops-rollout` have `poll` functions with tests; no action starts one,
   nothing listens for a push, and nothing publishes an event. The day a runtime runs watches, a `watch` action is one enum
   entry and one call to `watches.start`.

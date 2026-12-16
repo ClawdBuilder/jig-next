@@ -25,6 +25,8 @@ export const MAX_SERVICE_CHARS = 100;
 export const MAX_LINE_CHARS = 200;
 
 const SHA = /^[0-9a-f]{4,64}$/i;
+/** A whole commit id: SHA-1, or SHA-256 in a repository that uses it. */
+const FULL_SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i;
 const STATE = /^[A-Za-z_]{1,30}$/;
 const ENVIRONMENT = /^[A-Za-z][A-Za-z0-9_-]*$/;
 /** What git forbids in a reference name, besides control characters and spaces: `~ ^ : ? * [ \`. */
@@ -34,8 +36,30 @@ export function fail(action: CiAction, message: string): never {
     throw new InputError(`ci ${action}: ${message}`);
 }
 
+// What a value may be, apart from who asked: a `ci` call and the saved spec of a watch (watch-spec.ts) are held to the same.
+
+/** A whole number from `min` to `max`. */
+export function isWhole(value: unknown, min: number, max = Number.MAX_SAFE_INTEGER): value is number {
+    return typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
+}
+
+/** One line of 1 to `max` characters: no line break, no control character, no invisible formatting character. */
+export function isLine(value: unknown, max: number): value is string {
+    return typeof value === "string" && value !== "" && value.length <= max && !UNSAFE.test(value);
+}
+
+/** A whole commit id, which is all that can be compared with what a CI server says. */
+export function isFullSha(value: unknown): value is string {
+    return typeof value === "string" && FULL_SHA.test(value);
+}
+
+/** An environment name as the catalog writes one. */
+export function isEnvironmentName(value: unknown): value is string {
+    return typeof value === "string" && value.length <= MAX_ENVIRONMENT_CHARS && ENVIRONMENT.test(value);
+}
+
 export function integer(action: CiAction, value: unknown, name: string, min: number, max: number): number {
-    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < min || value > max) {
+    if (!isWhole(value, min, max)) {
         fail(action, `${name} must be a whole number from ${min} to ${max} (got ${shown(value)})`);
     }
     return value;
@@ -46,9 +70,8 @@ export function flag(action: CiAction, value: unknown, name: string): boolean {
     return value;
 }
 
-/** One line of 1 to `max` characters: no line break, no control character, no invisible formatting character. */
 export function line(action: CiAction, value: unknown, name: string, max: number): string {
-    if (typeof value !== "string" || value === "" || value.length > max || UNSAFE.test(value)) {
+    if (!isLine(value, max)) {
         fail(
             action,
             `${name} must be one line of 1 to ${max} characters, without control characters (got ${shown(value)})`,
@@ -64,7 +87,8 @@ function text(action: CiAction, value: unknown, name: string, pattern: RegExp, w
 }
 
 /** Whether a string is a name git accepts for a branch or a tag, and one that cannot be read as a flag. */
-function isRefname(value: string): boolean {
+export function isRefname(value: unknown): value is string {
+    if (typeof value !== "string") return false;
     if (value.length < 1 || value.length > MAX_REF_CHARS || UNSAFE.test(value) || REF_FORBIDDEN.test(value))
         return false;
     if (value.startsWith("-") || value.startsWith("/") || value.endsWith("/") || value.endsWith(".") || value === "@") {
@@ -76,7 +100,7 @@ function isRefname(value: string): boolean {
 
 /** A branch or tag name by git's rules, so that the value is a real ref. */
 export function refname(action: CiAction, value: unknown, name: string): string {
-    if (typeof value !== "string" || !isRefname(value)) {
+    if (!isRefname(value)) {
         fail(
             action,
             `${name} must be a branch or tag name: at most ${MAX_REF_CHARS} characters, no spaces or control characters, ` +
@@ -88,12 +112,7 @@ export function refname(action: CiAction, value: unknown, name: string): string 
 
 /** The environment a call names: a name of at most 40 characters, as the catalog writes them. */
 export function environmentName(action: CiAction, value: unknown): string {
-    if (
-        typeof value !== "string" ||
-        value.length < 1 ||
-        value.length > MAX_ENVIRONMENT_CHARS ||
-        !ENVIRONMENT.test(value)
-    ) {
+    if (!isEnvironmentName(value)) {
         fail(
             action,
             `environment must be an environment name of 1 to ${MAX_ENVIRONMENT_CHARS} letters, digits, _ or - (got ${shown(value, 30)})`,
@@ -104,7 +123,7 @@ export function environmentName(action: CiAction, value: unknown): string {
 
 /** The service a call names, before the catalog is asked for it. */
 export function serviceName(action: CiAction, value: unknown): string {
-    if (typeof value !== "string" || value === "" || value.length > MAX_SERVICE_CHARS || UNSAFE.test(value)) {
+    if (!isLine(value, MAX_SERVICE_CHARS)) {
         fail(
             action,
             `service must be a service name of 1 to ${MAX_SERVICE_CHARS} characters (got ${shown(value, 30)})`,

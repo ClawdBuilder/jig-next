@@ -14,6 +14,12 @@ export interface CiService {
     environment?: string;
 }
 
+/** The Jig environment a read of a CI entry is in: the one the entry names, else `external`. The `ci` tool and the `ops-ci`
+ *  watch both ask here, so a poll is judged where the same read by hand would be. */
+export function ciReadEnvironment(service: CiService): string {
+    return service.ci.environment ?? "external";
+}
+
 function ciServiceOf(service: Service): CiService | undefined {
     return service.ci === undefined
         ? undefined

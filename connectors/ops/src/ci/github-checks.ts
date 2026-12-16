@@ -241,6 +241,8 @@ const LOG_BYTES = 8 * 1024 * 1024;
 
 /** The log of one job, as text. A job is a check run of GitHub Actions; its id is the check run's id. */
 export async function jobLog(slug: string, jobId: number, options: GhOptions, state: GhState): Promise<string> {
+    // The id comes from GitHub's answer, which a watch also reads back from its saved state, and it is part of the path.
+    if (!Number.isSafeInteger(jobId) || jobId < 1) throw new Error("the job has no usable id");
     // A log is text with colour codes in it. A gh that checks for escape sequences must be told that this is expected; the
     // log is cleaned of them when the model's text is made (see logs.ts).
     const flags = (await ghAllowsEscapes(state, options)) ? ["--allow-escape-sequences"] : [];

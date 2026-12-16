@@ -23,6 +23,7 @@ import { withReason } from "./failure.ts";
 import { pinnedLine, withPinnedLine } from "./pin-line.ts";
 import { parameters, parseCall } from "./params.ts";
 import type { Call } from "./params.ts";
+import { ciReadEnvironment } from "./services.ts";
 import { DEFAULT_WAIT_SECONDS, timerSleep, waitUntilFinished } from "./wait.ts";
 import { contextFor } from "./watch.ts";
 
@@ -45,9 +46,9 @@ const isWrite = (call: Call): boolean => call.action === "rerun" || call.action 
  */
 export function ciEnvironment(call: Call, catalog: Catalog | undefined, jig: JigApi): string {
     if (call.action === "services") return "local";
+    if (!isWrite(call)) return ciReadEnvironment(call.service);
     const named = call.service.ci.environment;
     if (named !== undefined) return named;
-    if (!isWrite(call)) return "external";
     const environments = [...(catalog?.services.get(call.service.name)?.environments.keys() ?? [])];
     const rank = (name: string): number => RESTRICTION.indexOf(jig.environments.kindOf(name));
     return environments.reduce((most, name) => (rank(name) > rank(most) ? name : most), "external");

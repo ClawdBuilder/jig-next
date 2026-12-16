@@ -133,6 +133,12 @@ export function usage(action: Action): string {
 }
 
 const IMAGE_TAG = /^[A-Za-z0-9_][A-Za-z0-9._+-]{0,127}$/;
+
+/** An image tag or a version, as a call may name one. */
+export function isImageTag(value: unknown): value is string {
+    return typeof value === "string" && IMAGE_TAG.test(value);
+}
+
 /** What a person looks for in a log: one line, no control character. */
 const PLAIN_TEXT = /^[^\x00-\x1f\x7f-\x9f\u{2028}\u{2029}]+$/u;
 /** Every parameter the tool has, for any action. */

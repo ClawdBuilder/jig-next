@@ -15,7 +15,10 @@ import type { Ops } from "./context.ts";
 import { podLines, verdictLine, workloadLines } from "./runtime/kubernetes/rollout.ts";
 import { kubeOf } from "./runtime/kubernetes/kubectl.ts";
 import { look } from "./runtime/kubernetes/wait.ts";
-import { duration } from "./values.ts";
+import { isCount, isPast, saved } from "./saved.ts";
+import { duration, isObject } from "./values.ts";
+import { isEnvironmentName, isLine, MAX_SERVICE_CHARS } from "./ci/check.ts";
+import { isImageTag } from "./runtime/params.ts";
 
 export const KIND = "ops-rollout";
 
@@ -34,6 +37,32 @@ export interface RolloutSpec {
 /** What the watch remembers between polls. Plain JSON. */
 export interface RolloutState {
     polls: number;
+}
+
+/** The longest a rollout may be waited for. */
+const MAX_WATCH_MS = 24 * 60 * 60_000;
+
+/** The spec of a rollout watch as it was saved, with every value checked. Throws for one with anything wrong, or more. */
+export function parseRolloutSpec(raw: unknown, now: number): RolloutSpec {
+    const spec = saved("ops-rollout watch", raw);
+    const isService = (value: unknown): value is string => isLine(value, MAX_SERVICE_CHARS);
+    const isTime = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value);
+    const found: RolloutSpec = {
+        service: spec.need("service", isService, "a service name"),
+        environment: spec.need("environment", isEnvironmentName, "an environment name"),
+        version: spec.need("version", isImageTag, "an image tag or version, such as 1.4.2"),
+        startedAt: spec.need("startedAt", isPast(now), "a time in milliseconds that is not in the future"),
+        deadline: spec.need("deadline", isTime, "a time in milliseconds"),
+    };
+    spec.rest();
+    const waits = found.deadline - found.startedAt;
+    if (waits <= 0 || waits > MAX_WATCH_MS) spec.fail("deadline must be after startedAt, by a day at most");
+    return found;
+}
+
+/** The state of a rollout watch, or undefined when it is not one this kind saved. */
+export function parseRolloutState(raw: unknown): RolloutState | undefined {
+    return isObject(raw) && isCount(raw.polls) ? { polls: raw.polls } : undefined;
 }
 
 /** One line naming what is watched. */
@@ -86,12 +115,12 @@ export function registerRolloutWatch(api: JigApi, ops: Ops): void {
         // A rollout takes minutes, and each poll is two reads of the cluster.
         intervalMs: 10_000,
         tool: "runtime",
-        // Nothing checks a spec of this kind yet, so none is accepted.
-        parseSpec: () => {
-            throw new Error("a watch of this kind cannot be started yet");
-        },
-        environment: () => {
-            throw new Error("a watch of this kind cannot be started yet");
+        parseSpec: (raw) => parseRolloutSpec(raw, ops.now()),
+        parseState: parseRolloutState,
+        environment: (spec) => {
+            const catalog = ops.catalog(api);
+            if (catalog === undefined) throw notSetUp();
+            return findEnvironment(catalog, KIND, spec.service, spec.environment).name;
         },
         describe: (spec) => titleOf(spec.service, spec.environment, spec.version),
         poll: (spec, state, signal) => pollRollout(api, ops, spec, state, signal),
