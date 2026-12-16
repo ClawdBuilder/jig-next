@@ -83,11 +83,13 @@ describe("the package", () => {
 });
 
 describe("what exists at run time", () => {
-    test("is four constants, four guards and two ticket helpers", () => {
+    test("is six constants, four guards and two ticket helpers", () => {
         assert.deepEqual(Object.keys(protocol).sort(), [
             "DETECTS",
             "JIG_EVENTS",
+            "MAX_WATCH_LINE_BYTES",
             "WATCH_LIMITS",
+            "WATCH_PROTOCOL",
             "WORKBENCH_APPROVALS",
             "canonicalTicketKey",
             "isRefusal",

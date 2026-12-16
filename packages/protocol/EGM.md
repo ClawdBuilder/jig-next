@@ -34,6 +34,9 @@ One entry point, `src/index.ts`, which names every export:
 - **`watch-poll.ts`** (types only): one check or poll of a watch and its answer, as plain JSON, so that what polls (the gateway,
   which loads connectors) and what keeps the watches (the daemon, which may not) share no code: `WatchCheckRequest`,
   `WatchPollRequest`, `WatchChecked`, `WatchPolled`, `WatchFailure` with its `WatchFailureCode` and `pause`.
+- **`watch-child.ts`**: the lines between the daemon and `jig-gateway --watch`: `WatchChildHello`, `WatchChildRequest`,
+  `WatchChildReply`, `WATCH_PROTOCOL` (1; raise it when the other side would misread a line) and `MAX_WATCH_LINE_BYTES`
+  (2 MiB).
 - **`onboarding.ts`**: setup and sign-in method types, `DETECTS`, `DetectName`.
 - **`api.ts`**: `JigApi`, `ProfileRegistration`, `ProfileSelection`, `NestedCall` and `NestedCallResult`. `JigApi.calls` is
   optional: a tool is handed one with `run` only by a runtime, for a call it is running, and the request has no origin.
@@ -66,7 +69,7 @@ One entry point, `src/index.ts`, which names every export:
 - **`src/` imports only its own files**, type imports included: no package, no Node module, nothing of Pi, MCP or `node:http`.
   Ambient types (`AbortSignal`, `NodeJS.ProcessEnv`) are allowed.
 - **Types, plus minimal constants and guards.** At run time it exports `JIG_EVENTS`, `DETECTS`, `WORKBENCH_APPROVALS`,
-  `WATCH_LIMITS`, `isRefusal`, `isTicketKey`, `canonicalTicketKey`, `ticketLockId`, `isRunId` and `isWatchId`.
+  `WATCH_LIMITS`, `WATCH_PROTOCOL`, `MAX_WATCH_LINE_BYTES`, `isRefusal`, `isTicketKey`, `canonicalTicketKey`, `ticketLockId`, `isRunId` and `isWatchId`.
 - **Type-erasable TypeScript** (no enums, namespaces or parameter properties): Node runs the source as it is.
 - **The barrel is explicit**, never `export *`. A name added here does not join `jig-core`'s contract: that takes a line in
   `contract.ts` and in the pin in `surface.test.ts` so breaking changes stay explicit.

@@ -1,7 +1,8 @@
 // The gateway the OpenCode plugin ships: `packages/gateway`, with Jig's own connectors built in, bundled to
 // `dist/jig-gateway.mjs`. With `--probe` it is not a gateway at all: it tests one saved connection for the workbench and
-// ends (`runProbeMain`), with the same connectors, no sandbox and no MCP. This is the one file of the adapter that may name the gateway, a connector or jig-sandbox's
-// managed provider and proxy, and no other file imports it, so the plugin never takes them on.
+// ends (`runProbeMain`), with the same connectors, no sandbox and no MCP. With `--watch` it is the program the daemon starts to
+// poll its watches (`runWatchMain`), in the same way. This is the one file of the adapter that may name the gateway, a
+// connector or jig-sandbox's managed provider and proxy, and no other file imports it, so the plugin never takes them on.
 //
 // Before it serves MCP it starts jig-sandbox for this session's folder, so that `workflow test` runs in the same OS
 // sandbox as OpenCode's shells. `review` is built in only while that sandbox is active with a network that is not
@@ -12,7 +13,7 @@ import { createApiConnector } from "@clawdbuilder/jig-api";
 import { createGitForgeConnector } from "@clawdbuilder/jig-git-forge";
 import { createJiraConnector } from "@clawdbuilder/jig-jira";
 import { createLogsConnector } from "@clawdbuilder/jig-logs";
-import { runGatewayMain, runProbeMain } from "@clawdbuilder/jig-gateway";
+import { runGatewayMain, runProbeMain, runWatchMain } from "@clawdbuilder/jig-gateway";
 import { createMongoConnector } from "@clawdbuilder/jig-mongo";
 import { createOpsConnector } from "@clawdbuilder/jig-ops";
 import { loadPolicyConfig, readRolePolicy, resolveConfigFile, stateDir } from "@clawdbuilder/jig-policy";
@@ -83,6 +84,9 @@ async function prepare({ cwd, configDir }: { cwd: string; configDir?: string }) 
 if (process.argv.includes("--probe")) {
     // Before anything is started: no sandbox, no MCP. It always prints one line, so it always ends with status 0.
     runProbeMain(process.argv.slice(2), { connectors }).finally(() => process.exit(0));
+} else if (process.argv.includes("--watch")) {
+    // Before anything is started too. It runs until the daemon ends it, and prints only lines of its protocol.
+    void runWatchMain(process.argv.slice(2), { connectors }).then((status) => process.exit(status));
 } else {
     runGatewayMain(process.argv.slice(2), { connectors, lookApproval: false, prepare }).catch((error: unknown) => {
         process.stderr.write(`jig-gateway: ${error instanceof Error ? error.message : String(error)}\n`);

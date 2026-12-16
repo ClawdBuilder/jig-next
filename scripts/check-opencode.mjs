@@ -345,6 +345,41 @@ function checkProbe(gatewayFile, { env, cwd, configDir }) {
     }
 }
 
+/**
+ * The packed gateway with `--watch`, as the daemon starts it: it says which protocol it speaks and which watches it can poll,
+ * refuses a forged spec without repeating it, and ends with status 0 when its input says so.
+ */
+function checkWatch(gatewayFile, { env, cwd, configDir }) {
+    const forged = {
+        system: "jenkins",
+        service: "orders-api",
+        build: "1/../canary",
+        finish: { kind: "build" },
+        since: 1,
+    };
+    const asked = [
+        { op: "validate", id: "forged", request: { kind: "ops-ci", spec: forged } },
+        { op: "validate", id: "none", request: { kind: "no-such-kind", spec: {} } },
+    ];
+    const result = spawnSync(process.execPath, [gatewayFile, "--watch", "--config-dir", configDir], {
+        cwd,
+        env,
+        input: asked.map((line) => `${JSON.stringify(line)}\n`).join(""),
+        encoding: "utf8",
+        timeout: 60_000,
+    });
+    if (result.status !== 0) throw new Error(`jig-gateway --watch exited ${result.status}: ${result.stderr}`);
+    const [hello] = result.stdout
+        .split("\n")
+        .filter((line) => line !== "")
+        .map((line) => JSON.parse(line));
+    const kinds = (hello?.kinds ?? []).map((kind) => kind.kind).sort();
+    if (hello?.op !== "hello" || hello.watchProtocol !== 1 || kinds.join() !== "ops-ci,ops-rollout") {
+        throw new Error(`jig-gateway --watch said: ${JSON.stringify(hello)}`);
+    }
+    if (result.stdout.includes("canary")) throw new Error("jig-gateway --watch repeated what a forged spec held");
+}
+
 /** The child: loads the plugin as OpenCode would and drives its hooks. It prints one JSON line with what it saw. */
 const CHILD = `
 import path from "node:path";
@@ -585,12 +620,13 @@ async function main() {
         const listens = await checkProxy(path.join(pkgDir, PROXY), env);
         const tools = await checkGateway(gateway, { env, cwd, configDir });
         checkProbe(gateway, { env, cwd, configDir });
+        checkWatch(gateway, { env, cwd, configDir });
         const shimPath = path.join(xdgConfig, "opencode", "jig-sh");
         writeShim(shimPath, path.join(pkgDir, SHIM));
         const { records, shellVerdict } = checkPlugin(plugin, { env, cwd, home, stateDir, shimPath });
         const kib = (file) => (statSync(file).size / 1024).toFixed(1);
         console.log(
-            `ok: packed @clawdbuilder/jig-opencode (plugin ${kib(plugin)} KiB, gateway ${kib(gateway)} KiB; proxy on a ${listens}; tools: ${tools.join(", ")}; --probe answers; ${shellVerdict}; ${records} plugin decisions)`,
+            `ok: packed @clawdbuilder/jig-opencode (plugin ${kib(plugin)} KiB, gateway ${kib(gateway)} KiB; proxy on a ${listens}; tools: ${tools.join(", ")}; --probe and --watch answer; ${shellVerdict}; ${records} plugin decisions)`,
         );
     } catch (error) {
         failed = true;

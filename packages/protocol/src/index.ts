@@ -155,3 +155,5 @@ export type {
     WatchPollReply,
     WatchPollRequest,
 } from "./watch-poll.ts";
+export { MAX_WATCH_LINE_BYTES, WATCH_PROTOCOL } from "./watch-child.ts";
+export type { WatchChildErrorCode, WatchChildHello, WatchChildReply, WatchChildRequest } from "./watch-child.ts";

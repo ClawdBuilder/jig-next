@@ -29,6 +29,13 @@ not set, so `jig.json` is never read from the working folder by accident; `~` is
   ms }`. It starts no MCP server, upstream or sandbox, and the caller ends the process with status 0. Bad input or any fault is an
   answer with `ok: false` and no message from below, never a crash or a second line.
 
+- **Watch child**: `runWatchMain(argv?, { connectors? })` (`watch-main.ts`) is `jig-gateway --watch`, the program the daemon
+  starts to poll its watches, since the daemon may load no connector. It speaks the protocol package's `watch-child.ts` over
+  standard input and output: a `hello` line with `watchProtocol`, the version, the settings folder, the kinds and the notes,
+  then one reply for each `validate` and `poll`; `cancel` gives one up, `shutdown` or the end of the input ends it. Its runtime
+  has the gateway's settings, records and connectors (`startConnectors`, the `connectors` section included), the agent name
+  `WATCH_AGENT` ("jig-watch") and the working folder `<stateDir>/daemon`; it starts no MCP server, upstream or sandbox. It keeps
+  no watch. It resolves with the status the caller ends the process with: 0, or 1 when it could not start.
 - **Gateway**: `createGateway(options)` (`gateway.ts`) gives `runtime`, `entries`, `instructions`, `notes`,
   `call(name, args, origin)` and `stop()`. `options.workbenchApproval` (default true; `--no-workbench-approval`) turns off asking in
   the workbench. `options.sandbox` goes to the runtime, `onStop` runs at `stop()` with the
@@ -81,6 +88,13 @@ masked), a body too long for the file is cut with a line that says so, and `prev
   (checked by `npm run check`). **Zero Pi**, no plugin, no connector. Zero `globalThis`.
 - **`--probe` answers once.** One line on standard output, nothing else, status 0 whatever happened. It reads nothing but standard
   input and the runtime's own files, and a test it runs is judged as a read and recorded (origin `person`, agent "jig-ui").
+- **`--watch` never judges by old settings.** A runtime reads `jig.json` once, so before each `validate` and `poll` the child
+  compares the files it was made with (`config-version.ts`: the settings, what they extend, and what is missing). After a change
+  it answers every open request with `restart` and ends; the daemon starts a new one. The runtime is never rebuilt in place. The
+  code of a connector that changed on disk is not looked at: it holds until the next start, as in the gateway.
+- **`--watch` prints only its protocol.** `own-stdout.ts` takes standard output, so a connector's `console.log` is dropped. A
+  line is at most `MAX_WATCH_LINE_BYTES`; a longer one is passed over. One watch is polled by one request at a time, and at most
+  `MAX_OPEN_REQUESTS` are open. What it says of a watch was cleaned by the runtime; the `state` was not, and is private.
 - **No side route.** A question is answered only by the form, by the `look` page the waiting call opened, or by a passkey
   assertion this gateway verified itself (the workbench). There is no "not run yet" reply and no command that answers.
 - **The workbench is a relay and approves nothing.** A yes from `answers/<id>.json` runs a call only after `verifyAssertion`

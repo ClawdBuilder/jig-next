@@ -12,7 +12,7 @@ import { createApprovalStates, DEFAULT_APPROVAL_TTL_MS } from "./approval-state.
 import { openBrowserUrl } from "./browser.ts";
 import { createCalls } from "./calls.ts";
 import type { CallOrigin, GatewayCallResult } from "./calls.ts";
-import { CONNECTORS_SECTION, loadConnectorModule, validateConnectorsSection } from "./connectors.ts";
+import { CONNECTORS_SECTION, loadConnectorsSection, validateConnectorsSection } from "./connectors.ts";
 import { jigTool } from "./jig-tool.ts";
 import type { StatusSource } from "./jig-tool.ts";
 import { describeTool } from "./tool-list.ts";
@@ -127,24 +127,11 @@ function register(assembly: Assembly, connector: ConnectorModule): boolean {
     return true;
 }
 
-/** Says at start that a section of the gateway's own is left out, and why. */
-function noteSection({ runtime, note }: Assembly, name: string): void {
-    for (const problem of runtime.api.config.problems(name)) note(`${name} is left out: ${problem}`);
-}
-
-async function loadExternal(assembly: Assembly): Promise<void> {
-    noteSection(assembly, CONNECTORS_SECTION);
-    const section = assembly.runtime.api.config.section(CONNECTORS_SECTION) as Record<string, string> | undefined;
-    for (const specifier of Object.values(section ?? {})) {
-        const loaded = await loadConnectorModule(specifier, assembly.runtime.configFile.dir);
-        if ("error" in loaded) assembly.note(loaded.error);
-        else register(assembly, loaded.connector);
-    }
-}
-
 async function startUpstreams(assembly: Assembly): Promise<void> {
     const { runtime, options, note } = assembly;
-    noteSection(assembly, UPSTREAMS_SECTION);
+    for (const problem of runtime.api.config.problems(UPSTREAMS_SECTION)) {
+        note(`${UPSTREAMS_SECTION} is left out: ${problem}`);
+    }
     const servers = parseUpstreamsSection(runtime.api.config.section(UPSTREAMS_SECTION));
     for (const [name, config] of Object.entries(servers)) {
         const opened = await openUpstream({
@@ -257,7 +244,7 @@ export async function createGateway(options: GatewayOptions): Promise<Gateway> {
         runtime.api.config.registerSection(CONNECTORS_SECTION, validateConnectorsSection);
         register(assembly, { name: "jig", version: GATEWAY_VERSION, tools: [jigTool(status)] });
         for (const connector of options.connectors ?? []) register(assembly, connector);
-        await loadExternal(assembly);
+        await loadConnectorsSection(runtime, (connector) => void register(assembly, connector), assembly.note);
         for (const problem of runtime.watchProblems()) assembly.note(problem);
         await startUpstreams(assembly);
     } catch (error) {
