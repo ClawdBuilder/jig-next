@@ -31,6 +31,15 @@ export function cleanUsage(usage: RunUsage | undefined): RunUsage | undefined {
     };
 }
 
+/** Delivers an ended run to a listener without letting its failure reach the run watcher. */
+export function sendEnded(listener: ((record: RunRecord) => void) | undefined, record: RunRecord): void {
+    try {
+        listener?.(record);
+    } catch {
+        // A listener's failure is its own.
+    }
+}
+
 /** The fields of an ending. */
 export function end(status: "completed" | "failed" | "stopped", exitReason: string | undefined, now: Date): RunPatch {
     return { status, endedAt: now.toISOString(), ...(exitReason === undefined ? {} : { exitReason }) };

@@ -22,33 +22,28 @@ import type { ChildAnswer, WatchChild } from "./watch-child.ts";
 import { parseWatchId, parseWatchStart } from "./watch-params.ts";
 import type { CheckedStart } from "./watch-params.ts";
 import { WatchRefusal } from "./watch-refusal.ts";
-import { labelsOf, MAX_REASON, ownerOf, pauseReason, shortInfo, stateText, timedOutSummary } from "./watch-record.ts";
+import {
+    labelsOf,
+    MAX_REASON,
+    newWatchRecord,
+    ownerOf,
+    pauseReason,
+    sendNotice,
+    shortInfo,
+    stateText,
+    timedOutSummary,
+    WATCH_RUNNER_DEFAULTS,
+} from "./watch-record.ts";
+import type { WatchNoticeKind, WatchRunnerTuning } from "./watch-record.ts";
 import type { WatchStore } from "./watch-store.ts";
 import { watchInfo } from "./watches-files.ts";
 import type { WatchChangeReply, WatchesStatus } from "./wire.ts";
 
-export interface WatchRunnerTuning {
-    /** A kind may ask to be polled sooner or later than its interval, but not outside these. */
-    minPollMs: number;
-    maxPollMs: number;
-    /** The longest it sleeps: a machine that slept, or a clock that was set, is noticed this soon. */
-    tickMs: number;
-    /** How long past `timeoutAt` a poll that is under way may still say how it went. */
-    graceMs: number;
-    /** How long a start may take. Under what its client waits, so that no watch is kept that its client gave up on. */
-    startMs: number;
-}
+export type { WatchRunnerTuning } from "./watch-record.ts";
+export { WATCH_RUNNER_DEFAULTS } from "./watch-record.ts";
 
-export const WATCH_RUNNER_DEFAULTS: Readonly<WatchRunnerTuning> = Object.freeze({
-    minPollMs: 5000,
-    maxPollMs: 60 * 60_000,
-    tickMs: 15_000,
-    graceMs: 60_000,
-    startMs: 25_000,
-});
 /** Failed polls in a row that pause a watch. */
 const MAX_ERRORS = 3;
-const MINUTE = 60_000;
 /** The wait after a change that could not be written. */
 const UNWRITTEN_MS = 1000;
 
@@ -59,6 +54,8 @@ export interface WatchRunnerOptions {
     log: (message: string) => void;
     now: () => Date;
     tuning?: Partial<WatchRunnerTuning>;
+    /** Reported after a change was saved: a watch ended, paused or stalled. */
+    onNotice?: (kind: WatchNoticeKind, record: WatchRecord) => void;
 }
 
 interface Entry {
@@ -157,25 +154,7 @@ export class WatchRunner {
                 throw new WatchRefusal("invalid", "its spec is too large to keep");
             }
             const now = this.nowMs;
-            const record: WatchRecord = {
-                version: 1,
-                id,
-                kind: checked.kind,
-                plugin: checked.plugin,
-                tool: checked.tool,
-                environment: checked.environment,
-                title: checked.title,
-                status: "open",
-                startedAt: this.at(now),
-                updatedAt: this.at(now),
-                timeoutAt: this.at(now + asked.timeoutMinutes * MINUTE),
-                ...(asked.stallMinutes === undefined ? {} : { stallAt: this.at(now + asked.stallMinutes * MINUTE) }),
-                polls: 0,
-                errors: 0,
-                intervalMs: Math.round(checked.intervalMs),
-                spec: checked.spec,
-                ...asked.labels,
-            };
+            const record = newWatchRecord({ id, asked, checked, now });
             this.options.store.create(record, { at: this.at(now), type: "started" });
             this.entries.set(id, { record, nextPollMs: now });
             this.log(id, `started (${record.kind})`);
@@ -332,6 +311,7 @@ export class WatchRunner {
         }
         if (record.stallAt === undefined || record.stalled === true || now < Date.parse(record.stallAt)) return;
         this.save(entry, { stalled: true }, { events: [{ at: this.at(now), type: "stalled" }] });
+        sendNotice(this.options.onNotice, "stalled", entry.record);
     }
 
     private giveUp(entry: Entry): void {
@@ -470,6 +450,7 @@ export class WatchRunner {
             { events: [...events, { at, type: "paused", code, reason }] },
         );
         this.log(entry.record.id, `paused (${code})`);
+        sendNotice(this.options.onNotice, "paused", entry.record);
     }
 
     private finish(entry: Entry, result: WatchResult, change: Change = {}, events: readonly WatchEvent[] = []): void {
@@ -486,6 +467,7 @@ export class WatchRunner {
         this.entries.delete(id);
         this.options.store.forget(id);
         this.log(id, `ended (${result.outcome}) after ${entry.record.polls} polls`);
+        sendNotice(this.options.onNotice, "ended", entry.record);
     }
 
     /** Writes a change, then makes it the watch's record: one that could not be written did not happen. */

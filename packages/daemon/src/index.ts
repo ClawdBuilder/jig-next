@@ -3,15 +3,17 @@
 // `./runs-files` and `./watches-files` read its run records and its watches the same way. `./watch-client` is what a gateway
 // hands its runtime to start watches with.
 export {
+    DEFAULT_NOTIFICATION_SETTINGS,
     DEFAULT_RUN_SETTINGS,
     DEFAULT_SPILL_DAYS,
     DEFAULT_WATCH_SETTINGS,
     isPort,
+    notificationSettingsOf,
     parseDaemonSection,
     runSettingsOf,
     watchSettingsOf,
 } from "./config.ts";
-export type { DaemonSettings, RunSettings, WatchSettings } from "./config.ts";
+export type { DaemonSettings, NotificationSettings, RunSettings, WatchSettings } from "./config.ts";
 export { scrubDaemonEnv, daemonSearchPath } from "./env.ts";
 export {
     DAEMON_DIR,
@@ -56,6 +58,16 @@ export {
     runStreamFiles,
 } from "./runs-files.ts";
 export type { RunStreamFiles } from "./runs-files.ts";
+export { DesktopNotifier, desktopCommand, runNotification, watchNotification } from "./notify.ts";
+export type {
+    DaemonNotification,
+    DesktopNotifierOptions,
+    NotificationMessage,
+    NotificationSink,
+    NotificationSpawn,
+    RunNotification,
+    WatchNotification,
+} from "./notify.ts";
 export { DaemonStartError, startDaemon } from "./serve.ts";
 export type { DaemonStartErrorCode, RunningDaemon, StartDaemonOptions, StopReason, UiModule } from "./serve.ts";
 export { buildWatchEnv } from "./watch-child.ts";

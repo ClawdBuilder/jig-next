@@ -2,9 +2,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
+    DEFAULT_NOTIFICATION_SETTINGS,
     DEFAULT_RUN_SETTINGS,
     DEFAULT_SPILL_DAYS,
     DEFAULT_WATCH_SETTINGS,
+    notificationSettingsOf,
     parseDaemonSection,
     runSettingsOf,
     watchSettingsOf,
@@ -37,7 +39,7 @@ describe("the daemon section", () => {
             maintenance: { spillDays: 0, recordDays: 1.5, keepSecrets: "hunter2" },
         });
         assert.deepEqual(problems, [
-            'daemon: "host" is not a setting of the daemon (port, maintenance, runs, watches)',
+            'daemon: "host" is not a setting of the daemon (port, maintenance, runs, watches, notifications)',
             "daemon.port must be a whole number from 0 to 65535",
             'daemon.maintenance: "keepSecrets" is not a setting of the daemon (spillDays, recordDays)',
             "daemon.maintenance.spillDays must be a whole number of days from 1 to 3650",
@@ -93,5 +95,24 @@ describe("the daemon section", () => {
         ]);
         assert.deepEqual(wrong.settings.watches, DEFAULT_WATCH_SETTINGS);
         assert.deepEqual(parseDaemonSection({ watches: [] }).problems, ["daemon.watches must be an object"]);
+    });
+
+    test("notifications: off unless explicitly enabled, and every other key refused", () => {
+        assert.deepEqual(notificationSettingsOf(parseDaemonSection({}).settings), { enabled: false });
+        assert.deepEqual(DEFAULT_NOTIFICATION_SETTINGS, { enabled: false });
+        const on = parseDaemonSection({ notifications: { enabled: true } });
+        assert.deepEqual(on.problems, []);
+        assert.deepEqual(on.settings.notifications, { enabled: true });
+        const off = parseDaemonSection({ notifications: { enabled: false } });
+        assert.deepEqual(off.settings.notifications, { enabled: false });
+        const wrong = parseDaemonSection({ notifications: { enabled: "yes", extra: true } });
+        assert.deepEqual(wrong.problems, [
+            'daemon.notifications: "extra" is not a setting of the daemon (enabled)',
+            "daemon.notifications.enabled must be true or false",
+        ]);
+        assert.deepEqual(wrong.settings.notifications, DEFAULT_NOTIFICATION_SETTINGS);
+        assert.deepEqual(parseDaemonSection({ notifications: [] }).problems, [
+            "daemon.notifications must be an object",
+        ]);
     });
 });

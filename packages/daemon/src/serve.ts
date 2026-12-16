@@ -15,7 +15,7 @@ import { WATCH_PROTOCOL } from "@clawdbuilder/jig-protocol";
 import type { AgentLauncher } from "@clawdbuilder/jig-protocol";
 import type { UiOptions, UiServer } from "@clawdbuilder/jig-ui";
 import { connectDaemon, DaemonClientError } from "./client.ts";
-import { isPort, runSettingsOf, watchSettingsOf } from "./config.ts";
+import { isPort, notificationSettingsOf, runSettingsOf, watchSettingsOf } from "./config.ts";
 import type { DaemonSettings } from "./config.ts";
 import { ControlError, listenControl } from "./control.ts";
 import type { ControlServer } from "./control.ts";
@@ -26,6 +26,8 @@ import type { DaemonLock } from "./files.ts";
 import { createDaemonLog } from "./log.ts";
 import type { DaemonLog } from "./log.ts";
 import { MAINTENANCE_EVERY_MS, runMaintenance } from "./maintenance.ts";
+import { DesktopNotifier, runNotification, watchNotification } from "./notify.ts";
+import type { DaemonNotification, NotificationSink } from "./notify.ts";
 import { RunHost } from "./run-host.ts";
 import type { RunHostTuning } from "./run-host.ts";
 import { listRuns } from "./run-outcome.ts";
@@ -89,6 +91,8 @@ export interface StartDaemonOptions {
     watchEntry?: string;
     /** How watches are polled; for tests. */
     watches?: { runner?: Partial<WatchRunnerTuning>; child?: Partial<WatchChildTuning> };
+    /** Where enabled desktop notifications go. Default: the platform's own; tests inject one. */
+    notify?: NotificationSink;
     now?: () => Date;
     platform?: NodeJS.Platform;
     alive?: (pid: number) => boolean;
@@ -175,6 +179,7 @@ export async function startDaemon(options: StartDaemonOptions): Promise<RunningD
 
     const teardown = async (why: string): Promise<void> => {
         if (parts.timer !== undefined) clearInterval(parts.timer);
+        parts.notify?.close?.();
         // The agents go on running; only the watching stops.
         parts.host?.close();
         const watches = parts.watches?.close();
@@ -203,6 +208,7 @@ interface Parts {
     timer?: ReturnType<typeof setInterval>;
     host?: RunHost;
     watches?: WatchRunner;
+    notify?: NotificationSink;
 }
 
 interface Started {
@@ -231,6 +237,7 @@ function startRuns(
     options: StartDaemonOptions,
     log: DaemonLog,
     now: () => Date,
+    deliver?: (event: DaemonNotification) => void,
 ): { registry: RunRegistry; host: RunHost } {
     const settings = runSettingsOf(options.settings);
     privateDirIn(options.stateDir, RUN_STREAMS_DIR);
@@ -245,13 +252,22 @@ function startRuns(
         registry,
         log: (message) => log.write(message),
         now,
+        onEnded: (record) => {
+            const event = runNotification(record);
+            if (event !== undefined) deliver?.(event);
+        },
     });
     host.reattach();
     return { registry, host };
 }
 
 /** The watches an earlier daemon left, gone on with. */
-function startWatches(options: StartDaemonOptions, log: DaemonLog, now: () => Date): WatchRunner {
+function startWatches(
+    options: StartDaemonOptions,
+    log: DaemonLog,
+    now: () => Date,
+    deliver?: (event: DaemonNotification) => void,
+): WatchRunner {
     const write = (message: string): void => log.write(message);
     const child = new WatchChild({
         entry: options.watchEntry,
@@ -270,6 +286,10 @@ function startWatches(options: StartDaemonOptions, log: DaemonLog, now: () => Da
         log: write,
         now,
         ...(options.watches?.runner === undefined ? {} : { tuning: options.watches.runner }),
+        onNotice: (kind, record) => {
+            const event = watchNotification(kind, record);
+            if (event !== undefined) deliver?.(event);
+        },
     });
     return runner;
 }
@@ -278,6 +298,21 @@ async function run(options: StartDaemonOptions, started: Started): Promise<Runni
     const { now, alive, port, log, lock, parts } = started;
     const paths = daemonPaths(options.stateDir);
     log.write(`starting jig ${options.cliVersion} (protocol ${DAEMON_PROTOCOL}) for ${options.stateDir}`);
+    let registryRef: RunRegistry | undefined;
+    const notifications: NotificationSink | undefined = notificationSettingsOf(options.settings).enabled
+        ? (options.notify ??
+          new DesktopNotifier({
+              platform: options.platform ?? process.platform,
+              env: options.runHost?.env ?? process.env,
+              agentFolders: () => [
+                  options.runHost?.startCwd ?? process.cwd(),
+                  ...(registryRef?.all() ?? []).map((run) => run.repo),
+              ],
+              log: (message) => log.write(message),
+          }))
+        : undefined;
+    parts.notify = notifications;
+    const deliver = (event: DaemonNotification): void => notifications?.notify(event);
     const ui = await options.loadUi();
     await options.preload?.();
     // Only the lock's holder touches these, so what is there is a dead daemon's.
@@ -289,9 +324,10 @@ async function run(options: StartDaemonOptions, started: Started): Promise<Runni
             `a \`jig ui\` (pid ${open.pid}) is open${open.origin === "" ? "" : ` at ${open.origin}`}; close it first, then start the daemon`,
         );
     }
-    const { registry, host } = startRuns(options, log, now);
+    const { registry, host } = startRuns(options, log, now, deliver);
+    registryRef = registry;
     parts.host = host;
-    const watches = startWatches(options, log, now);
+    const watches = startWatches(options, log, now, deliver);
     parts.watches = watches;
     const token = randomBytes(32).toString("base64url");
     log.secret(token);

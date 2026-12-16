@@ -22,7 +22,7 @@ import type { RunPatch, RunRegistry } from "./run-registry.ts";
 import { spawnAgent, writeSummary } from "./run-spawn.ts";
 import { StreamTail } from "./run-stream.ts";
 import { writeRunTurn } from "./run-turn.ts";
-import { cleanUsage, commandOf, defaultSignal, end, reasonCode, specOfRecord } from "./run-outcome.ts";
+import { cleanUsage, commandOf, defaultSignal, end, reasonCode, sendEnded, specOfRecord } from "./run-outcome.ts";
 import { isActiveRun, runStreamFiles, SESSION_ID } from "./runs-files.ts";
 
 export interface RunHostTuning {
@@ -43,6 +43,8 @@ export interface RunHostTuning {
     startTimeoutMs?: number;
     stopGraceMs?: number;
     maxLineBytes?: number;
+    /** Called after a run ends, with its final record. */
+    onEnded?: (record: RunRecord) => void;
 }
 
 export interface RunHostOptions extends RunHostTuning {
@@ -474,6 +476,7 @@ export class RunHost {
             this.log(watch.runId, `its summary or turn record was not written: ${(error as Error).message}`);
         }
         this.log(watch.runId, `${outcome.status}${outcome.exitReason === undefined ? "" : ` (${outcome.exitReason})`}`);
+        if (ended !== undefined) sendEnded(this.options.onEnded, ended);
     }
 
     private outcome(watch: Watch): { status: "completed" | "failed" | "stopped"; exitReason?: string } {

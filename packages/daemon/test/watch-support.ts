@@ -8,6 +8,7 @@ import { DEFAULT_WATCH_SETTINGS } from "../src/config.ts";
 import type { WatchSettings } from "../src/config.ts";
 import { WatchChild } from "../src/watch-child.ts";
 import type { WatchChildTuning } from "../src/watch-child.ts";
+import type { WatchNoticeKind } from "../src/watch-record.ts";
 import { WatchRunner } from "../src/watch-runner.ts";
 import type { WatchRunnerTuning } from "../src/watch-runner.ts";
 import { WatchStore } from "../src/watch-store.ts";
@@ -39,6 +40,7 @@ export interface Bench {
     runner: WatchRunner;
     child: WatchChild;
     logs: string[];
+    notices: Array<{ kind: WatchNoticeKind; record: WatchRecord }>;
     /** Moves the runner's clock. */
     pass(minutes: number): void;
     record(id: string): WatchRecord | undefined;
@@ -54,6 +56,7 @@ export function bench(options: BenchOptions = {}): Bench {
     const folder = path.join(stateDir, "daemon");
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     const logs: string[] = [];
+    const notices: Array<{ kind: WatchNoticeKind; record: WatchRecord }> = [];
     let offset = 0;
     const log = (message: string): void => void logs.push(message);
     const child = new WatchChild({
@@ -73,6 +76,7 @@ export function bench(options: BenchOptions = {}): Bench {
         log,
         now: () => new Date(Date.now() + offset),
         tuning: { minPollMs: 5, tickMs: 20, graceMs: 300, ...options.runner },
+        onNotice: (kind, record) => void notices.push({ kind, record }),
     });
     const setup = (value: Record<string, unknown>): void =>
         writeFileSync(path.join(folder, "fake-watch.json"), JSON.stringify(value));
@@ -82,6 +86,7 @@ export function bench(options: BenchOptions = {}): Bench {
         runner,
         child,
         logs,
+        notices,
         pass: (minutes) => {
             offset += minutes * MINUTE;
         },

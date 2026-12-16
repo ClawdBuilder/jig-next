@@ -1,8 +1,77 @@
 // What a watch's record says of it: whose it is, what a short reply tells, the words for a pause and for a time that is up,
 // and the kind's state as it is kept.
 import { WATCH_LIMITS } from "@clawdbuilder/jig-protocol";
-import type { WatchInfo, WatchLabels, WatchPauseCode, WatchRecord } from "@clawdbuilder/jig-protocol";
+import type { WatchChecked, WatchInfo, WatchLabels, WatchPauseCode, WatchRecord } from "@clawdbuilder/jig-protocol";
+import type { CheckedStart } from "./watch-params.ts";
 import { watchInfo } from "./watches-files.ts";
+
+export type WatchNoticeKind = "ended" | "paused" | "stalled";
+
+/** Delivers a notice without letting a listener's failure reach the watch loop. */
+export function sendNotice(
+    listener: ((kind: WatchNoticeKind, record: WatchRecord) => void) | undefined,
+    kind: WatchNoticeKind,
+    record: WatchRecord,
+): void {
+    try {
+        listener?.(kind, record);
+    } catch {
+        // A listener's failure is its own.
+    }
+}
+
+export interface WatchRunnerTuning {
+    /** A kind may ask to be polled sooner or later than its interval, but not outside these. */
+    minPollMs: number;
+    maxPollMs: number;
+    /** The longest it sleeps: a machine that slept, or a clock that was set, is noticed this soon. */
+    tickMs: number;
+    /** How long past `timeoutAt` a poll that is under way may still say how it went. */
+    graceMs: number;
+    /** How long a start may take. Under what its client waits, so that no watch is kept that its client gave up on. */
+    startMs: number;
+}
+
+export const WATCH_RUNNER_DEFAULTS: Readonly<WatchRunnerTuning> = Object.freeze({
+    minPollMs: 5000,
+    maxPollMs: 60 * 60_000,
+    tickMs: 15_000,
+    graceMs: 60_000,
+    startMs: 25_000,
+});
+
+export interface NewWatchInput {
+    id: string;
+    asked: CheckedStart;
+    checked: WatchChecked;
+    now: number;
+}
+
+/** A fresh open watch record. */
+export function newWatchRecord(input: NewWatchInput): WatchRecord {
+    const at = (ms: number): string => new Date(ms).toISOString();
+    const minute = 60_000;
+    const { asked, checked } = input;
+    return {
+        version: 1,
+        id: input.id,
+        kind: checked.kind,
+        plugin: checked.plugin,
+        tool: checked.tool,
+        environment: checked.environment,
+        title: checked.title,
+        status: "open",
+        startedAt: at(input.now),
+        updatedAt: at(input.now),
+        timeoutAt: at(input.now + asked.timeoutMinutes * minute),
+        ...(asked.stallMinutes === undefined ? {} : { stallAt: at(input.now + asked.stallMinutes * minute) }),
+        polls: 0,
+        errors: 0,
+        intervalMs: Math.round(checked.intervalMs),
+        spec: checked.spec,
+        ...asked.labels,
+    };
+}
 
 /** Whose share of the places a watch takes: its ticket's, or its session's when it has none. */
 export function ownerOf(labels: WatchLabels): string | undefined {

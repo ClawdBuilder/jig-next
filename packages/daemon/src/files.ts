@@ -13,15 +13,17 @@ import path from "node:path";
 import { WORKBENCH_APPROVALS } from "@clawdbuilder/jig-protocol";
 
 export {
+    DEFAULT_NOTIFICATION_SETTINGS,
     DEFAULT_RUN_SETTINGS,
     DEFAULT_SPILL_DAYS,
     DEFAULT_WATCH_SETTINGS,
     isPort,
+    notificationSettingsOf,
     parseDaemonSection,
     runSettingsOf,
     watchSettingsOf,
 } from "./config.ts";
-export type { DaemonSettings, RunSettings, WatchSettings } from "./config.ts";
+export type { DaemonSettings, NotificationSettings, RunSettings, WatchSettings } from "./config.ts";
 
 /** The version of the control protocol. A client refuses a daemon that speaks another. 2: the `runs.*` methods.
  *  3: the `watches.*` methods. */

@@ -263,3 +263,29 @@ describe("a new daemon", () => {
         assert.equal((await inStatus(b, id, "done")).result?.outcome, "timed-out");
     });
 });
+
+describe("lifecycle notices", () => {
+    test("ended, paused and stalled are reported once after saving", async () => {
+        const b = bench();
+        const paused = await b.start(["locked"]);
+        await inStatus(b, paused, "paused");
+        assert.ok(
+            b.notices.some(
+                (one) => one.kind === "paused" && one.record.id === paused && one.record.paused?.code === "locked",
+            ),
+        );
+        const stalled = await b.start(["pending"], { timeoutMinutes: 10, stallMinutes: 4 });
+        b.pass(5);
+        await until("the stall notice", () =>
+            b.notices.some((one) => one.kind === "stalled" && one.record.id === stalled),
+        );
+        assert.equal(b.notices.filter((one) => one.kind === "stalled" && one.record.id === stalled).length, 1);
+        const ended = await b.start(["done"]);
+        await inStatus(b, ended, "done");
+        assert.ok(
+            b.notices.some(
+                (one) => one.kind === "ended" && one.record.id === ended && one.record.result?.outcome === "passed",
+            ),
+        );
+    });
+});

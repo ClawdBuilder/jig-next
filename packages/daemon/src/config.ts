@@ -16,6 +16,13 @@ export interface DaemonSettings {
     runs?: RunSettings;
     /** The watches the daemon polls. Undefined: `DEFAULT_WATCH_SETTINGS`. */
     watches?: WatchSettings;
+    /** Desktop notifications for the person. Undefined: `DEFAULT_NOTIFICATION_SETTINGS`. */
+    notifications?: NotificationSettings;
+}
+
+export interface NotificationSettings {
+    /** Whether the daemon may show desktop notifications. */
+    enabled: boolean;
 }
 
 export interface WatchSettings {
@@ -50,6 +57,9 @@ export const DEFAULT_WATCH_SETTINGS: Readonly<WatchSettings> = Object.freeze({
     maxConcurrentPolls: 4,
     retentionDays: 14,
 });
+export const DEFAULT_NOTIFICATION_SETTINGS: Readonly<NotificationSettings> = Object.freeze({
+    enabled: false,
+});
 const MAX_CONCURRENT = 8;
 const MAX_WATCHES = 64;
 /** Fewer than the requests the program that polls takes at once. */
@@ -64,6 +74,11 @@ export function runSettingsOf(settings: DaemonSettings): RunSettings {
 /** The same for the watches. */
 export function watchSettingsOf(settings: DaemonSettings): WatchSettings {
     return settings.watches ?? { ...DEFAULT_WATCH_SETTINGS };
+}
+
+/** The desktop notifications setting, off unless set. */
+export function notificationSettingsOf(settings: DaemonSettings): NotificationSettings {
+    return settings.notifications ?? { ...DEFAULT_NOTIFICATION_SETTINGS };
 }
 const MAX_DAYS = 3650;
 
@@ -102,6 +117,20 @@ function parseRuns(raw: unknown, problems: string[]): RunSettings {
     return runs;
 }
 
+function parseNotifications(raw: unknown, problems: string[]): NotificationSettings {
+    const notifications = { ...DEFAULT_NOTIFICATION_SETTINGS };
+    if (!isRecord(raw)) {
+        problems.push("daemon.notifications must be an object");
+        return notifications;
+    }
+    unknownKeys(raw, ["enabled"], "daemon.notifications", problems);
+    if (raw.enabled !== undefined) {
+        if (typeof raw.enabled === "boolean") notifications.enabled = raw.enabled;
+        else problems.push("daemon.notifications.enabled must be true or false");
+    }
+    return notifications;
+}
+
 function parseWatches(raw: unknown, problems: string[]): WatchSettings {
     const watches = { ...DEFAULT_WATCH_SETTINGS };
     if (!isRecord(raw)) {
@@ -133,9 +162,10 @@ export function parseDaemonSection(raw: unknown): { settings: DaemonSettings; pr
     const settings: DaemonSettings = { maintenance: { spillDays: DEFAULT_SPILL_DAYS } };
     if (raw === undefined || raw === null) return { settings, problems };
     if (!isRecord(raw)) return { settings, problems: ["daemon must be an object"] };
-    unknownKeys(raw, ["port", "maintenance", "runs", "watches"], "daemon", problems);
+    unknownKeys(raw, ["port", "maintenance", "runs", "watches", "notifications"], "daemon", problems);
     if (raw.runs !== undefined) settings.runs = parseRuns(raw.runs, problems);
     if (raw.watches !== undefined) settings.watches = parseWatches(raw.watches, problems);
+    if (raw.notifications !== undefined) settings.notifications = parseNotifications(raw.notifications, problems);
     if (raw.port !== undefined) {
         if (isPort(raw.port)) {
             if (raw.port !== 0) settings.port = raw.port;
