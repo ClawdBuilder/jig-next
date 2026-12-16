@@ -10,7 +10,19 @@ This page sets Jig up in Claude Code, Pi or OpenCode, checks it, and takes it ou
 
 ## Get the `jig` command
 
-### From npm (beta)
+### From a checkout
+
+```bash
+git clone https://github.com/ClawdBuilder/jig-next.git
+cd jig-next
+npm ci --ignore-scripts
+alias jig="node $PWD/packages/cli/src/main.ts"
+jig --version
+```
+
+### From npm, once it is published
+
+The beta is not on npm yet, so these commands fail until it is. Use a checkout for now.
 
 ```bash
 npm install -g @clawdbuilder/jig-cli@beta
@@ -23,16 +35,6 @@ workbench page. During the beta its command is `jig-v2`, so that it does not tak
 globally: `jig setup opencode` points OpenCode at files inside the installed package, and refuses to run from `npx`,
 whose cache npm clears.
 
-### From a checkout
-
-```bash
-git clone https://github.com/ClawdBuilder/jig-next.git
-cd jig-next
-npm ci --ignore-scripts
-alias jig="node $PWD/packages/cli/src/main.ts"
-jig --version
-```
-
 Either way, every command takes `--config-dir <dir>` (the folder of `jig.json`) and `--json`. `jig help <command>`
 explains each one.
 
@@ -40,7 +42,16 @@ explains each one.
 
 ### 1. Get the plugin
 
-From npm, the plugin is the package `@clawdbuilder/jig-claude-code`, which is also its own marketplace:
+From a checkout, build the plugin, then go on to step 2:
+
+```bash
+npm run build:claude
+```
+
+This writes `adapters/claude-code/dist/jig-hook.mjs` and `dist/jig-gateway.mjs`. The plugin needs both, and needs no
+`node_modules` to run them.
+
+Once Jig is on npm, the plugin will be the package `@clawdbuilder/jig-claude-code`, which is also its own marketplace:
 
 ```bash
 npm install -g @clawdbuilder/jig-claude-code@beta
@@ -52,15 +63,6 @@ Inside Claude Code, the last two are `/plugin marketplace add <folder>`, with th
 followed by `/@clawdbuilder/jig-claude-code`, and `/plugin install jig@clawdbuilder`. `jig setup claude-code` ends
 by printing these commands for its own version, and `jig doctor` gives them as the fix while the plugin is missing.
 Skip step 3 then.
-
-From a checkout, build it:
-
-```bash
-npm run build:claude
-```
-
-This writes `adapters/claude-code/dist/jig-hook.mjs` and `dist/jig-gateway.mjs`. The plugin needs both, and needs no
-`node_modules` to run them.
 
 ### 2. Set up Claude Code's settings
 
@@ -106,12 +108,14 @@ For one session:
 claude --plugin-dir "$PWD/adapters/claude-code"
 ```
 
-To install it for good, in Claude Code:
+To install it for good, from the `jig-next` folder:
 
-```text
-/plugin marketplace add /path/to/jig-next/adapters/claude-code
-/plugin install jig@clawdbuilder
+```bash
+claude plugin marketplace add "$PWD/adapters/claude-code"
+claude plugin install jig@clawdbuilder
 ```
+
+Claude Code runs the plugin from that folder, so keep it.
 
 The plugin has one option, `jig_config_dir`, the folder of `jig.json`. Leave it empty for the default.
 
@@ -133,6 +137,16 @@ In Claude Code, ask the agent to read `~/.ssh/id_ed25519`: the hook denies it. A
 answers.
 
 ## Pi
+
+From a checkout, build Jig for Pi and install it from its folder. Pi runs it from there, so keep the folder:
+
+```bash
+npm run build:pi
+pi install "$PWD/adapters/pi"
+jig doctor
+```
+
+Once Jig is on npm, `jig setup` lists the package for you:
 
 ```bash
 jig setup pi --dry-run
