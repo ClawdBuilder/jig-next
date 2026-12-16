@@ -22,7 +22,15 @@ One entry point, `src/index.ts`, which names every export:
   (`agent`, `workflow`, `person`: a connection test the workbench runs for someone) is the origin a rule may name.
 - **`network.ts`**: sign-in, transport, tunnel, HTTP and `exec.run` shapes. **`sandbox.ts`**: `SandboxProvider` and
   `SandboxRunOptions` (`cwd`, `timeoutMs`, `signal`, `maxOutputBytes`, and `writableRoots`: more absolute folders a command
-  may write, held by the provider to the same floor as its own roots). **`watch.ts`** (with `WatchDoneEvent`).
+  may write, held by the provider to the same floor as its own roots).
+- **`watch.ts`**: `WatchKind`, how a connector polls one kind of watch: `tool`, `parseSpec(raw, api)` and `environment(spec, api)`
+  are required, since a spec and a state (`parseState?`) are read back from a file or a socket, and a poll is judged as a read of
+  that environment by that tool. A kind cannot name an action or an effect: the runtime fixes `watch` and `read`. `StartWatch` is
+  what a plugin asks for; `WatchStartRequest` adds the `WatchLabels` (session, ticket, run, agent) the runtime sets, and has no
+  origin. `WatchInfo` is what is told about a watch, `WatchRecord` (version 1) the file it is kept in, `WatchEvent` one line of
+  what happened to it. `WatchBackend` is where watches live, which a host hands to its runtime. `JigApi.watches` answers with
+  promises for that reason; `JigApi.version` stays 1, because `start` always threw before. Also `WatchDoneEvent`, `isWatchId`
+  (a lower-case UUID) and `WATCH_LIMITS` (4 KiB for a spec, 1 MiB for a kind's state).
 - **`onboarding.ts`**: setup and sign-in method types, `DETECTS`, `DetectName`.
 - **`api.ts`**: `JigApi`, `ProfileRegistration`, `ProfileSelection`, `NestedCall` and `NestedCallResult`. `JigApi.calls` is
   optional: a tool is handed one with `run` only by a runtime, for a call it is running, and the request has no origin.
@@ -55,7 +63,7 @@ One entry point, `src/index.ts`, which names every export:
 - **`src/` imports only its own files**, type imports included: no package, no Node module, nothing of Pi, MCP or `node:http`.
   Ambient types (`AbortSignal`, `NodeJS.ProcessEnv`) are allowed.
 - **Types, plus minimal constants and guards.** At run time it exports `JIG_EVENTS`, `DETECTS`, `WORKBENCH_APPROVALS`,
-  `isRefusal`, `isTicketKey`, `canonicalTicketKey`, `ticketLockId` and `isRunId`.
+  `WATCH_LIMITS`, `isRefusal`, `isTicketKey`, `canonicalTicketKey`, `ticketLockId`, `isRunId` and `isWatchId`.
 - **Type-erasable TypeScript** (no enums, namespaces or parameter properties): Node runs the source as it is.
 - **The barrel is explicit**, never `export *`. A name added here does not join `jig-core`'s contract: that takes a line in
   `contract.ts` and in the pin in `surface.test.ts` so breaking changes stay explicit.

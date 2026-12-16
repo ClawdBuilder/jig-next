@@ -119,13 +119,22 @@ export type {
     JsonSchema,
     ToolResult,
 } from "./tool.ts";
+export { isWatchId, WATCH_LIMITS } from "./watch.ts";
 export type {
     PollOutcome,
     StartWatch,
+    WatchBackend,
     WatchDoneEvent,
+    WatchEvent,
+    WatchFilter,
     WatchInfo,
     WatchKind,
+    WatchLabels,
+    WatchPauseCode,
+    WatchRecord,
     WatchResult,
+    WatchStartRequest,
+    WatchStatus,
     WatchUpdate,
 } from "./watch.ts";
 export { WORKBENCH_APPROVALS } from "./workbench.ts";

@@ -77,6 +77,17 @@ describe("connectors from outside", () => {
         }
     });
 
+    test("that bring a kind of watch which says not how its spec is checked are named in the status", async () => {
+        const made = world({ extends: "./company.json", connectors: { old: "./old.mjs" } });
+        writeFileSync(
+            path.join(made.configDir, "old.mjs"),
+            `export default { name: "old", version: "1.0.0", tools: [], register(api) {
+                api.watches.registerKind({ kind: "old-kind", plugin: "old", intervalMs: 1000, describe: () => "x", poll: async () => ({ state: {} }) });
+            } };\n`,
+        );
+        assert.match(await status(await made.gateway()), /watch kind old-kind cannot be run: it names no tool/);
+    });
+
     test("must have the shape of a connector", async () => {
         assert.match(connectorProblem(undefined) ?? "", /exports no connector/);
         assert.match(connectorProblem({ name: "a" }) ?? "", /name and a version/);

@@ -53,6 +53,7 @@ export type {
     ExecuteResult,
     Runtime,
     RuntimeOptions,
+    WatchKindInfo,
 } from "./runtime-types.ts";
 export { frozenSection, layered, removedBySection, withoutRemoved } from "./section-defaults.ts";
 export { parseSecretReference, SecretError } from "./secret-refs.ts";

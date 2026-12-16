@@ -102,6 +102,14 @@ export function registerCiWatch(api: JigApi, ops: Ops): void {
         plugin: "ops",
         // A run takes minutes, and a poll is a few small reads. Each system also says how long to wait at least.
         intervalMs: 30_000,
+        tool: "ci",
+        // Nothing checks a spec of this kind yet, so none is accepted.
+        parseSpec: () => {
+            throw new Error("a watch of this kind cannot be started yet");
+        },
+        environment: () => {
+            throw new Error("a watch of this kind cannot be started yet");
+        },
         describe: describeSpec,
         poll: (spec, state, signal) => pollCi(api, ops, spec, state, signal),
     };

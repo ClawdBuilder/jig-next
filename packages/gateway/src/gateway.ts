@@ -258,6 +258,7 @@ export async function createGateway(options: GatewayOptions): Promise<Gateway> {
         register(assembly, { name: "jig", version: GATEWAY_VERSION, tools: [jigTool(status)] });
         for (const connector of options.connectors ?? []) register(assembly, connector);
         await loadExternal(assembly);
+        for (const problem of runtime.watchProblems()) assembly.note(problem);
         await startUpstreams(assembly);
     } catch (error) {
         await stop();

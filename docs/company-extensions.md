@@ -246,6 +246,11 @@ repository is:
   the same API: `jig.http.request` and `jig.exec` for the network and programs (they resolve secret references and
   clean what comes back), `addFacts`, `events`, `stateDir` and `configDir`. A capability the API does not have is
   one the connector does not have.
+- **A kind of watch checks what it is given.** `jig.watches.registerKind` takes a `WatchKind` with a `tool`, a `parseSpec`
+  and an `environment`. A spec is read back from a file before every poll, so `parseSpec` refuses whatever it does not
+  know; `environment` names the Jig environment the poll reads in, and Jig's rules judge each poll as a read there. A
+  kind without them is named in `jig status` and never run. `watches.start`, `list`, `get`, `stop` and `resume` return
+  promises; `JigApi.version` is still 1, because no earlier version could start a watch.
 - **A refusal is an error named `RefusedError`.** Jig tells it by its name (`isRefusal`), not by its class, so define
   your own: `class RefusedError extends Error { override name = "RefusedError" }`.
 - **JavaScript, with its dependencies.** Ship ES module JavaScript, compiled or bundled. Node does not strip types from

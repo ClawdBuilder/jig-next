@@ -24,6 +24,7 @@ import type { RuntimeState } from "./state.ts";
 import { isObject, printable } from "./text.ts";
 import { createTransports } from "./transports.ts";
 import { createTunnels } from "./tunnels.ts";
+import { createWatchKinds } from "./watches.ts";
 
 /** How long `stop()` waits for the connectors to close what they hold open. */
 export const CLOSE_GRACE_MS = 5000;
@@ -149,6 +150,8 @@ function createState(options: RuntimeOptions): { state: RuntimeState; configFile
         declarations: new Map(),
         calls: new Map(),
         sessionAllows: new Set(),
+        watchKinds: createWatchKinds(),
+        watchBackend: options.watches,
         sandbox: options.sandbox,
         ticket: undefined,
         registering: undefined,
@@ -203,6 +206,9 @@ export function createRuntime(options: RuntimeOptions): Runtime {
             }
             for (const tool of connector.tools) api.declareTool(tool);
             connector.register?.(api);
+        } catch (error) {
+            state.watchKinds.forget(connector.name);
+            throw error;
         } finally {
             state.registering = undefined;
         }
@@ -235,6 +241,8 @@ export function createRuntime(options: RuntimeOptions): Runtime {
                 target,
             ),
         executeCall: (request) => executeCall(host, request),
+        watchKinds: () => state.watchKinds.list(),
+        watchProblems: () => state.watchKinds.problems(),
         stop: () => {
             stopped ??= closeAll(
                 [() => previews.close(), ...registered.map((connector) => () => connector.close?.())],

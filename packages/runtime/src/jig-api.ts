@@ -9,12 +9,13 @@ import {
     writeRecord,
 } from "@clawdbuilder/jig-policy";
 import type { PolicyAddition, ProtectedPath } from "@clawdbuilder/jig-policy";
-import type { JigApi, ProtectedPathInfo, WatchKind } from "@clawdbuilder/jig-protocol";
+import type { JigApi, ProtectedPathInfo } from "@clawdbuilder/jig-protocol";
 import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { execGit, execRun } from "./exec.ts";
 import { sandboxActive } from "./state.ts";
 import type { RuntimeState } from "./state.ts";
+import { watchesOf } from "./watches.ts";
 
 /** The longest a command run in the sandbox for a connector may take. */
 const MAX_SANDBOX_RUN_MS = 2 * 60 * 60 * 1000;
@@ -166,7 +167,6 @@ function eventsOf(): NonNullable<JigApi["events"]> {
 
 export function buildJigApi(state: RuntimeState): JigApi {
     const inTurn = createQueue();
-    const watchKinds = new Set<WatchKind<never, never>>();
     return {
         version: 1,
         stateDir: state.stateDir,
@@ -274,17 +274,7 @@ export function buildJigApi(state: RuntimeState): JigApi {
             text: (input) => state.masker.text(input),
             value: <T>(input: T): T => state.masker.value(input),
         },
-        // A connector may say which kinds it has; this runtime runs none, and says so when one is started.
-        watches: {
-            registerKind(kind) {
-                watchKinds.add(kind as unknown as WatchKind<never, never>);
-            },
-            start() {
-                throw new Error("this runtime does not run watches");
-            },
-            list: () => [],
-            stop: () => false,
-        },
+        watches: watchesOf(state),
         config: configOf(state),
         protectedPaths: { list: () => protectedPathsOf(state) },
         sandbox: sandboxOf(state),

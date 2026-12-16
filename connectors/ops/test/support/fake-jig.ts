@@ -27,6 +27,7 @@ import type {
     Transport,
     TransportRequest,
     TransportResponse,
+    WatchInfo,
     WatchKind,
 } from "@clawdbuilder/jig-protocol";
 
@@ -100,6 +101,22 @@ export const DEFAULT_KINDS: Readonly<Record<string, EnvironmentKind>> = {
     staging: "test",
     qa: "test",
 };
+
+/** What the fake says of a watch it was asked to start. Nothing polls it. */
+const watchInfo = (watch: StartedWatch): WatchInfo => ({
+    id: watch.id,
+    kind: watch.kind,
+    plugin: "ops",
+    tool: "ci",
+    environment: "external",
+    title: watch.kind,
+    status: watch.status,
+    startedAt: "2026-10-15T09:00:00Z",
+    updatedAt: "2026-10-15T09:00:00Z",
+    timeoutAt: "2026-10-15T10:00:00Z",
+    polls: 0,
+    errors: 0,
+});
 
 export function installFakeJig(): FakeJig {
     const declared = new Map<string, ToolDeclaration>();
@@ -260,26 +277,20 @@ export function installFakeJig(): FakeJig {
         mask: { text: (input) => input, value: (input) => input },
         watches: {
             registerKind: (kind) => void kinds.set(kind.kind, kind as unknown as WatchKind<never, never>),
-            start: (watch) => {
+            start: async (watch) => {
                 const id = `watch-${watches.length + 1}`;
                 watches.push({ ...(watch as StartWatch<unknown>), id, status: "open" });
                 return id;
             },
-            list: () =>
-                watches.map((watch) => ({
-                    id: watch.id,
-                    kind: watch.kind,
-                    plugin: "ops",
-                    title: watch.title,
-                    status: watch.status,
-                    startedAt: "2026-10-15T09:00:00Z",
-                })),
-            stop: (id) => {
+            list: async () => watches.map(watchInfo),
+            get: async (id) => watches.filter((watch) => watch.id === id).map(watchInfo)[0],
+            stop: async (id) => {
                 const open = watches.find((watch) => watch.id === id && watch.status === "open");
                 if (open === undefined) return false;
                 open.status = "done";
                 return true;
             },
+            resume: async () => false,
         },
         config: {
             addEnvironments: () => {},

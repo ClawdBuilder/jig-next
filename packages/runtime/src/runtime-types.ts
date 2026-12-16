@@ -14,6 +14,7 @@ import type {
     Outcome,
     Preview,
     SandboxProvider,
+    WatchBackend,
 } from "@clawdbuilder/jig-protocol";
 import type { Masker } from "./mask/index.ts";
 import type { ApprovalDecision, PreviewAnswer, PreviewServer } from "./preview-server.ts";
@@ -55,6 +56,8 @@ export interface RuntimeOptions {
     hasUI?: boolean;
     /** The sandbox around the agent's shell, when there is one. */
     sandbox?: SandboxProvider;
+    /** Where the watches connectors start are kept and polled. Without it, `jig.watches.start` rejects. */
+    watches?: WatchBackend;
     /** How long `stop()` waits for the connectors to close. Default: `CLOSE_GRACE_MS` (5 seconds). */
     closeGraceMs?: number;
     /** How long `probe()` waits for a connection test. Default: `PROBE_TIMEOUT_MS` (20 seconds). */
@@ -143,6 +146,15 @@ export interface ConnectorProbeOutcome {
     ms: number;
 }
 
+/** A kind of watch this runtime can check and poll. */
+export interface WatchKindInfo {
+    kind: string;
+    plugin: string;
+    /** The tool its polls are judged and recorded as. */
+    tool: string;
+    intervalMs: number;
+}
+
 export interface Runtime {
     readonly api: JigApi;
     readonly config: LoadedPolicyConfig;
@@ -166,6 +178,10 @@ export interface Runtime {
      * come back as `ok: false` with words a person can read.
      */
     probe(connector: string, target: ConnectorProbeTarget): Promise<ConnectorProbeOutcome>;
+    /** The kinds of watch the connectors registered that can be run. */
+    watchKinds(): readonly WatchKindInfo[];
+    /** One line for each kind that was registered and cannot be run, for the host's status. */
+    watchProblems(): readonly string[];
     /** Closes the preview pages and every registered connector (`ConnectorModule.close`), waiting for them at most
      *  `closeGraceMs`. Only the first call does it; a later one gives the same promise. */
     stop(): Promise<void>;

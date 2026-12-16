@@ -29,7 +29,7 @@ import type {
 } from "./policy.ts";
 import type { ErrorKind, Outcome } from "./records.ts";
 import type { SandboxProvider, SandboxRunOptions, SandboxRunResult } from "./sandbox.ts";
-import type { StartWatch, WatchInfo, WatchKind } from "./watch.ts";
+import type { StartWatch, WatchFilter, WatchInfo, WatchKind } from "./watch.ts";
 
 /** Another tool's call, which a running tool asks Jig to make (`calls.run`). */
 export interface NestedCall {
@@ -189,13 +189,20 @@ export interface JigApi {
         value<T>(input: T): T;
     };
 
+    /** Background watches. The host's backend keeps and polls them, so every call but `registerKind` waits for it. Where
+     *  the host has none, `start` rejects and there is nothing to list, stop or resume. */
     readonly watches: {
+        /** Says how a kind of watch is polled. Never throws: a kind that cannot be run is named in the host's status. */
         registerKind<Spec, State>(kind: WatchKind<Spec, State>): void;
-        /** Starts a watch and returns its id at once. */
-        start<Spec>(watch: StartWatch<Spec>): string;
-        list(): WatchInfo[];
-        /** False when no open watch has this id. */
-        stop(id: string): boolean;
+        /** Starts a watch and gives its id. The runtime says who it belongs to: the session, its ticket and its run. Rejects
+         *  when the spec is refused, or when Jig's rules would not let it be polled with nobody to ask. */
+        start<Spec>(watch: StartWatch<Spec>): Promise<string>;
+        list(filter?: WatchFilter): Promise<readonly WatchInfo[]>;
+        get(id: string): Promise<WatchInfo | undefined>;
+        /** False when no open or paused watch has this id. */
+        stop(id: string): Promise<boolean>;
+        /** Polls a paused watch again. False when no paused watch has this id. */
+        resume(id: string): Promise<boolean>;
     };
 
     /** What company plugins add at start-up. Personal configuration wins over it, and the floor holds. */

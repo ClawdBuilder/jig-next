@@ -18,6 +18,12 @@ import type {
     RecordLine,
     SetupChange,
     SetupManifest,
+    StartWatch,
+    WatchEvent,
+    WatchInfo,
+    WatchKind,
+    WatchRecord,
+    WatchStartRequest,
 } from "@clawdbuilder/jig-protocol";
 import { importsOf } from "../../../scripts/imports.mjs";
 
@@ -77,15 +83,17 @@ describe("the package", () => {
 });
 
 describe("what exists at run time", () => {
-    test("is three constants, three guards and two ticket helpers", () => {
+    test("is four constants, four guards and two ticket helpers", () => {
         assert.deepEqual(Object.keys(protocol).sort(), [
             "DETECTS",
             "JIG_EVENTS",
+            "WATCH_LIMITS",
             "WORKBENCH_APPROVALS",
             "canonicalTicketKey",
             "isRefusal",
             "isRunId",
             "isTicketKey",
+            "isWatchId",
             "ticketLockId",
         ]);
         assert.equal(Object.isFrozen(protocol.WORKBENCH_APPROVALS), true);
@@ -145,6 +153,68 @@ describe("tickets and runs", () => {
         for (const id of ["0C4F3B8E-5F8A-4C1E-9D6B-1F0A2B3C4D5E", "x", "", "0c4f3b8e5f8a4c1e9d6b1f0a2b3c4d5e", 1]) {
             assert.equal(protocol.isRunId(id), false, String(id));
         }
+    });
+});
+
+describe("watches", () => {
+    test("a watch id is a lower-case UUID, and nothing that could be a path", () => {
+        assert.equal(protocol.isWatchId("0c4f3b8e-5f8a-4c1e-9d6b-1f0a2b3c4d5e"), true);
+        for (const id of ["../runs", "0C4F3B8E-5F8A-4C1E-9D6B-1F0A2B3C4D5E", "0c4f3b8e", "", undefined, 1]) {
+            assert.equal(protocol.isWatchId(id), false, String(id));
+        }
+    });
+
+    test("the limits of what is saved cannot be changed", () => {
+        assert.deepEqual({ ...protocol.WATCH_LIMITS }, { specBytes: 4096, stateBytes: 1_048_576 });
+        assert.equal(Object.isFrozen(protocol.WATCH_LIMITS), true);
+    });
+
+    test("a kind says what it is judged as and how its spec is checked, and a start cannot say who it belongs to", () => {
+        const kind: WatchKind<{ id: number }, { polls: number }> = {
+            kind: "orders-import",
+            plugin: "orders",
+            intervalMs: 10_000,
+            tool: "orders",
+            parseSpec: () => ({ id: 1 }),
+            environment: () => "staging",
+            describe: (spec) => `import ${spec.id}`,
+            poll: async () => ({ state: { polls: 1 } }),
+        };
+        const { parseSpec, ...rest } = kind;
+        // @ts-expect-error a kind that does not check its spec is not a kind
+        const trusting: WatchKind<{ id: number }, { polls: number }> = rest;
+        // @ts-expect-error the ticket is the runtime's to say
+        const labelled: StartWatch<unknown> = { kind: "orders-import", spec: {}, ticket: "ABC-1" };
+        // @ts-expect-error there is no origin to ask for
+        const person: WatchStartRequest = { kind: "orders-import", spec: {}, labels: {}, origin: "person" };
+        assert.equal([parseSpec, trusting, labelled, person].length, 4);
+    });
+
+    test("a record is what is told about a watch, and what polling it again needs", () => {
+        const info: WatchInfo = {
+            id: "0c4f3b8e-5f8a-4c1e-9d6b-1f0a2b3c4d5e",
+            kind: "orders-import",
+            plugin: "orders",
+            tool: "orders",
+            environment: "staging",
+            title: "import 1",
+            status: "open",
+            startedAt: new Date(0).toISOString(),
+            updatedAt: new Date(0).toISOString(),
+            timeoutAt: new Date(3_600_000).toISOString(),
+            polls: 0,
+            errors: 0,
+        };
+        const record: WatchRecord = { ...info, version: 1, spec: { id: 1 }, intervalMs: 10_000 };
+        const events: WatchEvent[] = [
+            { at: info.startedAt, type: "started" },
+            { at: info.startedAt, type: "paused", code: "locked", reason: "unlock your store" },
+        ];
+        assert.equal(record.version, 1);
+        assert.equal(events.length, 2);
+        // @ts-expect-error a paused line says why
+        const silent: WatchEvent = { at: info.startedAt, type: "paused" };
+        assert.equal(silent.type, "paused");
     });
 });
 

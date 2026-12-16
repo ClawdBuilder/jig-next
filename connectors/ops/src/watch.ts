@@ -85,6 +85,14 @@ export function registerRolloutWatch(api: JigApi, ops: Ops): void {
         plugin: "ops",
         // A rollout takes minutes, and each poll is two reads of the cluster.
         intervalMs: 10_000,
+        tool: "runtime",
+        // Nothing checks a spec of this kind yet, so none is accepted.
+        parseSpec: () => {
+            throw new Error("a watch of this kind cannot be started yet");
+        },
+        environment: () => {
+            throw new Error("a watch of this kind cannot be started yet");
+        },
         describe: (spec) => titleOf(spec.service, spec.environment, spec.version),
         poll: (spec, state, signal) => pollRollout(api, ops, spec, state, signal),
     };

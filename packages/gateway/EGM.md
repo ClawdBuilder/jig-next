@@ -111,7 +111,8 @@ masked), a body too long for the file is cut with a line that says so, and `prev
   unless `cwd` says otherwise.
 - **`PATH`**: the opener and upstreams get one without relative entries or the agent's folders (`safe-path.ts`). A command
   or `cwd` you set as an absolute path is used as written: keep it out of the agent's reach.
-- **A broken connector or upstream** becomes a note; the rest starts. Loading a connector runs its code.
+- **A broken connector or upstream** becomes a note; the rest starts. So does a kind of watch that cannot be run
+  (`runtime.watchProblems()`). Loading a connector runs its code.
 - **One record per call.** A question that expires, is dropped for room or is open at `stop()` is recorded when that
   happens. Unrecorded: arguments the SDK rejects against the schema, and a 2025 form the client fails to answer, until it
   expires or the gateway stops.

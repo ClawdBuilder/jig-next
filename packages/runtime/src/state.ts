@@ -7,6 +7,7 @@ import type {
     Preview,
     SandboxProvider,
     ToolDeclaration,
+    WatchBackend,
 } from "@clawdbuilder/jig-protocol";
 import type { ExecContext } from "./exec-resolve.ts";
 import type { Gates } from "./gates.ts";
@@ -16,6 +17,7 @@ import type { Secrets } from "./secrets.ts";
 import type { SignIn } from "./signin.ts";
 import type { Transports } from "./transports.ts";
 import type { Tunnels } from "./tunnels.ts";
+import type { WatchKinds } from "./watches.ts";
 
 /** What is known about a call while it is open. */
 export interface OpenCall {
@@ -56,6 +58,10 @@ export interface RuntimeState {
     readonly calls: Map<string, OpenCall>;
     /** What "Allow for this session" was said to. */
     readonly sessionAllows: Set<string>;
+    /** The kinds of watch the connectors registered. */
+    readonly watchKinds: WatchKinds;
+    /** Where watches are kept and polled, when the host has such a place. */
+    readonly watchBackend: WatchBackend | undefined;
     sandbox: SandboxProvider | undefined;
     ticket: string | undefined;
     /** The connector that is registering now, for problem messages. */
