@@ -144,6 +144,8 @@ Every change that matters to someone using Jig is written here. Versions follow 
   session, JSON body of limited size, strict shapes; the start token alone starts anything). `/api/meta` says whether the
   host has runs, and the live stream reloads the `runs` section when a run record, summary or the daemon's state or socket
   changes.
+- The status bar now says agents work under Jig's rules: the page starts agents too, so they no longer only run in your
+  terminal.
 
 ### Fixed
 

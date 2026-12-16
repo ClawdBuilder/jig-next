@@ -45,7 +45,7 @@ const REASONS: Readonly<Record<string, string>> = {
 /** How a run ended, in a sentence, with the daemon's short code to look up. Nothing for a run that has not ended. */
 export function endingOf(run: Pick<UiRun, "state" | "reason">): { words: string; code?: string } | undefined {
   if (isGoing(run.state)) return undefined;
-  if (run.state === "finished") return { words: "It finished." };
+  if (run.state === "finished") return { words: "It ended on its own, with a result." };
   const code = run.reason;
   if (code === undefined) return { words: run.state === "failed" ? "It failed." : "It was stopped." };
   const ungoverned = /^not-governed:(.+)$/.exec(code);

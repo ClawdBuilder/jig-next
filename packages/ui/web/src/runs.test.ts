@@ -73,7 +73,7 @@ describe("a run's state", () => {
     test("tells how a run ended in a sentence, with the daemon's code when it has one", () => {
         expect(endingOf(run({ state: "starting" }))).toBeUndefined();
         expect(endingOf(run({ state: "running" }))).toBeUndefined();
-        expect(endingOf(run({ state: "finished", reason: "anything" }))).toEqual({ words: "It finished." });
+        expect(endingOf(run({ state: "finished", reason: "anything" }))).toEqual({ words: "It ended on its own, with a result." });
         expect(endingOf(run({ state: "failed" }))).toEqual({ words: "It failed." });
         expect(endingOf(run({ state: "stopped" }))).toEqual({ words: "It was stopped." });
         expect(endingOf(run({ state: "stopped", reason: "stopped" }))).toEqual({

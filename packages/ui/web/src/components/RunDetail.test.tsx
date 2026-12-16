@@ -148,7 +148,7 @@ describe("a run's facts", () => {
             <Facts detail={detail({ run: run({ state: "running", endedAt: undefined }) })} onOpenRun={() => undefined} onOpenTicket={() => undefined} />,
         );
         expect(going).toContain('<span class="run-state"><span class="live-dot" aria-hidden="true"></span><span>running</span></span>');
-        expect(going).not.toContain("It finished");
+        expect(going).not.toContain("It ended on its own");
         expect(going).not.toContain("<dt>Ended</dt>");
     });
 
