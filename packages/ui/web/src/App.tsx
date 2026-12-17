@@ -24,7 +24,7 @@ import { TicketView } from "./components/TicketView.tsx";
 import { UsageView } from "./components/UsageView.tsx";
 import { Empty, ErrorNote, Loading } from "./components/ui.tsx";
 import { useJson } from "./hooks.ts";
-import { announcementOf, inboxOf, newQuestions, pageTitle, questionsInside, waitingQuestions } from "./model.ts";
+import { announcementOf, inboxOf, newQuestions, pageTitle, questionCount, questionsInside, waitingQuestions } from "./model.ts";
 import { goingCount, startedWords } from "./runs.ts";
 import { useChanged } from "./seen.ts";
 import { applyTheme, storedTheme } from "./theme.ts";
@@ -112,8 +112,17 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
   }, []);
 
   const { approvals, unavailable: approvalsUnavailable, fetched } = useApprovals(revisions.approvals);
-  const waiting = useMemo(() => waitingQuestions(approvals, Date.now()), [approvals]);
+  // A quiet or disconnected stream may never tell us a question just expired.
+  const [expiry, setExpiry] = useState(0);
+  const waiting = useMemo(() => waitingQuestions(approvals, Date.now()), [approvals, expiry]);
+  useEffect(() => {
+    if (waiting.length === 0) return;
+    const next = Math.min(...waiting.map((question) => Date.parse(question.expiresAt)));
+    const timer = setTimeout(() => setExpiry((n) => n + 1), Math.min(2_147_483_647, Math.max(0, next - Date.now())));
+    return () => clearTimeout(timer);
+  }, [waiting]);
   const answers = useAnswers(waiting, fetched, revisions.approvals);
+  const count = questionCount(waiting, answers.states, fetched);
   const announcement = useAnnouncement(waiting);
   // Kept here, so the last test of each connection is still there when its page is opened again.
   const connectionTests = useConnectionTests();
@@ -133,8 +142,8 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
       }
     : undefined;
   useEffect(() => {
-    document.title = pageTitle(waiting.length);
-  }, [waiting.length]);
+    document.title = pageTitle(count);
+  }, [count]);
 
   // A start or a reply made a run: say so on its page, and read the runs again.
   const runStarted = useCallback(
@@ -171,7 +180,7 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
           tickets={list}
           openKey={ticket?.key}
           changed={changed}
-          inboxCount={inbox.length + waiting.length}
+          inboxCount={count}
           errorCount={errorCount}
           {...(hasRuns ? { runsGoing: goingCount(runs.data?.runs) } : {})}
           onOpenRuns={hasRuns ? () => go({ kind: "runs" }) : undefined}
@@ -186,6 +195,7 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
             <InboxView
               items={inbox}
               questions={waiting}
+              actionable={count}
               approvals={approvals}
               approvalsUnavailable={approvalsUnavailable}
               loading={tickets.data === undefined || status.data === undefined}
@@ -264,6 +274,10 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
                 doc={view.doc}
                 revision={revisions.tickets}
                 waiting={waitingHere}
+                questions={questionCount(waitingHere, answers.states, fetched)}
+                approvalsUnavailable={approvalsUnavailable}
+                onChanged={() => setRunsAgain((n) => n + 1)}
+                onContinued={(answer) => runStarted(answer, "continued")}
                 jiraSite={tickets.data?.jiraSite}
                 runs={hasRuns ? runs.data : undefined}
                 onOpenRun={(id) => go({ kind: "run", id })}

@@ -440,6 +440,11 @@ export function rowStatus(state: AnswerState | undefined, question: WorkbenchQue
   }
 }
 
+/** Count only rows that can take an answer. Leave busy rows visible until the gateway settles them. */
+export function questionCount(waiting: readonly WorkbenchQuestion[], states: Readonly<Record<string, AnswerState>>, fetched: number): number {
+  return waiting.filter((question) => !rowStatus(states[question.id], question, fetched).busy).length;
+}
+
 /** What the dashed place in the Inbox says when no question waits: whether questions can come here, and what happens when they do. */
 export function approvalsPlace(approvals: UiApprovals | undefined, unavailable: boolean): string {
   if (unavailable) return "This workbench was started without approvals, so agents ask in their terminal.";

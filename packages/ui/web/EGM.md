@@ -73,8 +73,8 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   before the last stage; the words it gives are the tooltip), `boardOf` (the board's rows and columns, from each workflow's stages),
   `scenarioCells`, `fingerprint`, `changedKeys`, `activityPresetOf`, `inboxOf`, and for approvals `waitingQuestions`,
   `questionsInside` (a plain path-prefix match of a question's folder against a ticket's repositories), `closesIn`,
-  `questionLine`, `rowStatus`, `approvalsPlace`, `pageTitle` ("(n) Jig workbench"), `newQuestions`, `announcementOf`
-  (tested in `model.test.ts`).
+  `questionLine`, `rowStatus`, `questionCount`, `approvalsPlace`, `pageTitle` ("(n) Jig workbench"), `newQuestions`, `announcementOf`
+  (tested in `model.test.ts` and `components/ApprovalRow.test.tsx`).
 - **`src/connections.ts`**: the words for a secret's state (`SECRET_WORD`, `SECRET_TONE`, `secretSentence`), `secretNeed` (the
   one chip a connection gets, ask for a secret that is not there, deny for a backend that is off), `isHidden` and
   `connectionsMeta` (tested in `connections.test.ts`).
@@ -95,7 +95,10 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
 - **`src/components/`**: `Sidebar` (Inbox, Board, Activity, Usage, Runs when the host has runs with a count of those going,
   Connections, Plugins, the ticket tree with the open ticket's documents),
   `TicketView` (folder tab, stage stepper, repository facts, scenarios, the timeline with holds as gates, "Waiting for
-  you" for the questions in its repositories, its runs and "Start a run", the reading pane),
+  you" for the questions in its repositories, the reading pane), `TicketRuns` (the newest active run or the latest
+  ended run, the next action, the other runs and "Start a run" when none is active). It shares `StopRun` and
+  `ReplyRun` with the run page. Resume opens the reply form only when the server sends `canReply`. A successful
+  stop stays disabled while the list catches up. A change of run clears the draft. See `TicketRuns.test.tsx`.
   `RunsView` (the list newest first with ticket, state, checkout, times and cost; the Start form in place of the list;
   `RunStart`/`PlanReview`/`StartFormView` and `NoDaemon` for the form, the review and the commands to copy with no daemon;
   `RunState`, `RunList` in `RunParts`; `RunDetail`/`Facts`/`Said`/`StartedNote`/`StopRun`/`ReplyRun` for one run's facts,
@@ -147,7 +150,9 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   person gave. A click prompts one passkey at a time; a question is "sent" until it leaves the folder.
 - **Everything works by keyboard**: real buttons with names that include the question (for example "Go ahead: <header>"),
   `aria-expanded` on the toggle, a live region (`sr-only`) that announces a new waiting question, and
-  `document.title` is "(n) Jig workbench" while n questions wait.
+  `document.title` is "(n) Jig workbench" while n questions need an answer. The Inbox badge uses the same count.
+  Expiry removes a question even on a quiet stream. A row awaiting a passkey, delivery or gateway response stays
+  visible without adding to the count. A refusal that lets the person retry adds it back.
 - **`dist/` and `build.json` are committed and match the sources** (`index.html`, `vite.config.ts`,
   `package-lock.json`, `public/theme-boot.js`, `theme/`, `src/`). Rebuild after any change; never hand-edit `dist/`.
   Nothing but source goes in `src/` or `public/`.

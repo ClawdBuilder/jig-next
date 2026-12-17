@@ -178,8 +178,8 @@ export function StopRun({
   return (
     <div className="run-act">
       <ErrorNote message={action.error} />
-      <button type="button" className="btn" disabled={action.running} aria-busy={action.running} onClick={stop}>
-        {action.running ? "Stopping…" : "Stop"}
+      <button type="button" className="btn" disabled={action.running || !!action.answer} aria-busy={action.running} onClick={stop}>
+        {action.running ? "Stopping…" : action.answer ? "Stop requested" : "Stop"}
         <span className="sr-only"> run {shortId(run.id)}</span>
       </button>
     </div>
@@ -240,7 +240,7 @@ export function ReplyRun({
           <button
             type="button"
             className="btn btn-primary"
-            disabled={action.running || message.trim() === ""}
+            disabled={action.running || !!action.answer || message.trim() === ""}
             aria-busy={action.running}
             onClick={send}
           >
