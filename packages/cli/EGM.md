@@ -137,6 +137,10 @@ No command names an agent.
   file's list replaces an earlier one's. A path in settings is relative to the folder of `jig.json`, a path in a flag to
   the working folder; `~/` is the home folder.
 - `upstreams` and `connectors` are the [gateway's](../gateway/EGM.md).
+- `jig run`'s host LLM proxy (`run-llm.ts`, `run-outer.ts`) gets a `modelGate` that on every request calls
+  `stageModelLimits({ stateDir, root: sessionRoot, ticket: ticketOf(env) })` and `stageModelProblem` with no caching, so a
+  stage change counts at once. When no proxy is used and limits apply at the start, `jig run` warns that the stage names
+  its models and they are not enforced; a holds file that cannot be read there is a warning too.
 
 ## Invariants
 

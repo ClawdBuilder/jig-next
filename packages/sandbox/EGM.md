@@ -51,7 +51,11 @@ Nine entries (`package.json` `exports`), each naming its exports:
   `startLlmProxy(options)` starts the host LLM auth-injecting reverse proxy on a private `0700` dir/`0600` Unix socket
   (Linux) or `127.0.0.1:0` (macOS), validates a per-session dummy credential in constant time, enforces provider path and
   optional model allow-lists, caps request bodies (16 MiB default), strips caller auth and hop-by-hop headers, injects real
-  API-key/bearer auth or re-signs Bedrock SigV4 for the pinned upstream, and streams responses back with backpressure. It
+  API-key/bearer auth or re-signs Bedrock SigV4 for the pinned upstream, and streams responses back with backpressure.
+  The optional `modelGate(model | undefined)` is asked on every authenticated request with an allowed path after the body
+  is read and the static `allowedModels` check passes, before anything goes upstream; the model comes from the path
+  (Bedrock, Gemini) or a JSON-object body (others), a `GET` of a `/models` list skips it, a reason answers HTTP 400 with
+  the JSON error shape and a thrown error refuses with the check message. It
   exposes `socketPath`/`port`, `dummyCredential`, `env`/`envTemplate` and an idempotent `close()`. The supporting modules
   provide the provider registry and `llmSandboxEnvFor`, zero-dependency host AWS credential resolution
   (`resolveHostAwsCredentials`: env, shared INI files, opt-in `credential_process`) and the pure `node:crypto` SigV4
@@ -90,7 +94,8 @@ Nine entries (`package.json` `exports`), each naming its exports:
   and localhost base URL(s). The proxy validates the dummy in constant time before path/model checks, accepts only
   origin-form `GET`/`POST` requests (no `CONNECT`, absolute URLs, traversal or encoded slashes/backslashes), strips all
   caller auth/hop-by-hop headers, forwards over HTTPS with certificate verification (loopback HTTP only when explicitly
-  allowed for tests), caps bodies, enforces provider paths/models, re-signs Bedrock SigV4 with host credentials including
+  allowed for tests), caps bodies, enforces provider paths/models, applies the injected `modelGate` before forwarding
+  (refusals are 400 JSON, never upstream), re-signs Bedrock SigV4 with host credentials including
   session tokens over the exact forwarded request, and never logs prompts, bodies, responses or secret headers. Host AWS
   credentials come from host env, shared INI profiles or an explicitly opted-in `credential_process`; secrets never appear
   in error messages.

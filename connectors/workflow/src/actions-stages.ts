@@ -132,6 +132,7 @@ export async function planAdvance(work: Work, input: Input): Promise<Planned> {
         ...(scenarioLines(files, state).length === 0 ? ["- none in the plan"] : scenarioLines(files, state)),
         "",
         `Next, ${next.id}${next.goal === undefined ? "" : `: ${next.goal}`}`,
+        ...(next.models === undefined ? [] : [`Models for this stage: ${next.models.join(", ")}`]),
         ...(next.onStart === undefined
             ? []
             : [

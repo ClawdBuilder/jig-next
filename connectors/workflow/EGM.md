@@ -25,7 +25,10 @@ Parent: [root](../../EGM.md).
   ones, and `pull-request-merged`); of those, `tests-pass-at-head`, `review-done` and `checks-pass` belong to one commit
   (`HEAD_CONDITIONS`, written with `metAt`). `ticket-closed` is about the ticket.
 - `WORKFLOW_VERSION`, `recordReviewApproval`, `validateWorkflowSection`, `settingsFrom`, `parseWorkflow`, `CONDITIONS`, `parsePlan`,
-  `chooseJava`, `ACTION_NAMES`, `TOOL_NAME`, `GATE_NAME`, and their types.
+  `chooseJava`, `ACTION_NAMES`, `TOOL_NAME`, `GATE_NAME`, and their types. A stage's optional `models` is 1 to 20
+  distinct patterns (1 to 200 chars of `[A-Za-z0-9._:/@*-]`, at most 5 `*`); an empty list or one on the last stage
+  is refused. `status` and `describeStage` (start/advance/back replies) and the advance preview show
+  `Models for this stage: ...`.
 - **Actions** (`usesFolder: true`, so the gateway adds `dir`; `sequential`): `list`, `status` (reads: files and git, `gh` for pull requests, one GET for the ticket's status); `start`
   (`always: "ask"` with `replace`), `bind`, `unbind` (`always: "ask"`), `submit_plan` and `review` (`always: "ask"`, review screen), `test`
   (`atLeast: "ask"` when no sandbox can run it or a `tests` entry is `outside`, so session allow and user rules apply), `scenario`, `waive` (`always: "ask"`),
@@ -72,7 +75,10 @@ Parent: [root](../../EGM.md).
 - **Holds are cross-process.** `holds.ts` writes `<stateDir>/workflow-holds.json` (policy's `WorkflowHoldsFile`) after
   every change and on `status`; `@clawdbuilder/jig-policy`'s `checkWorkflowHolds` matches calls against it in every
   `evaluateOperation`, and the gate uses the same function. Commit-bound conditions carry `metAt`, so a moved HEAD
-  brings a hold back without this connector running. The `workflow` tool is never held.
+  brings a hold back without this connector running. The `workflow` tool is never held. The same file carries
+  `models` for every active workflow whose current stage lists models, even one with no holds, including entries with
+  no bound repository (the ticket still matches); the list is left out when no stage has models. `syncHolds` still
+  returns only the holds.
 - **Protected state**: the state folder's `workflows/` and `workflow-holds.json` are guarded by the policy's defaults;
   the workflow folders by `addProtectedPaths` here and by `evaluateOperation` for the hook. Files are private (0600 in
   0700 folders) and replaced through a rename. The ticket folder is the agent's to write.

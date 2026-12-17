@@ -6,7 +6,7 @@
 // `review-done`, `checks-pass`) is also written where it is met, with the commit it was met at, so the hold is back in
 // force the moment HEAD moves, before any workflow call writes the file again. A workflow at its last stage holds nothing.
 import { privateDirIn, replacePrivateFile, WORKFLOW_HOLDS_FILE } from "@clawdbuilder/jig-policy";
-import type { ActiveWorkflowHold, WorkflowHoldsFile } from "@clawdbuilder/jig-policy";
+import type { ActiveWorkflowHold, StageModels, WorkflowHoldsFile } from "@clawdbuilder/jig-policy";
 import path from "node:path";
 import { evaluateAll, evidenceFor } from "./conditions.ts";
 import type { ConditionResult } from "./conditions.ts";
@@ -74,10 +74,35 @@ export function holdsPath(stateDir: string): string {
     return path.join(stateDir, WORKFLOW_HOLDS_FILE);
 }
 
-/** Computes the holds and writes them, whole and private. Returns what was written. */
+/** The model limits of every active workflow whose current stage names models, even when it holds no calls. */
+function stageModelsInForce(work: Work): StageModels[] {
+    const out: StageModels[] = [];
+    for (const ticket of tickets(work.places.stateDir)) {
+        const read = readState(work.places.stateDir, ticket);
+        if (read.kind !== "state") continue;
+        const workflow = work.loaded.workflows.get(read.state.workflow)?.workflow;
+        const stage = workflow?.stages.find((candidate) => candidate.id === read.state.stage);
+        if (workflow === undefined || stage?.models === undefined || stage.models.length === 0) continue;
+        out.push({
+            ticket: read.state.ticket,
+            workflow: workflow.name,
+            stage: stage.id,
+            allowed: [...stage.models],
+            repos: [...read.state.repos],
+        });
+    }
+    return out;
+}
+
+/** Computes the holds and model limits and writes them, whole and private. Returns the holds only. */
 export async function syncHolds(work: Work): Promise<ActiveWorkflowHold[]> {
     const holds = await computeHolds(work);
-    const file: WorkflowHoldsFile = { version: 1, holds };
+    const models = stageModelsInForce(work);
+    const file: WorkflowHoldsFile = {
+        version: 1,
+        holds,
+        ...(models.length === 0 ? {} : { models }),
+    };
     privateDirIn(work.places.stateDir);
     replacePrivateFile(holdsPath(work.places.stateDir), `${JSON.stringify(file, null, 2)}\n`);
     return holds;

@@ -18,8 +18,8 @@ Put `<name>.json` in the `workflows` folder beside `jig.json` (or in a folder `w
     "branch": "feature/{ticket}",
     "stages": [
         { "id": "understand", "goal": "Write what you learn in the notes", "exit": ["notes-updated"] },
-        { "id": "plan", "goal": "Write plan.md and have it approved", "exit": ["plan-approved"] },
-        { "id": "build", "exit": ["tests-pass-at-head", "review-done"] },
+        { "id": "plan", "goal": "Write plan.md and have it approved", "exit": ["plan-approved"], "models": ["claude-opus-*", "claude-haiku-*"] },
+        { "id": "build", "exit": ["tests-pass-at-head", "review-done"], "models": ["claude-sonnet-*", "claude-haiku-*"] },
         { "id": "deliver", "exit": ["pull-request-open", "checks-pass"], "tools": ["pr"] },
         { "id": "accept", "exit": ["scenarios-pass", "you-approve"], "scenarios": [1, 2] },
         { "id": "done" }
@@ -33,6 +33,37 @@ Put `<name>.json` in the `workflows` folder beside `jig.json` (or in a folder `w
 
 A file is checked strictly: an unknown field, condition or stage, or a duplicate stage id, rejects that file with the
 key at fault, and `workflow list` reports it; the other files still load. `name` must match the file's name.
+
+## Models for a stage
+
+A stage may list `models`: **1 to 20 distinct patterns**, each 1 to 200 characters of letters, digits or
+`. _ : / @ * -` with **at most 5 `*`**. `*` matches any run of characters, and a pattern is compared with the model's
+full id and its plain name through `normalizeModel`, so `claude-sonnet-*` also matches a Bedrock id such as
+`us.anthropic.claude-sonnet-5-5-20261001-v1:0`. The **last stage cannot list models** (it limits nothing), and an empty
+list is an error ("name at least one model"):
+
+```json
+{ "id": "build", "exit": ["tests-pass-at-head"], "models": ["claude-sonnet-*", "claude-haiku-*"] }
+```
+
+The list is enforced by the host LLM proxy that `jig run` starts under `sandbox.llmAuth: "proxy"`. On **every**
+authenticated model request the proxy reads the stage again from `<stateDir>/workflow-holds.json`, so `advance` or
+`back` takes effect at the next request. A request for a model outside the list is refused with HTTP 400 before
+anything reaches the upstream, naming the ticket, stage, workflow and allowed models:
+
+```text
+Jig: stage build of PROJ-1 (workflow feature) allows the models claude-sonnet-*, claude-haiku-*, and this request asked for claude-opus-5-5. Choose an allowed model and try again.
+```
+
+- A request without a model is refused whenever a stage has a limit, and a `GET` of a `/models` list is not gated.
+- The connector writes `models` for every active workflow whose current stage lists models, even a workflow with no
+  holds: `models: [{ ticket, workflow, stage, allowed, repos }]`. An entry with no bound repository is kept, because
+  the ticket still matches. A file without `models` is still valid.
+- When `jig run` does not use the model proxy and a stage limit applies at the start, it warns that the stage names
+  its models and they are not enforced. A holds file that cannot be read warns too.
+- **It refuses; it does not switch.** The person picks an allowed model. It does not apply outside `jig run` (a
+  person who holds a provider key can start the agent directly), a subscription login cannot use the proxy, and there
+  is no limit without a ticket; the last stage limits nothing.
 
 ## Calls on entering a stage: `onStart`
 

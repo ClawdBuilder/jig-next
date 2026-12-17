@@ -191,9 +191,16 @@ export {
     checkWorkflowHolds,
     headOf,
     readWorkflowHolds,
+    stageModelLimits,
+    stageModelProblem,
     WORKFLOW_HOLDS_FILE,
     workflowFolders,
     WORKFLOWS_FOLDER,
     workflowTicketsDir,
 } from "./workflow-holds.ts";
-export type { ActiveWorkflowHold, WorkflowHoldsContext, WorkflowHoldsFile } from "./workflow-holds.ts";
+export type {
+    ActiveWorkflowHold,
+    StageModels,
+    WorkflowHoldsContext,
+    WorkflowHoldsFile,
+} from "./workflow-holds.ts";

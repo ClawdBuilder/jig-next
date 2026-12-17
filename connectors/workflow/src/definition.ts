@@ -46,6 +46,8 @@ export interface Stage {
     scenarios?: number[];
     /** Tools this stage works with, shown as guidance. */
     tools?: string[];
+    /** Model patterns the host LLM proxy allows in this stage: 1 to 20, `*` for any run of characters. */
+    models?: string[];
     /** Calls the workflow makes when a ticket enters the stage, in order. */
     onStart?: OnStartCall[];
 }
@@ -70,7 +72,7 @@ export interface Workflow {
 export type Parsed = { workflow: Workflow } | { errors: string[] };
 
 const FILE_FIELDS = ["name", "description", "match", "branch", "stages", "holds"];
-const STAGE_FIELDS = ["id", "goal", "exit", "scenarios", "tools", "onStart"];
+const STAGE_FIELDS = ["id", "goal", "exit", "scenarios", "tools", "models", "onStart"];
 const HOLD_FIELDS = ["until", "calls"];
 
 export const WORKFLOW_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
@@ -80,6 +82,11 @@ const MAX_TEXT = 500;
 const MAX_STAGES = 30;
 const MAX_HOLDS = 30;
 const MAX_LIST = 30;
+const MAX_MODELS = 20;
+const MAX_MODEL_CHARS = 200;
+const MAX_MODEL_STARS = 5;
+const MODEL_PATTERN = /^[A-Za-z0-9._:/@*-]{1,200}$/;
+const LINE_BREAK = /[\r\n\u2028\u2029]/;
 export const MAX_SCENARIO_NUMBER = 50;
 
 function unknownFields(value: Record<string, unknown>, allowed: readonly string[], at: string, errors: string[]): void {
@@ -96,9 +103,16 @@ function text(value: unknown, at: string, errors: string[]): string | undefined 
 }
 
 /** A list of distinct items, each checked by `valid`. */
-function list<T>(raw: unknown, at: string, errors: string[], valid: (item: unknown) => item is T, what: string): T[] {
-    if (!Array.isArray(raw) || raw.length > MAX_LIST) {
-        errors.push(`${at}: must be a list of at most ${MAX_LIST} ${what}`);
+function list<T>(
+    raw: unknown,
+    at: string,
+    errors: string[],
+    valid: (item: unknown) => item is T,
+    what: string,
+    max = MAX_LIST,
+): T[] {
+    if (!Array.isArray(raw) || raw.length > max) {
+        errors.push(`${at}: must be a list of at most ${max} ${what}`);
         return [];
     }
     const items: T[] = [];
@@ -120,6 +134,12 @@ export function isHoldCall(value: unknown): value is string {
 const isScenarioNumber = (value: unknown): value is number =>
     typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_SCENARIO_NUMBER;
 const isToolName = (value: unknown): value is string => typeof value === "string" && WORD.test(value);
+const isModelPattern = (value: unknown): value is string =>
+    typeof value === "string" &&
+    !LINE_BREAK.test(value) &&
+    value.length <= MAX_MODEL_CHARS &&
+    MODEL_PATTERN.test(value) &&
+    (value.match(/\*/g)?.length ?? 0) <= MAX_MODEL_STARS;
 
 function parseMatch(raw: unknown, errors: string[]): string | undefined {
     if (raw === undefined) return undefined;
@@ -142,7 +162,7 @@ function parseMatch(raw: unknown, errors: string[]): string | undefined {
     }
 }
 
-function parseStage(entry: unknown, at: string, seen: Set<string>, errors: string[]): Stage | undefined {
+function parseStage(entry: unknown, at: string, seen: Set<string>, errors: string[], last: boolean): Stage | undefined {
     if (!isObject(entry)) {
         errors.push(`${at}: must be an object with an id`);
         return undefined;
@@ -169,6 +189,23 @@ function parseStage(entry: unknown, at: string, seen: Set<string>, errors: strin
     }
     const tools =
         entry.tools === undefined ? undefined : list(entry.tools, `${at}.tools`, errors, isToolName, "a tool");
+    const models =
+        entry.models === undefined
+            ? undefined
+            : list(
+                  entry.models,
+                  `${at}.models`,
+                  errors,
+                  isModelPattern,
+                  "a model pattern of letters, digits or . _ : / @ * - with at most 200 characters and 5 *",
+                  MAX_MODELS,
+              );
+    if (Array.isArray(entry.models) && entry.models.length === 0) {
+        errors.push(`${at}.models: name at least one model`);
+    }
+    if (last && entry.models !== undefined) {
+        errors.push(`${at}.models: the last stage limits nothing`);
+    }
     const onStart = entry.onStart === undefined ? undefined : parseOnStart(entry.onStart, `${at}.onStart`, errors);
     return {
         id,
@@ -176,6 +213,7 @@ function parseStage(entry: unknown, at: string, seen: Set<string>, errors: strin
         exit,
         ...(scenarios === undefined ? {} : { scenarios }),
         ...(tools === undefined ? {} : { tools }),
+        ...(models === undefined ? {} : { models }),
         ...(onStart === undefined || onStart.length === 0 ? {} : { onStart }),
     };
 }
@@ -186,7 +224,9 @@ function parseStages(raw: unknown, errors: string[]): Stage[] {
         return [];
     }
     const seen = new Set<string>();
-    return raw.flatMap((entry, index) => parseStage(entry, `stages[${index}]`, seen, errors) ?? []);
+    return raw.flatMap(
+        (entry, index) => parseStage(entry, `stages[${index}]`, seen, errors, index === raw.length - 1) ?? [],
+    );
 }
 
 function parseHolds(raw: unknown, errors: string[]): Hold[] {

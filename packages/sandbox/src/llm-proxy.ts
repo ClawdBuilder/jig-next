@@ -35,6 +35,8 @@ export interface LlmProxyOptions {
     readonly allowCredentialProcess?: boolean;
     readonly upstreamUrl?: string;
     readonly allowedModels?: readonly (string | RegExp)[];
+    /** Asked on every authenticated, allowed request: a reason to refuse the model, or undefined. */
+    readonly modelGate?: (model: string | undefined) => string | undefined;
     readonly maxBodyBytes?: number;
     readonly requestTimeoutMs?: number;
     readonly allowInsecureLoopback?: boolean;
@@ -116,6 +118,7 @@ function resolveRuntime(options: LlmProxyOptions): ProxyRuntime {
         ...(awsCredentials === undefined ? {} : { awsCredentials }),
         upstreamUrl,
         ...(options.allowedModels === undefined ? {} : { allowedModels: options.allowedModels }),
+        ...(options.modelGate === undefined ? {} : { modelGate: options.modelGate }),
         maxBodyBytes,
         requestTimeoutMs,
         dummyCredential,
