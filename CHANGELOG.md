@@ -4,6 +4,12 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
+### Platform checks
+
+- Run `npm run check:wsl2` in a WSL2 distribution to check Windows interop isolation, the sandbox, daemon recovery
+  and the packed Pi extension. See [Platforms and tests](CONTRIBUTING.md#platforms-and-tests) for prerequisites.
+- macOS CI now checks daemon recovery and the packed Pi extension alongside the sandbox and service files.
+
 ### Universal outer sandbox Phase 5A: foundations
 
 - **Git discovery and audit fixes** (`@clawdbuilder/jig-sandbox`): recursive bounded repository, bare-repo and worktree

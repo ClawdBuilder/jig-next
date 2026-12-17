@@ -29,11 +29,26 @@ npm run check:claude   # packs the Claude Code plugin and runs its hook and gate
 - Build the Claude Code plugin's bundles for local use: `npm run build:claude`. They land in
   `adapters/claude-code/dist/`, which is never committed.
 
-CI runs `check`, `test` and `check:claude` on Node 22.19.0, 24 and 26. It fails if they leave the working tree
-dirty.
+CI runs `npm run check`, `npm test` and the packed checks on Node 22.19.0, 24 and 26, then fails if they leave the
+working tree dirty. Platform-specific jobs are listed below.
 
 Before you test against a real agent, use an isolated profile so that your own settings stay untouched
 ([Getting started](docs/getting-started.md#try-it-in-an-isolated-profile)).
+
+## Platforms and tests
+
+Jig runs on Linux and macOS. On Windows, run Jig inside a WSL2 Linux distribution. Native Windows is unsupported.
+
+| Environment | Prerequisites | Automated coverage |
+| --- | --- | --- |
+| Linux | Bubblewrap and permission to create user namespaces | CI runs the full suite and packed checks on Ubuntu. A second job requires a real sandbox for the suite and the Pi, OpenCode and CLI checks. |
+| macOS | Seatbelt via `sandbox-exec` | CI checks the sandbox, service files, daemon recovery and the packed Pi extension. Live launchd startup and desktop notifications still need a Mac for manual testing. |
+| WSL2 | Linux prerequisites, a kernel release marked `WSL2` and working Windows interop | Run `npm run check:wsl2` locally. There is no hosted WSL2 job. Desktop notifications are disabled on WSL. |
+
+The WSL2 check runs a fixed echo command via `/mnt/c/Windows/System32/cmd.exe` outside the sandbox, then checks that
+the sandbox probe reports Windows interop blocked. If the host command is unavailable, the check stops without
+claiming isolation. It then runs the sandbox tests, daemon recovery tests and packed Pi check. A working sandbox
+is required. Custom kernels without the WSL2 marker cannot use this check.
 
 ## Add a connector
 

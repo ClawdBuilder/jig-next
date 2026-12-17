@@ -126,7 +126,8 @@ jobs:
         env:
           JIG_REQUIRE_SANDBOX: "1"
 
-  # The real OS sandbox on macOS: Seatbelt (sandbox-exec) ships with the system.
+  # The real OS sandbox on macOS: Seatbelt (sandbox-exec) ships with the system. Also check daemon process recovery
+  # and the packed Pi extension's bash inside Seatbelt.
   sandbox-macos:
     name: OS sandbox (macOS Seatbelt)
     runs-on: macos-15
@@ -154,3 +155,11 @@ jobs:
 
       - name: Service file tests (including plutil -lint)
         run: node --test --test-timeout=600000 "packages/daemon/test/service-files.test.ts"
+
+      - name: Daemon process recovery tests
+        run: node --test --test-timeout=600000 "packages/daemon/test/runs-reattach.test.ts"
+
+      - name: Packed Pi extension check, bash in the sandbox
+        run: npm run check:pi
+        env:
+          JIG_REQUIRE_SANDBOX: "1"

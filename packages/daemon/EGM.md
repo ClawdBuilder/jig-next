@@ -289,6 +289,7 @@ Settings are read at start: a change needs `jig daemon restart`.
 - `node --test packages/daemon/test/service-files.test.ts` (golden unit and plist, escapers and refusals,
   `systemd-analyze --user verify`, `plutil -lint` on macOS, durable environment and PATH, service exit mapping, watch
   child stdin EOF; also in the macOS CI job)
+- `node --test packages/daemon/test/runs-reattach.test.ts` (daemon recovery in macOS CI and `npm run check:wsl2`)
 - `node --test packages/cli/test/daemon-service.test.ts packages/cli/test/daemon-autostart.test.ts
   packages/cli/test/daemon.test.ts` (real `jig serve` processes and signals, install/uninstall with a fake manager
   runner and rollback at each step, delegation, autostart in status/doctor, light module audit with a unit fixture)

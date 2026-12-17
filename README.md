@@ -16,8 +16,8 @@ agents.
 **Jig checks every tool call an agent makes before it runs.** Safe work goes ahead. A change that matters waits for you
 and shows you exactly what will be sent. A few things, such as writing to production, are always refused.
 
-> **Jig is in beta.** It runs on your own machine, on Linux or macOS. It is not on npm yet, so you install it from this
-> repository.
+> **Jig is in beta.** It runs on your own machine, on Linux (including WSL2) or macOS. It is not on npm yet, so you
+> install it from this repository.
 
 ## How it works
 
@@ -197,6 +197,7 @@ production.
 | Know what asks and what doesn't | [Approvals](docs/approvals.md) |
 | Roll it out to a team | [Company extensions](docs/company-extensions.md) |
 | Understand the design | [Architecture](docs/architecture.md) |
+| Know what runs where, and what CI and local checks cover | [Platforms and tests](CONTRIBUTING.md#platforms-and-tests) |
 | Contribute | [CONTRIBUTING.md](CONTRIBUTING.md) and [EGM.md](EGM.md), the map of the code |
 
 ## License

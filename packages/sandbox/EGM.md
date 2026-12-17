@@ -150,4 +150,4 @@ JIG_REQUIRE_SANDBOX=1 node --test "packages/sandbox/test/*.test.ts"    # and fai
 proxy auth/SigV4 injection, allow-lists, body cap, streaming and secret-leak checks; `mcp-socket.test.ts` the one-shot
 socket, bridge and stale sweep; `escape.test.ts` and `session.test.ts` real escapes, an outer session with the LLM
 proxy relay and periodic audit on Linux and macOS. CI runs the real tests with `JIG_REQUIRE_SANDBOX=1` in
-`sandbox-linux` and `sandbox-macos`.
+`sandbox-linux` and `sandbox-macos`. For the local WSL2 check, see [Platforms and tests](../../CONTRIBUTING.md#platforms-and-tests).
