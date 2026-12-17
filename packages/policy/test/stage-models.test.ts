@@ -41,11 +41,24 @@ describe("the holds file's models", () => {
         assert.deepEqual(stageModelLimits({ stateDir: stateWith(undefined), root }), []);
     });
 
-    test("a valid models list is read whole", () => {
+    test("a valid models list is read whole by the model check, and left out of the holds", () => {
         const repo = path.join(root, "repo-a");
         const models = [entry({ repos: [repo] })];
         const state = stateWith({ version: 1, holds: [], models });
-        assert.deepEqual(readWorkflowHolds(state), { version: 1, holds: [], models });
+        assert.deepEqual(stageModelLimits({ stateDir: state, root, ticket: "PROJ-1" }), models);
+        assert.deepEqual(readWorkflowHolds(state), { version: 1, holds: [] });
+    });
+
+    test("the holds read checks only that models is a list; the model check reads the rest", () => {
+        assert.throws(() => readWorkflowHolds(stateWith({ version: 1, holds: [], models: "no" })), TypeError);
+        const state = stateWith({ version: 1, holds: [], models: [{ ...entry(), allowed: [] }] });
+        assert.deepEqual(readWorkflowHolds(state), { version: 1, holds: [] });
+        assert.throws(() => stageModelLimits({ stateDir: state, root }), TypeError);
+    });
+
+    test("a broken holds list makes the model check throw too", () => {
+        const state = stateWith({ version: 1, holds: [7], models: [entry()] });
+        assert.throws(() => stageModelLimits({ stateDir: state, root, ticket: "PROJ-1" }), TypeError);
     });
 
     for (const [name, models] of [
@@ -65,11 +78,6 @@ describe("the holds file's models", () => {
         test(`a broken models file throws a TypeError (${name})`, () => {
             const state = stateWith({ version: 1, holds: [], models });
             assert.throws(
-                () => readWorkflowHolds(state),
-                (error: unknown) => error instanceof TypeError,
-                name,
-            );
-            assert.throws(
                 () => stageModelLimits({ stateDir: state, root }),
                 (error: unknown) => error instanceof TypeError,
                 name,
@@ -81,7 +89,7 @@ describe("the holds file's models", () => {
         const entries = Array.from({ length: 1001 }, () => entry());
         const state = stateWith({ version: 1, holds: [], models: entries });
         assert.throws(
-            () => readWorkflowHolds(state),
+            () => stageModelLimits({ stateDir: state, root }),
             (error: unknown) => error instanceof TypeError && /1000/.test(error.message),
         );
     });

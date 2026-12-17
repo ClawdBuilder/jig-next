@@ -57,7 +57,10 @@ export interface StageModels {
 export interface WorkflowHoldsFile {
     version: 1;
     holds: readonly ActiveWorkflowHold[];
-    /** The active stages that limit models, when any does. */
+    /**
+     * The active stages that limit models, when any does. `readWorkflowHolds` leaves them out and checks only that they
+     * are a list, so the hook carries no model code; `stageModelLimits` reads and checks them in full.
+     */
     models?: readonly StageModels[];
 }
 
@@ -190,34 +193,25 @@ function stageModelsOf(raw: unknown, index: number): StageModels {
     };
 }
 
-/** The file's holds, checked; a `TypeError` that says what is wrong when it is not a holds file. */
-function parseHolds(text: string): WorkflowHoldsFile {
-    let raw: unknown;
-    try {
-        raw = JSON.parse(text);
-    } catch {
-        throw new TypeError("it is not valid JSON");
-    }
-    if (!isObject(raw)) throw new TypeError("it is not a JSON object");
+/** The file's holds, checked; a `TypeError` that says what is wrong when it is not a holds file. Models are left out. */
+function parseHolds(raw: Record<string, unknown>): WorkflowHoldsFile {
     if (raw.version !== 1) throw new TypeError(`version ${JSON.stringify(raw.version)} is not one Jig reads`);
     if (!Array.isArray(raw.holds)) throw new TypeError("holds is not a list");
     if (raw.holds.length > MAX_HOLDS) throw new TypeError(`it has more than ${MAX_HOLDS} holds`);
-    let models: StageModels[] | undefined;
-    if (raw.models !== undefined) {
-        if (!Array.isArray(raw.models)) throw new TypeError("models is not a list");
-        if (raw.models.length > MAX_STAGE_MODELS) {
-            throw new TypeError(`models has more than ${MAX_STAGE_MODELS} entries`);
-        }
-        models = raw.models.map(stageModelsOf);
-    }
-    return { version: 1, holds: raw.holds.map(holdOf), ...(models === undefined ? {} : { models }) };
+    if (raw.models !== undefined && !Array.isArray(raw.models)) throw new TypeError("models is not a list");
+    return { version: 1, holds: raw.holds.map(holdOf) };
 }
 
-/**
- * The holds in force: undefined when there is no file, which is the usual case. Throws when the file is there and cannot
- * be read or is not a holds file, so that a caller can fail closed.
- */
-export function readWorkflowHolds(stateDir: string): WorkflowHoldsFile | undefined {
+/** The file's stage models, checked in full: for the model check only, so that the hook does not carry this code. */
+function parseStageModels(raw: Record<string, unknown>): StageModels[] {
+    if (raw.models === undefined) return [];
+    if (!Array.isArray(raw.models)) throw new TypeError("models is not a list");
+    if (raw.models.length > MAX_STAGE_MODELS) throw new TypeError(`models has more than ${MAX_STAGE_MODELS} entries`);
+    return raw.models.map(stageModelsOf);
+}
+
+/** The file as a JSON object: undefined when there is none. Throws when it is there and cannot be read as one. */
+function readHoldsObject(stateDir: string): Record<string, unknown> | undefined {
     const file = path.join(stateDir, WORKFLOW_HOLDS_FILE);
     let text: string;
     try {
@@ -229,7 +223,23 @@ export function readWorkflowHolds(stateDir: string): WorkflowHoldsFile | undefin
         if (code === "ENOENT" || code === "ENOTDIR") return undefined;
         throw error;
     }
-    return parseHolds(text);
+    let raw: unknown;
+    try {
+        raw = JSON.parse(text);
+    } catch {
+        throw new TypeError("it is not valid JSON");
+    }
+    if (!isObject(raw)) throw new TypeError("it is not a JSON object");
+    return raw;
+}
+
+/**
+ * The holds in force: undefined when there is no file, which is the usual case. Throws when the file is there and cannot
+ * be read or is not a holds file, so that a caller can fail closed. The stage models are not part of the result.
+ */
+export function readWorkflowHolds(stateDir: string): WorkflowHoldsFile | undefined {
+    const raw = readHoldsObject(stateDir);
+    return raw === undefined ? undefined : parseHolds(raw);
 }
 
 /**
@@ -237,10 +247,13 @@ export function readWorkflowHolds(stateDir: string): WorkflowHoldsFile | undefin
  * for holds), or whose ticket is this session's. No file means no limits; a file that cannot be read throws.
  */
 export function stageModelLimits(input: { stateDir: string; root: string; ticket?: string }): StageModels[] {
-    const file = readWorkflowHolds(input.stateDir);
-    if (file?.models === undefined) return [];
+    const raw = readHoldsObject(input.stateDir);
+    if (raw === undefined) return [];
+    parseHolds(raw);
+    const models = parseStageModels(raw);
+    if (models.length === 0) return [];
     const real = realOrResolved(input.root);
-    return file.models.filter(
+    return models.filter(
         (entry) =>
             (input.ticket !== undefined && entry.ticket === input.ticket) ||
             entry.repos.some((repo) => isInside(real, realOrResolved(repo))),
