@@ -140,23 +140,57 @@ Each person adds only Jig's token for it:
 
 ### Vendors' MCP servers
 
-A company can list the MCP servers it approves, with the environment each acts in and the tools to expose:
+Use `upstreams` in `jig.json` to put a company-approved MCP server behind Jig. The agent calls Jig. Jig starts
+the server as a local process, discovers tools with `tools/list` and forwards permitted calls with `tools/call`.
+Each server keeps its own tool names and input schemas.
+
+This example uses the `prod` and `staging` environments and the `pass` backend defined above. Substitute your
+approved executables and secret references. The example commands are fictional. Install and review each program
+before starting it, since the program runs with your user permissions and receives its configured secrets.
 
 ```json
-"upstreams": {
-  "tickets": {
-    "command": "npx",
-    "args": ["-y", "@example/tickets-mcp@2.1.0"],
-    "environment": "external",
-    "secretEnv": { "TICKETS_TOKEN": "pass:work/tickets-token" },
-    "readTools": ["search", "get"],
-    "writeTools": ["comment"]
+{
+  "upstreams": {
+    "observability": {
+      "command": "example-observability-mcp",
+      "environment": "prod",
+      "secretEnv": { "OBSERVABILITY_TOKEN": "pass:work/observability-token" },
+      "readTools": ["query_logs", "service_status"]
+    },
+    "tickets": {
+      "command": "example-tickets-mcp",
+      "environment": "staging",
+      "secretEnv": { "TICKETS_TOKEN": "pass:work/tickets-token" },
+      "readTools": ["ticket_search", "ticket_read"],
+      "writeTools": ["ticket_comment"]
+    }
   }
 }
 ```
 
-Each person reviews the tools and pins them once with `jig pin tickets --accept`. A later change to a tool's
-description or schema hides the server until someone reviews it again.
+Use a read-only account for observability. Give the ticket server only the permissions it needs in staging.
+Jig trusts the configured environment and the read/write lists. A misleading tool name, an incorrect classification
+or credentials that reach other targets can invalidate those assumptions. Use separate entries and credentials
+for different targets.
+
+**Review and pin the tools.** Inspect the provider and its tool definitions before accepting them. Each command
+below starts the named server and saves a pin for the selected tools.
+
+```bash
+jig pin observability --accept
+jig pin tickets --accept
+```
+
+| Concern | Contract |
+| --- | --- |
+| Launch | `command` and `environment` are required. Optional `args`, `cwd` and `env` configure the process. The default working directory is the settings folder. Use `secretEnv` for secret references. |
+| Visibility | Jig exposes only tools listed in `readTools` or `writeTools`. A name in both lists makes the section invalid. An optional `prefix` applies to every exposed tool. By default, Jig tries the server name as a prefix on collision. |
+| Pins | The default `strict` mode needs an accepted pin. Optional `"pin": "tofu"` trusts the first discovery. Pins cover the selected names, descriptions and input schemas. They cannot verify the executable or its behavior. |
+| Failures | If a provider fails to start or its tools differ from the pin, Jig reports it in status and keeps healthy providers available. Invalid configuration can prevent the entire section from starting. |
+| Writes | In this example a staging comment asks for approval. Its preview shows the tool, environment and JSON arguments. It does not fetch a remote diff. Jig refuses production writes before forwarding the call and treats unknown environments as production. |
+| Results | Jig redacts known secrets, applies the environment's masking rules and caps output. Call records include the tool, decision and outcome. |
+
+The [remote HTTP MCP decision](designs/remote-http-mcp.md) covers company-managed bridges and their limits.
 
 ## Workflows
 
