@@ -1,7 +1,7 @@
 // What the plugin ships: its manifests, and the two bundles, built into a temporary folder and each run by a fresh Node
 // that has no `node_modules` in reach.
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { writeFileSync } from "node:fs";
 import { isBuiltin } from "node:module";
@@ -11,6 +11,7 @@ import { after, before, describe, test } from "node:test";
 import { buildClaudePlugin } from "../../../scripts/build-claude-plugin.mjs";
 import { manifestProblems } from "../../../scripts/published.mjs";
 import { ADAPTER_VERSION } from "../src/index.ts";
+import { queryGateway } from "./gateway-stdio.ts";
 
 const PLUGIN = path.resolve(import.meta.dirname, "..");
 const json = (file: string) => JSON.parse(readFileSync(path.join(PLUGIN, file), "utf8"));
@@ -267,60 +268,7 @@ describe("the bundles", () => {
         }
     });
 
-    interface Message {
-        id?: number;
-        result?: {
-            serverInfo?: { name: string; version: string };
-            content?: { text: string }[];
-            tools?: { name: string; inputSchema: { properties?: Record<string, unknown> } }[];
-        };
-    }
-
-    /** Starts the gateway, initializes it, asks its status and its tools, and closes its input. */
-    async function gatewayStatus(extra: string[]) {
-        const child = spawn(process.execPath, [path.join(dist, "jig-gateway.mjs"), ...extra], {
-            cwd: project(),
-            env: environment(),
-            stdio: ["pipe", "pipe", "pipe"],
-        });
-        const messages: Message[] = [];
-        let errors = "";
-        let pending = "";
-        const send = (message: Record<string, unknown>) =>
-            child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
-        child.stderr.on("data", (chunk) => {
-            errors += chunk;
-        });
-        child.stdout.on("data", (chunk) => {
-            pending += chunk;
-            const lines = pending.split("\n");
-            pending = lines.pop() ?? "";
-            for (const line of lines) {
-                const message = JSON.parse(line) as Message;
-                messages.push(message);
-                if (message.id === 1) {
-                    send({ method: "notifications/initialized" });
-                    send({ id: 2, method: "tools/call", params: { name: "jig", arguments: { action: "status" } } });
-                }
-                if (message.id === 2) send({ id: 3, method: "tools/list" });
-                if (message.id === 3) child.stdin.end();
-            }
-        });
-        send({
-            id: 1,
-            method: "initialize",
-            params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "0" } },
-        });
-        const timer = setTimeout(() => child.kill("SIGKILL"), 20_000);
-        const code = await new Promise((done) => child.on("close", done));
-        clearTimeout(timer);
-        assert.equal(code, 0, errors);
-        return {
-            server: messages.find((message) => message.id === 1)?.result?.serverInfo,
-            status: messages.find((message) => message.id === 2)?.result?.content?.[0]?.text ?? "",
-            tools: messages.find((message) => message.id === 3)?.result?.tools ?? [],
-        };
-    }
+    const gatewayStatus = (extra: string[]) => queryGateway(dist, project(), environment(), extra);
 
     test("the built gateway says how it is used", () => {
         const result = spawnSync(process.execPath, [path.join(dist, "jig-gateway.mjs"), "--help"], {

@@ -16,8 +16,14 @@ are never re-exported from `src/index.ts`, so the CLI's light startup closure ne
   [`packages/gateway`](../../packages/gateway/EGM.md) with the [`git-forge`](../../connectors/git-forge/EGM.md),
   [`logs`](../../connectors/logs/EGM.md) and [`jira`](../../connectors/jira/EGM.md) connectors built in, so the plugin's
   `jig` server has the tools `jig`, `pr`, `release`, `logs` and `jira`. The connectors' own skills are not shipped in
-  the plugin; `skills/jig/SKILL.md` says when to use the four tools. Watches are kept by the Jig daemon: the gateway is handed
-  `daemonWatchBackend` (`@clawdbuilder/jig-daemon/watch-client`).
+  the plugin; `skills/jig/SKILL.md` says when to use the four tools. Watches are kept by the Jig daemon: both builds are
+  handed `daemonWatchBackend` (`@clawdbuilder/jig-daemon/watch-client`).
+- **Standalone gateway**. From the workspace root, run `npm run build:claude -- --minimal` and then
+  `node dist/claude-gateway-minimal/jig-gateway.mjs --agent claude-code --config-dir <folder>`.
+  Distribute that folder with its license and notices. The [minimal entry](../../scripts/gateway-minimal.mjs)
+  exposes only `jig` with empty settings. Configure `upstreams` in `jig.json` to add pinned stdio MCP tools.
+  Explicitly configured local connector modules still load. This build omits bundled connectors, skills, the hook
+  and review assets. The plugin manifest and npm package continue to use the standard gateway.
 - **Hook**: `handleHook(stdinText, { env?, home?, now? })` gives `{ stdout?, exitCode }`; `hook-main.ts` wraps it.
   `PreToolUse` prints a `deny` or an `ask`, and nothing for an allow, so Claude Code's own permissions still apply.
   In an agent the daemon started (`JIG_RUN_ID` is a UUID) nobody is at a screen, so it judges with `hasUI: false`: an
