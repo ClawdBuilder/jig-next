@@ -5,6 +5,7 @@ import { createPrivateFile, privateDirIn, replacePrivateFile } from "@clawdbuild
 import { isObject } from "@clawdbuilder/jig-runtime";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { acquireFileLock } from "./lock.ts";
 
 export const WORKFLOWS_DIR = "workflows";
 export const STATE_FILE = "workflow.json";
@@ -355,6 +356,52 @@ export function tickets(stateDir: string): string[] {
 }
 
 // ---- writing ------------------------------------------------------------------------------------------------------
+
+/** Thrown by `updateState` when the ticket has no valid state to change. */
+export class StateMissingError extends Error {}
+
+export function stateLockPath(stateDir: string, ticket: string): string {
+    return path.join(ticketDir(stateDir, ticket), ".lock");
+}
+
+/** Runs a short synchronous change under the ticket's lock. Nothing inside may await. */
+export function withStateLock<T>(stateDir: string, ticket: string, run: () => T): T {
+    privateDirIn(stateDir, WORKFLOWS_DIR, ticket);
+    const lock = acquireFileLock(stateLockPath(stateDir, ticket), `the workflow state of ${ticket}`);
+    try {
+        return run();
+    } finally {
+        lock.release();
+    }
+}
+
+/**
+ * Changes the state as it is on disk now, under the ticket's lock. `change` returning false skips the write. Throws
+ * `StateMissingError` when there is no valid state; callers that must not overwrite newer data reread inside `change`.
+ */
+export function updateState(
+    stateDir: string,
+    ticket: string,
+    change: (state: WorkflowState) => boolean | void,
+): WorkflowState {
+    let directory = false;
+    try {
+        directory = statSync(ticketDir(stateDir, ticket)).isDirectory();
+    } catch {
+        // No ticket folder yet: there is no state to change.
+    }
+    if (!directory) {
+        throw new StateMissingError(`the workflow state of ${ticket} changed while the call ran; call it again`);
+    }
+    return withStateLock(stateDir, ticket, () => {
+        const read = readState(stateDir, ticket);
+        if (read.kind !== "state") {
+            throw new StateMissingError(`the workflow state of ${ticket} changed while the call ran; call it again`);
+        }
+        if (change(read.state) !== false) writeState(stateDir, read.state);
+        return read.state;
+    });
+}
 
 /** Writes the state through a temporary file and a rename, private: a crash leaves the old state or the new. */
 export function writeState(stateDir: string, state: WorkflowState): void {

@@ -10,7 +10,7 @@ import { isObject } from "@clawdbuilder/jig-runtime";
 import path from "node:path";
 import { placesOf } from "./config.ts";
 import { syncHolds } from "./holds.ts";
-import { readState, tickets, writeState } from "./store.ts";
+import { StateMissingError, tickets, updateState } from "./store.ts";
 import { workOf } from "./work.ts";
 
 const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
@@ -49,18 +49,21 @@ export async function recordReviewApproval(jig: JigApi, payload: unknown, now: D
     const changed: string[] = [];
     for (const ticket of tickets(stateDir)) {
         if (approval.ticket !== undefined && ticket !== approval.ticket) continue;
-        const read = readState(stateDir, ticket);
-        if (read.kind !== "state") continue;
-        const { state } = read;
         let touched = false;
-        for (const [root, head] of approval.covered) {
-            if (!state.repos.includes(root)) continue;
-            state.reviews[root] = { head, at, summary: `approved in review ${approval.reviewId}` };
-            touched = true;
+        try {
+            updateState(stateDir, ticket, (state) => {
+                for (const [root, head] of approval.covered) {
+                    if (!state.repos.includes(root)) continue;
+                    state.reviews[root] = { head, at, summary: `approved in review ${approval.reviewId}` };
+                    touched = true;
+                }
+                return touched ? undefined : false;
+            });
+        } catch (error) {
+            if (error instanceof StateMissingError) continue;
+            throw error;
         }
-        if (!touched) continue;
-        writeState(stateDir, state);
-        changed.push(ticket);
+        if (touched) changed.push(ticket);
     }
     if (changed.length > 0) await syncHolds(workOf(jig, approval.covered[0]?.[0] ?? stateDir));
     return changed;

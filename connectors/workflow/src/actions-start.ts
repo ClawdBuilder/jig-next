@@ -13,7 +13,7 @@ import type { Planned, Reply } from "./planned.ts";
 import { plain } from "./planned.ts";
 import { inspect, namedFolder, toplevel, worktreeFor } from "./repos.ts";
 import type { RepoView } from "./repos.ts";
-import { archiveState, newState, readState, writeState, whatIsKept } from "./store.ts";
+import { archiveState, newState, readState, updateState, whatIsKept, withStateLock, writeState } from "./store.ts";
 import type { WorkflowState } from "./store.ts";
 import { ensureTicketFolder, notesHash, ticketFiles, ticketKey } from "./ticket.ts";
 import { digest, quoted, short } from "./values.ts";
@@ -94,18 +94,33 @@ export async function planStart(work: Work, input: Input): Promise<Planned> {
         needsApproval: read.kind !== "none",
         run: async () => {
             const at = work.now();
-            const archived = read.kind === "none" ? undefined : archiveState(work.places.stateDir, ticket, at);
             const files = ticketFiles(work.settings.ticketsDir, ticket);
-            const made = ensureTicketFolder(files, ticket);
             const first = workflow.stages[0] as Stage;
-            const state = newState({
-                ticket,
-                workflow: workflow.name,
-                stage: first.id,
-                notes: notesHash(files),
-                now: at,
+            const { made, state, archived } = withStateLock(work.places.stateDir, ticket, () => {
+                const current = readState(work.places.stateDir, ticket);
+                const same =
+                    read.kind === "none"
+                        ? current.kind === "none"
+                        : read.kind === "state"
+                          ? current.kind === "state" &&
+                            current.state.startedAt === read.state.startedAt &&
+                            current.state.workflow === read.state.workflow
+                          : current.kind === "invalid";
+                if (!same) {
+                    throw new Error(`the workflow state of ${ticket} changed while the call ran; call it again`);
+                }
+                const made = ensureTicketFolder(files, ticket);
+                const state = newState({
+                    ticket,
+                    workflow: workflow.name,
+                    stage: first.id,
+                    notes: notesHash(files),
+                    now: at,
+                });
+                const archived = read.kind === "none" ? undefined : archiveState(work.places.stateDir, ticket, at);
+                writeState(work.places.stateDir, state);
+                return { made, state, archived };
             });
-            writeState(work.places.stateDir, state);
             const holds = (await syncHolds(work)).filter((hold) => hold.ticket === ticket);
             // After the state is written: a call that does not run leaves the ticket where it started.
             const entered = await runOnStart(work, ticket, first, state.startedAt);
@@ -149,7 +164,7 @@ export async function planStart(work: Work, input: Input): Promise<Planned> {
 
 export async function planBind(work: Work, input: Input): Promise<Planned> {
     const ticket = ticketKey(input.ticket);
-    const { state, workflow } = startedWorkflow(work, ticket);
+    const { workflow } = startedWorkflow(work, ticket);
     if (input.repo !== undefined && typeof input.repo !== "string") throw new InputError("repo must be text");
     const top = await toplevel(work.jig, namedFolder(input.repo, work.cwd, work.places.home), work.signal);
     const branch = workflow.branch.replaceAll("{ticket}", ticket);
@@ -157,14 +172,12 @@ export async function planBind(work: Work, input: Input): Promise<Planned> {
     const summary = worktree ? `Bind a worktree of ${top} on ${branch} to ${ticket}` : `Bind ${top} to ${ticket}`;
     return plain(summary, async (): Promise<Reply> => {
         const root = worktree ? await worktreeFor(work.jig, top, branch, ticket, work.signal) : top;
-        const current = readState(work.places.stateDir, ticket);
-        const repos = current.kind === "state" ? current.state.repos : state.repos;
-        const added = !repos.includes(root);
-        if (added)
-            writeState(work.places.stateDir, {
-                ...(current.kind === "state" ? current.state : state),
-                repos: [...repos, root],
-            });
+        let added = false;
+        updateState(work.places.stateDir, ticket, (current) => {
+            if (current.repos.includes(root)) return false;
+            current.repos = [...current.repos, root];
+            added = true;
+        });
         await syncHolds(work);
         return {
             text:
@@ -291,14 +304,13 @@ export async function planUnbind(work: Work, input: Input): Promise<Planned> {
         },
         needsApproval: true,
         run: async (): Promise<Reply> => {
-            const latest = startedWorkflow(work, ticket).state;
-            const nextRepos = latest.repos.filter((root) => root !== target);
-            writeState(work.places.stateDir, {
-                ...latest,
-                repos: nextRepos,
-                tests: omitKey(latest.tests, target),
-                reviews: omitKey(latest.reviews, target),
-                pullRequests: omitKey(latest.pullRequests, target),
+            let nextRepos: string[] = [];
+            updateState(work.places.stateDir, ticket, (latest) => {
+                nextRepos = latest.repos.filter((root) => root !== target);
+                latest.repos = nextRepos;
+                latest.tests = omitKey(latest.tests, target);
+                latest.reviews = omitKey(latest.reviews, target);
+                latest.pullRequests = omitKey(latest.pullRequests, target);
             });
             await syncHolds(work);
             const left =

@@ -13,7 +13,7 @@ import { syncHolds } from "./holds.ts";
 import { parsePlan } from "./plan.ts";
 import type { Planned, Reply } from "./planned.ts";
 import { plain } from "./planned.ts";
-import { readState, writeState } from "./store.ts";
+import { updateState } from "./store.ts";
 import type { WorkflowState } from "./store.ts";
 import { notesHash, readText, ticketFiles, ticketKey } from "./ticket.ts";
 import type { TicketFiles } from "./ticket.ts";
@@ -61,25 +61,28 @@ function onStartData(entered: OnStartReport | undefined): { onStart?: OnStartRep
     return entered === undefined ? {} : { onStart: entered.results };
 }
 
-/** Writes a move to another stage: the notes hash is taken again, and the history keeps the move. */
+/** Writes a move to another stage from the stage it was planned from; the notes hash is taken again, and the history
+ *  keeps the move. */
 async function move(
     work: Work,
     ticket: string,
+    expected: string,
     to: Stage,
     via: "advance" | "back",
 ): Promise<{ from: string; at: string }> {
-    const read = readState(work.places.stateDir, ticket);
-    if (read.kind !== "state")
-        throw new Error(`the workflow state of ${ticket} changed while the call ran; call it again`);
     const at = work.now().toISOString();
-    const from = read.state.stage;
     const files = ticketFiles(work.settings.ticketsDir, ticket);
-    writeState(work.places.stateDir, {
-        ...read.state,
-        stage: to.id,
-        stageSince: at,
-        notesAtStage: notesHash(files),
-        history: [...read.state.history, { at, via, from, to: to.id }],
+    const notes = notesHash(files);
+    let from = "";
+    updateState(work.places.stateDir, ticket, (current) => {
+        if (current.stage !== expected) {
+            throw new Error(`the stage of ${ticket} changed while the call ran (now ${current.stage}); call it again`);
+        }
+        from = current.stage;
+        current.stage = to.id;
+        current.stageSince = at;
+        current.notesAtStage = notes;
+        current.history = [...current.history, { at, via, from, to: to.id }];
     });
     await syncHolds(work);
     return { from, at };
@@ -158,7 +161,7 @@ export async function planAdvance(work: Work, input: Input): Promise<Planned> {
         needsApproval: needsYou,
         run: async (): Promise<Reply> => {
             saveReadings(work, state, evidence);
-            const { from, at } = await move(work, ticket, next, "advance");
+            const { from, at } = await move(work, ticket, stage.id, next, "advance");
             const last = index + 1 === workflow.stages.length - 1;
             const entered = await runOnStart(work, ticket, next, at);
             return {
@@ -189,7 +192,7 @@ export async function planBack(work: Work, input: Input): Promise<Planned> {
     }
     const to = workflow.stages[target] as Stage;
     return plain(`Move ${ticket} back to ${to.id}`, async (): Promise<Reply> => {
-        const { from, at } = await move(work, ticket, to, "back");
+        const { from, at } = await move(work, ticket, state.stage, to, "back");
         const entered = await runOnStart(work, ticket, to, at);
         return {
             text: [
