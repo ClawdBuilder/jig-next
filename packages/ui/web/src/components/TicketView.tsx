@@ -273,6 +273,7 @@ export function TicketView({
   onContinued,
   questions = waiting.length,
   approvalsUnavailable = false,
+  onBack,
 }: {
   ticket: UiTicket;
   doc: string | undefined;
@@ -287,6 +288,8 @@ export function TicketView({
   onContinued?: (answer: RunAnswer) => void;
   questions?: number;
   approvalsUnavailable?: boolean;
+  /** Returns to Operations when the ticket was opened from there. */
+  onBack?: (() => void) | undefined;
   onOpenRun?: ((id: string) => void) | undefined;
   onStartRun?: ((key: string) => void) | undefined;
 }) {
@@ -297,6 +300,11 @@ export function TicketView({
   return (
     <div className="tv">
       <header className="tv-head">
+        {onBack === undefined ? null : (
+          <button type="button" className="conn-back tv-back" onClick={onBack}>
+            <span className="conn-arrow">←</span> Operations
+          </button>
+        )}
         <h1 className="folder-tab mono">{ticket.key}</h1>
         {jira === undefined ? null : <JiraLink href={jira} ticketKey={ticket.key} className="tv-jira" />}
         <p className="tv-meta">

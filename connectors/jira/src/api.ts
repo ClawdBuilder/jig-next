@@ -28,7 +28,7 @@ export interface Env {
 /** A 404 on `what` is a wrong key or id, which is a mistake in the call, not a failure of Jira. */
 export function notFoundAsInvalid(error: unknown, what: string): unknown {
     return error instanceof JiraError && error.status === 404
-        ? new InputError(`${what} was not found, or the account cannot see it`)
+        ? new InputError(`${what} was not found, or the account cannot see it. Check the key, or ask for access`)
         : error;
 }
 

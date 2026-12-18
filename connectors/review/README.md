@@ -1,8 +1,27 @@
-# @clawdbuilder/jig-review
+# Review a diff with your agent
 
-Interactive code review for Jig. The agent opens its change in your browser and waits; you comment on lines; it answers
-each comment and opens the next round; you approve with your passkey. The agent cannot approve for you: only a signature
-made by your device, after it checked it is you, approves a review.
+Open the diff in a browser, leave comments on individual lines and see how the agent responds in the next round.
+The `review` connector in `@clawdbuilder/jig-review` asks for your passkey to approve the covered changes.
+
+![Review the diff, resolve comments and use a passkey to sign off.](../../docs/assets/review.svg)
+
+## Ask about a changed line
+
+Ask the agent to start a review. In the [missing receipt example](../../docs/privacy.md), the fix
+changes the recipient on line 4. Click **+** beside that line, type your question and choose **Ask**
+or press **Shift+Enter**. **Add comment** saves a draft instead.
+
+![The comment box for the new side of src/receipt.ts line 4 asks why the retry uses the checkout email.](../../docs/assets/review-ask.png)
+
+The agent receives the location with your question. Read the reply under the line. When the agent
+starts another round, the same tab shows the updated review.
+
+![In round two, the reply explains that the account email can change after checkout.](../../docs/assets/review-answer.png)
+
+These screenshots use a sample repository and a scripted reply. Asking a question leaves approval
+pending. [Workflow evidence](../workflow/README.md#the-conditions) can tie your approval to the reviewed
+commit. With [Pi](../../adapters/pi/README.md) or [OpenCode](../../adapters/opencode/README.md), the review
+tool requires an active Jig sandbox with a network mode other than `open`.
 
 ## A review
 
@@ -75,3 +94,5 @@ forwarding. If no browser can be opened, `start` says so and nothing waits.
 The Claude Code plugin, Jig for Pi and Jig for OpenCode each ship it as `dist/review-web/` beside the code that serves
 it. Pi and OpenCode offer `review` only while Jig's OS sandbox is active with a network that is not `open`, since a
 shell command could otherwise reach its page on `127.0.0.1`.
+
+[Jig guides](../../docs/README.md) · [Project home](../../README.md)

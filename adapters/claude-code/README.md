@@ -1,12 +1,41 @@
-# Claude Code adapter
+# Jig for Claude Code
 
-`@clawdbuilder/jig-claude-code` is two things in one folder:
+Use the Claude Code plugin to check tool calls and review changes to external systems.
+It includes the hook, the MCP gateway with Jig's built-in connectors, and the `jig` skill.
+Use **Claude Code 2.1.295 or newer**.
 
-- **a Claude Code plugin**: a hook that judges every tool call, Jig's MCP gateway with the built-in connectors, and a
-  `jig` skill;
-- **Jig's `AgentAdapter` for Claude Code**, which `jig setup`, `jig doctor` and `jig skills sync` use.
+```text
+Claude Code
+  ├─ Built-in tool  →  hook checks the call
+  ├─ Shell command  →  Claude Code sandbox
+  └─ Jig tool       →  gateway checks the request and asks when needed
+```
 
-Install and check it with [Getting started](../../docs/getting-started.md#claude-code).
+## Install and check
+
+For a published release, install the CLI and plugin, then preview your settings.
+
+```sh
+npm install -g @clawdbuilder/jig-cli @clawdbuilder/jig-claude-code
+jig-v2 setup claude-code --dry-run
+```
+
+Once you have reviewed the preview, run these commands in a terminal.
+
+```sh
+jig-v2 setup claude-code
+claude plugin marketplace add "$(npm root -g)/@clawdbuilder/jig-claude-code"
+claude plugin install jig@clawdbuilder
+jig-v2 doctor --agent claude-code
+```
+
+Restart Claude Code and check that the plugin is enabled. The CLI uses this package's `AgentAdapter`
+for setup, checks and skill sync. See [Getting started](https://github.com/ClawdBuilder/jig-next/blob/main/docs/getting-started.md#claude-code)
+for checkout builds, a separate profile and removal.
+
+Open `jig-v2 ui` and select **Activity** to see which calls the hook allowed and why a request stopped.
+
+![Claude Code activity includes a refused file read and a push held for review.](https://raw.githubusercontent.com/ClawdBuilder/jig-next/main/docs/assets/workbench-activity.webp)
 
 ## Plugin structure
 
@@ -39,11 +68,11 @@ Every event runs `node dist/jig-hook.mjs`, a new process that loads only the pol
 | `Stop`, `SubagentStop`, `SessionEnd` (no matcher, 10 s) | Counts what the session cost: reads the transcript (and the subagents' ones) from where the last read stopped and writes one `turn` record for each message, with the tokens, cached and not cached, and the cost from Jig's price table. Prints nothing, never blocks, and exits 0 whatever it finds |
 
 Unreadable input, or any error while judging, prints a deny. Claude Code reads `onFailure: "block"` from 2.1.295 on,
-so `jig doctor` reports an older Claude Code as an error.
+so `jig-v2 doctor` reports an older Claude Code as an error.
 
-The usage events are part of the plugin, so `jig setup claude-code` needs nothing more for them. Where each transcript was read to is
-kept in `<state folder>/usage/claude-code/<session>.json`, which `jig usage import claude-code` shares, so sessions from before can be counted
-once, and nothing twice. `jig usage` shows the result ([Getting started](../../docs/getting-started.md#see-what-your-agents-cost)).
+The usage events are part of the plugin, so `jig-v2 setup claude-code` needs nothing more for them. Where each transcript was read to is
+kept in `<state folder>/usage/claude-code/<session>.json`, which `jig-v2 usage import claude-code` shares, so sessions from before can be counted
+once, and nothing twice. `jig-v2 usage` shows the result ([Getting started](https://github.com/ClawdBuilder/jig-next/blob/main/docs/getting-started.md#see-what-your-agents-cost)).
 
 Not judged by the hook: `REPL`, whose inner calls fire the hook themselves, and the tools of this plugin's own
 gateway, which judges them. Those are recognized by the server's source (`plugin`) and name (`plugin:jig:gateway`),
@@ -57,19 +86,19 @@ started with `--agent claude-code`. Claude Code names its tools:
 | Tool | From |
 | --- | --- |
 | `mcp__plugin_jig_gateway__jig` | Jig itself: `action: "status"` |
-| `mcp__plugin_jig_gateway__pr`, `…__release` | [git-forge](../../connectors/git-forge/README.md) |
-| `mcp__plugin_jig_gateway__logs` | [logs](../../connectors/logs/README.md) |
-| `mcp__plugin_jig_gateway__jira` | [jira](../../connectors/jira/README.md) |
+| `mcp__plugin_jig_gateway__pr`, `…__release` | [git-forge](https://github.com/ClawdBuilder/jig-next/blob/main/connectors/git-forge/README.md) |
+| `mcp__plugin_jig_gateway__logs` | [logs](https://github.com/ClawdBuilder/jig-next/blob/main/connectors/logs/README.md) |
+| `mcp__plugin_jig_gateway__jira` | [jira](https://github.com/ClawdBuilder/jig-next/blob/main/connectors/jira/README.md) |
 
 Connectors listed in `jig.json`'s `connectors` section and upstream MCP servers join them. The rule
-`mcp__plugin_jig_gateway__*`, added by `jig setup claude-code --allow-gateway-tools`, skips Claude Code's own
+`mcp__plugin_jig_gateway__*`, added by `jig-v2 setup claude-code --allow-gateway-tools`, skips Claude Code's own
 question for these tools. The gateway still asks for every write, with a preview.
 
 ## OS sandbox setup
 
 The hook sees a shell command's text, not what a script or alias does. Claude Code's sandbox confines the command
-itself. `jig setup claude-code` merges these into Claude Code's user `settings.json` (`$CLAUDE_CONFIG_DIR`, else
-`~/.claude`):
+itself. `jig-v2 setup claude-code` merges these into Claude Code's user `settings.json` (`--profile <dir>`, else
+`agents.claude-code.configDir` in `jig.json`, else `$CLAUDE_CONFIG_DIR`, else `~/.claude`):
 
 | Setting | Value |
 | --- | --- |
@@ -83,7 +112,7 @@ itself. `jig setup claude-code` merges these into Claude Code's user `settings.j
 - `~/.ssh` gets an `Edit` deny only: a `Read` deny would close it to the sandbox too, and `git push` over SSH would
   stop working. The hook still refuses the file tools there.
 - Outbound network stays closed by default in the OS sandbox. On first use (such as `git push`), Claude Code can ask in
-  the terminal via `allowed_domains`, or you can pre-allow specific hosts with `jig setup claude-code --allow-domain <host>`
+  the terminal via `allowed_domains`, or you can pre-allow specific hosts with `jig-v2 setup claude-code --allow-domain <host>`
   (repeatable), which adds them to `sandbox.network.allowedDomains` and records them for `--remove`.
 - `gh` and `glab` logins stay closed to the sandbox. `pr` and `release` run in the gateway, outside it, so the
   sandboxed shell never reads a forge token.
@@ -91,9 +120,9 @@ itself. `jig setup claude-code` merges these into Claude Code's user `settings.j
   allow.
 
 Setup only adds entries. It never overwrites a value you set, and keeps the file's indentation, line endings and key
-order. `jig setup claude-code --remove` takes out only what setup recorded and you have not changed since.
+order. `jig-v2 setup claude-code --remove` takes out only what setup recorded and you have not changed since.
 
-## `jig doctor` checks
+## Doctor checks
 
 - Claude Code is installed, at 2.1.295 or newer.
 - `sandbox.enabled` is `true` (an error if not) and `allowUnsandboxedCommands` is `false`.
@@ -115,4 +144,6 @@ claude plugin validate adapters/claude-code
 
 `check:claude` asserts that the hook bundle holds no runtime, MCP, `node:http`, `marked` or connector code. It
 checks that the hook denies a secret read and a `gh pr merge`, and that the gateway lists `jig`, `jira`, `logs`,
-`pr` and `release`. Internals: [EGM.md](EGM.md).
+`pr` and `release`. Internals: [EGM.md](https://github.com/ClawdBuilder/jig-next/blob/main/adapters/claude-code/EGM.md).
+
+[Jig guides](https://github.com/ClawdBuilder/jig-next/blob/main/docs/README.md) · [Project home](https://github.com/ClawdBuilder/jig-next/blob/main/README.md)

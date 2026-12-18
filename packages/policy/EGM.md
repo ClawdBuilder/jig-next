@@ -17,6 +17,10 @@ One entry point, `src/index.ts`, which names every export.
 
 - **One call**: `evaluateOperation(op, context)` (`evaluate.ts`) runs the protected paths, classification, the decision, the role
   policy and the configuration check. It never throws: a call it cannot judge is denied.
+- **Agent profiles** (`agents-config.ts`): `checkAgentsSection` validates the `agents` section's shape and each
+  `agents.<agent>.configDir` (absolute or `~/`; pi and opencode accept only `configDir`), and
+  `configuredAgentConfigDir(jig, agent, home)` reads the merged folder from extended files and the person's own
+  `jig.json` (for any agent; the adapters use it for setup and doctor).
 - **Configuration**: `loadPolicyConfig({ file, text?, maxDepth?, additions? })` (`extends.ts`; checks in `config-parse.ts`) follows
   `extends`. `text` is the person's own file as it would be written, read in place of the file's content, so a workbench
   save can be checked before it is written. `additions` is what code adds, such as a connector: checked like an extended file, weaker than every file, the
@@ -54,6 +58,12 @@ One entry point, `src/index.ts`, which names every export.
   against it: file writes, shell commands (`cd`, `git -C`, `sh -c` followed) and tool calls inside a hold's bound
   repositories. `evaluateOperation` runs it after the role policy (`finalSource: "gate"`). `headOf(repo)` reads a HEAD
   from git's files for holds met at a commit (`metAt`); `workflowFolders` names the guarded folders of workflow files.
+  The file may also hold `models: StageModels[]` (`ticket`, `workflow`, `stage`, `allowed`, `repos`): `stageModelLimits`
+  selects the entries whose bound repositories contain the session root (links followed) or whose ticket matches (no
+  file: []), and `stageModelProblem` refuses a model unless every selected limit allows it, matching patterns against
+  the raw id and `normalizeModel(id)` with a linear split-`*` matcher (undefined model refused when any limit exists).
+  Model entries are checked as strictly as holds: 1 to 20 distinct patterns of 1 to 200 chars with at most 5 `*`, up
+  to 1000 entries, absolute repository paths, `TypeError` when wrong; a file without `models` stays valid.
 - **Also**: `SECRET_ENV_VARS` and `isSecretEnvVar` (`secret-env.ts`), role policy and gate (`role-policy.ts`,
   `role-gate.ts`), `createRedactor` (`redact.ts`), record lines
   (`records.ts`: calls, decisions and `settingsRecord` for a change of `jig.json` from the workbench; every line's header takes `runId` from `$JIG_RUN_ID` and `ticket` from `$JIG_TICKET` (canonical; a

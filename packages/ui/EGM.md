@@ -4,7 +4,8 @@
 
 `@clawdbuilder/jig-ui`: Jig's local browser workbench. A plain `node:http` server on `127.0.0.1` serves the built page
 (`web/dist`), a small JSON API and a live stream. It shows what a `UiSource` gives it and reads no file of Jig's itself
-except a ticket's `.md` and `.txt` files, through the confined reader. It changes nothing but one thing: given
+except a ticket's `.md` and `.txt` files, through the confined reader. Its page includes a read-only Operations view built
+from the same loaded runs, tickets and approvals; that view adds no request, poll, route or control action. It changes nothing but one thing: given
 `approvals`, it relays a person's answer to a question a gateway has asked (a passkey assertion for the gateway to
 verify) by writing one file into a folder the gateway reads. It also passes on a person's request to test a saved
 connection to the source, which reads one small thing from the outside system (it changes nothing there) and reports
@@ -41,7 +42,8 @@ its one host today, and `jig serve` the other. Parent: [root](../../EGM.md).
   masked, which an older CLI does not send) is optional, so a CLI older than the page still works and the page says to update. A
   `UiTicket` carries `ticketStatus` when the workflow connector has stored one: the issue tracker's status `name` and
   `category` key, when they were read (`at`) and why the latest read failed (`error`). The server passes it on and decides
-  nothing from it.
+  nothing from it. A repository's test entry carries optional `outputLines`, and a scenario carries optional `source`,
+  `heads`, `evidence` and `reason`, as the workflow connector recorded them.
 - **`readConfinedTextFile(ticketsDir, key, name)`**, **`listTicketFiles(ticketsDir, key)`**, `isTicketKey`,
   `isTicketFileName`, `UiFileError`, `MAX_TICKET_FILE_BYTES` (512 KiB), `MAX_LISTED_FILES` (100) (`files.ts`).
 - **`openBrowserUrl(url, options)`**, `browserCommand`, `safeSearchPath` (`opener.ts`). `UI_VERSION` (`version.ts`).
@@ -58,7 +60,14 @@ no `testConnection`, 409 while another test runs, 413, 415, 500), and, when the 
 source's `explainGitRule`; reads and writes nothing; 404 when the source has none) (`connections-api.ts`, one class,
 `ConnectionsApi`, for all six connection routes; `git` is a kind the form routes accept, with no secrets and no test).
 When the source has `runs`, `runs-api.ts` (`RunsApi`) adds `GET /api/runs`, `GET /api/runs/detail?id=`, and
-`POST /api/runs/preview`, `/api/runs/start`, `/api/runs/stop` and `/api/runs/reply`: the GETs read and change nothing;
+`POST /api/agents/preview` (`{ agent, profile: "separate"|"usual", dir?, action? }`) and
+`POST /api/agents/apply` (`{ token }`) are the setup routes (`setup-api.ts`, `SetupApi`): the agent name, profile choice
+and optional folder (absolute or `~/`, only for a separate profile) or action are checked strictly, unknown fields
+refused, and only the single-use token is sent to apply; preview answers a `UiSetupPreview` with `profileDir`, the
+change list, `jigConfigChange` (with its `diff`) and a token when clean, and a controller refusal is its status with `{ error }`.
+`GET /api/meta` reports `agentSetup` whether the source has a controller. When the source has
+`runs`, `runs-api.ts` (`RunsApi`) adds `POST /api/runs/preview`, `/api/runs/start`, `/api/runs/stop` and `/api/runs/reply`:
+the GETs read and change nothing;
 preview checks a start and answers a `UiRunPreview` with a plan and a single-use token (it starts nothing), start takes
 only `{ token }`, stop takes only `{ id }`, reply takes `{ id, message }`, and a refusal is `{ error }` with the status
 the controller chose. The routes answer 404 when the source has no runs. Every POST goes through `guard.ts` in order:
@@ -94,12 +103,14 @@ size capped. The folders must be plain (not links) and private.
   question types) and `@clawdbuilder/jig-policy` (`createPrivateFile`, `replacePrivateFile`, for the two files it
   writes). Never the gateway, the runtime, the CLI, a connector, MCP or Pi. **No runtime npm
   dependency**: React, Tailwind and `marked` are `web/`'s devDependencies, bundled into the committed `web/dist`.
-- **Writes only an approval answer, what the source's `saveConnection` writes, and what the source's `runs` controller asks
-  the daemon to change.** No route runs a program, loads a connector or opens a file here: the test routes only call the
-  source's `testConnection` and `testConnectionDraft`, the save route only gives the source a token, and the runs routes
-  only call the source's controller (which asks the daemon; the workbench itself writes no run file). The only non-GET
-  routes are `POST /api/session`, `POST /api/approvals/answer`, `POST /api/connections/{test,preview,save,test-draft,explain-git}`
-  and, when the source has runs, `POST /api/runs/{preview,start,stop,reply}`; any other method on a POST path is `405` with
+- **Writes only an approval answer, what the source's `saveConnection` writes, what the source's setup controller applies,
+  and what the source's `runs` controller asks the daemon to change.** No route runs a program, loads a connector or opens
+  a file here: the test routes only call the source's `testConnection` and `testConnectionDraft`, the save route only gives
+  the source a token, the setup routes only call the source's `agentSetup` controller (which reviews, then applies the CLI's
+  setup and saves `jig.json`), and the runs routes only call the source's controller (which asks the daemon; the workbench
+  itself writes no run file). The only non-GET routes are `POST /api/session`, `POST /api/approvals/answer`,
+  `POST /api/connections/{test,preview,save,test-draft,explain-git}`, `POST /api/agents/{preview,apply}` and, when the
+  source has runs, `POST /api/runs/{preview,start,stop,reply}`; any other method on a POST path is `405` with
   `Allow: POST`, and on every other path `405` with `Allow: GET`, a CORS preflight included. No response sets a cookie or an
   `Access-Control-*` header.
 - **Starting an agent takes a review and its token.** `POST /api/runs/preview` checks the request's shape (ticket key,
@@ -109,6 +120,14 @@ size capped. The folders must be plain (not links) and private.
   its shape (one non-empty string of at most 200 characters); the controller spends it on first use, rechecks the profile,
   and asks the daemon. A refusal is the controller's `{ ok: false, status, message }`, answered as that status with
   `{ error }`; a controller that throws is a generic 500 that says nothing from below.
+- **Setting up or removing an agent takes a review and its token.** Preview checks the Origin, bearer, a source with
+  setup, JSON content type and a body up to 16 KiB: exactly `{ agent, profile, dir?, action? }` (profile `separate` or
+  `usual`, dir only for separate and at most 4096 plain characters, action `install` or `remove`). The controller checks
+  the folder (absolute or `~/`, outside config and state, plain and this user's), edits `jig.json` text and plans the
+  adapter setup; a refusal is a 200 with `problems`, and a clean plan with changes carries a single-use five-minute token.
+  Apply checks the Origin, bearer, source, type and a 1 KiB body that is exactly `{ token }` (a non-empty string up to 200
+  characters); a controller refusal is its status with `{ error }`, and a controller that throws is a generic 500 that
+  says nothing from below.
 - **The test route** needs, in this order: the exact page Origin (403), the bearer (401), a source with `testConnection`
   (404), a JSON content type (415), a body of at most 1 KiB (413), a body that is `{ id }` with an id of the shape a
   card has, `/^[a-z][a-z0-9-]{0,31}(:[A-Za-z0-9_.-]{1,64})?$/` (400), and no other test running (409). The source is

@@ -4,7 +4,7 @@
 // all that removal works from. The list is the one every Jig adapter writes, with one entry for each agent.
 import { chmodSync, rmSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
-import { configFile, loadPolicyConfig } from "@clawdbuilder/jig-policy";
+import { configFile, configuredAgentConfigDir, loadPolicyConfig } from "@clawdbuilder/jig-policy";
 import type { AgentSetupContext, SetupChange, SetupManifest } from "@clawdbuilder/jig-protocol";
 import { readTextIfAny, writeWhole } from "./files.ts";
 import { OPENCODE_AGENT_NAME } from "./install.ts";
@@ -24,7 +24,7 @@ import { opencodeConfigDir } from "./paths.ts";
 import { mergeOpenCodeConfig, OpenCodeSettingsError, unmergeOpenCodeConfig } from "./settings.ts";
 import type { OpenCodeApplied, OpenCodeConfigMerge, PermissionRule } from "./settings.ts";
 
-const ADAPTER_VERSION = "0.2.0-beta.2";
+const ADAPTER_VERSION = "0.3.0";
 const LIST_NAME = "setup-list.json";
 const NEW_CONFIG = "{}\n";
 export const CONFIG_FILE = "opencode.json";
@@ -106,7 +106,10 @@ export async function planSetup(ctx: AgentSetupContext, options: SetupOptions): 
         );
     }
     const jig = loadPolicyConfig({ file: configFile(ctx.configDir) });
-    const opencodeDir = opencodeConfigDir(ctx.env, options.home);
+    const opencodeDir =
+        ctx.profileDir !== undefined
+            ? resolve(ctx.profileDir)
+            : (configuredAgentConfigDir(jig, "opencode", options.home) ?? opencodeConfigDir(ctx.env, options.home));
     const pluginFile = join(opencodeDir, "plugins", PLUGIN_FILE_NAME);
     const shimFile = join(opencodeDir, SHIM_FILE_NAME);
     const settingsFile = join(opencodeDir, CONFIG_FILE);

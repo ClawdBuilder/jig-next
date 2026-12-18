@@ -114,8 +114,14 @@ export function failureFromError(error: unknown): Failure {
     throw error;
 }
 
-/** One line per reason for the model: what to change before searching again. */
-export function nextStep(reason: FailureReason, backend: LogBackend): string {
+/** One line per reason for the model: what to change before searching again, or retrying a connection test. */
+export function nextStep(reason: FailureReason, backend: LogBackend, purpose: "search" | "probe" = "search"): string {
+    if (purpose === "probe" && reason === "timeout") {
+        return (
+            "The log store did not answer in time: check that it is reachable (network or VPN) and signed in " +
+            "(through a relay: that the relay is running), then retry the connection test."
+        );
+    }
     switch (reason) {
         case "timeout":
         case "search_timeout":

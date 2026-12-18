@@ -1,6 +1,7 @@
 // @clawdbuilder/jig-policy: Jig's policy engine. Pure and stateless, it knows no agent and reaches no network. Every public
 // name is listed here; there is no `export *`, so adding to the surface is a line in this file.
 export { canonicalAction, RENAMED_ACTIONS, renamedAction, renamedInRules } from "./action-names.ts";
+export { configuredAgentConfigDir, parseAgentConfigDirValue } from "./agents-config.ts";
 export {
     BUILT_IN_TOOLS,
     classify,
@@ -191,9 +192,16 @@ export {
     checkWorkflowHolds,
     headOf,
     readWorkflowHolds,
+    stageModelLimits,
+    stageModelProblem,
     WORKFLOW_HOLDS_FILE,
     workflowFolders,
     WORKFLOWS_FOLDER,
     workflowTicketsDir,
 } from "./workflow-holds.ts";
-export type { ActiveWorkflowHold, WorkflowHoldsContext, WorkflowHoldsFile } from "./workflow-holds.ts";
+export type {
+    ActiveWorkflowHold,
+    StageModels,
+    WorkflowHoldsContext,
+    WorkflowHoldsFile,
+} from "./workflow-holds.ts";

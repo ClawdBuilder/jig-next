@@ -1,0 +1,338 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="1332" viewBox="0 0 500 1332" role="img" aria-labelledby="title desc" font-family="Arial, Helvetica, sans-serif" stroke-linejoin="round" stroke-linecap="round">
+  <title id="title">Investigating a missing receipt with the same coding agents, with and without Jig</title>
+  <desc id="desc">In a manual CLI workflow, you set up tools in each agent, redact and paste logs, and copy the file and line into the terminal. With Jig the agents share an approved tool list. Jig masks emails in the log results. Ask about line four and read the reply in the same review tab.</desc>
+  <defs>
+    <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="6" cy="4" r=".95" fill="#2b2c26"/>
+    </pattern>
+    <g id="agent">
+      <g transform="translate(-40 -38)" stroke="#f0efe9" stroke-width="3.5" fill="#131311" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M39 20L38 12M12 34C0 30 1 42 2 49Q3 55 12 54M70 33C83 30 81 46 80 49Q79 55 71 54"/>
+        <circle cx="38" cy="7" r="5" fill="currentColor" stroke="currentColor" stroke-width="2"/>
+        <path d="M21 63Q16 74 25 74L56 74Q65 73 60 63M23 70L27 65M30 70L34 65M38 70L42 65M46 70L50 65" stroke-width="2.6"/>
+        <path d="M11 34Q10 20 24 20Q46 18 59 20Q71 21 71 35L71 51Q71 64 58 64Q35 65 22 64C14 64 10 58 10 50Z"/>
+        <path d="M23 34L31 41L23 48M36 48H44M51 40C51 34 58 34 58 40" stroke-width="3.5"/>
+        <path d="M65 12L68 5M73 17L80 11M79 23L86 21" stroke="currentColor" stroke-width="2.7"/>
+      </g>
+    </g>
+    <g id="agent-two">
+      <g transform="translate(-40 -38)" stroke="#f0efe9" stroke-width="3.5" fill="#131311" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M39 20L38 12M12 34C0 30 1 42 2 49Q3 55 12 54M70 33C83 30 81 46 80 49Q79 55 71 54"/>
+        <circle cx="38" cy="7" r="5" fill="currentColor" stroke="currentColor" stroke-width="2"/>
+        <path d="M21 63Q16 74 25 74L56 74Q65 73 60 63M23 70L27 65M30 70L34 65M38 70L42 65M46 70L50 65" stroke-width="2.6"/>
+        <path d="M11 34Q10 20 24 20Q46 18 59 20Q71 21 71 35L71 51Q71 64 58 64Q35 65 22 64C14 64 10 58 10 50Z"/>
+        <path d="M22 40L26 36L30 40M40 46H46M53 36V43" stroke-width="3.5"/>
+        <path d="M65 12L68 5M73 17L80 11M79 23L86 21" stroke="currentColor" stroke-width="2.7"/>
+      </g>
+    </g>
+    <g id="local-settings">
+      <path d="M-24 -31Q-19 -33 8 -32L24 -17Q25 -2 24 28Q24 32 20 32L-20 32Q-25 32 -25 28Z M8 -31L8 -19Q8 -16 12 -16L23 -16" stroke="#f0efe9" stroke-width="3.4" fill="#131311"/>
+      <path d="M-15 -14H-2M-15 -5H11M-15 5H2M-15 15H-7" stroke="#f0efe9" stroke-width="3" fill="none"/>
+      <path d="M-21 22L-15 16M-20 29L-13 21M-13 28L-9 24" stroke="#858780" stroke-width="1.7" fill="none"/>
+      <g transform="translate(15 16) rotate(-12) scale(0.91)" color="currentColor">
+        <path d="M-5 -14L-4 -20H5L6 -14L10 -12L16 -14L20 -6L15 -2V3L19 7L15 14L10 12L5 15L4 20H-5L-6 14L-11 11L-16 13L-20 6L-15 2V-3L-19 -7L-14 -14L-9 -11Z" stroke="#131311" stroke-width="2.3" fill="currentColor"/>
+        <circle cx="0" cy="0" r="7" fill="#131311" stroke="none" stroke-width="0"/>
+      </g>
+    </g>
+    <g id="logs">
+      <g transform="translate(11 -6) rotate(4) scale(0.9)" color="#f0efe9">
+        <path d="M-24 -31Q-19 -33 8 -32L24 -17Q25 -2 24 28Q24 32 20 32L-20 32Q-25 32 -25 28Z M8 -31L8 -19Q8 -16 12 -16L23 -16" stroke="#f0efe9" stroke-width="3.4" fill="#131311"/>
+      </g>
+      <g transform="translate(4 0) rotate(1) scale(0.9)" color="#f0efe9">
+        <path d="M-24 -31Q-19 -33 8 -32L24 -17Q25 -2 24 28Q24 32 20 32L-20 32Q-25 32 -25 28Z M8 -31L8 -19Q8 -16 12 -16L23 -16" stroke="#f0efe9" stroke-width="3.4" fill="#131311"/>
+      </g>
+      <g transform="translate(-5 6) rotate(-4) scale(0.94)" color="currentColor">
+        <path d="M-24 -31Q-19 -33 8 -32L24 -17Q25 -2 24 28Q24 32 20 32L-20 32Q-25 32 -25 28Z M8 -31L8 -19Q8 -16 12 -16L23 -16" stroke="#f0efe9" stroke-width="3.4" fill="#131311"/>
+        <path d="M-16 -13H-4M-16 -4H12M-16 5H-4M-16 14H12M-16 23H1" stroke="#f0efe9" stroke-width="3" fill="none"/>
+        <path d="M4 5H15" stroke="currentColor" stroke-width="5" fill="none"/>
+      </g>
+    </g>
+    <g id="diff">
+      <rect x="-39" y="-30" width="78" height="60" rx="6" fill="#131311" stroke="#f0efe9" stroke-width="3"/>
+      <path d="M-38 -15H38" stroke="#f0efe9" stroke-width="2.5" fill="none"/>
+      <circle cx="-30" cy="-22" r="2.2" fill="#f0efe9" stroke="none" stroke-width="0"/>
+      <circle cx="-22" cy="-22" r="2.2" fill="#f0efe9" stroke="none" stroke-width="0"/>
+      <circle cx="-14" cy="-22" r="2.2" fill="#f0efe9" stroke="none" stroke-width="0"/>
+      <path d="M-29 -3H-21M-13 -3H12" stroke="#ffbe75" stroke-width="3.3" fill="none"/>
+      <path d="M-29 9H-21M-25 5V13M-13 9H26" stroke="currentColor" stroke-width="3.3" fill="none"/>
+      <path d="M-29 20H-3" stroke="#f0efe9" stroke-width="2.7" fill="none"/>
+    </g>
+    <g id="case">
+      <path d="M-11 -17Q-12 -28 -7 -28H8Q13 -28 12 -17" stroke="#f0efe9" stroke-width="3.5" fill="none"/>
+      <rect x="-34" y="-18" width="68" height="45" rx="6" fill="#131311" stroke="#f0efe9" stroke-width="3"/>
+      <path d="M-34 -3Q0 -2 34 -3" stroke="#f0efe9" stroke-width="3.1" fill="none"/>
+      <rect x="-7" y="-8" width="14" height="12" rx="2" fill="currentColor" stroke="#131311" stroke-width="2"/>
+      <path d="M-28 17L-23 12M-26 22L-18 14M-18 22L-14 18" stroke="#93978a" stroke-width="1.7" fill="none"/>
+      <path d="M15 -21L29 -35L34 -30L23 -21M-23 -20L-29 -32L-23 -36L-14 -21" stroke="#f0efe9" stroke-width="2.4" fill="#131311"/>
+    </g>
+    <g id="mark">
+      <g transform="translate(0 0) scale(1)">
+        <rect width="80" height="80" rx="15" fill="#e6f438"/>
+        <g fill="#141511">
+          <path d="M35 12H69V44A29 29 0 0 1 11 44H27A13 13 0 0 0 53 44V28H35Z"/>
+          <circle cx="19" cy="27" r="9"/>
+        </g>
+      </g>
+    </g>
+  </defs>
+  <rect x="0" y="0" width="500" height="1332" rx="15" fill="#131311" stroke="none" stroke-width="0"/>
+  <rect x="0" y="0" width="500" height="1332" rx="15" fill="url(#dots)" stroke="none" stroke-width="0"/>
+  <g transform="translate(0 0) rotate(0) scale(1)" color="#f0efe9">
+    <g transform="translate(83 34) rotate(-3) scale(0.64)" color="#ffbe75">
+      <rect x="-36" y="-26" width="72" height="52" rx="8" fill="#131311" stroke="#f0efe9" stroke-width="3"/>
+      <path d="M-35 -11Q0 -12 35 -11" stroke="#f0efe9" stroke-width="2.6" fill="none"/>
+      <circle cx="-27" cy="-18" r="1.9" fill="#f0efe9" stroke="none" stroke-width="0"/>
+      <circle cx="-20" cy="-18" r="1.9" fill="#f0efe9" stroke="none" stroke-width="0"/>
+      <circle cx="-13" cy="-18" r="1.9" fill="#f0efe9" stroke="none" stroke-width="0"/>
+      <path d="M-21 -1L-11 7L-21 15M-4 15H10" stroke="currentColor" stroke-width="3.7" fill="none"/>
+    </g>
+    <text x="275" y="45" fill="#f0efe9" font-size="30" text-anchor="middle" font-weight="800" letter-spacing="-1.1">Standalone agents</text>
+  </g>
+  <g transform="translate(0 65) rotate(0) scale(1)" color="#f0efe9">
+    <path d="M23 0Q254 -1 477 0" stroke="#4b4c43" stroke-width="1.6" fill="none"/>
+  </g>
+  <g transform="translate(0 68) rotate(0) scale(1)" color="#f0efe9">
+    <rect x="25" y="8" width="36" height="25" rx="7" fill="#ffbe75" stroke="none" stroke-width="0"/>
+    <text x="43" y="27" fill="#131311" font-size="17" text-anchor="middle" font-weight="800" letter-spacing="-0.4">01</text>
+    <text x="271" y="29" fill="#f0efe9" font-size="23" text-anchor="middle" font-weight="700" letter-spacing="-0.65">Configure tools in each agent</text>
+    <g transform="translate(0 83) rotate(0) scale(1)" color="#f0efe9">
+      <g transform="translate(82 -18) rotate(3) scale(0.445)" color="#f0efe9">
+        <use href="#agent"/>
+      </g>
+      <path d="M119 -18q43.5 -1 81 0" stroke="#c8c9c1" stroke-width="4" fill="none"/>
+      <path d="M195 -25l11 7 -11 7Z" stroke="#c8c9c1" stroke-width="1.8" fill="#c8c9c1"/>
+      <g transform="translate(250 -18) rotate(3) scale(0.485)" color="#ffbe75">
+        <use href="#local-settings"/>
+      </g>
+      <path d="M288 -18q39.5 -1 73 0" stroke="#c8c9c1" stroke-width="4" fill="none"/>
+      <path d="M356 -25l11 7 -11 7Z" stroke="#c8c9c1" stroke-width="1.8" fill="#c8c9c1"/>
+      <g transform="translate(82 18) rotate(-4) scale(0.445)" color="#f0efe9">
+        <use href="#agent-two"/>
+      </g>
+      <path d="M119 18q43.5 -1 81 0" stroke="#c8c9c1" stroke-width="4" fill="none"/>
+      <path d="M195 11l11 7 -11 7Z" stroke="#c8c9c1" stroke-width="1.8" fill="#c8c9c1"/>
+      <g transform="translate(250 18) rotate(-4) scale(0.485)" color="#ffbe75">
+        <use href="#local-settings"/>
+      </g>
+      <path d="M288 18q39.5 -1 73 0" stroke="#c8c9c1" stroke-width="4" fill="none"/>
+      <path d="M356 11l11 7 -11 7Z" stroke="#c8c9c1" stroke-width="1.8" fill="#c8c9c1"/>
+      <g transform="translate(418 2) rotate(3) scale(1)" color="#ffbe75">
+        <use href="#case"/>
+      </g>
+    </g>
+    <text x="82" y="144" fill="#c8c9c1" font-size="20" text-anchor="middle" font-weight="600" letter-spacing="-0.4">Agents</text>
+    <text x="250" y="144" fill="#ffbe75" font-size="20" text-anchor="middle" font-weight="700" letter-spacing="-0.4">Local settings</text>
+    <text x="418" y="144" fill="#c8c9c1" font-size="20" text-anchor="middle" font-weight="600" letter-spacing="-0.4">MCP tools</text>
+  </g>
+  <g transform="translate(0 232) rotate(0) scale(1)" color="#f0efe9">
+    <path d="M23 0Q254 -1 477 0" stroke="#4b4c43" stroke-width="1.6" fill="none"/>
+  </g>
+  <g transform="translate(0 235) rotate(0) scale(1)" color="#f0efe9">
+    <rect x="25" y="8" width="36" height="25" rx="7" fill="#ffbe75" stroke="none" stroke-width="0"/>
+    <text x="43" y="27" fill="#131311" font-size="17" text-anchor="middle" font-weight="800" letter-spacing="-0.4">02</text>
+    <text x="271" y="29" fill="#f0efe9" font-size="23" text-anchor="middle" font-weight="700" letter-spacing="-0.65">Scrub the logs before pasting</text>
+    <g transform="translate(0 83) rotate(0) scale(1)" color="#f0efe9">
+      <g transform="translate(82 0) rotate(-2) scale(1)" color="#ffbe75">
+        <use href="#logs"/>
+      </g>
+      <path d="M135 0q30.5 -1 55 0" stroke="#c8c9c1" stroke-width="4" fill="none"/>
+      <path d="M185 -7l11 7 -11 7Z" stroke="#c8c9c1" stroke-width="1.8" fill="#c8c9c1"/>
+      <g transform="translate(250 0) rotate(-2) scale(1)" color="#f0efe9">
+        <g transform="translate(-8 2) rotate(-7) scale(0.97)" color="#f0efe9">
+          <path d="M-24 -31Q-19 -33 8 -32L24 -17Q25 -2 24 28Q24 32 20 32L-20 32Q-25 32 -25 28Z M8 -31L8 -19Q8 -16 12 -16L23 -16" stroke="#f0efe9" stroke-width="3.4" fill="#131311"/>
+          <path d="M-15 -14H-3M-15 5H15M-15 23H-2" stroke="#f0efe9" stroke-width="2.7" fill="none"/>
+          <path d="M-15 -5L14 -6M-15 14L9 14" stroke="#ffbe75" stroke-width="5.4" fill="none"/>
+        </g>
+        <g transform="translate(18 -1) rotate(40) scale(1.13)" color="#f0efe9">
+          <path d="M-8 17L-7 -24Q-6 -28 0 -28Q8 -28 8 -24L7 17L0 29Z" stroke="#131311" stroke-width="3" fill="#ffbe75"/>
+          <path d="M-6 15H6M-6 -15H6M-2 24H2" stroke="#131311" stroke-width="2.7" fill="none"/>
+          <path d="M-3 -10V10" stroke="#131311" stroke-width="1.5" fill="none"/>
+        </g>
+      </g>
+      <path d="M306 0q29 -1 52 0" stroke="#c8c9c1" stroke-width="4" fill="none"/>
+      <path d="M353 -7l11 7 -11 7Z" stroke="#c8c9c1" stroke-width="1.8" fill="#c8c9c1"/>
+      <g transform="translate(418 0) rotate(2) scale(0.89)" color="#f0efe9">
+        <use href="#agent"/>
+      </g>
+    </g>
+    <text x="82" y="144" fill="#c8c9c1" font-size="20" text-anchor="middle" font-weight="600" letter-spacing="-0.4">Logs</text>
+    <text x="250" y="144" fill="#ffbe75" font-size="20" text-anchor="middle" font-weight="700" letter-spacing="-0.4">You redact</text>
+    <text x="418" y="144" fill="#c8c9c1" font-size="20" text-anchor="middle" font-weight="600" letter-spacing="-0.4">Agent</text>
+    <g font-family="ui-monospace, Consolas, Liberation Mono, monospace">
+      <text x="147" y="184" fill="#f0efe9" font-size="20" text-anchor="middle" font-weight="500" letter-spacing="-0.4">[redacted]</text>
+      <text x="353" y="184" fill="#ffbe75" font-size="20" text-anchor="middle" font-weight="550" letter-spacing="-0.4">[redacted]</text>
+    </g>
+    <path d="M235 177q15 -1 24 0" stroke="#c8c9c1" stroke-width="4" fill="none"/>
+    <path d="M254 170l11 7 -11 7Z" stroke="#c8c9c1" stroke-width="1.8" fill="#c8c9c1"/>
+  </g>
+  <g transform="translate(0 447) rotate(0) scale(1)" color="#f0efe9">
+    <path d="M23 0Q254 -1 477 0" stroke="#4b4c43" stroke-width="1.6" fill="none"/>
+  </g>
+  <g transform="translate(0 450) rotate(0) scale(1)" color="#f0efe9">
+    <rect x="25" y="8" width="36" height="25" rx="7" fill="#ffbe75" stroke="none" stroke-width="0"/>
+    <text x="43" y="27" fill="#131311" font-size="17" text-anchor="middle" font-weight="800" letter-spacing="-0.4">03</text>
+    <text x="271" y="29" fill="#f0efe9" font-size="23" text-anchor="middle" font-weight="700" letter-spacing="-0.65">Copy the line into the terminal</text>
+    <g transform="translate(0 83) rotate(0) scale(1)" color="#f0efe9">
+      <g transform="translate(82 0) rotate(-3) scale(0.98)" color="#f0efe9">
+        <use href="#diff"/>
+      </g>
+      <g transform="translate(418 -1) rotate(0) scale(0.94)" color="#f0efe9">
+        <use href="#agent"/>
+      </g>
+      <path d="M141 0q27.5 -1 49 0" stroke="#c8c9c1" stroke-width="4" fill="none"/>
+      <path d="M185 -7l11 7 -11 7Z" stroke="#c8c9c1" stroke-width="1.8" fill="#c8c9c1"/>
+      <g transform="translate(250 -1) rotate(-2) scale(1)" color="#f0efe9">
+        <g transform="translate(-9 -3) rotate(-7) scale(1)" color="#f0efe9">
+          <rect x="-21" y="-24" width="42" height="50" rx="4" fill="#131311" stroke="#f0efe9" stroke-width="3"/>
+        </g>
+        <g transform="translate(5 4) rotate(4) scale(1)" color="#f0efe9">
+          <rect x="-21" y="-24" width="42" height="50" rx="4" fill="#131311" stroke="#f0efe9" stroke-width="3"/>
+          <rect x="-10" y="-28" width="20" height="9" rx="3" fill="#ffbe75" stroke="#131311" stroke-width="1.6"/>
+          <path d="M-14 -10H7M-14 -2H-7M-14 6H13M-14 14H6" stroke="#f0efe9" stroke-width="2.7" fill="none"/>
+        </g>
+        <path d="M14 -1L36 12L27 14L32 25L25 28L20 17L13 23Z" stroke="#131311" stroke-width="2" fill="#ffbe75"/>
+      </g>
+      <path d="M304 0q27 -1 48 0" stroke="#c8c9c1" stroke-width="4" fill="none"/>
+      <path d="M347 -7l11 7 -11 7Z" stroke="#c8c9c1" stroke-width="1.8" fill="#c8c9c1"/>
+    </g>
+    <text x="82" y="144" fill="#c8c9c1" font-size="20" text-anchor="middle" font-weight="600" letter-spacing="-0.4">Editor</text>
+    <text x="250" y="144" fill="#ffbe75" font-size="20" text-anchor="middle" font-weight="700" letter-spacing="-0.4">File + line</text>
+    <text x="418" y="144" fill="#c8c9c1" font-size="20" text-anchor="middle" font-weight="600" letter-spacing="-0.4">CLI agent</text>
+    <path d="M418 157Q419 180 400 180H330M170 180H99Q82 180 82 161" stroke="#ffbe75" stroke-width="2.6" fill="none"/>
+    <path d="M75 167L82 156L89 167Z" stroke="#ffbe75" stroke-width="1" fill="#ffbe75"/>
+    <text x="250" y="186" fill="#ffbe75" font-size="19" text-anchor="middle" font-weight="650" letter-spacing="-0.4">Switch back</text>
+  </g>
+  <g transform="translate(0 672) rotate(0) scale(1)" color="#f0efe9">
+    <g transform="translate(73 16) rotate(0) scale(0.45)" color="#f0efe9">
+      <use href="#mark"/>
+    </g>
+    <text x="277" y="45" fill="#f0efe9" font-size="30" text-anchor="middle" font-weight="800" letter-spacing="-1.1">Same agents + Jig</text>
+  </g>
+  <g transform="translate(0 737) rotate(0) scale(1)" color="#f0efe9">
+    <path d="M23 0Q254 -1 477 0" stroke="#4b4c43" stroke-width="1.6" fill="none"/>
+  </g>
+  <g transform="translate(0 740) rotate(0) scale(1)" color="#f0efe9">
+    <rect x="25" y="8" width="36" height="25" rx="7" fill="#e6f438" stroke="none" stroke-width="0"/>
+    <text x="43" y="27" fill="#131311" font-size="17" text-anchor="middle" font-weight="800" letter-spacing="-0.4">01</text>
+    <text x="271" y="29" fill="#f0efe9" font-size="23" text-anchor="middle" font-weight="700" letter-spacing="-0.65">Share an approved tool list</text>
+    <g transform="translate(0 83) rotate(0) scale(1)" color="#f0efe9">
+      <g transform="translate(82 -18) rotate(3) scale(0.445)" color="#f0efe9">
+        <use href="#agent"/>
+      </g>
+      <g transform="translate(82 18) rotate(-4) scale(0.445)" color="#f0efe9">
+        <use href="#agent-two"/>
+      </g>
+      <path d="M119 -18H140Q154 -18 154 -3Q154 0 169 0M119 18H140Q154 18 154 4Q154 0 169 0" stroke="#c8c9c1" stroke-width="3.5" fill="none"/>
+      <path d="M166 0q17.5 -1 29 0" stroke="#c8c9c1" stroke-width="4" fill="none"/>
+      <path d="M190 -7l11 7 -11 7Z" stroke="#c8c9c1" stroke-width="1.8" fill="#c8c9c1"/>
+      <g transform="translate(250 0) rotate(-4) scale(1.03)" color="#f0efe9">
+        <path d="M-32 -22Q-10 -26 0 -35Q15 -25 32 -22C32 12 25 24 0 37C-23 25 -32 11 -32 -22Z" stroke="#e6f438" stroke-width="3.8" fill="#131311"/>
+        <path d="M-25 -16Q-19 -18 -12 -21M-24 -8L-6 -24M-25 -1L-18 -8" stroke="#e6f438" stroke-width="1.5" fill="none"/>
+        <g transform="translate(-17 -18) rotate(0) scale(0.425)" color="#f0efe9">
+          <use href="#mark"/>
+        </g>
+      </g>
+      <path d="M303 0q29 -1 52 0" stroke="#e6f438" stroke-width="4" fill="none"/>
+      <path d="M350 -7l11 7 -11 7Z" stroke="#e6f438" stroke-width="1.8" fill="#e6f438"/>
+      <g transform="translate(418 0) rotate(3) scale(0.96)" color="#f0efe9">
+        <use href="#case"/>
+        <circle cx="29" cy="18" r="16" fill="#e6f438" stroke="#131311" stroke-width="3"/>
+        <g transform="translate(29 18) rotate(0) scale(0.9)" color="#f0efe9">
+          <path d="M-8 0L-2 6L9 -7" stroke="#131311" stroke-width="4" fill="none"/>
+        </g>
+      </g>
+    </g>
+    <text x="82" y="144" fill="#c8c9c1" font-size="20" text-anchor="middle" font-weight="600" letter-spacing="-0.4">Agents</text>
+    <text x="250" y="144" fill="#e6f438" font-size="20" text-anchor="middle" font-weight="700" letter-spacing="-0.4">Jig policy</text>
+    <text x="418" y="144" fill="#c8c9c1" font-size="20" text-anchor="middle" font-weight="600" letter-spacing="-0.4">MCP tools</text>
+  </g>
+  <g transform="translate(0 904) rotate(0) scale(1)" color="#f0efe9">
+    <path d="M23 0Q254 -1 477 0" stroke="#4b4c43" stroke-width="1.6" fill="none"/>
+  </g>
+  <g transform="translate(0 907) rotate(0) scale(1)" color="#f0efe9">
+    <rect x="25" y="8" width="36" height="25" rx="7" fill="#e6f438" stroke="none" stroke-width="0"/>
+    <text x="43" y="27" fill="#131311" font-size="17" text-anchor="middle" font-weight="800" letter-spacing="-0.4">02</text>
+    <text x="271" y="29" fill="#f0efe9" font-size="23" text-anchor="middle" font-weight="700" letter-spacing="-0.65">Spot the email mismatch</text>
+    <g transform="translate(0 83) rotate(0) scale(1)" color="#f0efe9">
+      <g transform="translate(82 0) rotate(-2) scale(1)" color="#e6f438">
+        <use href="#logs"/>
+      </g>
+      <path d="M135 0q30.5 -1 55 0" stroke="#c8c9c1" stroke-width="4" fill="none"/>
+      <path d="M185 -7l11 7 -11 7Z" stroke="#c8c9c1" stroke-width="1.8" fill="#c8c9c1"/>
+      <g transform="translate(250 0) rotate(-2) scale(1)" color="#f0efe9">
+        <path d="M-33 -28Q-2 -30 32 -28L32 -17L10 5L10 22L-9 32L-9 6L-33 -17Z" stroke="#e6f438" stroke-width="3.4" fill="#131311"/>
+        <path d="M-32 -17H31L8 6V21L-7 28V5Z" stroke="#e6f438" stroke-width="2" fill="#e6f438"/>
+        <path d="M-23 -12L-15 -5M-15 -12L-8 -5M-7 -12L0 -5" stroke="#131311" stroke-width="1.7" fill="none"/>
+        <g transform="translate(21 16) rotate(-4) scale(1)" color="#f0efe9">
+          <rect x="-22" y="-11" width="44" height="22" rx="7" fill="#131311" stroke="#f0efe9" stroke-width="2.6"/>
+          <circle cx="-11" cy="0" r="2.7" fill="#e6f438" stroke="none" stroke-width="0"/>
+          <circle cx="0" cy="0" r="2.7" fill="#e6f438" stroke="none" stroke-width="0"/>
+          <circle cx="11" cy="0" r="2.7" fill="#e6f438" stroke="none" stroke-width="0"/>
+        </g>
+      </g>
+      <path d="M306 0q29 -1 52 0" stroke="#e6f438" stroke-width="4" fill="none"/>
+      <path d="M353 -7l11 7 -11 7Z" stroke="#e6f438" stroke-width="1.8" fill="#e6f438"/>
+      <g transform="translate(418 0) rotate(2) scale(0.89)" color="#f0efe9">
+        <use href="#agent"/>
+      </g>
+      <g transform="translate(380 -24) rotate(0) scale(0.8)" color="#e6f438">
+        <path d="M0 -9Q0 0 8 0Q0 0 0 9Q0 0 -8 0Q0 0 0 -9Z" stroke="currentColor" stroke-width="1.6" fill="currentColor"/>
+      </g>
+      <g transform="translate(393 -33) rotate(0) scale(0.46)" color="#e6f438">
+        <path d="M0 -9Q0 0 8 0Q0 0 0 9Q0 0 -8 0Q0 0 0 -9Z" stroke="currentColor" stroke-width="1.6" fill="currentColor"/>
+      </g>
+    </g>
+    <text x="82" y="144" fill="#c8c9c1" font-size="20" text-anchor="middle" font-weight="600" letter-spacing="-0.4">Logs</text>
+    <text x="250" y="144" fill="#e6f438" font-size="20" text-anchor="middle" font-weight="700" letter-spacing="-0.4">Jig masks</text>
+    <text x="418" y="144" fill="#c8c9c1" font-size="20" text-anchor="middle" font-weight="600" letter-spacing="-0.4">Agent</text>
+    <g font-family="ui-monospace, Consolas, Liberation Mono, monospace">
+      <text x="147" y="184" fill="#f0efe9" font-size="20" text-anchor="middle" font-weight="500" letter-spacing="-0.4">email#682eca</text>
+      <text x="353" y="184" fill="#e6f438" font-size="20" text-anchor="middle" font-weight="550" letter-spacing="-0.4">email#33c621</text>
+    </g>
+    <path d="M235 177q15 -1 24 0" stroke="#c8c9c1" stroke-width="4" fill="none"/>
+    <path d="M254 170l11 7 -11 7Z" stroke="#c8c9c1" stroke-width="1.8" fill="#c8c9c1"/>
+    <path d="M401 163C378 157 282 159 274 173C262 197 364 195 407 190C454 184 433 160 389 162" stroke="#e6f438" stroke-width="2.1" fill="none"/>
+  </g>
+  <g transform="translate(0 1119) rotate(0) scale(1)" color="#f0efe9">
+    <path d="M23 0Q254 -1 477 0" stroke="#4b4c43" stroke-width="1.6" fill="none"/>
+  </g>
+  <g transform="translate(0 1122) rotate(0) scale(1)" color="#f0efe9">
+    <rect x="25" y="8" width="36" height="25" rx="7" fill="#e6f438" stroke="none" stroke-width="0"/>
+    <text x="43" y="27" fill="#131311" font-size="17" text-anchor="middle" font-weight="800" letter-spacing="-0.4">03</text>
+    <text x="271" y="29" fill="#f0efe9" font-size="23" text-anchor="middle" font-weight="700" letter-spacing="-0.65">Ask right on the changed line</text>
+    <g transform="translate(0 83) rotate(0) scale(1)" color="#f0efe9">
+      <g transform="translate(82 0) rotate(-3) scale(0.98)" color="#e6f438">
+        <use href="#diff"/>
+      </g>
+      <g transform="translate(418 -1) rotate(0) scale(0.94)" color="#f0efe9">
+        <use href="#agent"/>
+      </g>
+      <path d="M139 -20q25.5 -1 45 0" stroke="#e6f438" stroke-width="4" fill="none"/>
+      <path d="M179 -27l11 7 -11 7Z" stroke="#e6f438" stroke-width="1.8" fill="#e6f438"/>
+      <g transform="translate(250 -22) rotate(-3) scale(1)" color="#f0efe9">
+        <path d="M-34 -17H33Q40 -17 40 -10V9Q40 15 34 15H-14L-26 25V15H-34Q-40 15 -40 9V-11Q-40 -17 -34 -17Z" stroke="#e6f438" stroke-width="2" fill="#e6f438"/>
+        <text x="0" y="6" fill="#131311" font-size="19" text-anchor="middle" font-weight="700" letter-spacing="-0.4">Ask</text>
+      </g>
+      <path d="M309 -20q25 -1 44 0" stroke="#e6f438" stroke-width="4" fill="none"/>
+      <path d="M348 -27l11 7 -11 7Z" stroke="#e6f438" stroke-width="1.8" fill="#e6f438"/>
+      <g transform="translate(500 23) rotate(180) scale(1)" color="#f0efe9">
+        <path d="M139 0q25.5 -1 45 0" stroke="#e6f438" stroke-width="4" fill="none"/>
+        <path d="M179 -7l11 7 -11 7Z" stroke="#e6f438" stroke-width="1.8" fill="#e6f438"/>
+      </g>
+      <g transform="translate(250 26) rotate(2) scale(1)" color="#f0efe9">
+        <path d="M-33 -17H34Q40 -17 40 -10V9Q40 15 34 15H26V25L14 15H-34Q-40 15 -40 9V-11Q-40 -17 -33 -17Z" stroke="#e6f438" stroke-width="2" fill="#131311"/>
+        <text x="0" y="6" fill="#e6f438" font-size="19" text-anchor="middle" font-weight="700" letter-spacing="-0.4">Reply</text>
+      </g>
+      <g transform="translate(500 23) rotate(180) scale(1)" color="#f0efe9">
+        <path d="M309 0q25 -1 44 0" stroke="#e6f438" stroke-width="4" fill="none"/>
+        <path d="M348 -7l11 7 -11 7Z" stroke="#e6f438" stroke-width="1.8" fill="#e6f438"/>
+      </g>
+      <path d="M88 5L111 18L102 20L108 32L101 35L95 23L88 30Z" stroke="#131311" stroke-width="2" fill="#e6f438"/>
+    </g>
+    <text x="82" y="144" fill="#c8c9c1" font-size="20" text-anchor="middle" font-weight="600" letter-spacing="-0.4">Line 4</text>
+    <text x="418" y="144" fill="#c8c9c1" font-size="20" text-anchor="middle" font-weight="600" letter-spacing="-0.4">Agent</text>
+    <text x="250" y="186" fill="#e6f438" font-size="19" text-anchor="middle" font-weight="650" letter-spacing="-0.4">One review tab</text>
+    <path d="M152 179H101Q82 179 82 157M348 179H398Q418 179 418 157" stroke="#e6f438" stroke-width="2.6" fill="none"/>
+  </g>
+  <path d="M20 666H480" stroke="#838578" stroke-width="2" fill="none" stroke-dasharray="7 9"/>
+</svg>

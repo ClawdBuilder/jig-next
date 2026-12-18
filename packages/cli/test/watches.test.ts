@@ -110,7 +110,7 @@ describe("jig watches", () => {
         );
 
         const status = await m.run(["status"]);
-        assert.match(status.stdout, /^watches\s+1 open, 1 paused \(see `jig watches`\)$/m);
+        assert.match(status.stdout, /^watches\s+1 open, 1 paused \(see `jig-v2 watches`\)$/m);
         assert.deepEqual((await m.run(["status", "--json"])).json().watches, { open: 1, paused: 1 });
         const doctor = (await m.run(["doctor", "--json"], { gatewayEntry: FAKE_CHILD })).json();
         const lines = doctor.lines.filter((line: { label: string }) => line.label === "Watches");
@@ -147,10 +147,10 @@ describe("jig watches", () => {
         const list = await b.m.run(["watches"]);
         assert.equal(list.code, 0);
         assert.match(list.stdout, /open/);
-        assert.match(list.stderr, /no Jig daemon runs, so no watch is polled until `jig daemon start`/);
+        assert.match(list.stderr, /no Jig daemon runs, so no watch is polled until `jig-v2 daemon start`/);
         const stop = await b.m.run(["watches", "stop", id]);
         assert.equal(stop.code, 1);
-        assert.match(stop.stderr, /Start it with `jig daemon start`/);
+        assert.match(stop.stderr, /Start it with `jig-v2 daemon start`/);
         const doctor = (await b.m.run(["doctor", "--json"], { gatewayEntry: FAKE_CHILD })).json();
         assert.ok(doctor.lines.some((line: { fix?: string }) => line.fix === "Run `jig daemon start`"));
     });

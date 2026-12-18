@@ -7,7 +7,7 @@ import { readRunRecords } from "@clawdbuilder/jig-daemon/runs-files";
 import type { RunRecord } from "@clawdbuilder/jig-protocol";
 import type { CliContext } from "./context.ts";
 import { messageOf, UsageError } from "./errors.ts";
-import { say, warn } from "./output.ts";
+import { heading, literal, say, warn } from "./output.ts";
 import { CLI_VERSION } from "./version.ts";
 
 const loadClient = () => import("@clawdbuilder/jig-daemon/client");
@@ -37,7 +37,10 @@ export async function connectForRuns(
 ): Promise<RunsDaemon> {
     const found = daemonFileStatus(ctx.stateDir);
     if (found.status === "none" || found.status === "stale") {
-        throw new RunsError("no Jig daemon runs for this state folder. Start it with `jig daemon start`", "no-daemon");
+        throw new RunsError(
+            "no Jig daemon runs for this state folder. Start it with `jig-v2 daemon start`",
+            "no-daemon",
+        );
     }
     if (found.status === "starting") {
         throw new RunsError("the Jig daemon is starting. Try again in a moment", "starting");
@@ -53,13 +56,13 @@ export async function connectForRuns(
     if (problem !== undefined) throw new RunsError(problem, "old-daemon");
     if (daemon.hello.configDir !== ctx.configDir) {
         throw new RunsError(
-            `the Jig daemon here serves the settings in ${daemon.hello.configDir}, not ${ctx.configDir}. Stop it (\`jig daemon stop\`) and start it with these settings`,
+            `the Jig daemon here serves the settings in ${daemon.hello.configDir}, not ${ctx.configDir}. Stop it (\`jig-v2 daemon stop\`) and start it with these settings`,
             "other-settings",
         );
     }
     if (daemon.hello.cliVersion !== CLI_VERSION) {
         warnAbout(
-            `warning: the Jig daemon runs jig ${daemon.hello.cliVersion}, this is jig ${CLI_VERSION}: \`jig daemon restart\` starts runs with this version (running agents keep running)`,
+            `warning: the Jig daemon runs jig ${daemon.hello.cliVersion}, this is jig ${CLI_VERSION}: \`jig-v2 daemon restart\` starts runs with this version (running agents keep running)`,
         );
     }
     return daemon;
@@ -123,6 +126,8 @@ export function sayStarted(ctx: CliContext, record: RunRecord): void {
     else if (record.status === "starting") {
         say(ctx.io, `Run ${record.runId}: ${record.ticket.key} has not shown that it runs governed after 30 s`);
     } else say(ctx.io, `Run ${record.runId}: ${record.ticket.key}, ${statusOf(record)}`);
-    say(ctx.io, `  jig runs show ${record.runId}`);
-    if (record.status === "running" || record.status === "starting") say(ctx.io, `  jig runs stop ${record.runId}`);
+    heading(ctx.io, "Next steps");
+    literal(ctx.io, `  jig-v2 runs show ${record.runId}`, "hint");
+    if (record.status === "running" || record.status === "starting")
+        literal(ctx.io, `  jig-v2 runs stop ${record.runId}`, "hint");
 }

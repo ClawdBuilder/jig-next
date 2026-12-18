@@ -7,7 +7,7 @@ import { booleanFlag, stringFlag } from "../args.ts";
 import type { ParsedArgs } from "../args.ts";
 import type { CliContext } from "../context.ts";
 import { UsageError } from "../errors.ts";
-import { clip, columns, say, warn, writeJson } from "../output.ts";
+import { clip, field, heading, table, say, warn, writeJson } from "../output.ts";
 import {
     asking,
     coldHours,
@@ -32,8 +32,9 @@ function list(ctx: CliContext, json: boolean): number {
         writeJson(ctx.io, { schema: 1, runs: records });
         return 0;
     }
+    heading(ctx.io, "Runs", true);
     if (records.length === 0) {
-        say(ctx.io, "No runs. Start one with `jig work <TICKET> --repo <path>`.");
+        say(ctx.io, "No runs. Start one with `jig-v2 work <TICKET> --repo <path>`.");
         return 0;
     }
     const rows = records
@@ -47,9 +48,7 @@ function list(ctx: CliContext, json: boolean): number {
             cost(record),
             clip(record.repo, 60),
         ]);
-    for (const line of columns([["RUN", "TICKET", "AGENT", "STATUS", "STARTED", "COST", "REPO"], ...rows])) {
-        say(ctx.io, line);
-    }
+    table(ctx.io, ["RUN", "TICKET", "AGENT", "STATUS", "STARTED", "COST", "REPO"], rows);
     if (records.length > TABLE_ROWS) say(ctx.io, `(the newest ${TABLE_ROWS} of ${records.length}; all with --json)`);
     return 0;
 }
@@ -61,6 +60,7 @@ function show(ctx: CliContext, given: string | undefined, json: boolean): number
         writeJson(ctx.io, { schema: 1, run: record, ...(summary === undefined ? {} : { summary }) });
         return 0;
     }
+    heading(ctx.io, "Run details", true);
     const lines: [string, string | undefined][] = [
         ["Run", record.runId],
         ["Ticket", record.ticket.key],
@@ -90,7 +90,7 @@ function show(ctx: CliContext, given: string | undefined, json: boolean): number
         ["Summary", summary?.summary],
         ...(summary?.errors ?? []).map((error): [string, string] => ["Error", error]),
     ];
-    for (const [label, value] of lines) if (value !== undefined) say(ctx.io, `${`${label}:`.padEnd(14)}${value}`);
+    for (const [label, value] of lines) if (value !== undefined) field(ctx.io, `${label}:`, value, 14);
     return 0;
 }
 
@@ -134,7 +134,7 @@ export async function runsCommand(ctx: CliContext, args: ParsedArgs): Promise<nu
     const [action = "list", id] = args.positionals;
     const json = booleanFlag(args, "json");
     if (action !== "resume" && (stringFlag(args, "prompt") !== undefined || booleanFlag(args, "allow-dirty"))) {
-        throw new UsageError("--prompt and --allow-dirty go with `jig runs resume` only");
+        throw new UsageError("--prompt and --allow-dirty go with `jig-v2 runs resume` only");
     }
     if (action === "list") {
         if (id !== undefined) throw new UsageError(`unexpected argument "${id}"`);

@@ -1,10 +1,17 @@
-# @clawdbuilder/jig-workflow
+# Ticket workflows and evidence
 
-Ticket workflows for Jig. A workflow is a JSON file of stages: each stage has a goal and exit conditions, and the work
-leaves a stage only when its conditions are met. The `workflow` tool decides every condition itself, from evidence it
-records (an approved plan, tests at HEAD, a reviewed commit, the pull request and its checks, scenario results), and
-writes the **holds** in force to Jig's state folder, where every Jig judgement reads them: a Claude Code hook in
-another process holds `git push` in the shell just as the gateway holds the `pr` tool.
+Decide what has to be true before a ticket can move on. A workflow defines the stages, the evidence
+needed to leave each one and the actions to hold while the team works.
+
+![An example workflow links research, planning, building and delivery to notes, approval, tests, review and checks.](../../docs/assets/ticket-line.svg)
+
+**Example.** Tests passed on the payment fix, then another commit changed the retry logic.
+A `tests-pass-at-head` condition needs a result for that new commit. Look at [the conditions](#the-conditions)
+to see which evidence is missing.
+
+The `workflow` tool in `@clawdbuilder/jig-workflow` evaluates the evidence and saves active [holds](#holds)
+in Jig's state directory. A Claude Code hook can read a hold on a shell push while the gateway checks its own
+pull request tool. Stage names and conditions vary by workflow.
 
 ## A workflow file
 
@@ -18,8 +25,8 @@ Put `<name>.json` in the `workflows` folder beside `jig.json` (or in a folder `w
     "branch": "feature/{ticket}",
     "stages": [
         { "id": "understand", "goal": "Write what you learn in the notes", "exit": ["notes-updated"] },
-        { "id": "plan", "goal": "Write plan.md and have it approved", "exit": ["plan-approved"] },
-        { "id": "build", "exit": ["tests-pass-at-head", "review-done"] },
+        { "id": "plan", "goal": "Write plan.md and have it approved", "exit": ["plan-approved"], "models": ["claude-opus-*", "claude-haiku-*"] },
+        { "id": "build", "exit": ["tests-pass-at-head", "review-done"], "models": ["claude-sonnet-*", "claude-haiku-*"] },
         { "id": "deliver", "exit": ["pull-request-open", "checks-pass"], "tools": ["pr"] },
         { "id": "accept", "exit": ["scenarios-pass", "you-approve"], "scenarios": [1, 2] },
         { "id": "done" }
@@ -39,6 +46,38 @@ warning in `workflow list`, in `workflow status` for a ticket on that workflow, 
 <the warning>` with `done: false`): `stage <id> is the last stage, so its exits are never checked: add an empty final
 stage, for example { "id": "done" }`. The warning names the exact empty final stage to add; it is a migration message,
 not a rejection, so existing tickets keep loading.
+
+## Models for a stage
+
+A stage may list `models`: **1 to 20 distinct patterns**, each 1 to 200 characters of letters, digits or
+`. _ : / @ * -` with **at most 5 `*`**. `*` matches any run of characters, and a pattern is compared with the model's
+full id and its plain name through `normalizeModel`, so `claude-sonnet-*` also matches a Bedrock id such as
+`us.anthropic.claude-sonnet-5-5-20261001-v1:0`. The **last stage cannot list models** (it limits nothing), and an empty
+list is an error ("name at least one model"):
+
+```json
+{ "id": "build", "exit": ["tests-pass-at-head"], "models": ["claude-sonnet-*", "claude-haiku-*"] }
+```
+
+The list is enforced by the host LLM proxy that `jig-v2 run` starts under `sandbox.llmAuth: "proxy"`. On **every**
+authenticated model request the proxy reads the stage again from `<stateDir>/workflow-holds.json`, so `advance` or
+`back` takes effect at the next request. A request for a model outside the list, or with any fallback in the body's
+`models` list outside it, is refused with HTTP 400 before anything reaches the upstream, naming the ticket, stage,
+workflow and allowed models:
+
+```text
+Jig: stage build of PROJ-1 (workflow feature) allows the models claude-sonnet-*, claude-haiku-*, and this request asked for claude-opus-5-5. Choose an allowed model and try again.
+```
+
+- A request without a model is refused whenever a stage has a limit, and a `GET` of a `/models` list is not gated.
+- The connector writes `models` for every active workflow whose current stage lists models, even a workflow with no
+  holds: `models: [{ ticket, workflow, stage, allowed, repos }]`. An entry with no bound repository is kept, because
+  the ticket still matches. A file without `models` is still valid.
+- When `jig-v2 run` does not use the model proxy and a stage limit applies at the start, it warns that the stage names
+  its models and they are not enforced. When no proxy is used, a holds file that cannot be read warns too.
+- **It refuses; it does not switch.** The person picks an allowed model. It does not apply outside `jig-v2 run` (a
+  person who holds a provider key can start the agent directly), a subscription login cannot use the proxy, and there
+  is no limit without an active workflow ticket; the last stage limits nothing.
 
 ## Calls on entering a stage: `onStart`
 
@@ -97,7 +136,7 @@ For the Jira calls above, `transition` with `to` and `via` moves the ticket to a
 ## The ticket's status
 
 `workflow status` (and `advance`, from a stage that lists `ticket-closed`) asks Jira for the ticket's status and keeps the
-last answer in the ticket's state, `ticketStatus: { at, name, category, error? }`, which `jig ui` shows on the ticket's
+last answer in the ticket's state, `ticketStatus: { at, name, category, error? }`, which `jig-v2 ui` shows on the ticket's
 card (the name, and a `!` when the ticket and the work disagree). It is one `GET /rest/api/2/issue/<KEY>?fields=status`
 that ends after 10 seconds and never asks the person anything.
 
@@ -172,3 +211,5 @@ const connectors = [createWorkflowConnector()];
 ```
 
 The Claude Code plugin's gateway has it built in. The skill in `skills/workflow/SKILL.md` teaches an agent the flow.
+
+[Jig guides](../../docs/README.md) · [Project home](../../README.md)

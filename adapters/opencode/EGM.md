@@ -23,7 +23,8 @@ program is not. Two more bundles come from
   `syncSkills`. `OpenCodeAdapterOptions`: `runProgram`, `home`, `env`, `skillsDir`, `allowGatewayTools`, `nodePath`
   (default `process.execPath`), `bundleDir` (default this package's `dist/`), `now`, `probeSandbox` (the doctor's sandbox
   probe). `readOpenCodeSetupManifest(stateDir)`
-  gives what `removeSetup` takes.
+  gives what `removeSetup` takes; setup and doctor use `ctx.profileDir`, else `agents.opencode.configDir`, else
+  `OPENCODE_CONFIG_DIR`, else `$XDG_CONFIG_HOME/opencode` (the workbench's separate default is `$XDG_CONFIG_HOME/opencode-jig`, usually `~/.config/opencode-jig`).
 - **Folders** (`paths.ts`): `opencodeConfigDir`, `opencodeDataDir`, `opencodeStateDir`, and
   `opencodeProtectedPaths({ configDir, dataDir, stateDir, cwd, home, database?, ownFiles? })`: the database, `auth.json`
   and `service.json` are secret; settings, plugins, themes, prompt history, project `opencode.json(c)` and `.opencode/`

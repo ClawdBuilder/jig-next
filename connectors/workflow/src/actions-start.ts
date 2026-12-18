@@ -30,6 +30,7 @@ export function describeStage(workflow: Workflow, index: number): string[] {
     return [
         `Stage ${index + 1} of ${workflow.stages.length}: ${stage.id}.`,
         ...(stage.goal === undefined ? [] : [`Goal: ${stage.goal}`]),
+        ...(stage.models === undefined ? [] : [`Models for this stage: ${stage.models.join(", ")}`]),
         last
             ? (lastStageExitWarning(workflow.stages) ?? "This is the last stage: the work is done.")
             : stage.exit.length === 0

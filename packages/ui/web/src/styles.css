@@ -851,3 +851,89 @@ code, kbd, .mono { font-family: var(--mono); letter-spacing: 0; }
 .usage-table tbody tr:hover { background: var(--surface); }
 .usage-star { color: var(--ask); font-weight: 700; margin-left: 2px; }
 .usage-more { height: auto !important; padding: 10px 0 !important; }
+
+/* Agent setup on the Plugins page: the two profile choices, folder field, planned changes and next steps. */
+.setup-panel, .setup-review { max-width: 1180px; margin-top: 22px; }
+.setup-choices { border-top: 1px solid var(--line); margin: 14px 0 0; }
+.setup-choice { align-items: flex-start; border-bottom: 1px solid var(--line); cursor: pointer; display: flex; gap: 10px; padding: 12px 2px; }
+.setup-choice[data-disabled="true"] { cursor: not-allowed; opacity: 0.55; }
+.setup-choice input { accent-color: var(--accent); margin: 3px 0 0; }
+.setup-choice-body { display: block; min-width: 0; }
+.setup-choice-title { display: block; font-size: 14px; font-weight: 600; }
+.setup-choice-dir { display: inline-block; font-size: 12.5px; margin-top: 4px; overflow-wrap: anywhere; }
+.setup-choice-note { color: var(--muted); display: block; font-size: 13px; margin-top: 4px; max-width: 72ch; }
+.setup-folder { border-bottom: 1px solid var(--line); padding: 12px 0; }
+.setup-changes { border-top: 1px solid var(--line); list-style: none; margin: 10px 0 0; padding: 0; }
+.setup-change { border-bottom: 1px solid var(--line); padding: 10px 0; }
+.setup-change-head { align-items: baseline; display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+.setup-change-kind { color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; }
+.setup-change-target { font-size: 12.5px; overflow-wrap: anywhere; }
+.setup-change-summary { color: var(--ink-2); font-size: 13.5px; margin: 4px 0 0; }
+.setup-next { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+.setup-next p { margin: 6px 0 0; }
+.setup-next .setup-note { color: var(--muted); font-size: 13px; max-width: 72ch; }
+.setup-steps { display: grid; gap: 6px; list-style: decimal; margin: 8px 0 0; padding-left: 22px; }
+.setup-command { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; }
+.setup-steps .setup-command { display: flex; }
+.setup-then { font-size: 13px; }
+.setup-done-body { min-width: 0; }
+.setup-done .setup-next { margin-top: 10px; }
+.prow-panel { list-style: none; padding-bottom: 48px; }
+.prow-agent-dir { display: block; }
+.prow-agent-profile { display: block; font-size: 12.5px; margin-top: 2px; }
+
+/* Operations: the daemon's runs grouped by ticket, with the ticket's facts and recorded evidence beside them. */
+.tv-back { align-self: center; margin: 0 4px 8px 0; }
+.ops-status { align-items: center; color: var(--muted); display: flex; flex-wrap: wrap; font-size: 12.5px; gap: 6px 10px; margin: 14px 0 0; }
+.ops-status .chip { height: 18px; }
+.ops-scope { color: var(--muted); font-size: 12.5px; margin: 10px 0 0; max-width: 90ch; }
+.ops-note { color: var(--muted); font-size: 13px; margin: 8px 0 0; max-width: 90ch; }
+.ops-tools { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; max-width: 1180px; }
+.ops-tools .field-search { flex: 1 1 260px; max-width: 440px; }
+.ops-groups { margin-top: 22px; max-width: 1180px; }
+.ops-group { border-top: 1px solid var(--line-strong); padding: 16px 0 12px; }
+.ops-group:last-child { border-bottom: 1px solid var(--line); }
+.ops-group-head { align-items: baseline; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.ops-title { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; margin: 0; }
+.ops-title .link-button { font-family: var(--mono); font-size: 16px; letter-spacing: 0; }
+.ops-group-meta { color: var(--muted); font-size: 13px; }
+.ops-group-note { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+.ops-facts { margin: 8px 0 4px; max-width: 1100px; }
+.ops-facts div { grid-template-columns: 104px minmax(0, 1fr); }
+.ops-facts dd { overflow-wrap: anywhere; }
+.ops-files { align-items: baseline; display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 8px 0 2px; }
+.ops-files .label { flex: none; }
+.ops-file-list { display: flex; flex-wrap: wrap; gap: 4px 10px; list-style: none; margin: 0; padding: 0; }
+.ops-file-list .link-button { font-size: 12.5px; }
+.ops-runs { border-top: 1px solid var(--line); list-style: none; margin: 10px 0 0; padding: 0; }
+.ops-runs li { border-bottom: 1px solid var(--line); }
+.ops-run {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: var(--ink);
+  display: flex;
+  font: inherit;
+  gap: 14px;
+  justify-content: space-between;
+  padding: 9px 4px;
+  text-align: left;
+  transition: background-color 0.16s var(--ease);
+  width: 100%;
+}
+.ops-run:hover { background: var(--surface); }
+.ops-run-main { min-width: 0; }
+.ops-run-top { align-items: center; display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.ops-run-outcome { color: var(--ink-2); font-size: 13px; }
+.ops-run-ticket { flex: none; font-size: 12.5px; }
+.ops-run-sub { color: var(--muted); display: block; font-size: 12.5px; margin-top: 2px; overflow-wrap: anywhere; }
+.ops-run-cost { flex: none; font-size: 12.5px; }
+
+@media (max-width: 630px) {
+  .ops-run { align-items: flex-start; flex-direction: column; gap: 4px; }
+  .ops-run-cost { align-self: flex-end; }
+  .ops-tools { align-items: stretch; flex-direction: column; }
+  .ops-tools .field-search { flex: none; max-width: none; }
+  .ops-tools select { max-width: none; width: 100%; }
+  .ops-files { align-items: flex-start; flex-direction: column; gap: 4px; }
+}

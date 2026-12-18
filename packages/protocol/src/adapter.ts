@@ -41,6 +41,8 @@ export interface SetupManifest {
 
 export interface AgentSetupContext extends AgentDoctorContext {
     readonly dryRun?: boolean;
+    /** The profile folder this setup targets: `--profile`, else `agents.<agent>.configDir`, else the agent's usual one. */
+    readonly profileDir?: string;
 }
 
 export interface SkillSource {

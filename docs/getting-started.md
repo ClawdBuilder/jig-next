@@ -1,11 +1,11 @@
 # Getting started
 
-This page sets Jig up in Claude Code, Pi or OpenCode, checks it, and takes it out again. It takes about ten minutes.
+This page sets Jig up in Claude Code, Pi, OpenCode or Codex, checks it, and takes it out again. It takes about ten minutes.
 
 ## Requirements
 
 - Node.js 22.19 or newer.
-- Claude Code 2.1.295 or newer (older versions do not block a call when a hook fails), Pi 1.7.0 or newer, or OpenCode 2.0.27 or newer.
+- Claude Code 2.1.295 or newer (older versions do not block a call when a hook fails), Pi 1.7.0 or newer, OpenCode 2.0.27 or newer, or Codex 0.1.0 or newer.
 - For the `pr` and `release` tools: `git`, plus `gh` or `glab` signed in.
 
 ## Get the `jig` command
@@ -20,18 +20,19 @@ alias jig="node $PWD/packages/cli/src/main.ts"
 jig --version
 ```
 
-### From npm, once it is published
+### From npm
 
-The beta is not on npm yet, so these commands fail until it is. Use a checkout for now.
+For a published release, install the CLI globally. If npm cannot find the package or version you want, use
+[the checkout instructions](#from-a-checkout).
 
 ```bash
-npm install -g @clawdbuilder/jig-cli@beta
+npm install -g @clawdbuilder/jig-cli
 alias jig=jig-v2
 jig --version
 ```
 
 The package is one bundle: it installs nothing else, and holds Jig for OpenCode, the built-in skills and the
-workbench page. During the beta its command is `jig-v2`, so that it does not take over the `jig` of Jig v1. Install it
+workbench page. Its command is `jig-v2` so it can coexist with the `jig` command from Jig v1. Install it
 globally: `jig setup opencode` points OpenCode at files inside the installed package, and refuses to run from `npx`,
 whose cache npm clears.
 
@@ -51,10 +52,10 @@ npm run build:claude
 This writes `adapters/claude-code/dist/jig-hook.mjs` and `dist/jig-gateway.mjs`. The plugin needs both, and needs no
 `node_modules` to run them.
 
-Once Jig is on npm, the plugin will be the package `@clawdbuilder/jig-claude-code`, which is also its own marketplace:
+For a published release, install the plugin from npm and add its bundled marketplace.
 
 ```bash
-npm install -g @clawdbuilder/jig-claude-code@beta
+npm install -g @clawdbuilder/jig-claude-code
 claude plugin marketplace add "$(npm root -g)/@clawdbuilder/jig-claude-code"
 claude plugin install jig@clawdbuilder
 ```
@@ -99,6 +100,26 @@ jig setup claude-code --yes --allow-gateway-tools --allow-domain github.com
 ```
 
 Without a terminal to answer at, setup changes nothing unless you pass `--yes`.
+
+**Profiles.** Jig's setup is strict (its sandbox is forced on, with its deny rules and plugin), so you can keep it in a
+separate profile and leave your everyday agent settings untouched. Pass `--profile <dir>` (an absolute folder or one
+starting with `~/`) to choose the folder, or set `agents.<agent>.configDir` in `jig.json` and `jig setup <agent>` uses it
+when no flag is given. The workbench's Plugins page offers the same choice:
+
+- Claude Code's separate profile: `~/.claude-jig` (`CLAUDE_CONFIG_DIR`)
+- Pi's separate profile: `~/.pi/jig-next-agent` (`PI_CODING_AGENT_DIR`)
+- OpenCode's separate profile: `~/.config/opencode-jig` (`OPENCODE_CONFIG_DIR`)
+
+`jig setup <agent> --dry-run --json` reports the target folder as `profileDir`. With a separate
+profile, sign in once inside it, for example:
+
+```bash
+CLAUDE_CONFIG_DIR=~/.claude-jig claude    # then /login inside Claude Code
+```
+
+`jig doctor` and setup read the configured folder when one is set. Switching profiles later leaves the old profile
+folder as it was. Codex does not use this profile choice: its home comes from `CODEX_HOME` or `--codex-home`, as
+[the Codex route](#codex) explains.
 
 ### 3. Start Claude Code with the plugin (from a checkout)
 
@@ -146,7 +167,7 @@ pi install "$PWD/adapters/pi"
 jig doctor
 ```
 
-Once Jig is on npm, `jig setup` lists the package for you:
+For a published release, use `jig setup` to add the package to Pi’s settings.
 
 ```bash
 jig setup pi --dry-run
@@ -155,10 +176,13 @@ jig doctor
 ```
 
 Setup adds `npm:@clawdbuilder/jig-pi@<version>`, the Jig for Pi extension at the CLI's own version, to the end of the
-`packages` of Pi's `settings.json` (`$PI_CODING_AGENT_DIR`, else `~/.pi/agent`). It creates `jig.json` if there is
-none. It runs no `pi install` and reaches no network. To install the package at once, run
-`pi install npm:@clawdbuilder/jig-pi@<version>` with the version `jig --version` prints. The extension and the CLI read
-the same files and are released together, so `jig doctor` warns when Pi lists another version, or none.
+`packages` of Pi's `settings.json` (`--profile <dir>`, else `agents.pi.configDir` in `jig.json`, else
+`$PI_CODING_AGENT_DIR`, else `~/.pi/agent`), unless Pi already lists Jig for Pi (by npm name at any version, or as a
+git, web or local source for this package). It creates `jig.json` if there is none. It runs no `pi install` and reaches
+no network. To install the package at once, run `pi install npm:@clawdbuilder/jig-pi@<version>` with the version
+`jig --version` prints. The extension and the CLI read the same files and are released together, so `jig doctor`
+warns when Pi lists another version, or none. That existing pin is left as it is: to change it, edit or remove the
+`packages` entry in `settings.json` yourself.
 
 Inside Pi, the extension reads the same `jig.json` as every other Jig command, with its `extends`. It judges every
 call of Pi's file tools, shell and other extensions' tools before it runs, asks in Pi's terminal when a call needs a
@@ -191,7 +215,8 @@ jig setup opencode --yes
 jig doctor
 ```
 
-Setup writes `plugins/jig.js` in OpenCode's config folder (`$OPENCODE_CONFIG_DIR`, else `~/.config/opencode`), a
+Setup writes `plugins/jig.js` in OpenCode's config folder (`--profile <dir>`, else `agents.opencode.configDir` in
+`jig.json`, else `$OPENCODE_CONFIG_DIR`, else `$XDG_CONFIG_HOME/opencode` when absolute, else `~/.config/opencode`), a
 loader for Jig's plugin, and `jig-sh`, the shell that runs commands in Jig's OS sandbox, and adds the `jig` MCP server
 to `opencode.json` there. `--allow-gateway-tools` also allows Jig's seven tools by exact id. It never writes
 `opencode.jsonc`.
@@ -205,6 +230,26 @@ offers `review` while it is active. Its records have `enforcedBy: "hook"` and `a
 through OpenCode's form; `Look in browser` only shows the preview. When the sandbox cannot start, every shell is
 refused with the fix, and `jig doctor` says why. `jig doctor` also warns about OpenCode's auto-approve settings,
 repository plugins, and what runs outside the sandbox (`!` templates, PTY terminals, worktree hooks, codemode).
+
+## Codex
+
+Codex has no Jig hooks and takes its own route instead of the profile choice above. Its home is `$CODEX_HOME` when that
+is absolute or starts with `~/`, else `~/.codex`; `--codex-home <dir>` overrides it for `jig run` only.
+
+```bash
+jig setup codex --dry-run
+jig setup codex --yes
+jig doctor --agent codex
+jig skills sync --agent codex
+jig run codex --headless      # or interactively where legacy_tiocsti is 0
+```
+
+Setup writes Jig's marked `[mcp_servers.jig]` block in `<codex home>/config.toml` and records it in
+`setup-list.json`. It has no `--profile` option and does not use `agents.codex.configDir`. `jig run codex` confines the
+process in Jig's outer OS sandbox with the host MCP gateway and LLM credential proxy, hides `auth.json` in `proxy` mode
+and keeps Codex's config read-only. Because there are no hooks, per-call file and shell asks, shell git rules and shell
+workflow holds do not apply; the gateway's own holds and policies still do. `jig doctor --agent codex` says so plainly
+and checks the OS sandbox, config block and skills. See [Jig for Codex](../adapters/codex/README.md).
 
 ## Read the records
 
@@ -265,9 +310,13 @@ terminal closes, run `jig daemon start` once: `jig ui` then opens the daemon's w
   the skills, each agent and what `jig doctor` says, and the connection settings with their origin and secrets'
   presence.
 
-A change is shown before it happens: a connection edit is reviewed as a diff and saved, and starting a run is reviewed
-before **Start**. Every other change, such as accepting a pin or setting an agent up, is shown as a command to copy and
-run in your own terminal. The address it prints holds a token that works once, for five minutes; open it in one browser
+A detected Claude Code, OpenCode or Pi agent gets **Set up** (or **Update setup** / **Remove setup** once set up) on
+the Plugins page: choose the separate Jig profile (recommended, with an editable folder) or the usual profile, review
+the changes and the `jig.json` diff, then set it up or remove it. Codex keeps its own `jig setup codex` command and
+`CODEX_HOME` route. After a separate setup the page shows the sign-in command once and a short command to
+start that profile by hand. A change is shown before it happens: a connection edit is reviewed as a diff and saved,
+starting a run is reviewed before **Start**, and agent setup or removal is reviewed before **Set up** / **Remove**.
+Every other change, such as accepting a pin, is shown as a command to copy and run in your own terminal. The address it prints holds a token that works once, for five minutes; open it in one browser
 tab. Press Ctrl+C to stop it. [jig-ui](../packages/ui/README.md) explains how the page is kept to you.
 
 ## Copy skills into the agent
@@ -285,6 +334,7 @@ jig skills sync --source review=./skills/review --agent claude-code
 jig setup claude-code --remove
 jig setup pi --remove
 jig setup opencode --remove
+jig setup codex --remove
 ```
 
 Removal takes out exactly what setup recorded in `setup-list.json`. It keeps anything you changed since. Uninstall the
@@ -305,6 +355,9 @@ export JIG_STATE_DIR=$TRIAL/state          # records, pins, setup list
 jig setup claude-code --yes --allow-gateway-tools
 claude --plugin-dir "$PWD/adapters/claude-code"
 ```
+
+To try a separate profile instead, pass `--profile "$TRIAL/claude-jig"` to `jig setup` and start Claude Code with
+`CLAUDE_CONFIG_DIR=$TRIAL/claude-jig`.
 
 The hook and the gateway inherit `JIG_CONFIG_DIR` from the shell that started Claude Code, unless the plugin's
 `jig_config_dir` option names another folder. Claude Code keeps its sign-in in `CLAUDE_CONFIG_DIR`, so it may ask you

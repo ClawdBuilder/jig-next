@@ -74,7 +74,7 @@ describe("how it greets", () => {
         const b = bench({ setup: { watchProtocol: 2 } });
         await assert.rejects(b.start(["done"]), (error: Error & { code?: string }) => {
             assert.equal(error.code, "child");
-            assert.match(error.message, /watch protocol 2; this daemon speaks 1\)\. Run `jig daemon restart`/);
+            assert.match(error.message, /watch protocol 2; this daemon speaks 1\)\. Run `jig-v2 daemon restart`/);
             return true;
         });
     });

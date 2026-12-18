@@ -19,7 +19,7 @@ import { createContext, createIo } from "./context.ts";
 import type { CliContext, CliIo, CliOptions } from "./context.ts";
 import { messageOf, UsageError } from "./errors.ts";
 import { helpFor } from "./help.ts";
-import { say, warn, writeJson } from "./output.ts";
+import { literal, say, warn, writeJson } from "./output.ts";
 import { CLI_NAME, CLI_VERSION } from "./version.ts";
 
 type Command = (ctx: CliContext, args: ParsedArgs) => Promise<number>;
@@ -60,7 +60,17 @@ async function dispatch(args: ParsedArgs, options: CliOptions, io: CliIo): Promi
     }
     const run = args.command === undefined ? undefined : COMMANDS[args.command];
     if (run === undefined || booleanFlag(args, "help")) {
-        io.stdout(`${helpFor(topicOf(args))}\n`);
+        const lines = helpFor(topicOf(args), io.outDisplay?.width).split("\n");
+        for (const [i, line] of lines.entries()) {
+            const title =
+                i === 0 ||
+                (i > 0 &&
+                    lines[i - 1] === "" &&
+                    line &&
+                    !line.startsWith(" ") &&
+                    (line.endsWith(":") || lines[i + 1]?.startsWith(" ")));
+            literal(io, line, title ? "title" : undefined);
+        }
         return 0;
     }
     return run(createContext({ ...options, io }, stringFlag(args, "config-dir")), args);
@@ -68,13 +78,15 @@ async function dispatch(args: ParsedArgs, options: CliOptions, io: CliIo): Promi
 
 /** Exits with 0 when done, 1 when something is wrong or failed, and 2 when the command was not written correctly. */
 export async function runCli(argv: readonly string[], options: CliOptions = {}): Promise<number> {
-    const io = createIo(options.io);
+    const io = createIo(options.io, options.env);
     try {
         return await dispatch(parseCliArgs(argv), options, io);
     } catch (error) {
         warn(io, `jig: ${messageOf(error)}`);
         if (!(error instanceof UsageError)) return 1;
-        warn(io, "Run `jig help` for the commands and their flags.");
+        const command = argv[0];
+        const topic = command && Object.hasOwn(COMMAND_FLAGS, command) && command !== "help" ? ` ${command}` : "";
+        warn(io, `Run \`jig-v2 help${topic}\` for options and examples.`);
         return 2;
     }
 }

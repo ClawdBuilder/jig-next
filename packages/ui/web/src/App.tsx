@@ -15,6 +15,7 @@ import { BoardView } from "./components/BoardView.tsx";
 import { ConnectionPage } from "./components/ConnectionPage.tsx";
 import { ConnectionsView } from "./components/ConnectionsView.tsx";
 import { InboxView } from "./components/InboxView.tsx";
+import { OperationsView } from "./components/OperationsView.tsx";
 import { PluginsView } from "./components/PluginsView.tsx";
 import { RunDetailView } from "./components/RunDetail.tsx";
 import { RunsView } from "./components/RunsView.tsx";
@@ -25,6 +26,8 @@ import { UsageView } from "./components/UsageView.tsx";
 import { Empty, ErrorNote, Loading } from "./components/ui.tsx";
 import { useJson } from "./hooks.ts";
 import { announcementOf, inboxOf, newQuestions, pageTitle, questionCount, questionsInside, waitingQuestions } from "./model.ts";
+import { EMPTY_OPERATIONS_FILTERS } from "./operations.ts";
+import type { OperationsFilters } from "./operations.ts";
 import { goingCount, startedWords } from "./runs.ts";
 import { useChanged } from "./seen.ts";
 import { applyTheme, storedTheme } from "./theme.ts";
@@ -56,10 +59,14 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
   const [lookAgain, setLookAgain] = useState(0);
   // Whether this workbench has runs at all (the host gave it a way to look at them); `/api/meta` says.
   const [hasRuns, setHasRuns] = useState(false);
+  // Whether this workbench can set agents up from the Plugins page; `/api/meta` says.
+  const [canSetup, setCanSetup] = useState(false);
   // Read the runs again after a stop here, whatever the live stream says.
   const [runsAgain, setRunsAgain] = useState(0);
   // What the last start or reply said, at the top of the Runs pages until it is dismissed.
   const [runNotice, setRunNotice] = useState<string | undefined>();
+  // Operations' search and filter live here, so returning to it keeps them while this tab stays open.
+  const [opsFilters, setOpsFilters] = useState<OperationsFilters>({ ...EMPTY_OPERATIONS_FILTERS });
   // What this workbench can do with connections besides showing them; `/api/meta` says, and nothing is offered before it has.
   const [capabilities, setCapabilities] = useState<ConnectionCapabilities>({ edit: false, testDraft: false, explain: false });
   // The last save of a connection, said at the top of the Connections pages until it is dismissed.
@@ -79,10 +86,14 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
         return next;
       });
     void listen(bump, setStream, controller.signal);
-    getJson<{ version: string; connections?: Partial<ConnectionCapabilities>; runs?: boolean }>("/api/meta", controller.signal).then(
+    getJson<{ version: string; connections?: Partial<ConnectionCapabilities>; runs?: boolean; agentSetup?: boolean }>(
+      "/api/meta",
+      controller.signal,
+    ).then(
       (meta) => {
         setVersion(meta.version);
         setHasRuns(meta.runs === true);
+        setCanSetup(meta.agentSetup === true);
         setCapabilities({
           edit: meta.connections?.edit === true,
           testDraft: meta.connections?.testDraft === true,
@@ -105,6 +116,18 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
     if (next.kind !== "runs" && next.kind !== "run") setRunNotice(undefined);
     document.querySelector<HTMLElement>("#main")?.scrollTo?.({ top: 0 });
   }, []);
+
+  // A ticket opened from Operations keeps that origin when another document of it is chosen in the sidebar.
+  const navigate = useCallback(
+    (next: View) => {
+      if (next.kind === "ticket" && next.from === undefined && view.kind === "ticket" && view.from === "operations") {
+        go({ ...next, from: "operations" });
+        return;
+      }
+      go(next);
+    },
+    [go, view],
+  );
 
   const chooseTheme = useCallback((choice: ThemeChoice) => {
     setTheme(choice);
@@ -176,7 +199,7 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
         </p>
         <Sidebar
           view={view}
-          onView={go}
+          onView={navigate}
           tickets={list}
           openKey={ticket?.key}
           changed={changed}
@@ -184,6 +207,7 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
           errorCount={errorCount}
           {...(hasRuns ? { runsGoing: goingCount(runs.data?.runs) } : {})}
           onOpenRuns={hasRuns ? () => go({ kind: "runs" }) : undefined}
+          onOpenOperations={hasRuns ? () => go({ kind: "operations" }) : undefined}
         />
         <main className="main" id="main" tabIndex={-1}>
           {holdsProblem === undefined ? null : (
@@ -213,6 +237,18 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
             />
           ) : null}
           {view.kind === "usage" ? <UsageView revision={revisions.trace} /> : null}
+          {view.kind === "operations" ? (
+            <OperationsView
+              runs={runs}
+              tickets={tickets}
+              waiting={waiting}
+              approvalsUnavailable={approvalsUnavailable}
+              filters={opsFilters}
+              onFilters={setOpsFilters}
+              onOpenRun={(id) => go({ kind: "run", id, from: "operations" })}
+              onOpenTicket={(key, doc) => go({ kind: "ticket", key, ...(doc === undefined ? {} : { doc }), from: "operations" })}
+            />
+          ) : null}
           {view.kind === "connections" ? (
             <ConnectionsView
               status={status}
@@ -252,9 +288,12 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
               revision={revisions.runs + runsAgain}
               notice={runNotice}
               onDismiss={() => setRunNotice(undefined)}
-              onBack={() => go({ kind: "runs" })}
-              onOpenRun={(id) => go({ kind: "run", id })}
-              onOpenTicket={(key) => go({ kind: "ticket", key })}
+              onBack={() => go(view.from === "operations" ? { kind: "operations" } : { kind: "runs" })}
+              backLabel={view.from === "operations" ? "Operations" : undefined}
+              onOpenRun={(id) => go({ kind: "run", id, ...(view.from === "operations" ? { from: "operations" as const } : {}) })}
+              onOpenTicket={(key) =>
+                go({ kind: "ticket", key, ...(view.from === "operations" ? { from: "operations" as const } : {}) })
+              }
               onChanged={() => setRunsAgain((n) => n + 1)}
               onContinued={(answer) => runStarted(answer, "continued")}
             />
@@ -262,6 +301,7 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
           {view.kind === "plugins" ? (
             <PluginsView
               status={status}
+              canSetup={canSetup}
               onRefresh={() => setLookAgain((n) => n + 1)}
               onShowActivity={(preset) => go({ kind: "activity", days: preset.days, ...(preset.blockedOnly ? { blockedOnly: true } : {}) })}
             />
@@ -280,8 +320,11 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
                 onContinued={(answer) => runStarted(answer, "continued")}
                 jiraSite={tickets.data?.jiraSite}
                 runs={hasRuns ? runs.data : undefined}
-                onOpenRun={(id) => go({ kind: "run", id })}
+                onOpenRun={(id) =>
+                  go({ kind: "run", id, ...(view.from === "operations" ? { from: "operations" as const } : {}) })
+                }
                 onStartRun={(key) => go({ kind: "runs", starting: true, ticket: key })}
+                onBack={view.from === "operations" ? () => go({ kind: "operations" }) : undefined}
               />
             ) : tickets.data === undefined ? (
               tickets.error === undefined ? (
@@ -317,7 +360,7 @@ export function App() {
     );
   }, []);
   const signedOut = useCallback(
-    () => setPhase({ kind: "refused", message: "This session has ended. Run `jig ui` again and open the address it prints." }),
+    () => setPhase({ kind: "refused", message: "This session has ended. Run `jig-v2 ui` again and open the address it prints." }),
     [],
   );
   if (phase.kind === "ready") return <Workbench onSignedOut={signedOut} />;
@@ -330,7 +373,7 @@ export function App() {
         <h1 className="gatehouse-title">{phase.kind === "starting" ? "Starting a session…" : "This page cannot open"}</h1>
         {phase.kind === "refused" ? <p className="gatehouse-text">{phase.message}</p> : null}
         <p className="gatehouse-hint">
-          Each address works once. Run <code className="mono">jig ui</code> in a terminal for a new one.
+          Each address works once. Run <code className="mono">jig-v2 ui</code> in a terminal for a new one.
         </p>
       </div>
     </div>

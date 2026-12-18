@@ -36,7 +36,8 @@ Nine entries (`package.json` `exports`), each naming its exports:
 - **`./mcp-socket`** (`src/mcp-socket.ts`): host-side per-session one-shot Unix socket. `startMcpSocket(options)` makes a
   `0700` directory under a short temp root holding a `0600` socket, closes the listener and unlinks the host path on the
   first accept, pipes the accepted connection to a host child program's stdio (or an injected handler), and removes the
-  directory on `close()`. Also `makeSessionDir`, `removeSessionDir`, `sweepSessionDirs`, `SESSION_DIR_PREFIX` and
+  directory on `close()`. A running gateway gets SIGTERM and 500 ms to exit before SIGKILL. An early exit clears
+  the timer so the supervisor can stop immediately. Also `makeSessionDir`, `removeSessionDir`, `sweepSessionDirs`, `SESSION_DIR_PREFIX` and
   `IN_SANDBOX_MCP_SOCK`.
 - **`./session`** (`src/session.ts`): `runOuterSession(options)` runs one whole outer-sandboxed agent session. It probes
   fail-closed, computes rules (with subpath/extra-write floors and recursive git/worktree guards), splits host service env
@@ -51,7 +52,12 @@ Nine entries (`package.json` `exports`), each naming its exports:
   `startLlmProxy(options)` starts the host LLM auth-injecting reverse proxy on a private `0700` dir/`0600` Unix socket
   (Linux) or `127.0.0.1:0` (macOS), validates a per-session dummy credential in constant time, enforces provider path and
   optional model allow-lists, caps request bodies (16 MiB default), strips caller auth and hop-by-hop headers, injects real
-  API-key/bearer auth or re-signs Bedrock SigV4 for the pinned upstream, and streams responses back with backpressure. It
+  API-key/bearer auth or re-signs Bedrock SigV4 for the pinned upstream, and streams responses back with backpressure.
+  The optional `modelGate(model | undefined)` is asked on every authenticated request with an allowed path after the body
+  is read and the static `allowedModels` check passes, before anything goes upstream; it is asked for the model from the
+  path (Bedrock, Gemini) or a JSON-object body (others) and again for each fallback in that body's `models` list, a `GET`
+  of a `/models` list skips it, a reason answers HTTP 400 with the JSON error shape and a thrown error refuses with the
+  check message. It
   exposes `socketPath`/`port`, `dummyCredential`, `env`/`envTemplate` and an idempotent `close()`. The supporting modules
   provide the provider registry and `llmSandboxEnvFor`, zero-dependency host AWS credential resolution
   (`resolveHostAwsCredentials`: env, shared INI files, opt-in `credential_process`) and the pure `node:crypto` SigV4
@@ -90,7 +96,8 @@ Nine entries (`package.json` `exports`), each naming its exports:
   and localhost base URL(s). The proxy validates the dummy in constant time before path/model checks, accepts only
   origin-form `GET`/`POST` requests (no `CONNECT`, absolute URLs, traversal or encoded slashes/backslashes), strips all
   caller auth/hop-by-hop headers, forwards over HTTPS with certificate verification (loopback HTTP only when explicitly
-  allowed for tests), caps bodies, enforces provider paths/models, re-signs Bedrock SigV4 with host credentials including
+  allowed for tests), caps bodies, enforces provider paths/models, applies the injected `modelGate` before forwarding
+  (refusals are 400 JSON, never upstream), re-signs Bedrock SigV4 with host credentials including
   session tokens over the exact forwarded request, and never logs prompts, bodies, responses or secret headers. Host AWS
   credentials come from host env, shared INI profiles or an explicitly opted-in `credential_process`; secrets never appear
   in error messages.

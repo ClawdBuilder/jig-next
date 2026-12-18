@@ -17,6 +17,9 @@ import type {
   UiRunRequest,
   UiRuns,
   UiSection,
+  UiSetupPreview,
+  UiSetupRequest,
+  UiSetupResult,
 } from "../../src/types.ts";
 
 const SESSION_KEY = "jig-ui-session";
@@ -77,7 +80,7 @@ export async function startSession(): Promise<void> {
   }
   session = stored();
   if (session === undefined) {
-    throw new ApiError(401, "Open the workbench from the address `jig ui` printed in your terminal.");
+    throw new ApiError(401, "Open the workbench from the address `jig-v2 ui` printed in your terminal.");
   }
 }
 
@@ -216,6 +219,27 @@ export function stopRun(id: string, signal?: AbortSignal): Promise<RunAnswer> {
 export function replyToRun(id: string, message: string, signal?: AbortSignal): Promise<RunAnswer> {
   return postJson<RunAnswer>("/api/runs/reply", { id, message }, signal);
 }
+
+/** What a successful setup answer carries (the server strips its internal `ok`). */
+export type UiAgentSetupApplied = Omit<Extract<UiSetupResult, { ok: true }>, "ok">;
+
+/**
+ * Asks what setting up or removing this agent in that profile would change, writing nothing. A refusal is an answer
+ * with `problems`; a rejection is for what is wrong with the request (400, 401, 404, 413, 415).
+ */
+export function previewAgentSetup(request: UiSetupRequest, signal?: AbortSignal): Promise<UiSetupPreview> {
+  return postJson<UiSetupPreview>("/api/agents/preview", request, signal);
+}
+
+/**
+ * Applies the setup a preview offered, by its single-use token. Rejects with an `ApiError`: 403 (jig.json is not one to
+ * write or the folder is not usable), 409 (jig.json or a target file changed, or the result would not load), 410 (the
+ * review ended), 404, 401.
+ */
+export function applyAgentSetup(token: string, signal?: AbortSignal): Promise<UiAgentSetupApplied> {
+  return postJson<UiAgentSetupApplied>("/api/agents/apply", { token }, signal);
+}
+
 
 /** The questions that wait for the person here, and how many passkeys are registered. A 404 means this host has no approvals. */
 export function getApprovals(signal?: AbortSignal): Promise<UiApprovals> {

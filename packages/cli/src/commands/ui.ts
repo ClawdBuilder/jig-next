@@ -12,7 +12,7 @@
 import { booleanFlag } from "../args.ts";
 import type { ParsedArgs } from "../args.ts";
 import type { CliContext, UiModule } from "../context.ts";
-import { say, writeJson } from "../output.ts";
+import { literal, say, writeJson } from "../output.ts";
 import { waitForStop } from "../stop-signals.ts";
 import { attachToDaemon } from "../ui-attach.ts";
 import { createUiSource } from "../ui-source.ts";
@@ -42,7 +42,7 @@ export async function uiCommand(ctx: CliContext, args: ParsedArgs): Promise<numb
             if (booleanFlag(args, "json")) {
                 writeJson(ctx.io, { schema: 1, url: server.url, port: server.port, opened: await server.opened });
             } else {
-                say(ctx.io, `Jig workbench: ${server.url}`);
+                literal(ctx.io, `Jig workbench: ${server.url}`, "title");
                 if (open) {
                     say(
                         ctx.io,

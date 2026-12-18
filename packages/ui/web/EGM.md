@@ -7,11 +7,15 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
 
 ## Interface
 
+Jig commands offered for copying use the installed executable `jig-v2`, including suggestions received as `jig` from the host. Copying preserves arguments and commands for other programs.
+
 - **`src/App.tsx`**: starts the session (`api.ts`), then the sidebar, one view and the status bar. It loads the overview,
   the tickets, the status and (when `/api/meta` says the host has `runs`) the runs, and reloads each when the stream
   names its section (`update` with `{ sections }`); every section reloads on (re)connect. A start or reply sets a notice
   and opens the run; a stop reads the runs again. The open view remembers a Runs list's `starting` flag and starting
-  ticket, and a run's id, in `sessionStorage`.
+  ticket, and a run's id, in `sessionStorage`. Operations' search and filter live in the page while the tab is open, so
+  returning from a ticket or run keeps them; tickets and runs opened from Operations carry `from: "operations"` so
+  the ticket's back control and the run's Back return there, and sidebar document selection keeps that origin.
 - **`src/api.ts`**: `startSession` (reads `#t=<token>`, wipes the fragment with `history.replaceState`, swaps the token
   with `POST /api/session`, keeps the session in `sessionStorage["jig-ui-session"]`), `getJson` (adds
   `Authorization: Bearer`; a 401 forgets the session), `listen` (reads `/api/events` with `fetch` and reconnects with
@@ -21,6 +25,16 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   server can do), and the runs helpers: `getRuns` (`GET /api/runs`), `runDetailPath(id)`, `previewRun(request)`, `startRun(token)`,
   `stopRun(id)` and `replyToRun(id, message)` (`POST /api/runs/*`; `RunAnswer` is the run and an optional note). These and
   the session are the only requests the page sends that are not a GET.
+- **`src/hooks.ts`**: `useJson` returns `Loaded<T>` (`data`, `error`, `loading`, and `updatedAt`: the time of the last
+  successful answer, kept on a failed refresh so stale data can say how old it is), `useNow`, `useDebounced`.
+- **`src/operations.ts`** (pure; `operations.test.ts`): the Operations view's model. `sourceStatusOf` (loading,
+  unavailable, stale, ready, refreshing), `runNeedsAttention`, `runOutcomeText`, `runSublineOf`, `ticketMetaOf`,
+  `runCounts`, `opsMetaOf`, `buildOperations` (runs grouped by active ticket key, facts per ticket from holds, waiting
+  approvals matched by repository folder, workflow problem, tracker mismatch, plan, repository tests, review, pull
+  request or merged change, last recorded checks and scenarios; unlinked runs in one group at the end; one group with no
+  ticket facts when ticket state is unavailable; unmatched approval count), `filterOperations` (by attention, run state
+  and search over ticket facts, agents, run ids and checkouts) and `EMPTY_OPERATIONS_FILTERS`. A continuation is only a
+  fact; no manager or worker relationship is inferred, and missing values are not filled in.
 - **`src/connection-edit.ts`** (pure; `connection-edit.test.ts`): the form's model. `FormState` (`kind`, `action`, the typed
   `text` by field key, `kept` credentials, `environment`, `created`, `rows` for a log store's environments), `startState` (from the
   server's form), `fieldsOf` (what each connector's form shows, with its label, hint and whether a credential),
@@ -55,6 +69,11 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   (`runs-flow.test.ts`): `runReview`, `runStart`, `runStop`, `runReply` and `wordsFor` over an injectable `RunsServer`
   (`runsServer` is the real one); a 404 `Not found` is a workbench with no runs routes, a missing run is "no such run any
   more", and nothing rejects.
+- **`src/setup.ts`** and **`src/setup-flow.ts`**: the Plugins page's agent setup model (`shownDir`, `profileInfoOf`,
+  `initialSetupState` defaulting to the separate profile, `profileSentence`, `setupRequestOf`, `agentDisplayName`) and the
+  non-rejecting review/apply flow over an injectable `SetupServer` (`setupServer` is the real one). `src/api.ts` adds
+  `previewAgentSetup` (`POST /api/agents/preview`) and `applyAgentSetup` (`POST /api/agents/apply`), and `/api/meta`'s
+  `agentSetup` tells the page whether setup is offered.
 - **`src/connection-tests.ts`**: `useConnectionTests()` (kept in `App`, so the last answer of each connection is still
   there when its page is opened again; one test at a time) and `runConnectionTest` (running, then the answer; a refusal,
   an unreadable answer or no server each become a failure with a plain line, and nothing rejects). `isTestable(id)` in
@@ -90,12 +109,17 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
 - **`src/seen.ts`**: `useChanged`, the tickets that changed since they were last open, kept in
   `sessionStorage["jig-ui-seen"]`. **`src/view.ts`**: the open view, kept in `sessionStorage["jig-ui-view"]`; a
   `connection` view holds the id of the card it opened (a short string; one that is not valid goes back to Connections), a
-  `runs` view may hold `starting: true` and a ticket to begin the Start form with, and a `run` view holds a run id (a short
-  string; one that is not valid goes back to Runs).
+  `runs` view may hold `starting: true` and a ticket to begin the Start form with, a `run` view holds a run id (a short
+  string; one that is not valid goes back to Runs) and optionally `from: "operations"`, an `operations` view is the
+  read-only Agent operations view, and a `ticket` view may hold a document and `from: "operations"`.
 - **`src/components/`**: `Sidebar` (Inbox, Board, Activity, Usage, Runs when the host has runs with a count of those going,
-  Connections, Plugins, the ticket tree with the open ticket's documents),
-  `TicketView` (folder tab, stage stepper, repository facts, scenarios, the timeline with holds as gates, "Waiting for
-  you" for the questions in its repositories, the reading pane), `TicketRuns` (the newest active run or the latest
+  Operations when the host has runs, Connections, Plugins, the ticket tree with the open ticket's documents),
+  `OperationsView` (read-only Agent operations alongside Runs: the daemon runs grouped by ticket with the ticket's facts,
+  recorded evidence and document links that open the existing ticket reader, run rows that open the existing run detail,
+  unlinked runs in their own group, last refresh, stale marks on preserved data, unavailable, empty, error and unmatched
+  approval states, scope note, search and filter; it reads the workbench's existing loaded answers and adds no polling or
+  controls), `TicketView` (folder tab, stage stepper, repository facts, scenarios, the timeline with holds as gates, "Waiting for
+  you" for the questions in its repositories, the reading pane, and a quiet back to Operations only when opened from there), `TicketRuns` (the newest active run or the latest
   ended run, the next action, the other runs and "Start a run" when none is active). It shares `StopRun` and
   `ReplyRun` with the run page. Resume opens the reply form only when the server sends `canReply`. A successful
   stop stays disabled while the list catches up. A change of run clears the draft. See `TicketRuns.test.tsx`.
@@ -118,7 +142,8 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   connection's read limits and services, all settings with a "yours" tag, the way back, `jig doctor` to copy and, for a
   testable connection, `TestConnection` in `ConnectionTest.tsx`: the "Test connection" button and what the last test
   found; `ConnectionEditor.tsx`: the form in place of the lists for an Edit or an Add (the git section's is `GitEditor.tsx`), and
-  `ConnectionReview.tsx`: the review (`Review`, `Diff`) and the note after a save (`SavedNote`); `ConnectionParts` are the tile, line, lock mark and chips the two share), `StatusBar` (live state, today's counts, theme), `Icon` (Lucide outlines, and `MarkIcon` with company logos from Simple Icons),
+  `ConnectionReview.tsx`: the review (`Review`, `Diff`) and the note after a save (`SavedNote`); `ConnectionParts` are the tile, line, lock mark and chips the two share), `AgentSetupPanel` (a row's Set up, Update setup or Remove setup control opens the in-place panel: two profile radios each with one plain sentence, an editable folder for the separate profile, Review, then the exact change list, jig.json diff, problems and Set up or Remove; `SetupParts.tsx` renders the adapter install commands as a numbered list before the copyable sign-in and hand-launch
+commands after a separate setup, and the done banner), `StatusBar` (live state, today's counts, theme), `Icon` (Lucide outlines, and `MarkIcon` with company logos from Simple Icons),
   `ui.tsx` (`Chip`, `CopyButton`, `CopyCommand`, `Empty`, `ErrorNote` with an optional second line, `Loading`).
 - **`src/styles.css`**: the design language (see `../DESIGN.md`): dark and light tokens, Bricolage Grotesque and
   JetBrains Mono (self-hosted from `@fontsource-variable`, imported in `main.tsx`), square corners, 1 px rules.
@@ -137,10 +162,12 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   `Authorization` header of same-origin, relative requests (`credentials: "omit"`). The theme choice alone is in
   `localStorage["jig-theme"]`, shared with the review page. The open view and what was seen are in `sessionStorage`.
 - **CSP-compatible**: no inline script (the theme boot is a file), no external host, no image but `data:`.
-- **Changes are commands, apart from three.** The page GETs, and a change is a command shown with a Copy button. The
+- **Changes are commands, apart from four.** The page GETs, and a change is a command shown with a Copy button. The
   exceptions are changing a connection of the person's own `jig.json` (a form, `Review changes` that shows the diff, and `Save`,
   which sends only the token of that review; the words say what was written and where the old file went, and nothing on the
-  page says "saved" before the server said so), answering a waiting approval (and "Test connection" and "Test this draft",
+  page says "saved" before the server said so), setting up or removing an agent (`POST /api/agents/preview` then the
+  review's single-use token to `POST /api/agents/apply`, with the sign-in and hand-launch commands only shown to copy),
+  answering a waiting approval (and "Test connection" and "Test this draft",
   which ask one read and change nothing, so their words never speak of saving or changing): `POST /api/approvals/answer` with the choice and, for any choice but
   Don't, a passkey assertion from `navigator.credentials.get`, and the runs controls through the server's source
   (`POST /api/runs/{preview,start,stop,reply}`): starting takes a review that says agent, ticket, real checkout, profile
@@ -153,6 +180,10 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   `document.title` is "(n) Jig workbench" while n questions need an answer. The Inbox badge uses the same count.
   Expiry removes a question even on a quiet stream. A row awaiting a passkey, delivery or gateway response stays
   visible without adding to the count. A refusal that lets the person retry adds it back.
+- **Operations is read-only.** The Operations view uses only the runs, tickets, pending approvals and refresh cycle the
+  workbench already has: no new request, poll, route, control action, terminal read, external service or dependency. It
+  keeps preserved data on a failed refresh only under a stale mark, shows each source's scope, and never infers a
+  manager or worker relationship from a continuation or treats recorded checks as live.
 - **`dist/` and `build.json` are committed and match the sources** (`index.html`, `vite.config.ts`,
   `package-lock.json`, `public/theme-boot.js`, `theme/`, `src/`). Rebuild after any change; never hand-edit `dist/`.
   Nothing but source goes in `src/` or `public/`.
@@ -161,7 +192,8 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
 ## Side effects
 
 - Build only: `npm run build` writes `public/theme-boot.js`, `dist/` and `build.json`.
-- In the browser: same-origin `fetch` to `/api/*` (including the runs GETs and the preview/start/stop/reply POSTs);
+- In the browser: same-origin `fetch` to `/api/*` (including the runs GETs and the preview/start/stop/reply POSTs and the
+  `/api/agents/{preview,apply}` POSTs);
   `navigator.credentials.get` when an answer needs a passkey; `sessionStorage` (session, open view, what was seen);
   `localStorage` (theme); `navigator.clipboard.writeText` when a Copy button is pressed.
 

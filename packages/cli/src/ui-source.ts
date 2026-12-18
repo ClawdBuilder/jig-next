@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import {
+    configuredAgentConfigDir,
     describeProblem,
     loadPolicyConfig,
     readWorkflowHolds,
@@ -42,11 +43,13 @@ import { messageOf } from "./errors.ts";
 import { connectorReport, mergedSection, sectionParts, upstreamReport } from "./settings.ts";
 import type { UpstreamReport } from "./settings.ts";
 import { shellWord } from "./shell-word.ts";
+import { resolveAgentProfileInfo } from "./agent-profiles.ts";
 import { createConnectionEditor } from "./ui-connection-save.ts";
 import { explainRequest } from "./ui-connection-git.ts";
 import { testConnection } from "./ui-connection-test.ts";
 import { connectionsOf } from "./ui-connections.ts";
 import { createRunsController } from "./ui-runs.ts";
+import { createAgentSetupController } from "./ui-setup.ts";
 import { readTrace } from "./ui-trace.ts";
 import { readWorkflowState, workflowStages, workflowStateFile, workflowTickets } from "./workflow-read.ts";
 
@@ -121,7 +124,15 @@ function reposOf(state: WorkflowStateFile): UiRepoStatus[] {
             name: path.basename(root),
             ...(tests === undefined
                 ? {}
-                : { tests: { passed: tests.passed, head: tests.head, ranAt: tests.ranAt, summary: tests.summary } }),
+                : {
+                      tests: {
+                          passed: tests.passed,
+                          head: tests.head,
+                          ranAt: tests.ranAt,
+                          summary: tests.summary,
+                          ...(tests.outputLines === undefined ? {} : { outputLines: tests.outputLines }),
+                      },
+                  }),
             ...(review === undefined ? {} : { review: { head: review.head, at: review.at } }),
             ...(reading === undefined
                 ? {}
@@ -180,6 +191,13 @@ export function createUiSource(ctx: CliContext, readers: UiReaders): UiSource {
     // What starts, stops and continues the agents the daemon runs; the page's runs routes go through it.
     const runs = createRunsController(ctx, {
         ...(ctx.configFile.source === "explicit" ? { configFlag: `--config-dir ${shellWord(ctx.configDir)}` } : {}),
+    });
+    // Setting up or removing an agent from the Plugins page: a reviewed plan applied through the adapter.
+    const agentSetup = createAgentSetupController(ctx, {
+        onApplied: () => {
+            detections = undefined;
+            status = undefined;
+        },
     });
 
     const config = (): LoadedPolicyConfig => {
@@ -258,7 +276,15 @@ export function createUiSource(ctx: CliContext, readers: UiReaders): UiSource {
                 holds: held.holds.filter((hold) => hold.ticket === key),
                 repos: state === undefined ? [] : reposOf(state),
                 scenarios: Object.entries(state?.scenarios ?? {})
-                    .map(([id, result]) => ({ id, status: result.status, at: result.at }))
+                    .map(([id, result]) => ({
+                        id,
+                        status: result.status,
+                        at: result.at,
+                        ...(result.source === undefined ? {} : { source: result.source }),
+                        ...(result.heads === undefined ? {} : { heads: { ...result.heads } }),
+                        ...(result.evidence === undefined ? {} : { evidence: result.evidence }),
+                        ...(result.reason === undefined ? {} : { reason: result.reason }),
+                    }))
                     .sort((a, b) => Number(a.id) - Number(b.id) || a.id.localeCompare(b.id)),
                 files: listed.files,
                 ...(listed.more ? { moreFiles: true } : {}),
@@ -306,14 +332,21 @@ export function createUiSource(ctx: CliContext, readers: UiReaders): UiSource {
             stateDir: ctx.stateDir,
             ticketsDir: ticketsDir(jig) ?? null,
             secretBackends: [...jig.secrets.backends],
-            agents: all.map(({ registered, installation, problem }) => ({
-                agent: registered.adapter.name,
-                detected: installation !== undefined,
-                ...(installation?.version === undefined ? {} : { version: installation.version }),
-                ...(installation?.configDir === undefined ? {} : { configDir: installation.configDir }),
-                ...(installation?.detail === undefined ? {} : { detail: installation.detail }),
-                ...(problem === undefined ? {} : { problem }),
-            })),
+            agents: all.map(({ registered, installation, problem }) => {
+                const name = registered.adapter.name;
+                const profile = resolveAgentProfileInfo(ctx, jig, name);
+                const configDir = configuredAgentConfigDir(jig, name, ctx.home) ?? installation?.configDir;
+                return {
+                    agent: name,
+                    detected: installation !== undefined,
+                    ...(installation?.version === undefined ? {} : { version: installation.version }),
+                    ...(configDir === undefined ? {} : { configDir }),
+                    ...(installation?.detail === undefined ? {} : { detail: installation.detail }),
+                    ...(problem === undefined ? {} : { problem }),
+                    setUp: registered.readManifest?.(ctx.stateDir) !== undefined,
+                    ...(profile === undefined ? {} : { profile }),
+                };
+            }),
             doctor: lines,
             connectors: [
                 ...BUILT_IN_CONNECTORS,
@@ -455,5 +488,6 @@ export function createUiSource(ctx: CliContext, readers: UiReaders): UiSource {
         testConnectionDraft: (draft) => editor.testDraft(draft),
         explainGitRule: (request) => explainRequest(request),
         runs,
+        agentSetup,
     };
 }

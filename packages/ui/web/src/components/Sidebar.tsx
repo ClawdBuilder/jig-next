@@ -81,11 +81,14 @@ export function Sidebar(props: {
   /** How many runs go now; given only when this workbench has runs. */
   runsGoing?: number;
   onOpenRuns?: (() => void) | undefined;
+  /** Opens the read-only Operations view; given only when this workbench has runs. */
+  onOpenOperations?: (() => void) | undefined;
 }) {
   const { view, onView, tickets, openKey, changed } = props;
   return (
     <nav className="sidebar" aria-label="Workbench">
       <div className="brand">
+        <img src="/favicon.svg" alt="" width={22} height={22} style={{ alignSelf: "center" }} />
         <span className="wordmark">Jig</span>
         <span className="brand-sub">workbench</span>
       </div>
@@ -113,6 +116,14 @@ export function Sidebar(props: {
                 </span>
               ) : undefined
             }
+          />
+        )}
+        {props.onOpenOperations === undefined ? null : (
+          <NavItem
+            icon="operations"
+            label="Operations"
+            current={view.kind === "operations"}
+            onSelect={props.onOpenOperations}
           />
         )}
         <NavItem

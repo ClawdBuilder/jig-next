@@ -80,8 +80,13 @@ export interface PiFinding {
     version: string | undefined;
 }
 
-export async function findPi(env: NodeJS.ProcessEnv, run: PiProgramRunner, home: string): Promise<PiFinding> {
-    const configDir = piAgentDir(env, home);
+export async function findPi(
+    env: NodeJS.ProcessEnv,
+    run: PiProgramRunner,
+    home: string,
+    profileDir?: string,
+): Promise<PiFinding> {
+    const configDir = profileDir ?? piAgentDir(env, home);
     const folder = existsSync(configDir);
     try {
         const version = VERSION.exec(await run("pi", ["--version"], env))?.[0];
@@ -97,8 +102,9 @@ export async function detectPi(
     env: NodeJS.ProcessEnv,
     run: PiProgramRunner = runProgram,
     home: string = homeOf(env),
+    profileDir?: string,
 ): Promise<AgentInstallation | undefined> {
-    const { program, folder, configDir, version } = await findPi(env, run, home);
+    const { program, folder, configDir, version } = await findPi(env, run, home, profileDir);
     if (!program && !folder) return undefined;
     return {
         agent: PI_AGENT_NAME,

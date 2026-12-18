@@ -50,6 +50,25 @@ names (`git`, `logs`, `jira`, `workflow`, `review`, `mongo`, `api`, `ops`, `tran
 also be nested under `"sections": { … }`. Because any key may be a section, a misspelt policy key is not reported as
 one: check `jig status`.
 
+## `agents`
+
+The `agents` section holds per-agent profile folders for Claude Code, Pi and OpenCode:
+
+```json
+"agents": {
+  "claude-code": { "configDir": "~/.claude-jig" },
+  "pi": { "configDir": "~/.pi/jig-next-agent" },
+  "opencode": { "configDir": "~/.config/opencode-jig" }
+}
+```
+
+Each `configDir` is an absolute folder or one starting with `~/`. `jig setup <agent>` and `jig doctor` use it when set,
+unless `--profile <dir>` chooses another folder for that setup; the workbench's Plugins page shows it as the saved
+profile and, on apply, saves the reviewed folder or removes it when setup is removed. `agents.claude-code` also
+accepts `command` (an absolute program path) and `env` (the launch variables the Claude Code launcher allows).
+`agents.pi` and `agents.opencode` accept only `configDir`. Codex does not use this section: its home comes from
+`CODEX_HOME` or `--codex-home`, and `jig setup codex` writes its marked `config.toml` block instead.
+
 ## `extends`
 
 A path, or a list of paths, to files to build on: absolute, starting with `~/`, or relative to the file that names
@@ -247,11 +266,19 @@ uses its own sandbox, which `jig setup claude-code` writes from the same protect
 | `network.allowedDomains`, `deniedDomains` | `[]` | Host names, `*.` for subdomains. A denied domain always wins |
 | `env.keep` | `[]` | Variables kept although their name looks like a credential. Your own file only |
 | `programs` | | Where `bwrap` or `sandbox-exec` is when not in a system folder. Your own file only |
+| `llmAuth` | `"proxy"` | How the agent gets model credentials. `proxy` keeps the real credential on the host and sends model requests through an auth proxy outside the sandbox; `scoped-credential` and `direct` are explicit opt-ins. An extended file's `proxy` cannot be loosened |
 
 Extended files set a floor: `denyRead`, `denyWrite` and `deniedDomains` add up, `network.mode` is the strictest any
 file says, and an extended file's `allowedDomains` is a ceiling yours can only narrow. `review` is offered only while
 the sandbox is active and `network.mode` is not `open`, since a command could otherwise reach its page on
 `127.0.0.1`.
+
+Under `llmAuth: "proxy"`, `jig run` starts a host LLM auth proxy. It also enforces each workflow stage's `models`
+list from the [workflow connector](../connectors/workflow/README.md#models-for-a-stage): every model request is
+checked against the current stage, including any fallback models in its `models` list, a model outside the list gets
+HTTP 400 before anything goes upstream, and a stage change takes effect at the next request. When `jig run` does not
+use the proxy and a stage at the start lists models, it warns that they are not enforced. A subscription login cannot
+use the proxy; set an API key or Bedrock credentials for a stage-limited workflow.
 
 ## `transports`: relays
 

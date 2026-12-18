@@ -1,6 +1,7 @@
 // Tests for the one-shot host MCP socket and the stdio <-> Unix-socket bridge.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
@@ -67,6 +68,37 @@ function onceLine(stream: NodeJS.ReadableStream, timeoutMs = 5000): Promise<stri
 }
 
 describe("one-shot MCP socket", () => {
+    for (const ignoreTerm of [false, true]) {
+        const scenario = ignoreTerm
+            ? "forces a stalled gateway to exit"
+            : "releases the timer after a quick gateway exit";
+        test(`close ${scenario}`, async (t) => {
+            const gateway = `
+                ${ignoreTerm ? 'process.on("SIGTERM", () => {});' : ""}
+                setTimeout(() => process.exit(1), 10000);
+                console.log("ready");
+            `;
+            const mcp = await startMcpSocket({ program: process.execPath, args: ["-e", gateway] });
+            const client = net.connect(mcp.socketPath);
+            t.after(async () => {
+                client.destroy();
+                await mcp.close();
+            });
+            const ready = onceLine(client);
+            const { child } = await mcp.accepted;
+            assert.ok(child);
+            assert.equal(await ready, "ready\n");
+            const exit = once(child, "exit");
+            // Count live timers instead of relying on a wall-clock threshold under load.
+            const timers = () => process.getActiveResourcesInfo().filter((type) => type === "Timeout").length;
+            const before = timers();
+            await mcp.close();
+            const [, signal] = await exit;
+            assert.equal(signal, ignoreTerm ? "SIGKILL" : "SIGTERM");
+            if (!ignoreTerm) assert.equal(timers(), before);
+        });
+    }
+
     test("pipes a bridge to a host gateway child, refuses a second connection, and cleans up", async () => {
         const gatewayScript = `
             process.stdin.setEncoding("utf8");

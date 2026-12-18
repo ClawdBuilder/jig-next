@@ -330,7 +330,11 @@ function print(
         const left = new Set(skipped.map((one) => one.name));
         const written = sources.filter((source) => !left.has(source.name));
         const applied = overlays.filter((overlay) => !left.has(overlay.skill));
-        say(ctx.io, `Synced ${count(written.length, "skill")} with ${count(applied.length, "overlay")} into ${agent}:`);
+        say(
+            ctx.io,
+            `Synced ${count(written.length, "skill")} with ${count(applied.length, "overlay")} into ${agent}:`,
+            "title",
+        );
         for (const { name, path: where, origin } of written) {
             say(ctx.io, `  skill    ${name}  from ${where}${origin === "built-in" ? "  (built-in)" : ""}`);
         }
@@ -356,7 +360,7 @@ export async function skillsCommand(ctx: CliContext, args: ParsedArgs): Promise<
     const [action] = args.positionals;
     if (action !== "sync") {
         const hint = action !== undefined && nearest(action, ["sync"]) === "sync" ? '. Did you mean "sync"?' : "";
-        throw new UsageError(`the skills command is \`jig skills sync\`${hint}`);
+        throw new UsageError(`the skills command is \`jig-v2 skills sync\`${hint}`);
     }
     const name = stringFlag(args, "agent");
     const named = name === undefined ? undefined : adapterNamed(ctx.adapters, name);
@@ -366,7 +370,7 @@ export async function skillsCommand(ctx: CliContext, args: ParsedArgs): Promise<
     const plan = planOf(ctx, jig, [...settingsParts(ctx, jig, problems), flags], problems);
     if (problems.length > 0) {
         for (const problem of problems) warn(ctx.io, `jig: ${problem}`);
-        warn(ctx.io, "jig: nothing was synced while the settings have a problem. Run `jig doctor`.");
+        warn(ctx.io, "jig: nothing was synced while the settings have a problem. Run `jig-v2 doctor`.");
         return 1;
     }
     for (const problem of plan.missing) warn(ctx.io, `warning: ${problem}; it is left out`);

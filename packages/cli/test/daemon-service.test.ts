@@ -367,7 +367,7 @@ describe("preflight and the preview plan", () => {
         chmodSync(presence, 0o600);
         const open = await m.run(["daemon", "install", "--dry-run", "--json"], { cliEntry: entry, service });
         assert.equal(open.code, 1);
-        assert.match(open.json().error, /jig ui.*open.*close it first/);
+        assert.match(open.json().error, /jig-v2 ui.*open.*close it first/);
         unlinkSync(presence);
 
         const live = sleeper();
@@ -923,7 +923,7 @@ describe("start and restart delegate to the installed service", () => {
                 service: { platform: "linux", uid: 1000, ...notSpawn },
             });
             assert.equal(result.code, 1);
-            assert.match(result.json().error, /jig daemon install --port 4800/);
+            assert.match(result.json().error, /jig-v2 daemon install --port 4800/);
         }
         {
             const m = machine();
@@ -938,7 +938,7 @@ describe("start and restart delegate to the installed service", () => {
                 service: { platform: "linux", uid: 1000, ...notSpawn },
             });
             assert.equal(result.code, 1);
-            assert.match(result.json().error, /runs .*old.*not .*global.*run `jig daemon install`/);
+            assert.match(result.json().error, /runs .*old.*not .*global.*run `jig-v2 daemon install`/);
         }
         {
             const m = machine();

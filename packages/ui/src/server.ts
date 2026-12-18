@@ -25,6 +25,7 @@ import { isTicketFileName, isTicketKey, UiFileError } from "./files.ts";
 import { defaultWebRoot, HttpError, MAX_ANSWER_BODY_BYTES, readJson, send, sendJson, serveStatic } from "./http.ts";
 import { openBrowserUrl } from "./opener.ts";
 import { RUN_PATH, RunsApi, RUNS_PATH } from "./runs-api.ts";
+import { SetupApi } from "./setup-api.ts";
 import type { UiOptions, UiRecordKind, UiServer, UiSource, UiTraceQuery } from "./types.ts";
 import { UI_VERSION } from "./version.ts";
 
@@ -94,6 +95,7 @@ class Workbench {
     private readonly now: () => number;
     private readonly connections: ConnectionsApi;
     private readonly runs: RunsApi;
+    private readonly setup: SetupApi;
     public port = 0;
 
     public constructor(options: UiOptions) {
@@ -111,6 +113,7 @@ class Workbench {
                   });
         this.connections = new ConnectionsApi(options.source, this.tokens, () => this.origin);
         this.runs = new RunsApi(options.source, this.tokens, () => this.origin);
+        this.setup = new SetupApi(options.source, this.tokens, () => this.origin);
         this.hub = new EventHub(
             options.source,
             options.pollMs ?? DEFAULT_POLL_MS,
@@ -181,14 +184,18 @@ class Workbench {
             return this.connections.post(req, res, url.pathname);
         }
         if (method === "POST" && this.runs.handles(url.pathname)) return this.runs.post(req, res, url.pathname);
+        if (method === "POST" && this.setup.handles(url.pathname)) return this.setup.post(req, res, url.pathname);
         const postOnly =
-            url.pathname === ANSWER_PATH || this.connections.handles(url.pathname) || this.runs.handles(url.pathname);
+            url.pathname === ANSWER_PATH ||
+            this.connections.handles(url.pathname) ||
+            this.runs.handles(url.pathname) ||
+            this.setup.handles(url.pathname);
         if (method !== "GET" || postOnly) {
             return send(res, 405, "Method Not Allowed", { Allow: postOnly ? "POST" : "GET" });
         }
         if (!url.pathname.startsWith("/api/")) return serveStatic(res, url.pathname, this.webRoot);
         if (!this.tokens.isSession(req.headers.authorization)) {
-            return sendJson(res, 401, { error: "Open the workbench from the address `jig ui` printed." });
+            return sendJson(res, 401, { error: "Open the workbench from the address `jig-v2 ui` printed." });
         }
         return this.api(res, url);
     }
@@ -203,7 +210,7 @@ class Workbench {
         const token = this.tokens.exchange(given);
         if (token === undefined) {
             return sendJson(res, 403, {
-                error: "This address was already used or has expired. Run `jig ui` again for a new one.",
+                error: "This address was already used or has expired. Run `jig-v2 ui` again for a new one.",
             });
         }
         return sendJson(res, 200, { token });
@@ -216,7 +223,7 @@ class Workbench {
     private async answer(req: IncomingMessage, res: ServerResponse): Promise<void> {
         if (req.headers.origin !== this.origin) return send(res, 403, "Forbidden");
         if (!this.tokens.isSession(req.headers.authorization)) {
-            return sendJson(res, 401, { error: "Open the workbench from the address `jig ui` printed." });
+            return sendJson(res, 401, { error: "Open the workbench from the address `jig-v2 ui` printed." });
         }
         if (this.approvals === undefined) return sendJson(res, 404, { error: "Not found" });
         const type = req.headers["content-type"] ?? "";
@@ -236,6 +243,7 @@ class Workbench {
                     version: UI_VERSION,
                     connections: this.connections.capabilities(),
                     runs: this.runs.available(),
+                    agentSetup: this.setup.available(),
                 });
             case RUNS_PATH:
                 return this.runs.list(res);

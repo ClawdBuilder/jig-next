@@ -1,9 +1,15 @@
-# jig-sandbox
+# How Jig confines a shell command
 
-`@clawdbuilder/jig-sandbox` runs an agent's shell commands in the operating system's own sandbox: bubblewrap (`bwrap`)
-on Linux and Seatbelt (`sandbox-exec`) on macOS. Jig for Pi runs its `bash` tool in it, Jig for OpenCode its shells,
-and the gateway its sandboxed `workflow test` runs. It has no npm dependency of its own beyond Jig's policy engine and
-protocol.
+The `@clawdbuilder/jig-sandbox` package uses Bubblewrap on Linux and Seatbelt on macOS.
+It runs Pi's Bash tool, OpenCode shells and sandboxed `workflow test` commands.
+
+![In the default sandbox a command can edit an ordinary project file. Secret paths are hidden and network access is off.](../../docs/assets/sandbox.svg)
+
+**Check the host first.** Run `jig-v2 doctor` and look at the sandbox result for your agent.
+A blocked startup is different from a command rejected by policy. See [host checks](#checking-it)
+before adjusting [settings](#settings).
+
+The only package dependencies are Jig's policy engine and protocol.
 
 ## What a command can and cannot do
 
@@ -41,7 +47,7 @@ The `sandbox` key of `jig.json` ([Configuration](../../docs/configuration.md#san
 
 ## Checking it
 
-`jig doctor` says whether the sandbox works for Pi and OpenCode, and why not. On Linux, install bubblewrap
+`jig-v2 doctor` says whether the sandbox works for Pi and OpenCode, and why not. On Linux, install bubblewrap
 (`sudo apt install bubblewrap`). On Ubuntu 24.04 and later, AppArmor lets only programs with a profile create user
 namespaces; give `bwrap` one rather than turning the restriction off for every program.
 
@@ -56,3 +62,5 @@ namespaces; give `bwrap` one rather than turning the restriction off for every p
 - `./shim`: the program `jig-sh` runs for OpenCode.
 
 Internals: [EGM.md](EGM.md).
+
+[Jig guides](../../docs/README.md) · [Project home](../../README.md)

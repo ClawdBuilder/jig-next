@@ -16,7 +16,9 @@ One entry point, `src/index.ts`, which names every export:
   `WorkflowPullRequestReading`, `WorkflowTicketStatus`, `WorkflowMove`): the read contract of the workflow connector's
   `<stateDir>/workflows/<KEY>/workflow.json`, version 1, for readers such as `jig ui`. A pull request reading carries
   `mergedAt` for a merged one, and the file's `ticketStatus` (`at`, `name`, `category`, `error?`) is what the issue
-  tracker last said about the ticket; both are optional, so a file written before them is still read. Its optional
+  tracker last said about the ticket; both are optional, so a file written before them is still read. Test records
+  carry optional `outputLines`, scenario results optional `source` and `heads`, and pull request checks optional
+  `skipped`; all are optional for older files. Its optional
   `onStart` (`WorkflowOnStartRun`, `WorkflowOnStartResult`) is what the last run of a stage's calls came to. The connector's
   own `WorkflowState` is held to the contract by a type check in `connectors/workflow/test/parts.test.ts`. `CallOriginName`
   (`agent`, `workflow`, `person`: a connection test the workbench runs for someone) is the origin a rule may name.
@@ -55,7 +57,7 @@ One entry point, `src/index.ts`, which names every export:
   Pi's lines; its `callRecord` does not write `opKind`, `enforcedBy` or `agent`. [`packages/policy`](../policy/EGM.md) writes them
   when given and builds `DecisionRecord` lines; nothing in a plugin writes one.
 - **`usage.ts`**: `UsageReport`, what `jig usage --format json` prints and `GET /api/usage` serves: a month's `total`, `byModel`, `byAgent`, `byTicket`, `byDay`, `bySession` (`UsageSession`), `unpricedModels` and what was skipped; each row is `UsageTotals`, whose `input` is only what was not cached (`input`, `cacheWrite`, `cacheRead` and `output` do not overlap), `UsageBy`.
-- **`adapter.ts`**: `AgentAdapter` and what it is given and returns.
+- **`adapter.ts`**: `AgentAdapter` and what it is given and returns; `AgentSetupContext.profileDir` names the profile folder a setup targets (`--profile`, the configured folder, or the usual one).
 - **`runs.ts`**: `TicketRef`, `ActorRef`, `RunRecord` (version 1: the daemon's `<stateDir>/runs/<runId>.json`, identities,
   times and numbers only; optional `wake { watchId, depth }` attributes a run started by a watch wake), `RunStatus`, `RunUsage`, `RunProcess`, `RunWake`; and four pure guards: `isTicketKey` (the workbench's
   ticket key shape, never with `..`), `canonicalTicketKey` (a tracker-shaped key in upper case), `ticketLockId` (the

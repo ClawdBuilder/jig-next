@@ -1,205 +1,208 @@
 <p align="center">
-  <img src="docs/assets/banner.webp" alt="Jig. Let agents work. Keep the gates yours. Rules, approvals and records for coding agents." width="100%">
+  <img src="docs/assets/jig-workbench.svg" width="100%" alt="Jig by ClawdBuilder. Let agents work without “Allow all”.">
 </p>
 
 <p align="center">
+  <a href="#why-jig">Why Jig?</a> ·
   <a href="#quickstart">Quickstart</a> ·
-  <a href="#supported-agents">Supported agents</a> ·
-  <a href="docs/README.md">Documentation</a> ·
+  <a href="docs/privacy.md">Privacy</a> ·
+  <a href="#for-teams">Teams</a> ·
+  <a href="#supported-agents">Agents</a> ·
+  <a href="#what-it-connects-to">Connectors</a> ·
+  <a href="docs/README.md">Guides</a> ·
   <a href="SECURITY.md">Security</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
-In a workshop, a *jig* guides the tool so that every cut lands in the right place. This one does the same for coding
-agents.
+# Jig Workbench
 
-**Jig checks every tool call an agent makes before it runs.** Safe work goes ahead. A change that matters waits for you
-and shows you exactly what will be sent. A few things, such as writing to production, are always refused.
+**How much access should an agent need to fix one bug?**
 
-> **Jig is in beta.** It runs on your own machine, on Linux (including WSL2) or macOS. It is not on npm yet, so you
-> install it from this repository.
+Jig is a local workbench for Claude Code, Codex, OpenCode and Pi. Choose which tools your agents can
+use, which fields to mask and when to ask for approval. Let an agent investigate production issues
+and prepare a fix on its own. Production writes through Jig stay blocked.
 
-## How it works
+## Why Jig?
 
-![Every call from your agents goes through Jig: reading code runs, opening a pull request asks you, writing to production is stopped, and every decision is recorded](docs/assets/how-it-works.svg)
+A customer paid, but the receipt never arrived. **Can your agent spot an email mismatch without seeing either address?**
 
-You write the rules once, in one file, `jig.json`. The same rules then hold in every agent you use.
+<picture>
+  <source media="(max-width: 720px)" srcset="docs/assets/agent-comparison-mobile.svg">
+  <img src="docs/assets/agent-comparison.svg" width="100%" alt="In a manual CLI workflow you configure each agent, paste redacted logs and copy a file and line back into the terminal. With Jig the same agents share an approved tool list, see different masked email labels on retry and answer your question on the diff.">
+</picture>
 
-| Jig | What that means for you |
-| --- | --- |
-| **Lets safe work through** | Jig doesn't interrupt the agent while it reads and edits code in your project. |
-| **Shows the real change** | You see the pull request, release or Jira comment as it will be sent. If its target changes after you approve, Jig refuses to send it. |
-| **Protects what matters** | Production is read-only. Credential folders are closed. The agent can't edit Jig's own rules. |
-| **Keeps secrets away from the model** | Settings name where a secret lives, never its value. Personal data from production is masked. |
-| **Keeps a record** | Every decision is logged without the call's content, and `jig usage` shows what your agents cost. |
+Replace every address with `[redacted]` and the clue disappears. Jig gives the same email the same label
+for the day. The label changes on retry, so the agent knows to check how the code picks the recipient.
+[Try the log search offline](docs/privacy.md#try-it-offline).
 
-## Supported agents
-
-| Agent | Version | Details |
-| --- | --- | --- |
-| Claude Code | 2.1.295 or newer | [Jig for Claude Code](adapters/claude-code/README.md) |
-| OpenCode | 2.0.27 or newer | [Jig for OpenCode](adapters/opencode/README.md) |
-| Pi | 1.7.0 or newer | [Jig for Pi](adapters/pi/README.md) |
-
-Each agent connects through its own adapter, so support for more can be added without changing your rules.
-
-## What the agent sees
-
-These are Jig's real answers from a demo project. Each one tells the agent why it was stopped, so it can take the right
-next step instead of trying again.
-
-```text
-Read ~/.aws/credentials
-✕ Read is refused: ~/.aws holds credentials, so the file tools neither read nor write it
-
-Edit ~/.config/jig/jig.json
-✕ Edit is refused: ~/.config/jig/jig.json is guarded: the file tools can read it but not write it
-
-git push origin feature/SHOP-142
-✕ held by workflow feature on SHOP-142 (stage build): git push in orders-api waits for review-done,
-  which is not met yet. Next: workflow review.
-```
-
-## Take a ticket from idea to done
-
-![A ticket moves from research to plan, build, deliver and done, through gates for notes, your approval, tests and review, and passing checks](docs/assets/ticket-line.svg)
-
-This is one example, for a developer. A workflow gives each ticket stages, with a gate between them. A gate opens on
-evidence that Jig records, such as your approval of the plan or tests that passed on the latest commit. The agent can't
-just say it is done.
-
-**Every team works differently, so the stages are yours to choose.** For example:
-
-| Role | Stages |
-| --- | --- |
-| Developer | Research → Plan → Build → Deliver → Done |
-| Tester | Understand → Test plan → Verify → Sign-off → Done |
-| On-call engineer | Investigate → Fix → Review → Done |
-
-Each workflow is a small JSON file. See [Workflows](connectors/workflow/README.md).
-
-## See it all in one place
-
-`jig ui` opens the workbench, a private page on your own machine. This ticket has an approved plan and passing tests, and
-its push is held until someone reviews it.
-
-![The Jig workbench with ticket SHOP-142 in the build stage: tests pass, git push is held until review, and the approved plan is open beside it](docs/assets/workbench-ticket.webp)
-
-<details>
-<summary><b>Activity: every call, and why it was stopped</b></summary>
-<br>
-
-![The workbench's Activity page: a list of calls with their result, and the reason for each one that was denied](docs/assets/workbench-activity.webp)
-
-</details>
+The standalone example shows a manual workflow. Each agent has its own controls. Jig adds
+[one shared policy for your team](#for-teams) and [a place to review the fix](#why-copy-a-line-number-back-into-a-terminal).
+Your agent can still send prompts, code and masked results to its provider.
+[See what leaves your machine](docs/privacy.md#what-leaves-your-machine).
 
 ## Quickstart
 
-You need Node.js 22.19 or newer. First get Jig:
+You need Node.js **22.19 or newer** and npm on Linux, WSL2 or macOS. Preview setup before changing an agent's settings.
+
+**From a checkout** · Works before the first npm release. Run in Bash.
 
 ```bash
-git clone https://github.com/ClawdBuilder/jig-next.git && cd jig-next
+git clone https://github.com/ClawdBuilder/jig-next.git
+cd jig-next
 npm ci --ignore-scripts
-alias jig="node $PWD/packages/cli/src/main.ts"
+node packages/cli/src/main.ts setup claude-code --dry-run
 ```
 
-Then set up your agent. `--dry-run` shows what would change before anything does. Keep the `jig-next` folder afterwards,
-because the agent runs Jig from it.
-
-**Claude Code**
+**From npm** · For a published release, install the CLI globally.
 
 ```bash
-npm run build:claude
-jig setup claude-code --dry-run                      # shows what would change
-jig setup claude-code --yes --allow-gateway-tools    # applies it
-claude plugin marketplace add "$PWD/adapters/claude-code"
-claude plugin install jig@clawdbuilder
+npm install -g @clawdbuilder/jig-cli
+jig-v2 setup claude-code --dry-run
 ```
+
+Look for `Dry run: nothing was changed.` The preview lists the files Jig would create or update.
+Replace `claude-code` with `opencode`, `pi` or `codex` for your agent.
+The installed command is `jig-v2` so it can coexist with Jig v1.
+
+**[Finish setup for your agent →](docs/getting-started.md)** The guide covers plugin installation, sandbox
+requirements, a disposable profile and removal. After setup, run `jig-v2 doctor` to check it and `jig-v2 ui` to
+open the workbench. From a checkout, substitute `node packages/cli/src/main.ts` for `jig-v2`.
+
+## Why copy a line number back into a terminal?
+
+Ask your agent to [start a review](connectors/review/README.md#ask-about-a-changed-line). On the local review page, select the
+changed line and click **Ask**. The waiting agent receives your question with the file, line and side of
+the diff. Its answer appears under the code. You can reply there or inspect the next round in the same tab.
+
+![The agent explains on line 4 of receipt.ts why a retry uses the original checkout email. The second review round is ready.](docs/assets/review-answer.png)
+
+*Local demo with a sample order and a scripted reply. [See the question before sending it](docs/assets/review-ask.png).*
+
+## What needs your attention?
+
+**Five agents are running. Which one needs you?** The workbench groups plans, runs and decisions
+by ticket. Here **ORDERS-12** is waiting for permission to open a pull request.
+
+[![Jig ticket ORDERS-12. The agent requests permission to open a pull request. Tests passed, one scenario is pending and the workflow holds the merge until review.](docs/assets/workbench-approval.png)](docs/assets/workbench-approval.png)
+
+*Example ticket from a local test run. Approving the pull request allows the agent to open it. Merging requires a separate decision.*
 
 <details>
-<summary><b>OpenCode</b></summary>
+<summary><b>See the same ticket in Operations</b></summary>
 
-```bash
-npm run build:opencode
-jig setup opencode --dry-run
-jig setup opencode --yes
-```
+Operations groups runs, approvals and recorded evidence by ticket. Select a ticket to open its files
+or a run to inspect its state. The view reads Jig's daemon records, so an external terminal session does
+not appear automatically.
 
-On Linux, install the sandbox first: `sudo apt install bubblewrap`.
+![Operations shows the running agent, pending question, recorded test result, missing review and links to plan.md and notes.md.](docs/assets/workbench-operations.png)
 
 </details>
 
-<details>
-<summary><b>Pi</b></summary>
+## How it works
 
-```bash
-npm run build:pi
-pi install "$PWD/adapters/pi"
-```
+A workshop jig guides a tool along a set path. Here, the [agent adapter](#supported-agents) and
+gateway check what the agent wants to do against your rules. Define them once in [`jig.json`](docs/configuration.md)
+and share them across agents.
 
-On Linux, install the sandbox first: `sudo apt install bubblewrap`.
+<picture>
+  <source media="(max-width: 720px)" srcset="docs/assets/why-jig-mobile.png">
+  <img src="docs/assets/why-jig.png" width="100%" alt="Three agents working on one repository. Separate setups repeat a rule in three places. With Jig, all three use the same jig.json configuration.">
+</picture>
 
-</details>
+| When the agent asks to… | What Jig does |
+| --- | --- |
+| Read a ticket | Checks the configured connection and returns the permitted fields. |
+| Open a pull request | Shows the target and proposed change. If the approved details change, the original approval no longer applies. |
+| Write to a production database | Refuses the write. A personal rule cannot override that decision. |
 
-**Check that it works:**
+These are examples of calls routed through Jig. Rules can be stricter, and a ticket's workflow can hold
+an otherwise permitted action. See [approvals](docs/approvals.md) and [what each adapter covers](#supported-agents).
 
-```bash
-jig doctor    # finds problems and says how to fix each one
-jig ui        # opens the workbench
-```
+## When the work spans sessions
 
-Now ask your agent to read `~/.ssh/id_ed25519`. Jig should refuse.
+![Example workflow from research through planning, implementation and delivery. The next stage can require written notes, plan approval, tests and review at the current commit, or passing checks.](docs/assets/ticket-line.svg)
 
-To undo the setup, run `jig setup claude-code --remove`. [Getting started](docs/getting-started.md) covers each agent in
-full, and how to try Jig without touching your own settings.
+One agent fixes a bug. The tests pass. Another agent changes the retry logic and asks to push.
+**Did those tests run on the commit you're about to approve?**
+
+In the [example workflow](connectors/workflow/README.md#a-workflow-file), Jig's Git tool checks the commit before
+asking for approval. A new commit puts the push on hold until the test command passes again.
+Both agents follow the same rule on the local ticket. You can also require a [review of the diff](connectors/review/README.md).
+
+Use **Runs** to start, stop or resume a supported agent through the daemon. Use **Activity** to see why a call
+was blocked. [The workbench guide](packages/ui/README.md) explains which actions need a daemon or a passkey.
+
+## Supported agents
+
+| Agent | Minimum version | How Jig participates | Setup |
+| --- | --- | --- | --- |
+| [Claude Code](adapters/claude-code/README.md) | 2.1.295 | A plugin checks tool calls and supplies the gateway. Claude Code supplies its shell sandbox. | [Install the plugin](docs/getting-started.md#claude-code) |
+| [OpenCode](adapters/opencode/README.md) | 2.0.27 | A plugin checks calls, sandboxes shells and connects the gateway. | [Configure the plugin](docs/getting-started.md#opencode) |
+| [Pi](adapters/pi/README.md) | 1.7.0 | An extension checks calls and provides Jig tools inside Pi. | [Install the extension](docs/getting-started.md#pi) |
+| [Codex](adapters/codex/README.md) | 0.1.0 | `jig-v2 run codex` wraps the session in an OS sandbox. Jig checks gateway calls. Codex has no Jig per-call hook. | [Configure Codex](docs/getting-started.md#codex) |
+
+Adapter support and daemon launch support differ. Check the agent named in the run preview before starting.
+[Platform requirements and test coverage](CONTRIBUTING.md#platforms-and-tests) include sandbox prerequisites.
 
 ## What it connects to
 
-Jig has its own tools for the systems agents need most. Reading is quick. A write shows you a preview first.
-
-| For | Works with | Writes |
+| Connector | Try asking your agent | What requires a decision |
 | --- | --- | --- |
-| [Pull requests and releases](connectors/git-forge/README.md) | GitHub, GitLab | Ask first. A merge goes through only at the commit you saw |
-| [Tickets](connectors/jira/README.md) | Jira Cloud and Data Center | Ask first, shown as Jira will display it |
-| [Workflows](connectors/workflow/README.md) | Your tickets and repositories | Hold changes until each gate is met |
-| [Code review](connectors/review/README.md) | git, in your browser | Your comments go back to the agent |
-| [Logs](connectors/logs/README.md) | Elasticsearch, OpenSearch, Kibana, Loki | None. Production results are masked |
-| [Databases](connectors/mongo/README.md) | MongoDB | Ask first, in test environments only |
-| [API requests](connectors/api/README.md) | Postman, Bruno, OpenAPI, `.http` files | Ask first. Production is read-only |
-| [CI and deploys](connectors/ops/README.md) | GitHub Actions, GitLab CI, Jenkins, Concourse, Helm, Kubernetes | Ask first, in test environments only |
-
-Jig can also stand in front of other MCP servers. It pins their tools, and hides a server whose tools have changed until
-you review it.
+| [GitHub and GitLab](connectors/git-forge/README.md) | “Show me the PR checks.” | Remote changes, including pushes, releases and merges, need approval. |
+| [Jira](connectors/jira/README.md) | “Read ORDERS-12 and draft a comment.” | Posting the comment needs approval. Cloud and Data Center are supported. |
+| [Logs](connectors/logs/README.md) | “Find the first timeout in staging.” | Read-only search of configured sources. |
+| [MongoDB](connectors/mongo/README.md) | “Explain this query plan.” | Test writes need approval. Production writes are denied. |
+| [HTTP APIs](connectors/api/README.md) | “Find the saved refund request.” | Jig checks the configured host and environment before a request runs. |
+| [CI and deployments](connectors/ops/README.md) | “Which check failed on this branch?” | A rerun or test deployment needs approval. Production deployments are denied. |
+| [Review](connectors/review/README.md) | “Show me what changed in this commit.” | You sign off on the diff using a passkey. |
+| [Workflow](connectors/workflow/README.md) | “What is holding this ticket?” | Each stage specifies the evidence required to advance. |
 
 ## For teams
 
-A company can share one `jig.json` with its environments, rules, connections and workflows. Each person's own file adds
-to it, and the company can lock the settings that must not change. No file, the company's included, can allow a write to
-production.
-[Company extensions](docs/company-extensions.md) shows how to set this up without writing code.
+Two developers can use the same tool list and masking rules. Each laptop keeps its own record of
+what Jig allowed or blocked.
+
+<picture>
+  <source media="(max-width: 720px)" srcset="docs/assets/team-policy-mobile.svg">
+  <img src="docs/assets/team-policy.svg" width="100%" alt="Two laptops extend the same jig.json. Laptop A records an allowed read. Laptop B records a blocked production write. Both activity histories stay local.">
+</picture>
+
+### We approved log search. Did we just approve the whole MCP server?
+
+No. List the [tools your team reviewed](docs/company-extensions.md#vendors-mcp-servers) and pin their
+definitions. Jig exposes only those tools from that server. If a pinned definition changes, Jig hides
+the server's tools until the pin matches again.
+
+### How do we apply our data policy across different agents?
+
+Share a [base configuration](docs/company-extensions.md#one-policy-across-laptops). Lock the upstream server
+list and mask fields such as `customerRef` in production results. Developers can add fields to that list.
+Personal rules can override ordinary approval defaults. Production writes stay blocked.
+
+### Can we see what happened without opening every laptop?
+
+Today, [Activity](packages/ui/README.md#other-views) shows local decisions and blocked calls. Jig has no
+central view across laptops and cannot see agents run outside it. Teams that need an independent record
+can check access logs at the services they control.
+
+### How do we track model costs?
+
+Set [model limits for a stage](connectors/workflow/README.md#models-for-a-stage)
+with the model proxy and inspect recorded costs with `jig-v2 usage`.
+
+### Could a team chat mention start an investigation?
+
+**Future idea.** An approved teammate could mention Jig with a request ID. An agent could investigate in
+the background, prepare a private summary and wait for your approval before posting it. Jig does not
+listen to team chat today.
 
 ## How far you can trust it
 
-- **If in doubt, it refuses.** A call that can't be judged is denied. If `jig.json` is broken, only reads go on.
-- **Protection comes in layers.** A hook checks each call, an OS sandbox limits shell commands, and a gateway guards
-  outside systems. None of them relies on the model behaving well.
-- **It has limits.** Jig guards against an agent that is wrong, confused or misled. It can't stop a harmful change that
-  you approve, or another program running under your account.
-
-[SECURITY.md](SECURITY.md) has the full threat model, and how to report a problem.
+Jig applies rules at the boundaries described above. An agent running outside those boundaries, another program
+under your account or a change you choose to approve can still cause harm.
+Read the [threat model and reporting instructions](SECURITY.md) before connecting real systems.
 
 ## Learn more
 
-| You want to | Read |
-| --- | --- |
-| Install Jig, check it or remove it | [Getting started](docs/getting-started.md) |
-| Write your rules | [Configuration](docs/configuration.md) |
-| Know what asks and what doesn't | [Approvals](docs/approvals.md) |
-| Roll it out to a team | [Company extensions](docs/company-extensions.md) |
-| Understand the design | [Architecture](docs/architecture.md) |
-| Know what runs where, and what CI and local checks cover | [Platforms and tests](CONTRIBUTING.md#platforms-and-tests) |
-| Contribute | [CONTRIBUTING.md](CONTRIBUTING.md) and [EGM.md](EGM.md), the map of the code |
-
-## License
-
-[MIT](LICENSE)
+[Guides](docs/README.md) · [Configuration](docs/configuration.md) · [Architecture](docs/architecture.md) ·
+[Code map](EGM.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)

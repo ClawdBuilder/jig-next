@@ -1,12 +1,17 @@
-# ops
+# CI checks, deployments and runtime logs
 
-`@clawdbuilder/jig-ops` gives an agent three tools, `ci`, `deploy` and `runtime`, for what happens after the code is written:
-did CI pass, can the change go to a test environment, is it healthy, and what do the logs say. You describe each service
-once, in a catalog (the `ops` section of `jig.json`), and the agent uses the same verbs whatever the CI system, the deploy
-method or the platform. A call names a service and an environment; Jig adds the cluster, the namespace, the release, the
-project and the address. A read runs. A rerun, a trigger, a deploy and a rollback ask with the exact request or command,
-every write to production is denied, and nothing is ever deployed to production. In Claude Code the tools are
-`mcp__plugin_jig_gateway__ci`, `__deploy` and `__runtime`.
+Ask which job failed on the payment branch. Inspect the log, then decide whether to rerun the failed job.
+The `ci`, `deploy` and `runtime` tools in `@clawdbuilder/jig-ops` use a service catalog in `jig.json`.
+The agent supplies a service and an environment. The catalog supplies the project, address, cluster,
+namespace and release for that target.
+
+![Inspect failed checks, review a supported rerun, then watch its result.](../../docs/assets/deploy.svg)
+
+**Start with `ci services`.** Use `status` and `log` to inspect a run. Supported reruns, triggers,
+deployments and rollbacks require a preview and approval. Jig blocks production writes.
+Check [provider limits](#what-is-not-supported) before scheduling a [watch](#waiting).
+
+Claude Code tools include `mcp__plugin_jig_gateway__ci`, `mcp__plugin_jig_gateway__deploy` and `mcp__plugin_jig_gateway__runtime`.
 
 ## Actions
 
@@ -135,7 +140,7 @@ environment come from that name, and a name Jig does not know counts as producti
 An unknown key is an error, and an error never repeats the value it refused, because a secret may have been pasted into
 the wrong place. A section that fails its check is not used at all: the tools say "ops is not set up" and the first problem.
 A person's `ci.auth`, `ci.trigger`, `job.auth`, `job.trigger` and `deploy` replace a company's whole; the rest is laid over it key
-by key. `jig setup` asks how a CI server is signed in to. Everything else is written by hand or given by a company.
+by key. `jig-v2 setup` asks how a CI server is signed in to. Everything else is written by hand or given by a company.
 
 ### CI systems
 
@@ -235,10 +240,10 @@ every 15 seconds (GitHub may ask for longer), with progress shown, and `runtime 
 Both end when the call is cancelled or Jig stops.
 
 In the background, `ci watch` and `runtime watch` start a watch and give its id at once. The Jig daemon keeps it and polls it,
-also after the session ends, so `jig daemon start` comes first: with no daemon, or one that reads another `jig.json`, the call
+also after the session ends, so `jig-v2 daemon start` comes first: with no daemon, or one that reads another `jig.json`, the call
 says so and nothing is started. Every poll is judged by your rules as a read with nobody to ask, so a rule that asks about
 such a read refuses the watch at its start. The agent looks with the `jig` tool (`watches`, `watch_show`, `watch_stop`,
-`watch_resume`), you with `jig watches`. Nothing is pushed to the agent when a watch ends.
+`watch_resume`), you with `jig-v2 watches`. Nothing is pushed to the agent when a watch ends.
 
 | `until` | GitHub Actions | GitLab | Jenkins | Concourse |
 | --- | --- | --- | --- | --- |
@@ -278,4 +283,8 @@ than the session, so `runtime watch` keeps what only the session knows, or refus
 - Output from CI, pods and the cluster is framed as untrusted data and cut to a budget.
 - A health check in a pod asks, and only runs in local and test environments.
 
-More: [EGM.md](EGM.md) and [skills/ops/SKILL.md](skills/ops/SKILL.md).
+### Further reading
+
+[EGM.md](EGM.md) and [skills/ops/SKILL.md](skills/ops/SKILL.md).
+
+[Jig guides](../../docs/README.md) · [Project home](../../README.md)

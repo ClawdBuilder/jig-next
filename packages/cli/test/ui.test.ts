@@ -136,14 +136,36 @@ function workspace(): Machine & { tickets: string; repo: string } {
                 summary: "passed",
                 clean: true,
                 sandboxed: true,
+                outputLines: 2,
             },
         },
         reviews: {},
         scenarios: {
-            "1": { status: "pass", hash: "h", at: "2026-03-03T00:00:00.000Z" },
+            "1": {
+                status: "pass",
+                hash: "h",
+                at: "2026-03-03T00:00:00.000Z",
+                evidence: "Saw the total.",
+                source: "agent",
+                heads: { [repo]: COMMIT },
+            },
             "2": { status: "fail", hash: "h", at: "2026-03-03T00:00:00.000Z" },
         },
-        pullRequests: {},
+        pullRequests: {
+            [repo]: {
+                at: "2026-03-03T00:30:00.000Z",
+                branch: "feature/ORDERS-12",
+                head: COMMIT,
+                pr: {
+                    number: 7,
+                    state: "OPEN",
+                    isDraft: false,
+                    url: "https://github.com/acme/orders-api/pull/7",
+                    headRefOid: COMMIT,
+                },
+                checks: { pass: 1, fail: 0, pending: 0, skipped: 1, total: 2 },
+            },
+        },
         ticketStatus: { at: "2026-03-03T01:00:00.000Z", name: "In Progress", category: "indeterminate" },
         history: [
             { at: "2026-03-01T00:00:00.000Z", via: "start", from: null, to: "plan" },
@@ -343,7 +365,20 @@ describe("jig ui", () => {
                 {
                     root: m.repo,
                     name: "orders-api",
-                    tests: { passed: true, head: COMMIT, ranAt: "2026-03-03T00:00:00.000Z", summary: "passed" },
+                    tests: {
+                        passed: true,
+                        head: COMMIT,
+                        ranAt: "2026-03-03T00:00:00.000Z",
+                        summary: "passed",
+                        outputLines: 2,
+                    },
+                    pullRequest: {
+                        number: 7,
+                        state: "OPEN",
+                        isDraft: false,
+                        url: "https://github.com/acme/orders-api/pull/7",
+                        checks: { pass: 1, fail: 0, pending: 0, skipped: 1, total: 2 },
+                    },
                 },
             ]);
             assert.deepEqual(
@@ -353,6 +388,14 @@ describe("jig ui", () => {
                     ["2", "fail"],
                 ],
             );
+            assert.deepEqual(orders.scenarios[0], {
+                id: "1",
+                status: "pass",
+                at: "2026-03-03T00:00:00.000Z",
+                evidence: "Saw the total.",
+                source: "agent",
+                heads: { [m.repo]: COMMIT },
+            });
             assert.deepEqual(
                 orders.files.map((one: any) => one.name),
                 ["notes.md", "plan.md"],
@@ -743,6 +786,84 @@ describe("pieces", () => {
         assert.ok(typeof noisy !== "string");
         assert.equal(noisy.ticketStatus?.error, undefined);
         assert.equal(noisy.ticketStatus?.name, "Closed");
+    });
+
+    test("skipped checks, test output lines and scenario provenance are kept, and bad values dropped", () => {
+        const base = { version: 1, ticket: "A-1", workflow: "f", startedAt: "x", stage: "s", stageSince: "x" };
+        const head = "a".repeat(40);
+        const read = parseWorkflowState(
+            {
+                ...base,
+                tests: {
+                    "/abs": {
+                        head,
+                        passed: true,
+                        exitCode: 0,
+                        command: "npm test",
+                        ranAt: "x",
+                        summary: "command succeeded (exit 0)",
+                        clean: true,
+                        sandboxed: false,
+                        outputLines: 0,
+                    },
+                },
+                scenarios: {
+                    "1": {
+                        status: "pass",
+                        hash: "h",
+                        at: "x",
+                        evidence: "Saw it.",
+                        source: "agent",
+                        heads: { "/abs": head, "": head, "/bad": "not-a-commit" },
+                    },
+                    "2": {
+                        status: "waived",
+                        hash: "h",
+                        at: "x",
+                        reason: "Not needed.",
+                        source: "bogus",
+                        heads: "not a map",
+                    },
+                },
+                pullRequests: {
+                    "/abs": {
+                        at: "x",
+                        branch: "b",
+                        head,
+                        checks: { pass: 1, fail: 0, pending: 0, skipped: 2, total: 3 },
+                    },
+                },
+            },
+            "A-1",
+        );
+        assert.ok(typeof read !== "string");
+        assert.equal(read.tests["/abs"]?.outputLines, 0);
+        assert.deepEqual(read.scenarios["1"], {
+            status: "pass",
+            hash: "h",
+            at: "x",
+            evidence: "Saw it.",
+            source: "agent",
+            heads: { "/abs": head },
+        });
+        assert.deepEqual(read.scenarios["2"], {
+            status: "waived",
+            hash: "h",
+            at: "x",
+            reason: "Not needed.",
+        });
+        assert.equal(read.pullRequests["/abs"]?.checks?.skipped, 2);
+        const noSkip = parseWorkflowState(
+            {
+                ...base,
+                pullRequests: {
+                    "/abs": { at: "x", branch: "b", head, checks: { pass: 1, fail: 0, pending: 0, total: 1 } },
+                },
+            },
+            "A-1",
+        );
+        assert.ok(typeof noSkip !== "string");
+        assert.equal(noSkip.pullRequests["/abs"]?.checks?.skipped, undefined);
     });
 
     test("percentiles by nearest rank, and shell words", () => {

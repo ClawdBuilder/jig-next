@@ -5,7 +5,7 @@ import type { AgentDoctorContext, DoctorLine } from "@clawdbuilder/jig-protocol"
 import { readTextIfAny } from "./files.ts";
 import { detectClaudeCode } from "./install.ts";
 import type { ProgramRunner } from "./install.ts";
-import { claudeConfigDir, folderOption } from "./protected.ts";
+import { folderOption } from "./protected.ts";
 import { PLUGIN_ID, pluginInstallHint } from "./plugin-install.ts";
 import { mergeSettings, parseSettings } from "./settings.ts";
 import { planFor } from "./setup.ts";
@@ -48,9 +48,14 @@ function configLines({ jig }: Planned): DoctorLine[] {
     return [{ status: "ok", label, detail: `${jig.configFile}${extended}` }];
 }
 
-async function installLine(ctx: AgentDoctorContext, run: ProgramRunner, home: string): Promise<DoctorLine> {
+async function installLine(
+    ctx: AgentDoctorContext,
+    run: ProgramRunner,
+    home: string,
+    profileDir: string,
+): Promise<DoctorLine> {
     const label = "Claude Code";
-    const found = await detectClaudeCode(ctx.env, run, home);
+    const found = await detectClaudeCode(ctx.env, run, home, profileDir);
     if (found === undefined) {
         return { status: "error", label, detail: "not found on this machine", fix: "Install Claude Code" };
     }
@@ -106,7 +111,7 @@ function settingsLines({ plan }: Planned, text: string | undefined, settings: Js
     return lines;
 }
 
-function pluginLines(ctx: AgentDoctorContext, home: string, settings: Json): DoctorLine[] {
+function pluginLines(ctx: AgentDoctorContext, home: string, settings: Json, profileDir: string): DoctorLine[] {
     const label = "Jig plugin";
     const enabled = objectAt(settings, "enabledPlugins")[PLUGIN_ID];
     const lines: DoctorLine[] = [];
@@ -115,7 +120,7 @@ function pluginLines(ctx: AgentDoctorContext, home: string, settings: Json): Doc
         const fix = `Run /plugin enable ${PLUGIN_ID} in Claude Code`;
         lines.push({ status: "error", label, detail: `${PLUGIN_ID} is disabled`, fix });
     } else {
-        const registry = join(claudeConfigDir(ctx.env, home), "plugins", "installed_plugins.json");
+        const registry = join(profileDir, "plugins", "installed_plugins.json");
         const installed = readTextIfAny(registry)?.includes(`"${PLUGIN_ID}"`) === true;
         const detail = installed
             ? `${PLUGIN_ID} is installed, but the user settings do not enable it`
@@ -138,11 +143,14 @@ export async function doctor(
     options: { run: ProgramRunner; home: string },
 ): Promise<DoctorLine[]> {
     const planned = planFor(ctx, options.home);
-    const lines = [...configLines(planned), await installLine(ctx, options.run, options.home)];
+    const lines = [...configLines(planned), await installLine(ctx, options.run, options.home, planned.configDir)];
     try {
         const text = readTextIfAny(planned.settingsFile);
         const settings = parseSettings(text);
-        lines.push(...settingsLines(planned, text, settings), ...pluginLines(ctx, options.home, settings));
+        lines.push(
+            ...settingsLines(planned, text, settings),
+            ...pluginLines(ctx, options.home, settings, planned.configDir),
+        );
     } catch (error) {
         const detail = `${planned.settingsFile}: ${error instanceof Error ? error.message : String(error)}`;
         const fix = "Repair the file so that it holds one JSON object";

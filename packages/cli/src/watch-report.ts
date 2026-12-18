@@ -23,14 +23,14 @@ export function watchCounts(records: readonly WatchRecord[]): WatchCounts {
 /** One line for `jig status`. */
 export function describeWatches({ open, paused }: WatchCounts): string {
     if (open + paused === 0) return "none going";
-    return `${open} open${paused === 0 ? "" : `, ${paused} paused (see \`jig watches\`)`}`;
+    return `${open} open${paused === 0 ? "" : `, ${paused} paused (see \`jig-v2 watches\`)`}`;
 }
 
 /** Why the open watches are not polled now, or undefined. */
 export function notPolled(stateDir: string): string | undefined {
     return daemonFileStatus(stateDir).status === "running"
         ? undefined
-        : "no Jig daemon runs, so no watch is polled until `jig daemon start`";
+        : "no Jig daemon runs, so no watch is polled until `jig-v2 daemon start`";
 }
 
 /** The first line of why a watch is paused: the rest says what to run. */

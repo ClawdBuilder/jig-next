@@ -42,7 +42,7 @@ are never re-exported from `src/index.ts`, so the CLI's light startup closure ne
 - **Protected paths** (`protected.ts`): `claudeCodeProtectedPaths()`, added to the policy engine's defaults.
 - **Adapter** (`createClaudeCodeAdapter(options)`): `detect`, `doctor`, `planSetup`, `applySetup`, `removeSetup`,
   `syncSkills`. `readSetupManifest(stateDir)` gives what `removeSetup` takes. `ctx.configDir` is the folder of
-  `jig.json`; Claude Code's folder is `CLAUDE_CONFIG_DIR`, else `~/.claude`.
+  `jig.json`; Claude Code's folder is `ctx.profileDir` (`--profile` or setup's target), else `agents.claude-code.configDir`, else `CLAUDE_CONFIG_DIR`, else `~/.claude`. Doctor and setup use the configured folder when set.
 - **Settings** (`settings.ts`, `plan.ts`): `mergeSettings`, `unmergeSettings`, `buildClaudePlan`.
 - **Launcher** (`launcher.ts`, `launch-preflight.ts`, `launch-config.ts`): `createClaudeCodeLauncher({ configDir,
   stateDir, home?, runProgram?, managedDir?, uid?, readSettings? })` is the protocol's `AgentLauncher` for the daemon,
@@ -130,8 +130,8 @@ are never re-exported from `src/index.ts`, so the CLI's light startup closure ne
   On `Stop`, `SubagentStop` and `SessionEnd` it reads transcripts (only the ones Claude Code names, and the subagents' folder beside the
   session's), appends `turn` records, and writes `<stateDir>/usage/claude-code/<session>.json` and its `.lock`. A transcript's text is
   never copied: a turn record holds counts, the model, ids and times.
-- **`applySetup`**: writes `jig.json` when there is none, merges Claude Code's user `settings.json`, and records both in
-  `<stateDir>/setup-list.json`.
+- **`applySetup`**: writes `jig.json` when there is none, merges Claude Code's user `settings.json` in the target profile
+  folder, and records both in `<stateDir>/setup-list.json`.
 - **`detect` and `doctor`**: run `claude --version`, with relative `PATH` entries left out. They write nothing.
 - **Launcher `preflight`**: reads `jig.json`, the profile's `settings.json` and the managed settings, and runs
   `claude --version` and `node --version` with the run's environment. It writes nothing.

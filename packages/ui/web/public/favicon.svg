@@ -1,1 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#e6f438"/><path d="M8 3h4v7a4 4 0 0 1-4 4H4v-3h4z" fill="#131311"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80" role="img" aria-labelledby="title">
+<title id="title">Jig</title>
+<g transform="translate(0 0) scale(1)"><rect width="80" height="80" rx="15" fill="#e6f438"/><g fill="#141511"><path d="M35 12H69V44A29 29 0 0 1 11 44H27A13 13 0 0 0 53 44V28H35Z"/><circle cx="19" cy="27" r="9"/></g></g>
+</svg>

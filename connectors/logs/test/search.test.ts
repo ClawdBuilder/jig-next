@@ -7,6 +7,7 @@ import type { LogQuery } from "../src/query.ts";
 import type { Reply, Send } from "../src/request.ts";
 import { runSearch } from "../src/search.ts";
 import type { SearchOutcome } from "../src/search.ts";
+import { summarize } from "../src/summary.ts";
 import { DAY_MS, HOUR_MS } from "../src/time.ts";
 import { ELASTIC, WINDOW } from "./support.ts";
 
@@ -141,6 +142,19 @@ describe("a backend that gets no reply", () => {
         assert.equal(sent.length, 1);
         assert.equal(outcome.status, "failed");
         assert.ok(outcome.windows.every((window) => window.reason === "time_budget"));
+    });
+
+    test("a silent backend says to check reachability, and a search succeeds once it answers", async () => {
+        const query = searching(HOUR_MS);
+        const silent = await run(HOUR_MS, noReply("timeout"), 30_000);
+        assert.equal(silent.outcome.status, "failed");
+        const text = summarize(query, silent.outcome, { offset: 0 }).text;
+        assert.match(text, /Next: The logs backend did not answer at all/);
+        assert.match(text, /check that the logs service is reachable/);
+        assert.doesNotMatch(text, /Narrow the window|more exact phrase/);
+        const recovered = await run(HOUR_MS, () => answered(2));
+        assert.equal(recovered.outcome.status, "complete");
+        assert.match(summarize(query, recovered.outcome, { offset: 0 }).text, /\n[^\n]*order/);
     });
 });
 

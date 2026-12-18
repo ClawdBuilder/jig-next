@@ -2,7 +2,7 @@
 // startup never loads HTTP/network code.
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { SANDBOX_LLM_AUTH_ORDER } from "@clawdbuilder/jig-policy";
+import { SANDBOX_LLM_AUTH_ORDER, stageModelLimits, stageModelProblem, ticketOf } from "@clawdbuilder/jig-policy";
 import type { LoadedPolicyConfig, SandboxLlmAuthSetting } from "@clawdbuilder/jig-policy";
 import type { LlmProviderId, LlmProxyOptions } from "@clawdbuilder/jig-sandbox/llm-proxy";
 import { LLM_PROVIDER_IDS } from "@clawdbuilder/jig-sandbox/llm-proxy";
@@ -201,4 +201,52 @@ export function resolveRunLlmProxy(input: {
         throw new Error(`--provider ${provider} needs ${PROVIDER_ENV_KEYS[provider].join(" or ")} on the host`);
     }
     return found;
+}
+
+/** The stage model gate for `jig run`'s host LLM proxy: asks the holds file on every request, never caching. */
+export function stageModelGate(input: {
+    sessionRoot: string;
+    stateDir: string;
+    env: NodeJS.ProcessEnv;
+}): (model: string | undefined) => string | undefined {
+    return (model) => {
+        const ticket = ticketOf(input.env);
+        const limits = stageModelLimits({
+            stateDir: input.stateDir,
+            root: input.sessionRoot,
+            ...(ticket === undefined ? {} : { ticket }),
+        });
+        return stageModelProblem(limits, model);
+    };
+}
+
+/** Warnings for a run with no host LLM proxy: stage model limits in force at the start cannot be enforced. */
+export function stageModelWarnings(input: { sessionRoot: string; stateDir: string; env: NodeJS.ProcessEnv }): string[] {
+    let limits: ReturnType<typeof stageModelLimits>;
+    try {
+        const ticket = ticketOf(input.env);
+        limits = stageModelLimits({
+            stateDir: input.stateDir,
+            root: input.sessionRoot,
+            ...(ticket === undefined ? {} : { ticket }),
+        });
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return [
+            `Jig could not check which models this stage allows: ${message}. ` +
+                "Ask the person to run `workflow status` in an agent outside `jig-v2 run`, or to delete the holds file.",
+        ];
+    }
+    const seen = new Set<string>();
+    const warnings: string[] = [];
+    for (const limit of limits) {
+        const key = `${limit.ticket}\0${limit.stage}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        warnings.push(
+            `stage ${limit.stage} of ${limit.ticket} names its models, but this session does not use ` +
+                "Jig's model proxy, so they are not enforced",
+        );
+    }
+    return warnings;
 }

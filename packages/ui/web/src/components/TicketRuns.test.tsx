@@ -92,11 +92,11 @@ describe("the run on a ticket", () => {
   test("a disconnected daemon offers commands and no buttons that could send a request", () => {
     const control = { available: false, reason: "The daemon is offline." } as const;
     const running = render([active], {}, { control });
-    expect(running).toContain("jig runs stop 0b3f2a52");
+    expect(running).toContain("jig-v2 runs stop 0b3f2a52");
     expect(running).not.toContain(">Stop");
     const stopped = render([ended], {}, { control });
     expect(stopped).toContain("The daemon is offline.");
-    expect(stopped).toContain("jig runs resume 1c4e6a70");
+    expect(stopped).toContain("jig-v2 runs resume 1c4e6a70");
     expect(stopped).not.toContain(">Send</button>");
   });
 });

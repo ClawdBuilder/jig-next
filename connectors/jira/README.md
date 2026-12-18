@@ -1,10 +1,15 @@
-# jira
+# Jira Cloud and Data Center
 
-`@clawdbuilder/jig-jira` gives an agent one tool, `jira`, over Jira's REST API version 2, for **Jira Data Center**
-and **Jira Cloud**. Text is Jira wiki markup. Reads run at once. Every write asks, and shows the text as Jira will
-render it. In Claude Code the tool is `mcp__plugin_jig_gateway__jira`.
+Read ORDERS-12 and draft a comment with the test result. You can check the rendered comment
+before the `jira` tool posts it. Both Jira Cloud and Data Center use REST API v2 and Jira wiki markup.
 
-A saved Jira connection can be tested from the workbench's **Test connection** button: one read of who is signed in, judged and recorded like any read.
+![Read a Jira issue, check the rendered reply and approve the post.](../../docs/assets/issue.svg)
+
+**Check the connection.** In the workbench, open **Connections → Jira → Test connection**.
+The connector reads the signed-in identity. Confirm the site and account before approving any write.
+Choose the authentication method for your deployment in [settings](#settings-the-jira-section).
+
+Package `@clawdbuilder/jig-jira` · Claude Code tool `mcp__plugin_jig_gateway__jira`
 
 ## Actions
 
@@ -88,4 +93,8 @@ The same field cannot be in both, and both obey `updateFields`.
 
 Plain `http` is refused, and redirects are not followed.
 
-More: [EGM.md](EGM.md) and [skills/jira/SKILL.md](skills/jira/SKILL.md).
+### Further reading
+
+[EGM.md](EGM.md) and [skills/jira/SKILL.md](skills/jira/SKILL.md).
+
+[Jig guides](../../docs/README.md) · [Project home](../../README.md)

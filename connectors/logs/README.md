@@ -1,14 +1,24 @@
-# logs
+# Investigate an incident with Logs
 
-`@clawdbuilder/jig-logs` gives an agent one read-only tool, `logs`, over:
+Search **Elasticsearch**, **OpenSearch** or **Grafana Loki** using the read-only `logs` tool.
+OpenSearch Dashboards and Kibana console proxies are supported for clusters behind those interfaces.
 
-- **Elasticsearch** and **OpenSearch**;
-- an **OpenSearch Dashboards** or **Kibana** console proxy, for a cluster reachable only through Dashboards;
-- **Grafana Loki**.
+**Start with a source, then a time window.** A payment service log can show a timeout.
+Answering which client sent the request requires an access log that recorded the client.
 
-It never changes anything and never asks. In Claude Code it is `mcp__plugin_jig_gateway__logs`.
+```mermaid
+flowchart TB
+    S["Select a configured source"] --> W["Search a short interval"]
+    W -->|Complete| R["Inspect matching lines"]
+    W -->|Partial| P["Check missing coverage"]
+    W -->|Failed| F["Check the connection"]
+```
 
-A saved log store can be tested from the workbench's **Test connection** button: one count of the last minute's lines in an environment, judged and recorded like any read.
+Ask the agent to search staging for “timeout” in the last 30 minutes. Check coverage before treating
+an empty result as evidence. **Test connection** in the workbench counts one minute of logs.
+It verifies a read against the store. It cannot establish that a specific access log exists.
+
+Source `@clawdbuilder/jig-logs` · Claude Code tool `mcp__plugin_jig_gateway__logs`
 
 ## Trying the separate package
 
@@ -16,7 +26,8 @@ The full distributions include logs. For a gateway built with `--minimal`, you c
 as a private package beside a separate `jig.json`. A native module executes in the gateway process. Use only
 an artifact you have built or reviewed. Upstream MCP tool pins do not cover native modules.
 
-From the repository root after installing workspace dependencies, run this local trial on Linux or macOS.
+This trial uses the **Jig host repository** on Linux or macOS. Run it from the host root after installing
+workspace dependencies. The host builds both the minimal gateway and its connector here.
 
 ```sh
 trial="$(mktemp -d)"
@@ -96,7 +107,7 @@ Each search is sent as a `POST` to the proxy path, naming the inner method.
 | `backend.type` | `elasticsearch` (default; also OpenSearch) or `loki` |
 | `backend.url` | The base address. `https` when a credential travels with it |
 | `backend.auth` | Exactly one: `username` + `password`, `apiKey`, `token` (bearer), or `signIn` (a sign-in service the host registered). Values are secret references |
-| `backend.transport` | Instead of `auth`: a transport or [relay](../../docs/relay-protocol.md) that signs each request in |
+| `backend.transport` | Instead of `auth`: a transport or [relay](https://github.com/ClawdBuilder/jig-next/blob/main/docs/relay-protocol.md) that signs each request in |
 | `backend.consoleProxy` | Elasticsearch only: the console proxy path, starting with `/` |
 | `backend.tenant` | Loki only: sent as `X-Scope-OrgID` |
 | `environments.<name>.index` | Elasticsearch: an index pattern |
@@ -131,4 +142,6 @@ across searches. Identifiers are kept. Name your log environments as in `jig.jso
   backend is up and the query was heavy, so the windows are halved as before. This check is made once a call, and
   only before any request has answered.
 
-More: [EGM.md](EGM.md) and [skills/logs/SKILL.md](skills/logs/SKILL.md).
+### Further reading
+
+Read the [agent instructions](skills/logs/SKILL.md) for supported requests. The source tree also contains `EGM.md`.

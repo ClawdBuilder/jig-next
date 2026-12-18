@@ -11,7 +11,7 @@ import type { ParsedArgs } from "../args.ts";
 import type { CliContext } from "../context.ts";
 import { daemonAutostart, daemonSummary, describeAutostart, describeDaemon } from "../daemon-report.ts";
 import { messageOf, UsageError } from "../errors.ts";
-import { say, warn, writeJson } from "../output.ts";
+import { field, heading, say, warn, writeJson } from "../output.ts";
 import { CLI_VERSION } from "../version.ts";
 import { DaemonStartRefused, logTail, spawnDaemon } from "./daemon-start.ts";
 import { daemonServiceCommand, serviceLifecycle } from "./daemon-service.ts";
@@ -84,10 +84,11 @@ async function status(ctx: CliContext, args: ParsedArgs): Promise<number> {
             autostart,
         });
     } else {
-        say(ctx.io, `daemon  ${describeDaemon(summary)}`);
-        if (autostart !== null) say(ctx.io, `autostart  ${describeAutostart(autostart)}`);
+        heading(ctx.io, "Jig daemon", true);
+        field(ctx.io, "daemon", describeDaemon(summary), 11);
+        if (autostart !== null) field(ctx.io, "autostart", describeAutostart(autostart), 11);
         if (problem !== undefined) say(ctx.io, `        but it does not answer: ${problem}`);
-        if (versionMatches === false) say(ctx.io, `        this is jig ${CLI_VERSION}: run \`jig daemon restart\``);
+        if (versionMatches === false) say(ctx.io, `        this is jig ${CLI_VERSION}: run \`jig-v2 daemon restart\``);
     }
     return answering === false ? 1 : 0;
 }
@@ -95,7 +96,7 @@ async function status(ctx: CliContext, args: ParsedArgs): Promise<number> {
 async function start(ctx: CliContext, args: ParsedArgs, skipService = false): Promise<number> {
     const port = portFlag(args);
     if (process.platform === "win32")
-        return refuse(ctx, args, "the Jig daemon does not run on Windows yet; use `jig ui`");
+        return refuse(ctx, args, "the Jig daemon does not run on Windows yet; use `jig-v2 ui`");
     const found = daemonFileStatus(ctx.stateDir);
     if (found.status === "running") {
         const { pid, origin, port: listening } = found.state;
@@ -119,14 +120,17 @@ async function start(ctx: CliContext, args: ParsedArgs, skipService = false): Pr
     }
     if ("error" in result) {
         const tail = logTail(ctx.stateDir);
-        if (!booleanFlag(args, "json") && tail !== "") warn(ctx.io, `The end of the daemon's log:\n${tail}`);
+        if (!booleanFlag(args, "json") && tail !== "") {
+            warn(ctx.io, "The end of the daemon's log:");
+            for (const line of tail.split("\n")) warn(ctx.io, `  ${line}`);
+        }
         return refuse(ctx, args, result.error);
     }
     if (booleanFlag(args, "json")) {
         writeJson(ctx.io, { schema: 1, started: true, pid: result.pid, origin: result.origin, port: result.port });
     } else {
         say(ctx.io, `Jig daemon started (pid ${result.pid}): the workbench is at ${result.origin}`);
-        say(ctx.io, "Run `jig ui` to open it, and `jig daemon stop` to stop it.");
+        say(ctx.io, "Run `jig-v2 ui` to open it, and `jig-v2 daemon stop` to stop it.");
     }
     return 0;
 }
@@ -179,7 +183,7 @@ async function stop(ctx: CliContext, args: ParsedArgs): Promise<number> {
         return refuse(
             ctx,
             args,
-            `a Jig daemon (pid ${found.lock.pid}) is starting; try again, or \`jig daemon stop --force\``,
+            `a Jig daemon (pid ${found.lock.pid}) is starting; try again, or \`jig-v2 daemon stop --force\``,
         );
     }
     const { pid } = found.state;
@@ -189,36 +193,36 @@ async function stop(ctx: CliContext, args: ParsedArgs): Promise<number> {
         await daemon.stop();
     } catch (error) {
         if (force) return forceStop(ctx, args, pid);
-        return refuse(ctx, args, `${messageOf(error)}. If it is stuck, run \`jig daemon stop --force\``);
+        return refuse(ctx, args, `${messageOf(error)}. If it is stuck, run \`jig-v2 daemon stop --force\``);
     }
     if (await client.waitForExit(pid, STOP_WAIT_MS, pidAlive)) return stopped(ctx, args, pid, true);
     if (force) return forceStop(ctx, args, pid);
     return refuse(
         ctx,
         args,
-        `the daemon (pid ${pid}) did not stop within ${STOP_WAIT_MS / 1000} s; run \`jig daemon stop --force\``,
+        `the daemon (pid ${pid}) did not stop within ${STOP_WAIT_MS / 1000} s; run \`jig-v2 daemon stop --force\``,
     );
 }
 
 export async function daemonCommand(ctx: CliContext, args: ParsedArgs): Promise<number> {
     const [action] = args.positionals;
     if (action === undefined || !ACTIONS.includes(action as Action)) {
-        throw new UsageError(`jig daemon needs one of: ${ACTIONS.join(", ")}`);
+        throw new UsageError(`jig-v2 daemon needs one of: ${ACTIONS.join(", ")}`);
     }
     const installing = action === "install" || action === "uninstall";
     if (args.flags.has("dry-run") && !installing) {
-        throw new UsageError("--dry-run goes with `jig daemon install` and `uninstall`");
+        throw new UsageError("--dry-run goes with `jig-v2 daemon install` and `uninstall`");
     }
     if (args.flags.has("yes") && !installing) {
-        throw new UsageError("--yes goes with `jig daemon install` and `uninstall`");
+        throw new UsageError("--yes goes with `jig-v2 daemon install` and `uninstall`");
     }
     if (args.flags.has("no-start") && action !== "install") {
-        throw new UsageError("--no-start goes with `jig daemon install`");
+        throw new UsageError("--no-start goes with `jig-v2 daemon install`");
     }
     if (args.flags.has("port") && action !== "start" && action !== "restart" && action !== "install") {
-        throw new UsageError("--port goes with `jig daemon start`, `restart` and `install`");
+        throw new UsageError("--port goes with `jig-v2 daemon start`, `restart` and `install`");
     }
-    if (args.flags.has("force") && action !== "stop") throw new UsageError("--force goes with `jig daemon stop`");
+    if (args.flags.has("force") && action !== "stop") throw new UsageError("--force goes with `jig-v2 daemon stop`");
     switch (action as Action) {
         case "install":
         case "uninstall":

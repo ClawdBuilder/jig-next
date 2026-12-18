@@ -1,8 +1,13 @@
-# git-forge
+# Pull requests and releases on GitHub and GitLab
 
-`@clawdbuilder/jig-git-forge` gives an agent three tools, `git`, `pr` and `release`, for GitHub (through `gh`) and
-GitLab (through `glab`). Reads run at once. Every change on the remote or forge asks first, with a preview of exactly
-what will be sent.
+Read checks and review a merge without passing a shell command to an agent.
+Jig uses `git` for the repository, `gh` for GitHub and `glab` for GitLab.
+The `git`, `pr` and `release` tools in `@clawdbuilder/jig-git-forge` ask before changing the remote.
+
+![A merge reviews a specific commit. Jig checks the head again before sending it.](../../docs/assets/forge.svg)
+
+**Try a read first.** Ask for the current pull request and its checks. If someone pushes a new
+commit while you review a merge, inspect the new head and approve a fresh preview.
 
 In Claude Code the tools are built into the plugin's gateway as `mcp__plugin_jig_gateway__git`,
 `mcp__plugin_jig_gateway__pr` and `mcp__plugin_jig_gateway__release`. Jig's shipped shell rules refuse `gh` and `glab`
@@ -84,7 +89,7 @@ the tool says why.
 ### Rules: `branchName`, `commitMessage`, `prTitle`
 
 A rule is a **template** that Jig compiles to a regular expression, or a **custom pattern**: a plain string that is a
-regular expression. Templates are read the same way by the tool, the hook, `jig doctor` and the workbench, so each rule
+regular expression. Templates are read the same way by the tool, the hook, `jig-v2 doctor` and the workbench, so each rule
 can be said as a sentence with names that fit and names that do not:
 
 ```json
@@ -113,4 +118,8 @@ attaches it to the call. The connector never reads it, and the model cannot choo
 - **No secrets in output.** Credentials in URLs are cut from everything the tools return.
 - Programs run as argument lists through Jig (`git`, `gh`, `glab`, `ssh -G`), never through a shell.
 
-More: [EGM.md](EGM.md) (internals) and [skills/git-forge/SKILL.md](skills/git-forge/SKILL.md) (how an agent uses it).
+### Further reading
+
+[EGM.md](EGM.md) (internals) and [skills/git-forge/SKILL.md](skills/git-forge/SKILL.md) (how an agent uses it).
+
+[Jig guides](../../docs/README.md) · [Project home](../../README.md)

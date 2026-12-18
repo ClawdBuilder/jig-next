@@ -102,10 +102,10 @@ interface Answer {
 }
 
 const HINTS: Readonly<Record<number, string>> = {
-    401: "Jira did not accept the sign-in; the token may have expired or be wrong",
-    403: "Jira denied access; the account may lack permission for this",
-    404: "not found, or the account cannot see it",
-    410: "Jira no longer offers this endpoint",
+    401: "Jira did not accept the sign-in; the token may have expired or be wrong. Renew or replace the credential in jira.auth",
+    403: "Jira denied access; the account may lack permission for this. Ask for access in Jira; signing in again will not help",
+    404: "not found, or the account cannot see it. Check the issue key, or ask for access",
+    410: "Jira no longer offers this endpoint; update Jira or use another action",
     429: "Jira is rate limiting; wait before trying again",
 };
 
@@ -199,10 +199,13 @@ export function createHttp(settings: JiraSettings, jig: JigApi, signal?: AbortSi
 
 /** What a failure of Jig's request means for a caller: nothing was sent, or no usable answer came back. */
 function failed(error: unknown, timeoutMs: number, read = false): unknown {
+    const retry = read ? ". Check the network or VPN and jira.site, then retry the read" : "";
     if (error instanceof NotSentError || error instanceof LostReplyError) return error;
-    if (!isHttpError(error)) return new LostReplyError(`no answer from Jira (${whyLost(error, timeoutMs)})`);
+    if (!isHttpError(error)) return new LostReplyError(`no answer from Jira (${whyLost(error, timeoutMs)})${retry}`);
     // Jig could not read the credential (a secret that is missing or locked, a sign-in service that failed).
-    if (error.code === "auth_failed") return new NotSentError(`could not sign in to Jira: ${error.message}`);
+    if (error.code === "auth_failed") {
+        return new NotSentError(`could not sign in to Jira: ${error.message}; check jira.auth and the secret store`);
+    }
     // No transport has this name, or the request itself was wrong: nothing was sent.
     if (error.code === "no_transport" || error.code === "invalid_request") return new NotSentError(error.message);
     if (error.code === "transport_refused") {
@@ -214,13 +217,16 @@ function failed(error: unknown, timeoutMs: number, read = false): unknown {
                   error.requestId,
               )
             : new LostReplyError(
-                  `no answer from Jira (${error.message})${suffix}`,
+                  `no answer from Jira (${error.message})${suffix}${retry}`,
                   true,
                   error.transportCode,
                   error.requestId,
               );
     }
-    return new LostReplyError(`no answer from Jira (${whyLost(error, timeoutMs)})`, error.code === "transport_failed");
+    return new LostReplyError(
+        `no answer from Jira (${whyLost(error, timeoutMs)})${retry}`,
+        error.code === "transport_failed",
+    );
 }
 
 const NOT_JSON = Symbol("not json");
@@ -246,12 +252,9 @@ function whyHttp(error: HttpError, timeoutMs: number): string {
         return `timed out after ${timeoutMs >= 1000 ? `${Math.round(timeoutMs / 1000)} s` : `${timeoutMs} ms`}`;
     }
     if (error.code === "aborted") return "cancelled";
-    // A system code is the whole explanation. Without one, the words of the original error, on one line.
+    // A system code is the whole explanation. Without one, never repeat Node's words: they can name the address.
     if (/^[A-Z][A-Z0-9_]+$/.test(error.code)) return error.code;
-    if (error.code === "network_error")
-        return errorMessage(error.cause ?? error)
-            .replace(/\s+/g, " ")
-            .slice(0, 160);
+    if (error.code === "network_error") return "could not connect (network or certificate)";
     return error.message;
 }
 
@@ -290,12 +293,13 @@ function describeFailure(request: JiraRequest, answer: Answer, data: unknown): s
         const host = hostOf(answer.headers.location);
         hint =
             `Jira redirected the request${host === "" ? "" : ` to ${host}`}; it was not followed. ` +
-            "The sign-in may have expired, or the site address is wrong";
+            "Sign in again or check jira.site";
     }
     if (status === 429) {
         const wait = answer.headers["retry-after"];
         if (wait !== undefined && /^\d{1,5}$/.test(wait)) hint = `${hint} (retry after ${wait} s)`;
     }
+    if (status >= 500 && hint === "") hint = "Jira was unavailable or failed; wait before trying again";
     const detail = [problem, hint].filter((part) => part !== "").join(" - ");
     return `Jira said ${status} to ${request.method} ${request.path}: ${detail === "" ? "no details" : detail}`;
 }

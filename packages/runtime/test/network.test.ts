@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
 import { createRedactor } from "@clawdbuilder/jig-policy";
-import { createSecrets, execGit, execRun, resolveProgram, SecretError } from "@clawdbuilder/jig-runtime";
+import { createSecrets, execGit, execRun, relayHealth, resolveProgram, SecretError } from "@clawdbuilder/jig-runtime";
 import { TOKEN, world } from "./support.ts";
 
 const root = mkdtempSync(path.join(tmpdir(), "jig-runtime-net-"));
@@ -27,6 +27,51 @@ async function serve(handle: (request: IncomingMessage, body: string, response: 
         server.closeAllConnections();
     });
     return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+/** A made-up relay on loopback, answering each request with a standard response outcome. */
+async function relayOn(port = 0, body = "through the relay") {
+    const requests: Array<{ authorization?: string; body: Record<string, unknown> }> = [];
+    const server = createServer((request, response) => {
+        let text = "";
+        request.on("data", (chunk: Buffer) => (text += chunk.toString()));
+        request.on("end", () => {
+            const asked = text === "" ? {} : (JSON.parse(text) as Record<string, unknown>);
+            requests.push({
+                ...(request.headers.authorization === undefined
+                    ? {}
+                    : { authorization: request.headers.authorization }),
+                body: asked,
+            });
+            response.end(
+                JSON.stringify({
+                    protocol: 1,
+                    id: asked.id,
+                    outcome: "response",
+                    status: 200,
+                    headers: {},
+                    body,
+                    truncated: false,
+                }),
+            );
+        });
+    });
+    await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", resolve));
+    const address = server.address() as AddressInfo;
+    return {
+        url: `http://127.0.0.1:${address.port}`,
+        port: address.port,
+        requests,
+        close: (): Promise<void> =>
+            new Promise((resolve) => {
+                if (!server.listening) {
+                    resolve();
+                    return;
+                }
+                server.close(() => resolve());
+                server.closeAllConnections();
+            }),
+    };
 }
 
 describe("http", () => {
@@ -110,6 +155,106 @@ describe("http", () => {
         const request = { system: "orders", method: "GET", url: "https://api.staging.example.com/" } as const;
         await assert.rejects(api.http.request({ ...request, transport: "office" }), /same name/);
         assert.match(api.config.problems("transports").join(), /same name/);
+    });
+});
+
+describe("relays", () => {
+    const request = (transport: string) => ({
+        system: "orders",
+        method: "GET" as const,
+        url: "https://api.staging.example.com/orders",
+        transport,
+    });
+
+    test("a missing token is a configuration failure with one next step and no address", async () => {
+        const url = "http://127.0.0.1:9";
+        const made = world({
+            extends: "./company.json",
+            transports: { office: { kind: "relay", url } },
+        });
+        const { api } = made.runtime();
+        await assert.rejects(api.http.request(request("office")), (error: any) => {
+            assert.equal(error.code, "transport_refused");
+            assert.equal(error.transportCode, "RELAY_TOKEN");
+            assert.equal(error.notSent, true);
+            assert.match(error.message, /transports\.office\.token is not set/);
+            assert.match(error.message, /jig\.json/);
+            assert.ok(!error.message.includes(url));
+            assert.ok(!error.message.includes("127.0.0.1"));
+            return true;
+        });
+    });
+
+    test("a relay that is not running is a transport failure, distinct from a missing token", async () => {
+        const url = "http://127.0.0.1:9";
+        const made = world({
+            extends: "./company.json",
+            transports: { office: { kind: "relay", url, token: "env:ORDERS_TOKEN" } },
+        });
+        const { api } = made.runtime();
+        await assert.rejects(api.http.request(request("office")), (error: any) => {
+            assert.equal(error.code, "transport_refused");
+            assert.equal(error.transportCode, "RELAY_NOT_RUNNING");
+            assert.equal(error.notSent, true);
+            assert.match(error.message, /the relay for transport "office" is not running or not answering/);
+            assert.match(error.message, /start the relay or check transports\.office\.url/);
+            assert.ok(!error.message.includes(url));
+            assert.ok(!error.message.includes("127.0.0.1"));
+            assert.ok(!error.message.includes(TOKEN));
+            return true;
+        });
+    });
+
+    test("recovers after the relay starts, keeps another relay working, and leaks no token", async () => {
+        const first = await relayOn();
+        const url = first.url;
+        const port = first.port;
+        await first.close();
+        const other = await relayOn(0, "through the other relay");
+        const made = world({
+            extends: "./company.json",
+            transports: {
+                office: { kind: "relay", url, token: "env:ORDERS_TOKEN" },
+                other: { kind: "relay", url: other.url, token: "env:ORDERS_TOKEN" },
+            },
+        });
+        const { api } = made.runtime();
+        let failed: unknown;
+        try {
+            await api.http.request(request("office"));
+        } catch (error) {
+            failed = error;
+        }
+        assert.ok(failed instanceof Error);
+        assert.match(failed.message, /not running/);
+        const viaOther = await api.http.request(request("other"));
+        assert.equal(viaOther.body, "through the other relay");
+        assert.equal(other.requests[0]?.authorization, `Bearer ${TOKEN}`);
+        const back = await relayOn(port);
+        try {
+            const recovered = await api.http.request(request("office"));
+            assert.equal(recovered.body, "through the relay");
+            assert.equal(back.requests[0]?.authorization, `Bearer ${TOKEN}`);
+            assert.ok(!JSON.stringify([failed, viaOther, recovered]).includes(TOKEN));
+        } finally {
+            await back.close();
+            await other.close();
+        }
+    });
+
+    test("health messages name the transport, never the address, and missing token has a next step", async () => {
+        const url = await serve((_request, _body, response) => response.end("<html>sign in</html>"));
+        const made = world({ extends: "./company.json", transports: { office: { kind: "relay", url } } });
+        const config = { kind: "relay" as const, url, client: "jig", services: {}, fields: {} };
+        const deps = { http: () => made.runtime().api.http };
+        await assert.rejects(relayHealth("office", config, deps), (error: any) => {
+            assert.match(error.message, /the relay for transport "office" did not answer with JSON/);
+            assert.ok(!error.message.includes(url));
+            return true;
+        });
+        const noToken = await relayHealth("office", config, deps, { token: true });
+        assert.match(noToken.tokenError ?? "", /transports\.office\.token is not set/);
+        assert.match(noToken.tokenError ?? "", /jig\.json/);
     });
 });
 

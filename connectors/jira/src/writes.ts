@@ -74,7 +74,8 @@ async function sendPlan(env: Env, call: Call, plan: Plan, context: WriteCall): P
             );
         }
         if (error instanceof JiraError && error.refused) {
-            throw new Error(`${where(call, plan)}: ${sentence(error)}. Jira changed nothing.`);
+            const next = error.status === 400 ? " Fix the fields Jira named, then run it again." : "";
+            throw new Error(`${where(call, plan)}: ${sentence(error)}. Jira changed nothing.${next}`);
         }
         if (!(error instanceof JiraError) && !(error instanceof LostReplyError)) throw error;
 

@@ -11,7 +11,7 @@ import { codexHomeDir } from "./paths.ts";
 import { CodexSettingsError, mergeCodexConfig, unmergeCodexConfig } from "./toml.ts";
 import type { CodexConfigMerge, CodexMcpEntry } from "./toml.ts";
 
-export const ADAPTER_VERSION = "0.2.0-beta.2";
+export const ADAPTER_VERSION = "0.3.0";
 const LIST_NAME = "setup-list.json";
 const NEW_CONFIG = "{}\n";
 export const CODEX_CONFIG_FILE = "config.toml";

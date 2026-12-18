@@ -111,12 +111,12 @@ describe("a connection's page", () => {
   test("ends with where the values come from and the command that checks them, and offers no control that writes", () => {
     const html = page("jira");
     expect(html).toContain("These come from jig.json and the files it extends. To change one, edit the file;");
-    expect(html).toContain('<code class="cmd-text" title="jig doctor">jig doctor</code>');
+    expect(html).toContain('<code class="cmd-text" title="jig-v2 doctor">jig-v2 doctor</code>');
     expect(html).toContain("checks it.");
     // The way back, the test and the copy button: no field, and nothing that saves or adds.
     expect(html.match(/<button/g)?.length).toBe(3);
     expect(html).not.toMatch(/Save|Add connection|Apply|Delete|<input|<textarea|<select/);
-    expect(page("jira", status({ commands: [{ label: "Check everything", command: "jig doctor --config-dir /x" }] }))).toContain("jig doctor --config-dir /x");
+    expect(page("jira", status({ commands: [{ label: "Check everything", command: "jig doctor --config-dir /x" }] }))).toContain("jig-v2 doctor --config-dir /x");
   });
 
   test("offers to test a connection that can be tested, in the head, with words that only ask", () => {

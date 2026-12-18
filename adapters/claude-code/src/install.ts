@@ -25,8 +25,9 @@ export async function detectClaudeCode(
     env: NodeJS.ProcessEnv,
     run: ProgramRunner,
     home: string = homeOf(env),
+    profileDir?: string,
 ): Promise<AgentInstallation | undefined> {
-    const configDir = claudeConfigDir(env, home);
+    const configDir = profileDir ?? claudeConfigDir(env, home);
     let version: string | undefined;
     let found = false;
     try {

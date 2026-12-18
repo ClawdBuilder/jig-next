@@ -11,7 +11,7 @@ import { booleanFlag } from "./args.ts";
 import type { ParsedArgs } from "./args.ts";
 import type { CliContext } from "./context.ts";
 import { messageOf } from "./errors.ts";
-import { say, warn, writeJson } from "./output.ts";
+import { literal, say, warn, writeJson } from "./output.ts";
 import { CLI_VERSION } from "./version.ts";
 
 const loadClient = () => import("@clawdbuilder/jig-daemon/client");
@@ -28,7 +28,7 @@ export async function attachToDaemon(ctx: CliContext, args: ParsedArgs): Promise
     if (found.status === "starting") {
         return refuse(
             ctx,
-            `a Jig daemon (pid ${found.lock.pid}) is starting. Run \`jig ui\` again in a moment, or \`jig ui --standalone\``,
+            `a Jig daemon (pid ${found.lock.pid}) is starting. Run \`jig-v2 ui\` again in a moment, or \`jig-v2 ui --standalone\``,
         );
     }
     const client = await loadClient();
@@ -40,14 +40,14 @@ export async function attachToDaemon(ctx: CliContext, args: ParsedArgs): Promise
         if (error instanceof client.DaemonClientError && error.code === "no-daemon") return undefined;
         return refuse(
             ctx,
-            `${messageOf(error)}. If it is stuck, run \`jig daemon stop --force\`; or run \`jig ui --standalone\``,
+            `${messageOf(error)}. If it is stuck, run \`jig-v2 daemon stop --force\`; or run \`jig-v2 ui --standalone\``,
         );
     }
     const { hello } = daemon;
     if (hello.protocol !== DAEMON_PROTOCOL || hello.cliVersion !== CLI_VERSION) {
         return refuse(
             ctx,
-            `the running Jig daemon is jig ${hello.cliVersion} (protocol ${hello.protocol}), and this is jig ${CLI_VERSION} (protocol ${DAEMON_PROTOCOL}). Run \`jig daemon restart\`, or \`jig ui --standalone\``,
+            `the running Jig daemon is jig ${hello.cliVersion} (protocol ${hello.protocol}), and this is jig ${CLI_VERSION} (protocol ${DAEMON_PROTOCOL}). Run \`jig-v2 daemon restart\`, or \`jig-v2 ui --standalone\``,
         );
     }
     if (hello.stateDir !== ctx.stateDir) {
@@ -56,7 +56,7 @@ export async function attachToDaemon(ctx: CliContext, args: ParsedArgs): Promise
     if (hello.configDir !== ctx.configDir) {
         return refuse(
             ctx,
-            `a Jig daemon serves the settings in ${hello.configDir}, not ${ctx.configDir}. Stop it (\`jig daemon stop\`) and start it with these settings, or run \`jig ui --standalone\``,
+            `a Jig daemon serves the settings in ${hello.configDir}, not ${ctx.configDir}. Stop it (\`jig-v2 daemon stop\`) and start it with these settings, or run \`jig-v2 ui --standalone\``,
         );
     }
     const open = !booleanFlag(args, "no-open");
@@ -72,12 +72,12 @@ export async function attachToDaemon(ctx: CliContext, args: ParsedArgs): Promise
         });
         return 0;
     }
-    say(ctx.io, `Jig workbench: ${minted.origin} (served by the Jig daemon, pid ${hello.pid})`);
+    say(ctx.io, `Jig workbench: ${minted.origin} (served by the Jig daemon, pid ${hello.pid})`, "title");
     if (open) say(ctx.io, minted.opened ? "Opened in your browser." : "No browser could be opened.");
     if (booleanFlag(args, "print")) {
-        say(ctx.io, `One-time address (works once, for five minutes): ${minted.url}`);
+        literal(ctx.io, `One-time address (works once, for five minutes): ${minted.url}`);
     } else if (!minted.opened) {
-        say(ctx.io, "Run `jig ui --print` for a one-time address to open yourself.");
+        say(ctx.io, "Run `jig-v2 ui --print` for a one-time address to open yourself.");
     }
     return 0;
 }

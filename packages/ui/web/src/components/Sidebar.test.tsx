@@ -24,6 +24,12 @@ const sidebar = (view: View, patch: Partial<Parameters<typeof Sidebar>[0]> = {})
 const current = (html: string): string[] => [...html.matchAll(/<button[^>]*aria-current="page"[^>]*>.*?<span class="nav-label">([^<]*)<\/span>/g)].map((match) => match[1] ?? "");
 
 describe("the sidebar", () => {
+  test("pairs the local tab icon with a single accessible brand name", () => {
+    const html = sidebar({ kind: "inbox" });
+    expect(html).toMatch(/<img [^>]*src="\/favicon\.svg"[^>]*alt=""/);
+    expect(html).toContain('class="wordmark">Jig</span>');
+  });
+
   test("marks the open view's item as the current page", () => {
     expect(current(sidebar({ kind: "board" }))).toEqual(["Board"]);
     expect(current(sidebar({ kind: "connections" }))).toEqual(["Connections"]);
@@ -48,6 +54,23 @@ describe("the sidebar", () => {
     expect(going).toContain('<span class="count" title="2 going">2</span>');
     expect(sidebar({ kind: "runs" }, { onOpenRuns: () => undefined, runsGoing: 0 })).not.toContain("going</span>");
     expect(sidebar({ kind: "runs" }, { onOpenRuns: () => undefined, runsGoing: undefined })).not.toContain("going</span>");
+  });
+
+  test("keeps the existing navigation entries and adds Operations only when the host has runs", () => {
+    const plain = sidebar({ kind: "ticket" });
+    for (const label of ["Inbox", "Board", "Activity", "Usage", "Connections", "Plugins"]) {
+      expect(plain).toContain(`<span class="nav-label">${label}</span>`);
+    }
+    expect(plain).not.toContain('<span class="nav-label">Operations</span>');
+    expect(plain).not.toContain('<span class="nav-label">Runs</span>');
+    const withOperations = sidebar(
+      { kind: "operations" },
+      { onOpenRuns: () => undefined, onOpenOperations: () => undefined },
+    );
+    expect(current(withOperations)).toEqual(["Operations"]);
+    expect(withOperations).toContain('<span class="nav-label">Runs</span>');
+    expect(withOperations).toContain('<span class="nav-label">Operations</span>');
+    expect(current(sidebar({ kind: "board" }, { onOpenOperations: () => undefined }))).toEqual(["Board"]);
   });
 
   test("opens the Runs list from its nav item", () => {

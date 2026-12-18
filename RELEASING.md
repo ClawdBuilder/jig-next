@@ -89,10 +89,11 @@ Any other prerelease (`-alpha.1`, `-beta`) is refused, so a prerelease never bec
 The verify job checks the following. To check by hand, run these from a folder outside this repository:
 
 ```bash
+VERSION=0.3.0  # replace with the exact version being verified
 npm view @clawdbuilder/jig-cli dist-tags
 npm view @clawdbuilder/jig-pi dist-tags
 npm view @clawdbuilder/jig-claude-code dist-tags
-cd "$(mktemp -d)" && npm install -g @clawdbuilder/jig-cli@beta && jig-v2 --version && jig-v2 doctor
+cd "$(mktemp -d)" && npm install -g @clawdbuilder/jig-cli@"$VERSION" && jig-v2 --version && jig-v2 doctor
 npm audit signatures   # inside a project that installed them: checks the provenance statements
 ```
 

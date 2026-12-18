@@ -63,6 +63,10 @@ just as it covers a tool, through `cd`, `git -C` and `sh -c` alike. Do not try a
 
 Holds apply in the bound repositories only: notes and the plan in the ticket folder stay writable.
 
+A stage may also list `models` (patterns such as `claude-sonnet-*`). Under `jig run`'s model proxy, a request for
+another model is refused with the ticket, stage and allowed models, and `workflow status` shows the stage's models.
+Switch to an allowed model; do not try another route to the same provider.
+
 ## Moving on
 
 `advance` moves one stage when every exit condition is met, and otherwise lists what is missing without asking

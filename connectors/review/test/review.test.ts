@@ -252,7 +252,12 @@ describe("the wait", () => {
         await connected;
         await page.post("/api/ask", { comments: [{ body: "Why not floor?" }] });
         assert.match(succeeded(await first), /\[c1\] general: Why not floor\?/);
-        await eventually(() => heard.join("").includes("event: review-updated"), "the page to hear the comment");
+        const updates = () => heard.join("").split("event: review-updated").length - 1;
+        await eventually(() => updates() >= 1, "the page to hear the comment");
+        succeeded(
+            await h.call({ action: "resolve", comment: "c1", resolution: "answered", note: "Round to nearest." }),
+        );
+        await eventually(() => updates() >= 2, "the page to hear the answer");
         // The page is open, so the next round does not open another one.
         const opened = h.opened.length;
         let waiting: () => void = () => undefined;
@@ -261,8 +266,15 @@ describe("the wait", () => {
         });
         const second = h.call({ action: "start" }, { progress: () => waiting() });
         await isWaiting;
-        assert.equal(h.opened.length, opened, "no second page while one is open");
-        stream.destroy();
+        try {
+            assert.equal(h.opened.length, opened, "no second page while one is open");
+            await eventually(() => updates() >= 3, "the page to hear about the next round");
+            const { review } = await page.review();
+            assert.equal(review.iterations.length, 2);
+            assert.equal(review.status, "awaiting-review");
+        } finally {
+            stream.destroy();
+        }
         const r = await second;
         assert.equal((r.data as any).outcome, "page-closed");
         assert.match(succeeded(r), /The review page was closed\. .* stays open/);

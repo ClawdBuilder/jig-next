@@ -1,4 +1,11 @@
-# Supervisor boundary benchmark
+# Compare direct, Node and Rust process launches
+
+How much startup time and memory does a separate supervisor add to a detached worker?
+This benchmark keeps the scripted peer constant and varies the process between it and the worker.
+
+![Compare a direct launch, a Node supervisor and a Rust supervisor against the same scripted peer.](../../../docs/assets/supervisors.svg)
+
+## Run the benchmark
 
 An opt-in Linux/WSL2 experiment around the detached ACP worker's extra supervisor process. It is outside the default
 suite and is imported by no package. It needs Node and, for the Rust arm, a `rustc` with the standard library on
@@ -55,3 +62,5 @@ The benchmark uses Linux `/proc` and Unix signals. Only Linux on WSL2 has been e
 
 These wrappers only launch and wait for a child. The real supervisor also enforces isolation, owns the proxy and
 gateway socket, and audits the session. Savings in this benchmark cannot be projected onto those responsibilities.
+
+[Jig guides](../../../docs/README.md) · [Project home](../../../README.md)

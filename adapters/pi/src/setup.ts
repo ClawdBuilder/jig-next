@@ -2,8 +2,8 @@
 // adds Jig to the packages in Pi's user settings, and keeps a list of exactly what it did, which is all that removal
 // works from. The list is the one every Jig adapter writes, with one entry for each agent.
 import { rmSync } from "node:fs";
-import { join } from "node:path";
-import { configFile, loadPolicyConfig } from "@clawdbuilder/jig-policy";
+import { join, resolve } from "node:path";
+import { configFile, configuredAgentConfigDir, loadPolicyConfig } from "@clawdbuilder/jig-policy";
 import type { AgentSetupContext, SetupChange, SetupManifest } from "@clawdbuilder/jig-protocol";
 import { readTextIfAny, writeWhole } from "./files.ts";
 import { PI_AGENT_NAME } from "./install.ts";
@@ -11,7 +11,7 @@ import { piAgentDir } from "./paths.ts";
 import { mergePiSettings, PiSettingsError, unmergePiSettings } from "./settings.ts";
 import type { PiCreated, PiLocation, PiSettingsMerge } from "./settings.ts";
 
-const ADAPTER_VERSION = "0.2.0-beta.2";
+const ADAPTER_VERSION = "0.3.0";
 const LIST_NAME = "setup-list.json";
 const NEW_CONFIG = "{}\n";
 
@@ -42,7 +42,11 @@ export async function planSetup(
     options: { home: string; packageSpec: string },
 ): Promise<SetupChange[]> {
     const jig = loadPolicyConfig({ file: configFile(ctx.configDir) });
-    const location: PiLocation = { piDir: piAgentDir(ctx.env, options.home), home: options.home };
+    const piDir =
+        ctx.profileDir !== undefined
+            ? resolve(ctx.profileDir)
+            : (configuredAgentConfigDir(jig, "pi", options.home) ?? piAgentDir(ctx.env, options.home));
+    const location: PiLocation = { piDir, home: options.home };
     const settingsFile = join(location.piDir, "settings.json");
     const { packageSpec } = options;
     const changes: SetupChange[] = [];

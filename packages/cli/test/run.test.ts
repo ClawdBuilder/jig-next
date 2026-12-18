@@ -6,6 +6,7 @@ import {
     existsSync,
     mkdirSync,
     mkdtempSync,
+    readFileSync,
     readdirSync,
     realpathSync,
     rmSync,
@@ -124,7 +125,7 @@ describe("jig run argument parsing and policy gates", () => {
         const f = fixture();
         const help = captureIo();
         assert.equal(await runCli(["run", "--help"], { env: f.env, cwd: f.work, io: help.io }), 0);
-        assert.match(help.stdout, /Usage: jig run <claude-code\|codex\|generic>/);
+        assert.match(help.stdout, /Usage: jig-v2 run <claude-code\|codex\|generic>/);
 
         for (const argv of [
             ["run"],
@@ -202,6 +203,57 @@ describe("jig run argument parsing and policy gates", () => {
         assert.equal(code2, 0, confirmed.stderr);
         assert.match(confirmed.stderr, /WARNING: sandbox\.enabled is false/);
         assert.match(confirmed.stdout, /UNSANDBOXED_RAN/);
+    });
+
+    test("warns when stage model limits apply without the model proxy, and when the holds file cannot be read", async () => {
+        const f = fixture({ sandbox: { enabled: false } });
+        const holds = path.join(f.stateDir, "workflow-holds.json");
+        writeFileSync(
+            holds,
+            JSON.stringify({
+                version: 1,
+                holds: [],
+                models: [
+                    {
+                        ticket: "PROJ-1",
+                        workflow: "feature",
+                        stage: "build",
+                        allowed: ["claude-sonnet-*"],
+                        repos: [f.work],
+                    },
+                ],
+            }),
+        );
+        const cap = captureIo();
+        const code = await runCli(
+            ["run", "generic", "--headless", "--yes", "--", f.nodeShim, "-e", "process.exit(0)"],
+            {
+                env: { ...f.env, JIG_TICKET: "PROJ-1" },
+                cwd: f.work,
+                io: cap.io,
+                outerRun: { nodePath: f.nodeShim, captureOutput: true },
+            },
+        );
+        assert.equal(code, 0, cap.stderr);
+        assert.match(
+            cap.stderr,
+            /stage build of PROJ-1 names its models, but this session does not use Jig's model proxy, so they are not enforced/,
+        );
+
+        writeFileSync(holds, "{ broken");
+        const broken = captureIo();
+        const codeBroken = await runCli(
+            ["run", "generic", "--headless", "--yes", "--", f.nodeShim, "-e", "process.exit(0)"],
+            {
+                env: { ...f.env, JIG_TICKET: "PROJ-1" },
+                cwd: f.work,
+                io: broken.io,
+                outerRun: { nodePath: f.nodeShim, captureOutput: true },
+            },
+        );
+        assert.equal(codeBroken, 0, broken.stderr);
+        assert.match(broken.stderr, /Jig could not check which models this stage allows:/);
+        assert.match(broken.stderr, /delete the holds file/);
     });
 });
 
@@ -409,6 +461,161 @@ req.end(JSON.stringify({ model: "gpt-test", input: "hi" }));
             assert.match(codexCap.stdout, /AUTH_READ=ERR_/);
             assert.match(codexCap.stdout, /CODEX_LLM=200/);
             assert.equal(seenHeaders.at(-1)?.headers.authorization, "Bearer real-openai-key");
+        } finally {
+            await new Promise<void>((resolve) => upstream.close(() => resolve()));
+        }
+    });
+
+    test("enforces the stage's models through the proxy and follows a change to the stage's file between requests", async () => {
+        const f = fixture();
+        const holds = path.join(f.stateDir, "workflow-holds.json");
+        writeFileSync(
+            holds,
+            JSON.stringify({
+                version: 1,
+                holds: [],
+                models: [
+                    {
+                        ticket: "PROJ-1",
+                        workflow: "feature",
+                        stage: "build",
+                        allowed: ["claude-sonnet-*"],
+                        repos: [f.work],
+                    },
+                ],
+            }),
+        );
+        const upstreamBodies: string[] = [];
+        const upstreamHeaders: http.IncomingHttpHeaders[] = [];
+        const upstream = http.createServer((req, res) => {
+            const chunks: Buffer[] = [];
+            req.on("data", (chunk: Buffer) => chunks.push(chunk));
+            req.on("end", () => {
+                upstreamBodies.push(Buffer.concat(chunks).toString("utf8"));
+                upstreamHeaders.push(req.headers);
+                res.writeHead(200, { "content-type": "application/json" });
+                res.end(JSON.stringify({ ok: true }));
+            });
+        });
+        await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", () => resolve()));
+        upstream.unref();
+        const upstreamPort = (upstream.address() as net.AddressInfo).port;
+
+        const agentScript = path.join(f.work, "stage-models-agent.mjs");
+        writeFileSync(
+            agentScript,
+            `
+import { existsSync, writeFileSync } from "node:fs";
+import http from "node:http";
+
+const [resultFile, markerFile, goFile] = process.argv.slice(2);
+const base = new URL(process.env.ANTHROPIC_BASE_URL);
+const send = (payload) =>
+    new Promise((resolve, reject) => {
+        const body = JSON.stringify(payload);
+        const req = http.request(
+            {
+                host: base.hostname,
+                port: Number(base.port),
+                path: "/v1/messages",
+                method: "POST",
+                headers: {
+                    "content-type": "application/json",
+                    "x-api-key": process.env.ANTHROPIC_API_KEY,
+                    "content-length": Buffer.byteLength(body),
+                },
+            },
+            (res) => {
+                let text = "";
+                res.on("data", (chunk) => { text += chunk.toString("utf8"); });
+                res.on("end", () => resolve({ status: res.statusCode, body: text }));
+            },
+        );
+        req.on("error", reject);
+        req.end(body);
+    });
+const first = await send({ model: "claude-opus-5-5", messages: [] });
+const fallback = await send({ model: "claude-sonnet-5-5", models: ["claude-opus-5-5"], messages: [] });
+writeFileSync(markerFile, "first done");
+for (let i = 0; i < 400 && !existsSync(goFile); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 25));
+}
+if (!existsSync(goFile)) process.exit(2);
+const second = await send({ model: "claude-opus-5-5", messages: [] });
+writeFileSync(resultFile, JSON.stringify({ first, fallback, second }));
+`,
+        );
+        const resultFile = path.join(f.work, "stage-models-result.json");
+        const markerFile = path.join(f.work, "stage-models-first.done");
+        const goFile = path.join(f.work, "stage-models-go");
+        try {
+            const cap = captureIo();
+            const running = runCli(
+                [
+                    "run",
+                    "generic",
+                    "--headless",
+                    "--llm-auth",
+                    "proxy",
+                    "--provider",
+                    "anthropic",
+                    "--llm-upstream",
+                    `http://127.0.0.1:${upstreamPort}`,
+                    "--",
+                    f.nodeShim,
+                    agentScript,
+                    resultFile,
+                    markerFile,
+                    goFile,
+                ],
+                {
+                    env: { ...f.env, ANTHROPIC_API_KEY: "real-anthropic-key", JIG_TICKET: "PROJ-1" },
+                    cwd: f.work,
+                    io: cap.io,
+                    outerRun: { nodePath: f.nodeShim, captureOutput: true, allowInsecureLoopback: true },
+                },
+            );
+            const deadline = Date.now() + 20_000;
+            while (!existsSync(markerFile) && Date.now() < deadline) {
+                await new Promise((resolve) => setTimeout(resolve, 25));
+            }
+            assert.ok(existsSync(markerFile), `first request did not finish\n${cap.stdout}\n${cap.stderr}`);
+            writeFileSync(
+                holds,
+                JSON.stringify({
+                    version: 1,
+                    holds: [],
+                    models: [
+                        {
+                            ticket: "PROJ-1",
+                            workflow: "feature",
+                            stage: "review",
+                            allowed: ["claude-opus-*"],
+                            repos: [f.work],
+                        },
+                    ],
+                }),
+            );
+            writeFileSync(goFile, "go");
+            const code = await running;
+            assert.equal(code, 0, `${cap.stdout}\n${cap.stderr}`);
+            const result = JSON.parse(readFileSync(resultFile, "utf8")) as {
+                first: { status: number; body: string };
+                fallback: { status: number; body: string };
+                second: { status: number; body: string };
+            };
+            assert.equal(result.first.status, 400);
+            assert.match(
+                result.first.body,
+                /Jig: stage build of PROJ-1 \(workflow feature\) allows the models claude-sonnet-\*,/,
+            );
+            assert.match(result.first.body, /asked for claude-opus-5-5\. Choose an allowed model and try again\./);
+            assert.equal(result.fallback.status, 400);
+            assert.match(result.fallback.body, /asked for claude-opus-5-5\. Choose an allowed model and try again\./);
+            assert.equal(result.second.status, 200);
+            assert.equal(upstreamBodies.length, 1, "only the allowed request reached upstream");
+            assert.equal(JSON.parse(upstreamBodies[0] ?? "{}").model, "claude-opus-5-5");
+            assert.equal(upstreamHeaders[0]?.["x-api-key"], "real-anthropic-key");
         } finally {
             await new Promise<void>((resolve) => upstream.close(() => resolve()));
         }

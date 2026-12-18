@@ -154,7 +154,9 @@ async function probeOne(
         timedOut = signal.aborted;
         result = {
             ok: false,
-            summary: timedOut ? `No answer within ${seconds(host.timeoutMs)}.` : errorMessage(error),
+            summary: timedOut
+                ? `No answer within ${seconds(host.timeoutMs)}. Check that the connection is reachable, then retry.`
+                : errorMessage(error),
         };
     } finally {
         clearTimeout(timer);

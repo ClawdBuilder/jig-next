@@ -1,10 +1,16 @@
-# api
+# API requests from saved collections
 
-`@clawdbuilder/jig-api` gives an agent one tool, `api`, for the HTTP requests a team already keeps in collections:
-Postman, Bruno, OpenAPI and `.http` files. The agent lists the saved requests, shows one, and runs it by name, filling
-only its variables. Jig decides each call by environment: a read runs, a write to a test environment asks with the exact
-request, and every write to production is denied. A request can reach only the hosts that `jig.json` pins for its
-environment. In Claude Code the tool is `mcp__plugin_jig_gateway__api`.
+Ask the agent to find the saved refund request and show which environment it targets before running it.
+The `api` tool reads Postman, Bruno, OpenAPI and `.http` collections. It can fill variables and send a saved
+request by name. The environment sets the allowed hosts in `jig.json`.
+
+![Inspect a saved request, check its host and environment, then review a test write.](../../docs/assets/api-request.svg)
+
+**Try a read first.** Use `list` to find a request, then `show` with the environment to inspect the target.
+A write to a test service needs an exact preview and approval. Production writes are denied.
+See [host restrictions](#hosts-where-a-request-may-go) before enabling ad-hoc calls.
+
+Package `@clawdbuilder/jig-api` · Claude Code tool `mcp__plugin_jig_gateway__api`
 
 ## Actions
 
@@ -86,7 +92,7 @@ An unknown key is an error, and a section that fails its check is not used: the 
 person's `environments.*` and `collections.*` entries replace a company's whole; everything else is laid over it key by
 key. Jig's setup asks for one collection at a time (an `.http` folder, a Bruno folder or a Postman file) and for each
 environment's Jig environment and hosts. An OpenAPI collection is added by hand, because it also needs a server for
-each environment. `jig skills sync` copies the skill while `jig.json` has an `api` section.
+each environment. `jig-v2 skills sync` copies the skill while `jig.json` has an `api` section.
 
 ## Hosts: where a request may go
 
@@ -194,4 +200,8 @@ transport or sign-in service can carry it.
 - **Not guarded:** whether a `POST` in `reads` really only reads, and what a `GET` does on a server that changes state
   on `GET`, are the team's word. The tool does not read a GraphQL query to see whether it is a mutation.
 
-More: [EGM.md](EGM.md) and [skills/api/SKILL.md](skills/api/SKILL.md).
+### Further reading
+
+[EGM.md](EGM.md) and [skills/api/SKILL.md](skills/api/SKILL.md).
+
+[Jig guides](../../docs/README.md) · [Project home](../../README.md)

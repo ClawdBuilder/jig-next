@@ -6,6 +6,52 @@ extends the company's, and adds only what is theirs: tokens, accounts, local pre
 
 Acme is used as the example organization throughout.
 
+## One policy across laptops
+
+Suppose the team approves searching production logs for a request ID. You need to mask a customer
+reference in the results, and developers need the same search when they switch agents.
+
+<picture>
+  <source media="(max-width: 720px)" srcset="assets/team-policy-mobile.svg">
+  <img src="assets/team-policy.svg" width="100%" alt="Two laptops extend the same jig.json. Each keeps its own record of allowed and blocked calls.">
+</picture>
+
+Put the following in the **shared** file and have each developer extend it.
+
+```json
+{
+  "locks": ["upstreams"],
+  "maskFields": ["customerRef"],
+  "upstreams": {
+    "observability": {
+      "command": "example-observability-mcp",
+      "environment": "production",
+      "readTools": ["query_logs"],
+      "pin": "strict"
+    }
+  }
+}
+```
+
+The command is fictional. Use a reviewed server with read-only credentials. [Review and pin its tool
+definition](#vendors-mcp-servers) on each installation. Other tools on that server stay hidden. If the
+definition of `query_logs` changes, the gateway stops offering it until the pin matches again.
+
+- **What gets masked?** Jig masks recognized personal data and the additional field `customerRef`
+  in production results. Personal files can add fields. Test representative results before connecting a
+  service. Free text and [what someone pastes into a prompt](privacy.md#what-leaves-your-machine) need
+  separate consideration.
+- **Who can change the rules?** A [lock](configuration.md#locks) on `upstreams` flags a personal
+  override as a configuration problem. Jig blocks writes while configuration problems remain.
+  Reads can continue. Personal rules take precedence over ordinary approval defaults.
+- **Who can see decisions?** The local [Activity view](../packages/ui/README.md#other-views)
+  records which calls ran, needed a decision or were blocked. Each installation keeps its own records.
+  Jig does not collect them into an organization-wide dashboard.
+
+Jig [trusts the person running it](../SECURITY.md#threat-model). Someone who controls the laptop can
+choose a different configuration or run another client. If a restriction must hold for every client,
+enforce it at the service or a company-managed gateway and use its access logs for independent review.
+
 ## What a company ships
 
 A folder, usually a git repository each person clones to the same place:
@@ -34,9 +80,9 @@ Each person's own `~/.config/jig/jig.json`:
 Then each person runs:
 
 ```bash
-jig setup claude-code --yes      # or: jig setup pi --yes
-jig doctor                       # names any problem in either file
-jig skills sync                  # copies the company's skills
+jig-v2 setup claude-code --yes      # or: jig-v2 setup pi --yes
+jig-v2 doctor                       # names any problem in either file
+jig-v2 skills sync                  # copies the company's skills
 ```
 
 `extends` takes one path or a list, absolute, from `~/`, or relative to the file that names it. A company file may
@@ -177,8 +223,8 @@ for different targets.
 below starts the named server and saves a pin for the selected tools.
 
 ```bash
-jig pin observability --accept
-jig pin tickets --accept
+jig-v2 pin observability --accept
+jig-v2 pin tickets --accept
 ```
 
 | Concern | Contract |
@@ -208,7 +254,7 @@ conditions are in [connectors/workflow](../connectors/workflow/README.md).
 
 ## Skills and overlays
 
-`jig skills sync` copies skills into each agent's skills folder. The built-in connectors' skills come on their
+`jig-v2 skills sync` copies skills into each agent's skills folder. The built-in connectors' skills come on their
 own: `git-forge`, `workflow` and `review`, and `jira` and `logs` once their section is set up. A company adds
 **overlays** (its own rules, appended to a skill) and **sources** (whole skills of its own, or a built-in one under the
 company's name):
@@ -283,7 +329,7 @@ repository is:
 - **A kind of watch checks what it is given.** `jig.watches.registerKind` takes a `WatchKind` with a `tool`, a `parseSpec`
   and an `environment`. A spec is read back from a file before every poll, so `parseSpec` refuses whatever it does not
   know; `environment` names the Jig environment the poll reads in, and Jig's rules judge each poll as a read there. A
-  kind without them is named in `jig status` and never run. `watches.start`, `list`, `get`, `stop` and `resume` return
+  kind without them is named in `jig-v2 status` and never run. `watches.start`, `list`, `get`, `stop` and `resume` return
   promises; `JigApi.version` is still 1, because no earlier version could start a watch.
 - **A refusal is an error named `RefusedError`.** Jig tells it by its name (`isRefusal`), not by its class, so define
   your own: `class RefusedError extends Error { override name = "RefusedError" }`.
@@ -294,5 +340,5 @@ repository is:
   install it there (`npm install --prefix ~/.config/jig @acme/jig-billing`) or name a file by its path. The CLI and
   the agents' bundles have no `node_modules` of their own to find it in.
 
-`jig status` and the gateway's `jig` tool (`status`) say when a connector does not load, and why. This contract may change
+`jig-v2 status` and the gateway's `jig` tool (`status`) say when a connector does not load, and why. This contract may change
 before 1.0: `JigApi.version` says which one a runtime has.

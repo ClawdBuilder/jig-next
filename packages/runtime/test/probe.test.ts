@@ -189,7 +189,10 @@ describe("a connection test", () => {
         const started = Date.now();
         const outcome = await runtime.probe("orders", {});
         assert.ok(Date.now() - started < 2000);
-        assert.deepEqual([outcome.ok, outcome.summary], [false, "No answer within 1 second."]);
+        assert.deepEqual(
+            [outcome.ok, outcome.summary],
+            [false, "No answer within 1 second. Check that the connection is reachable, then retry."],
+        );
         assert.equal(seen.aborted, 1, "the probe was told to stop");
         assert.equal(lines(made)[0]?.outcome, "error");
     });
@@ -233,6 +236,32 @@ describe("a connection test", () => {
             .runtime({ connectors: [testable(async () => ({ ok: true, summary: "Yes.", detail: "" }))] })
             .probe("orders", {});
         assert.ok(!("detail" in empty));
+    });
+
+    test("a failed connection test leaves another provider testable", async () => {
+        const named = (name: string, run: () => Promise<ConnectorProbeResult>): ConnectorModule => ({
+            name,
+            version: "1.0.0",
+            tools: [],
+            probe: {
+                tool: name,
+                environment: () => "staging",
+                run: async () => run(),
+            },
+        });
+        const made = world();
+        const runtime = made.runtime({
+            connectors: [
+                named("broken", async () => ({ ok: false, summary: "The provider did not answer." })),
+                named("working", fine),
+            ],
+        });
+        const broken = await runtime.probe("broken", {});
+        assert.equal(broken.ok, false);
+        const working = await runtime.probe("working", {});
+        assert.equal(working.ok, true);
+        assert.equal(working.summary, "Reached orders.");
+        assert.equal(lines(made).length, 2);
     });
 
     test("only reads what a target holds that is a short string, and never rejects", async () => {
