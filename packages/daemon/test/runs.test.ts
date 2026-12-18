@@ -226,16 +226,21 @@ describe("what an agent is given", () => {
     test("no descriptor of the daemon's: only standard input, output and error, each a file of the run", {
         skip: process.platform !== "linux",
     }, async () => {
+        // The name changes at exec, while the loader can still have libraries or locale files open. Wait until both
+        // children are actually sleeping before taking either snapshot.
+        const waitForSleep = (pid: number) =>
+            waitFor("sleep to settle", () =>
+                readFileSync(`/proc/${pid}/stat`, "utf8").startsWith(`${pid} (sleep) S `) ? true : undefined,
+            );
         // Measure what a bare child inherits from the test runner's own environment, so extra non-CLOEXEC fds from an
         // outer harness do not hide or fake a daemon descriptor leak.
         const probe = spawn("sleep", ["60"], { stdio: ["ignore", "ignore", "ignore"] });
-        let inherited: Set<string>;
+        let inherited: Map<string, string>;
         try {
             const probePid = probe.pid as number;
-            await waitFor("probe sleep", () =>
-                readFileSync(`/proc/${probePid}/comm`, "utf8").trim() === "sleep" ? true : undefined,
-            );
-            inherited = new Set(readdirSync(`/proc/${probePid}/fd`));
+            await waitForSleep(probePid);
+            const dir = `/proc/${probePid}/fd`;
+            inherited = new Map(readdirSync(dir).map((fd) => [fd, readlinkSync(`${dir}/${fd}`)]));
         } finally {
             probe.kill("SIGKILL");
         }
@@ -244,9 +249,11 @@ describe("what an agent is given", () => {
         const repo = gitRepo(root(state), "repo");
         const run = await client.runs.start({ agent: "fake", ticket: "ABC-1", repo, profile: { mode: "fds" } });
         const pid = run.process?.pid as number;
-        await waitFor("sleep", () => (readFileSync(`/proc/${pid}/comm`, "utf8").trim() === "sleep" ? true : undefined));
+        await waitForSleep(pid);
         const open = readdirSync(`/proc/${pid}/fd`).sort();
-        const leaked = open.filter((fd) => fd !== "0" && fd !== "1" && fd !== "2" && !inherited.has(fd));
+        const leaked = open.filter(
+            (fd) => Number(fd) > 2 && inherited.get(fd) !== readlinkSync(`/proc/${pid}/fd/${fd}`),
+        );
         assert.deepEqual(leaked, [], `unexpected descriptors open in agent: ${leaked.join(", ")}`);
         const files = runStreamFiles(state, run.runId);
         assert.equal(readlinkSync(`/proc/${pid}/fd/0`), files.prompt);
