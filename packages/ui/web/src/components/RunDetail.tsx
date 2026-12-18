@@ -270,6 +270,7 @@ export function RunDetailView({
   onOpenTicket,
   onChanged,
   onContinued,
+  backLabel = "Runs",
 }: {
   id: string;
   runs: Loaded<UiRuns>;
@@ -283,6 +284,8 @@ export function RunDetailView({
   onChanged: () => void;
   /** A reply started a new run: open it. */
   onContinued: (answer: RunAnswer) => void;
+  /** Where the back control returns to; Runs by default, Operations when opened from there. */
+  backLabel?: string;
 }) {
   const detail = useJson<UiRunDetail>(runDetailPath(id), revision);
   const now = useNow(60_000);
@@ -294,7 +297,7 @@ export function RunDetailView({
           <span className="conn-arrow" aria-hidden="true">
             ←
           </span>{" "}
-          Runs
+          {backLabel}
         </button>
         <div className="conn-who">
           <div className="conn-who-text">

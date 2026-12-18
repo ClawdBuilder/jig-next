@@ -5,6 +5,8 @@ export interface Loaded<T> {
   data: T | undefined;
   error: string | undefined;
   loading: boolean;
+  /** When the last successful answer arrived, ISO 8601. Kept on a failed refresh, so stale data can say how old it is. */
+  updatedAt?: string;
 }
 
 /** GETs a path whenever it or `revision` changes; keeps the last answer while the next one loads. `null` loads nothing. */
@@ -18,7 +20,7 @@ export function useJson<T>(path: string | null, revision: number): Loaded<T> {
     const controller = new AbortController();
     setState((before) => ({ ...before, loading: true }));
     getJson<T>(path, controller.signal).then(
-      (data) => setState({ data, error: undefined, loading: false }),
+      (data) => setState({ data, error: undefined, loading: false, updatedAt: new Date().toISOString() }),
       (error: unknown) => {
         if (controller.signal.aborted) return;
         setState((before) => ({ ...before, error: error instanceof Error ? error.message : String(error), loading: false }));

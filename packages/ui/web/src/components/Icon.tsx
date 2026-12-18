@@ -126,6 +126,12 @@ const PATHS = {
     </>
   ),
   terminal: <path d="m4 17 6-5-6-5M12 19h8" />,
+  operations: (
+    <>
+      <path d="M10 6h11M10 12h11M10 18h11" />
+      <path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17" />
+    </>
+  ),
   approve: (
     <>
       <path d="M9 11l3 3L22 4" />

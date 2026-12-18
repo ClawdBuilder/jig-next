@@ -50,6 +50,23 @@ describe("the sidebar", () => {
     expect(sidebar({ kind: "runs" }, { onOpenRuns: () => undefined, runsGoing: undefined })).not.toContain("going</span>");
   });
 
+  test("keeps the existing navigation entries and adds Operations only when the host has runs", () => {
+    const plain = sidebar({ kind: "ticket" });
+    for (const label of ["Inbox", "Board", "Activity", "Usage", "Connections", "Plugins"]) {
+      expect(plain).toContain(`<span class="nav-label">${label}</span>`);
+    }
+    expect(plain).not.toContain('<span class="nav-label">Operations</span>');
+    expect(plain).not.toContain('<span class="nav-label">Runs</span>');
+    const withOperations = sidebar(
+      { kind: "operations" },
+      { onOpenRuns: () => undefined, onOpenOperations: () => undefined },
+    );
+    expect(current(withOperations)).toEqual(["Operations"]);
+    expect(withOperations).toContain('<span class="nav-label">Runs</span>');
+    expect(withOperations).toContain('<span class="nav-label">Operations</span>');
+    expect(current(sidebar({ kind: "board" }, { onOpenOperations: () => undefined }))).toEqual(["Board"]);
+  });
+
   test("opens the Runs list from its nav item", () => {
     const calls: string[] = [];
     const tree = Sidebar({

@@ -4,7 +4,8 @@
 
 `@clawdbuilder/jig-ui`: Jig's local browser workbench. A plain `node:http` server on `127.0.0.1` serves the built page
 (`web/dist`), a small JSON API and a live stream. It shows what a `UiSource` gives it and reads no file of Jig's itself
-except a ticket's `.md` and `.txt` files, through the confined reader. It changes nothing but one thing: given
+except a ticket's `.md` and `.txt` files, through the confined reader. Its page includes a read-only Operations view built
+from the same loaded runs, tickets and approvals; that view adds no request, poll, route or control action. It changes nothing but one thing: given
 `approvals`, it relays a person's answer to a question a gateway has asked (a passkey assertion for the gateway to
 verify) by writing one file into a folder the gateway reads. It also passes on a person's request to test a saved
 connection to the source, which reads one small thing from the outside system (it changes nothing there) and reports

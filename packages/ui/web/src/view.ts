@@ -1,6 +1,6 @@
 // Which view is open, remembered for this tab so a reload comes back to it.
 export type View =
-  | { kind: "ticket"; key?: string; doc?: string }
+  | { kind: "ticket"; key?: string; doc?: string; from?: "operations" }
   | { kind: "inbox" }
   | { kind: "board" }
   | { kind: "activity"; blockedOnly?: boolean; days?: number }
@@ -8,7 +8,8 @@ export type View =
   | { kind: "connections" }
   | { kind: "connection"; id: string }
   | { kind: "runs"; starting?: boolean; ticket?: string }
-  | { kind: "run"; id: string }
+  | { kind: "run"; id: string; from?: "operations" }
+  | { kind: "operations" }
   | { kind: "plugins" };
 
 const VIEW_KEY = "jig-ui-view";
@@ -18,7 +19,7 @@ const MAX_ID = 120;
 export function viewOf(value: unknown): View {
   if (typeof value !== "object" || value === null) return { kind: "ticket" };
   const view = value as Record<string, unknown>;
-  if (view.kind === "inbox" || view.kind === "board" || view.kind === "usage" || view.kind === "connections" || view.kind === "plugins") {
+  if (view.kind === "inbox" || view.kind === "board" || view.kind === "usage" || view.kind === "connections" || view.kind === "plugins" || view.kind === "operations") {
     return { kind: view.kind };
   }
   if (view.kind === "runs") {
@@ -28,7 +29,10 @@ export function viewOf(value: unknown): View {
   }
   if (view.kind === "run") {
     // A run's id is a uuid; the page only ever compares it with the ids the server gave.
-    return typeof view.id === "string" && view.id.length > 0 && view.id.length <= MAX_ID ? { kind: "run", id: view.id } : { kind: "runs" };
+    if (typeof view.id === "string" && view.id.length > 0 && view.id.length <= MAX_ID) {
+      return { kind: "run", id: view.id, ...(view.from === "operations" ? { from: "operations" } : {}) };
+    }
+    return { kind: "runs" };
   }
   if (view.kind === "connection") {
     // A connection's id is a section's name, or "section:entry": short, and only ever compared with the ids of the cards.
@@ -40,7 +44,12 @@ export function viewOf(value: unknown): View {
   }
   const key = typeof view.key === "string" ? view.key : undefined;
   const doc = typeof view.doc === "string" ? view.doc : undefined;
-  return { kind: "ticket", ...(key === undefined ? {} : { key }), ...(doc === undefined ? {} : { doc }) };
+  return {
+    kind: "ticket",
+    ...(key === undefined ? {} : { key }),
+    ...(doc === undefined ? {} : { doc }),
+    ...(view.from === "operations" ? { from: "operations" } : {}),
+  };
 }
 
 export function storedView(): View {

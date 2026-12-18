@@ -11,7 +11,9 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   the tickets, the status and (when `/api/meta` says the host has `runs`) the runs, and reloads each when the stream
   names its section (`update` with `{ sections }`); every section reloads on (re)connect. A start or reply sets a notice
   and opens the run; a stop reads the runs again. The open view remembers a Runs list's `starting` flag and starting
-  ticket, and a run's id, in `sessionStorage`.
+  ticket, and a run's id, in `sessionStorage`. Operations' search and filter live in the page while the tab is open, so
+  returning from a ticket or run keeps them; tickets and runs opened from Operations carry `from: "operations"` so
+  the ticket's back control and the run's Back return there, and sidebar document selection keeps that origin.
 - **`src/api.ts`**: `startSession` (reads `#t=<token>`, wipes the fragment with `history.replaceState`, swaps the token
   with `POST /api/session`, keeps the session in `sessionStorage["jig-ui-session"]`), `getJson` (adds
   `Authorization: Bearer`; a 401 forgets the session), `listen` (reads `/api/events` with `fetch` and reconnects with
@@ -21,6 +23,16 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   server can do), and the runs helpers: `getRuns` (`GET /api/runs`), `runDetailPath(id)`, `previewRun(request)`, `startRun(token)`,
   `stopRun(id)` and `replyToRun(id, message)` (`POST /api/runs/*`; `RunAnswer` is the run and an optional note). These and
   the session are the only requests the page sends that are not a GET.
+- **`src/hooks.ts`**: `useJson` returns `Loaded<T>` (`data`, `error`, `loading`, and `updatedAt`: the time of the last
+  successful answer, kept on a failed refresh so stale data can say how old it is), `useNow`, `useDebounced`.
+- **`src/operations.ts`** (pure; `operations.test.ts`): the Operations view's model. `sourceStatusOf` (loading,
+  unavailable, stale, ready, refreshing), `runNeedsAttention`, `runOutcomeText`, `runSublineOf`, `ticketMetaOf`,
+  `runCounts`, `opsMetaOf`, `buildOperations` (runs grouped by active ticket key, facts per ticket from holds, waiting
+  approvals matched by repository folder, workflow problem, tracker mismatch, plan, repository tests, review, pull
+  request or merged change, last recorded checks and scenarios; unlinked runs in one group at the end; one group with no
+  ticket facts when ticket state is unavailable; unmatched approval count), `filterOperations` (by attention, run state
+  and search over ticket facts, agents, run ids and checkouts) and `EMPTY_OPERATIONS_FILTERS`. A continuation is only a
+  fact; no manager or worker relationship is inferred, and missing values are not filled in.
 - **`src/connection-edit.ts`** (pure; `connection-edit.test.ts`): the form's model. `FormState` (`kind`, `action`, the typed
   `text` by field key, `kept` credentials, `environment`, `created`, `rows` for a log store's environments), `startState` (from the
   server's form), `fieldsOf` (what each connector's form shows, with its label, hint and whether a credential),
@@ -95,12 +107,17 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
 - **`src/seen.ts`**: `useChanged`, the tickets that changed since they were last open, kept in
   `sessionStorage["jig-ui-seen"]`. **`src/view.ts`**: the open view, kept in `sessionStorage["jig-ui-view"]`; a
   `connection` view holds the id of the card it opened (a short string; one that is not valid goes back to Connections), a
-  `runs` view may hold `starting: true` and a ticket to begin the Start form with, and a `run` view holds a run id (a short
-  string; one that is not valid goes back to Runs).
+  `runs` view may hold `starting: true` and a ticket to begin the Start form with, a `run` view holds a run id (a short
+  string; one that is not valid goes back to Runs) and optionally `from: "operations"`, an `operations` view is the
+  read-only Agent operations view, and a `ticket` view may hold a document and `from: "operations"`.
 - **`src/components/`**: `Sidebar` (Inbox, Board, Activity, Usage, Runs when the host has runs with a count of those going,
-  Connections, Plugins, the ticket tree with the open ticket's documents),
-  `TicketView` (folder tab, stage stepper, repository facts, scenarios, the timeline with holds as gates, "Waiting for
-  you" for the questions in its repositories, the reading pane), `TicketRuns` (the newest active run or the latest
+  Operations when the host has runs, Connections, Plugins, the ticket tree with the open ticket's documents),
+  `OperationsView` (read-only Agent operations alongside Runs: the daemon runs grouped by ticket with the ticket's facts,
+  recorded evidence and document links that open the existing ticket reader, run rows that open the existing run detail,
+  unlinked runs in their own group, last refresh, stale marks on preserved data, unavailable, empty, error and unmatched
+  approval states, scope note, search and filter; it reads the workbench's existing loaded answers and adds no polling or
+  controls), `TicketView` (folder tab, stage stepper, repository facts, scenarios, the timeline with holds as gates, "Waiting for
+  you" for the questions in its repositories, the reading pane, and a quiet back to Operations only when opened from there), `TicketRuns` (the newest active run or the latest
   ended run, the next action, the other runs and "Start a run" when none is active). It shares `StopRun` and
   `ReplyRun` with the run page. Resume opens the reply form only when the server sends `canReply`. A successful
   stop stays disabled while the list catches up. A change of run clears the draft. See `TicketRuns.test.tsx`.
@@ -161,6 +178,10 @@ commands after a separate setup, and the done banner), `StatusBar` (live state, 
   `document.title` is "(n) Jig workbench" while n questions need an answer. The Inbox badge uses the same count.
   Expiry removes a question even on a quiet stream. A row awaiting a passkey, delivery or gateway response stays
   visible without adding to the count. A refusal that lets the person retry adds it back.
+- **Operations is read-only.** The Operations view uses only the runs, tickets, pending approvals and refresh cycle the
+  workbench already has: no new request, poll, route, control action, terminal read, external service or dependency. It
+  keeps preserved data on a failed refresh only under a stale mark, shows each source's scope, and never infers a
+  manager or worker relationship from a continuation or treats recorded checks as live.
 - **`dist/` and `build.json` are committed and match the sources** (`index.html`, `vite.config.ts`,
   `package-lock.json`, `public/theme-boot.js`, `theme/`, `src/`). Rebuild after any change; never hand-edit `dist/`.
   Nothing but source goes in `src/` or `public/`.

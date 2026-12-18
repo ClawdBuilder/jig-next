@@ -1,6 +1,8 @@
 // The form, the review and the notes around them, rendered on the server side as the other components are: what each connector's
 // form shows, what a lock does to it, what a credential field offers, and what a review says. The requests themselves are
 // tested in connection-edit-flow.test.ts; what the form sends, in connection-edit.test.ts.
+import { isValidElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import type { UiConnectionForm, UiConnectionSaved, UiEnvironment } from "../../../src/types.ts";
@@ -333,6 +335,36 @@ describe("a review", () => {
     expect(review({}, { running: false }, false)).toMatch(/class="btn btn-primary" disabled=""[^>]*>Save</);
     expect(review()).toContain("Back to editing");
     expect(review({}, { running: true })).toContain("Saving…");
+  });
+
+  test("keeps its Save and Back to editing controls wired", () => {
+    const calls: string[] = [];
+    const tree = Review({
+      entry: entry(),
+      removing: false,
+      save: { running: false },
+      canSave: true,
+      onSave: () => calls.push("save"),
+      onBack: () => calls.push("back"),
+    });
+    const buttons: ReactElement<Record<string, any>>[] = [];
+    const walk = (node: ReactNode): void => {
+      if (Array.isArray(node)) {
+        for (const child of node) walk(child);
+        return;
+      }
+      if (!isValidElement(node)) return;
+      const element = node as ReactElement<Record<string, any>>;
+      if (element.type === "button") buttons.push(element);
+      walk(element.props.children);
+    };
+    walk(tree);
+    const save = buttons.find((button) => button.props.children === "Save");
+    const back = buttons.find((button) => button.props.children === "Back to editing");
+    if (save === undefined || back === undefined) throw new Error("review buttons not found");
+    save.props.onClick();
+    back.props.onClick();
+    expect(calls).toEqual(["save", "back"]);
   });
 
   test("puts a problem first as an error and leaves Save off", () => {
