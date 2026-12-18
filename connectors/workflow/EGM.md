@@ -32,7 +32,10 @@ Parent: [root](../../EGM.md).
   `chooseJava`, `ACTION_NAMES`, `TOOL_NAME`, `GATE_NAME`, and their types. `parseWorkflow` returns `warnings` beside a
   valid workflow: a last stage with exits loads, never runs those exits, and gets the migration message naming the empty
   final stage to add. `loadWorkflows` carries warnings beside failures in `Loaded`, `list` and `status` show them, and
-  `advance` at that stage answers `not done: <warning>` with `done: false`.
+  `advance` at that stage answers `not done: <warning>` with `done: false`. A stage's optional `models` is 1 to 20
+  distinct patterns (1 to 200 chars of `[A-Za-z0-9._:/@*-]`, at most 5 `*`); an empty list or one on the last stage
+  is refused. `status` and `describeStage` (start/advance/back replies) and the advance preview show
+  `Models for this stage: ...`.
 - **Actions** (`usesFolder: true`, so the gateway adds `dir`; `sequential`): `list`, `status` (reads: files and git, `gh` for pull requests, one GET for the ticket's status); `start`
   (`always: "ask"` with `replace`), `bind`, `unbind` (`always: "ask"`), `submit_plan` and `review` (`always: "ask"`, review screen), `test`
   (`atLeast: "ask"` when no sandbox can run it or a `tests` entry is `outside`, so session allow and user rules apply), `scenario`, `waive` (`always: "ask"`),
@@ -83,7 +86,11 @@ Parent: [root](../../EGM.md).
 - **Holds are cross-process.** `holds.ts` writes `<stateDir>/workflow-holds.json` (policy's `WorkflowHoldsFile`) after
   every change and on `status`; `@clawdbuilder/jig-policy`'s `checkWorkflowHolds` matches calls against it in every
   `evaluateOperation`, and the gate uses the same function. Commit-bound conditions carry `metAt`, so a moved HEAD
-  brings a hold back without this connector running. The `workflow` tool is never held.
+  brings a hold back without this connector running. The `workflow` tool is never held. The same file carries
+  `models` for every active workflow whose current stage lists models, even one with no holds, including entries with
+  no bound repository (the ticket still matches); the list is left out when no stage has models. `syncHolds` still
+  returns only the holds, and publishes holds and models together under the holds lock so an overlapping refresh cannot
+  restore an earlier stage's limits.
 - **Optional new state fields**: test `outputLines`, scenario `source`/`heads` and check `skipped` are optional, so a
   state file written before them still reads.
 - **Protected state**: the state folder's `workflows/` and `workflow-holds.json` are guarded by the policy's defaults;

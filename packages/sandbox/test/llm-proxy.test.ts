@@ -776,4 +776,210 @@ describe("host LLM auth proxy", () => {
             /region/i,
         );
     });
+
+    test("applies the stage model gate on every request before upstream, and refuses with a JSON error", async () => {
+        const upstream = await startUpstream((_req, res) => {
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end("{}");
+        });
+        const seen: Array<string | undefined> = [];
+        let refusal: string | undefined = "Jig: stage build allows claude-sonnet-*";
+        const proxy = await startLlmProxy({
+            provider: "anthropic",
+            credential: "real-key",
+            upstreamUrl: upstream.url,
+            allowInsecureLoopback: true,
+            modelGate: (model) => {
+                seen.push(model);
+                return refusal;
+            },
+            listen: "tcp",
+        });
+        try {
+            const auth = { "x-api-key": proxy.dummyCredential };
+            const refused = await clientRequest(proxy, {
+                path: "/v1/messages",
+                headers: auth,
+                body: '{"model":"claude-opus-5-5"}',
+            });
+            assert.equal(refused.status, 400);
+            assert.equal(refused.headers["content-type"], "application/json");
+            assert.equal(refused.headers["cache-control"], "no-store");
+            assert.deepEqual(JSON.parse(refused.body.toString()), {
+                type: "error",
+                message: "Jig: stage build allows claude-sonnet-*",
+                error: { type: "invalid_request_error", message: "Jig: stage build allows claude-sonnet-*" },
+            });
+            assert.equal(upstream.requests.length, 0, "a refused model never reaches upstream");
+            assert.deepEqual(seen, ["claude-opus-5-5"]);
+
+            refusal = undefined;
+            const allowed = await clientRequest(proxy, {
+                path: "/v1/messages",
+                headers: auth,
+                body: '{"model":"claude-sonnet-5-5"}',
+            });
+            assert.equal(allowed.status, 200);
+            assert.equal(upstream.requests.length, 1);
+            assert.deepEqual(seen, ["claude-opus-5-5", "claude-sonnet-5-5"], "the gate is asked again");
+
+            refusal = "count_tokens is gated too";
+            const counted = await clientRequest(proxy, {
+                path: "/v1/messages/count_tokens",
+                headers: auth,
+                body: '{"model":"claude-haiku-5-5"}',
+            });
+            assert.equal(counted.status, 400);
+            assert.equal(upstream.requests.length, 1);
+            assert.deepEqual(seen.at(-1), "claude-haiku-5-5");
+        } finally {
+            await proxy.close();
+            await upstream.close();
+        }
+    });
+
+    test("the gate also checks every fallback in a body's models list", async () => {
+        const upstream = await startUpstream((_req, res) => {
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end("{}");
+        });
+        const proxy = await startLlmProxy({
+            provider: "openrouter",
+            credential: "real-key",
+            upstreamUrl: upstream.url,
+            allowInsecureLoopback: true,
+            modelGate: (model) => (model?.includes("sonnet") ? undefined : `refused ${String(model)}`),
+            listen: "tcp",
+        });
+        try {
+            const send = (body: object) =>
+                clientRequest(proxy, {
+                    path: "/api/v1/chat/completions",
+                    headers: { authorization: `Bearer ${proxy.dummyCredential}` },
+                    body: JSON.stringify(body),
+                });
+            const model = "anthropic/claude-sonnet-5-5";
+            const hidden = await send({ model, models: ["anthropic/claude-opus-5-5"] });
+            assert.equal(hidden.status, 400);
+            assert.match(hidden.body.toString(), /refused anthropic\/claude-opus-5-5/);
+            assert.equal((await send({ model, models: "anthropic/claude-opus-5-5" })).status, 400);
+            assert.equal((await send({ model, models: [42] })).status, 400);
+            assert.equal(upstream.requests.length, 0, "no refused request reaches upstream");
+            assert.equal((await send({ model, models: [model] })).status, 200);
+        } finally {
+            await proxy.close();
+            await upstream.close();
+        }
+    });
+
+    test("a gate that throws refuses with the check message", async () => {
+        const upstream = await startUpstream((_req, res) => {
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end("{}");
+        });
+        const proxy = await startLlmProxy({
+            provider: "anthropic",
+            credential: "real-key",
+            upstreamUrl: upstream.url,
+            allowInsecureLoopback: true,
+            modelGate: () => {
+                throw new Error("holds file is broken");
+            },
+            listen: "tcp",
+        });
+        try {
+            const refused = await clientRequest(proxy, {
+                path: "/v1/messages",
+                headers: { "x-api-key": proxy.dummyCredential },
+                body: '{"model":"claude-sonnet-5-5"}',
+            });
+            assert.equal(refused.status, 400);
+            assert.equal(refused.headers["content-type"], "application/json");
+            const expected =
+                "Jig could not check which models this stage allows: holds file is broken. " +
+                "Ask the person to run `workflow status` in an agent outside `jig run`, or to delete the holds file.";
+            assert.deepEqual(JSON.parse(refused.body.toString()), {
+                type: "error",
+                message: expected,
+                error: { type: "invalid_request_error", message: expected },
+            });
+            assert.equal(upstream.requests.length, 0);
+        } finally {
+            await proxy.close();
+            await upstream.close();
+        }
+    });
+
+    test("the gate reads the Bedrock path model, and a GET of a model list skips it", async () => {
+        const upstream = await startUpstream((_req, res) => {
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end("{}");
+        });
+        const bedrockCalls: Array<string | undefined> = [];
+        const bedrock = await startLlmProxy({
+            provider: "bedrock",
+            region: "us-east-1",
+            awsCredentials: { accessKeyId: "AKIATEST000000000001", secretAccessKey: "test-secret" },
+            upstreamUrl: upstream.url,
+            allowInsecureLoopback: true,
+            modelGate: (model) => {
+                bedrockCalls.push(model);
+                return model === "anthropic.claude-opus-5-5-v1:0" ? "opaque is not allowed" : undefined;
+            },
+            listen: "tcp",
+        });
+        const openaiCalls: Array<string | undefined> = [];
+        const openai = await startLlmProxy({
+            provider: "openai",
+            credential: "real-key",
+            upstreamUrl: upstream.url,
+            allowInsecureLoopback: true,
+            modelGate: (model) => {
+                openaiCalls.push(model);
+                return "not allowed";
+            },
+            listen: "tcp",
+        });
+        try {
+            const bedrockAuth = {
+                authorization: `AWS4-HMAC-SHA256 Credential=${bedrock.dummyAccessKeyId}/20260101/us-east-1/bedrock/aws4_request, SignedHeaders=host, Signature=dummy`,
+            };
+            const allowed = await clientRequest(bedrock, {
+                path: "/model/anthropic.claude-sonnet-4-5-20250929-v1%3A0/invoke",
+                headers: bedrockAuth,
+                body: "{}",
+            });
+            assert.equal(allowed.status, 200);
+            assert.deepEqual(bedrockCalls, ["anthropic.claude-sonnet-4-5-20250929-v1:0"]);
+            const refused = await clientRequest(bedrock, {
+                path: "/model/anthropic.claude-opus-5-5-v1%3A0/invoke",
+                headers: bedrockAuth,
+                body: "{}",
+            });
+            assert.equal(refused.status, 400);
+            assert.deepEqual(bedrockCalls, [
+                "anthropic.claude-sonnet-4-5-20250929-v1:0",
+                "anthropic.claude-opus-5-5-v1:0",
+            ]);
+
+            const listed = await clientRequest(openai, {
+                method: "GET",
+                path: "/v1/models",
+                headers: { authorization: `Bearer ${openai.dummyCredential}` },
+            });
+            assert.equal(listed.status, 200);
+            assert.deepEqual(openaiCalls, [], "GET /v1/models skips the gate");
+            const noModel = await clientRequest(openai, {
+                path: "/v1/responses",
+                headers: { authorization: `Bearer ${openai.dummyCredential}` },
+                body: "{}",
+            });
+            assert.equal(noModel.status, 400);
+            assert.deepEqual(openaiCalls, [undefined], "a JSON body without a model gives undefined to the gate");
+        } finally {
+            await bedrock.close();
+            await openai.close();
+            await upstream.close();
+        }
+    });
 });

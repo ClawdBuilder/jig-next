@@ -38,6 +38,7 @@ export interface ProxyRuntime {
     readonly awsCredentials?: AwsCredentials;
     readonly upstreamUrl: URL;
     readonly allowedModels?: readonly (string | RegExp)[];
+    readonly modelGate?: (model: string | undefined) => string | undefined;
     readonly maxBodyBytes: number;
     readonly requestTimeoutMs: number;
     readonly dummyCredential: string;
@@ -189,29 +190,80 @@ function readBody(req: IncomingMessage, maxBytes: number): Promise<Buffer> {
     });
 }
 
-function checkAllowedModel(input: {
+interface ExtractedModel {
+    /** The model the path names (Bedrock, Gemini) or the JSON body names (the rest); undefined when there is none. */
+    readonly model: string | undefined;
+    /** The body's `models` list (OpenRouter's fallbacks), which the upstream may use in place of `model`. */
+    readonly fallbacks?: readonly (string | undefined)[];
+    /** Whether the request names a model in the form the static allow-list accepts. */
+    readonly valid: boolean;
+    /** A GET of a `/models` list with no body, which the static allow-list lets through. */
+    readonly modelsList: boolean;
+}
+
+/** The one model extraction shared by the static allow-list and the stage model gate. */
+function extractModel(input: {
     runtime: ProxyRuntime;
     pathModel?: string;
     method: string;
     pathname: string;
     body: Buffer;
-}): boolean {
+}): ExtractedModel {
     const { runtime, pathModel, method, pathname, body } = input;
-    const patterns = runtime.allowedModels;
-    if (patterns === undefined || patterns.length === 0) return true;
     if (runtime.provider === "bedrock" || runtime.provider === "gemini") {
-        return pathModel !== undefined && llmModelAllowed(pathModel, patterns);
+        return { model: pathModel, valid: pathModel !== undefined, modelsList: false };
     }
-    if (body.length === 0) return method === "GET" && pathname.endsWith("/models");
+    if (body.length === 0) {
+        const modelsList = method === "GET" && pathname.endsWith("/models");
+        return { model: undefined, valid: modelsList, modelsList };
+    }
     let parsed: unknown;
     try {
         parsed = JSON.parse(body.toString("utf8"));
     } catch {
-        return false;
+        return { model: undefined, valid: false, modelsList: false };
     }
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return false;
-    const model = (parsed as { model?: unknown }).model;
-    return typeof model === "string" && llmModelAllowed(model, patterns);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+        return { model: undefined, valid: false, modelsList: false };
+    }
+    const { model, models } = parsed as { model?: unknown; models?: unknown };
+    const fallbacks =
+        models === undefined
+            ? {}
+            : { fallbacks: (Array.isArray(models) ? models : [models]).map((item) => textOrUndefined(item)) };
+    if (typeof model !== "string") return { model: undefined, ...fallbacks, valid: false, modelsList: false };
+    return { model, ...fallbacks, valid: true, modelsList: false };
+}
+
+const textOrUndefined = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
+
+/** The gate's answer for every model the request could be served by: the first reason to refuse, or undefined. */
+function gateRefusal(gate: NonNullable<ProxyRuntime["modelGate"]>, extracted: ExtractedModel): string | undefined {
+    for (const model of [extracted.model, ...(extracted.fallbacks ?? [])]) {
+        const refusal = gate(model);
+        if (refusal !== undefined) return refusal;
+    }
+    return undefined;
+}
+
+function checkAllowedModel(runtime: ProxyRuntime, extracted: ExtractedModel): boolean {
+    const patterns = runtime.allowedModels;
+    if (patterns === undefined || patterns.length === 0) return true;
+    if (!extracted.valid) return false;
+    if (extracted.modelsList) return true;
+    return [extracted.model, ...(extracted.fallbacks ?? [])].every(
+        (model) => model !== undefined && llmModelAllowed(model, patterns),
+    );
+}
+
+function sendModelRefusal(res: ServerResponse, message: string): void {
+    if (res.destroyed || res.headersSent) return;
+    res.writeHead(400, {
+        "content-type": "application/json",
+        "cache-control": "no-store",
+        connection: "close",
+    });
+    res.end(JSON.stringify({ type: "error", message, error: { type: "invalid_request_error", message } }));
 }
 
 function connectionTokens(rawHeaders: IncomingHttpHeaders): Set<string> {
@@ -408,17 +460,36 @@ export async function handleLlmProxyRequest(
         else sendText(res, 400, "bad request");
         return;
     }
-    if (
-        !checkAllowedModel({
-            runtime,
-            ...(pathMatch.value.model === undefined ? {} : { pathModel: pathMatch.value.model }),
-            method: req.method,
-            pathname,
-            body,
-        })
-    ) {
+    const patterns = runtime.allowedModels;
+    const gate = runtime.modelGate;
+    const extracted =
+        (patterns !== undefined && patterns.length > 0) || gate !== undefined
+            ? extractModel({
+                  runtime,
+                  ...(pathMatch.value.model === undefined ? {} : { pathModel: pathMatch.value.model }),
+                  method: req.method,
+                  pathname,
+                  body,
+              })
+            : undefined;
+    if (extracted !== undefined && !checkAllowedModel(runtime, extracted)) {
         sendText(res, 403, "forbidden");
         return;
+    }
+    if (gate !== undefined && extracted !== undefined && !(req.method === "GET" && pathname.endsWith("/models"))) {
+        let refusal: string | undefined;
+        try {
+            refusal = gateRefusal(gate, extracted);
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            refusal =
+                `Jig could not check which models this stage allows: ${message}. ` +
+                "Ask the person to run `workflow status` in an agent outside `jig run`, or to delete the holds file.";
+        }
+        if (refusal !== undefined) {
+            sendModelRefusal(res, refusal);
+            return;
+        }
     }
     forwardUpstream({ runtime, req, res, pathname, query: auth.filteredQuery, body });
 }

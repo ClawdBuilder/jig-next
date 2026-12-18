@@ -195,6 +195,7 @@ async function ticketStatus(work: Work, ticket: string): Promise<Reply> {
         `Ticket folder: ${files.dir} (notes.md, plan.md)`,
         ...statusLines(tracker, work.now()),
         ...(stage.tools === undefined ? [] : [`Tools for this stage: ${stage.tools.join(", ")}`]),
+        ...(stage.models === undefined ? [] : [`Models for this stage: ${stage.models.join(", ")}`]),
     ];
     const missing: Condition[] = [];
     if (stage.exit.length === 0)
@@ -252,6 +253,7 @@ async function allStatus(work: Work): Promise<Reply> {
         const { state } = read;
         const workflow = work.loaded.workflows.get(state.workflow)?.workflow;
         const at = workflow?.stages.findIndex((stage) => stage.id === state.stage) ?? -1;
+        const stage = workflow !== undefined && at >= 0 ? workflow.stages[at] : undefined;
         const where = workflow === undefined ? state.stage : `${state.stage} (${at + 1} of ${workflow.stages.length})`;
         const held = holdLines(holds, ticket);
         const warning = workflow === undefined ? undefined : lastStageExitWarning(workflow.stages);
@@ -259,6 +261,7 @@ async function allStatus(work: Work): Promise<Reply> {
         lines.push(
             `${ticket}: ${state.workflow}, stage ${where}` +
                 (workflow === undefined ? " (its workflow file is not loaded, so its holds are not enforced)" : "") +
+                (stage?.models === undefined ? "" : `; Models for this stage: ${stage.models.join(", ")}`) +
                 (held.length === 0 ? "" : `; held: ${held.join("; ")}`) +
                 (warning === undefined ? "" : `; warning: ${warning}`),
         );

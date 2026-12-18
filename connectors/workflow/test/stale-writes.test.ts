@@ -309,7 +309,7 @@ describe("stale reads and concurrent writers", () => {
         assert.equal(existsSync(lock), false);
     });
 
-    test("two holds publishers finishing out of order leave the newer holds", async () => {
+    test("two holds publishers finishing out of order leave the newer holds and stage models", async () => {
         const stateDir = folder();
         const ticket = "ACME-1";
         const root = folder();
@@ -317,7 +317,11 @@ describe("stale reads and concurrent writers", () => {
         const flow = {
             name: "flow",
             match: { ticket: "^ACME-\\d+$" },
-            stages: [{ id: "build", exit: ["review-done"] }, { id: "done" }],
+            stages: [
+                { id: "build", exit: ["review-done"], models: ["claude-build-*"] },
+                { id: "review", exit: [], models: ["claude-review-*"] },
+                { id: "done" },
+            ],
             holds: [{ until: "review-done", calls: ["git push"] }],
         };
         const old = newState({
@@ -359,24 +363,37 @@ describe("stale reads and concurrent writers", () => {
             return gitAnswer(args);
         };
         const work = makeWork(stateDir, { flow }, { git });
+        const holdsFile = path.join(stateDir, "workflow-holds.json");
 
         const first = syncHolds(work);
         await aStarted;
         writeState(stateDir, {
             ...old,
+            stage: "review",
             reviews: { [root]: { head, at: "2026-01-02T00:00:00.000Z" } },
         });
         const second = syncHolds(work);
         // Let the unfixed second publisher finish while the first is still paused.
         for (let turn = 0; turn < 5; turn++) await new Promise<void>((resolve) => setImmediate(resolve));
+        assert.equal(existsSync(holdsFile), false, "the second publisher waits for the holds lock");
         releaseA();
         await Promise.all([first, second]);
 
-        const file = JSON.parse(readFileSync(path.join(stateDir, "workflow-holds.json"), "utf8")) as {
+        const file = JSON.parse(readFileSync(holdsFile, "utf8")) as {
             holds: Array<{ ticket: string; until: string; metAt?: Record<string, string> }>;
+            models?: Array<{ ticket: string; stage: string; allowed: string[] }>;
         };
         const hold = file.holds.find((entry) => entry.ticket === ticket && entry.until === "review-done");
         assert.ok(hold !== undefined);
         assert.deepEqual(hold.metAt, { [root]: head });
+        assert.deepEqual(file.models, [
+            {
+                ticket,
+                workflow: "flow",
+                stage: "review",
+                allowed: ["claude-review-*"],
+                repos: [root],
+            },
+        ]);
     });
 });

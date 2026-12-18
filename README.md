@@ -178,13 +178,25 @@ you review it.
 A company can share one `jig.json` with its environments, rules, connections and workflows. Each person's own file adds
 to it, and the company can lock the settings that must not change. No file, the company's included, can allow a write to
 production.
-[Company extensions](docs/company-extensions.md) shows how to set this up without writing code.
+
+| Who decides | Without Jig | With Jig |
+| --- | --- | --- |
+| Which model each stage of a ticket uses | Whoever runs the agent | The workflow names the models for each stage. Under `jig run`'s model proxy, a request for any other model or fallback is refused before it is sent, so it costs nothing. |
+| Whether a change goes out | The agent | You, after seeing the change exactly as it will be sent |
+| What may never change | Each person's own settings | The company file, which a personal file can tighten but not loosen |
+| Where a ticket stands | Whoever you ask | Its workflow stage, and the evidence that opened each gate |
+| What happened, and what it cost | The agent's own history, if it was kept | One record of every decision, and `jig usage` |
+
+[Company extensions](docs/company-extensions.md) shows how to set this up without writing code, and
+[Models for a stage](connectors/workflow/README.md#models-for-a-stage) shows the workflow setting.
 
 ## How far you can trust it
 
 - **If in doubt, it refuses.** A call that can't be judged is denied. If `jig.json` is broken, only reads go on.
 - **Protection comes in layers.** A hook checks each call, an OS sandbox limits shell commands, and a gateway guards
   outside systems. None of them relies on the model behaving well.
+- **The limits sit outside the model.** Jig enforces its rules on each call instead of asking the model to follow them.
+  Some agents now give the model one shell and no approvals, and leave the boundary to you. Jig is that boundary.
 - **It has limits.** Jig guards against an agent that is wrong, confused or misled. It can't stop a harmful change that
   you approve, or another program running under your account.
 

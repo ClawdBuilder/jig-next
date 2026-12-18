@@ -13,7 +13,7 @@ import type { OuterRunRequest } from "./commands/run.ts";
 import { expandHome } from "./context.ts";
 import type { CliContext } from "./context.ts";
 import { warn } from "./output.ts";
-import { resolveEffectiveLlmAuth, resolveRunLlmProxy } from "./run-llm.ts";
+import { resolveEffectiveLlmAuth, resolveRunLlmProxy, stageModelGate, stageModelWarnings } from "./run-llm.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 
@@ -325,8 +325,12 @@ export async function executeOuterRun(ctx: CliContext, request: OuterRunRequest)
               : prepareGenericAgent({ ctx, request, entries, platform });
     try {
         for (const warning of prepared.warnings) warn(ctx.io, warning);
-        if (!config.sandbox.enabled) return await runUnsandboxed(ctx, request, sessionRoot, prepared.argv);
-        const llmProxy = resolveRunLlmProxy({
+        const modelInput = { sessionRoot, stateDir: ctx.stateDir, env: ctx.env };
+        if (!config.sandbox.enabled) {
+            for (const warning of stageModelWarnings(modelInput)) warn(ctx.io, warning);
+            return await runUnsandboxed(ctx, request, sessionRoot, prepared.argv);
+        }
+        const baseLlmProxy = resolveRunLlmProxy({
             agent: request.agent,
             llmAuth,
             env: ctx.env,
@@ -335,6 +339,11 @@ export async function executeOuterRun(ctx: CliContext, request: OuterRunRequest)
             request,
             allowInsecureLoopback: ctx.outerRun?.allowInsecureLoopback === true,
         });
+        const llmProxy =
+            baseLlmProxy === undefined ? undefined : { ...baseLlmProxy, modelGate: stageModelGate(modelInput) };
+        if (llmProxy === undefined) {
+            for (const warning of stageModelWarnings(modelInput)) warn(ctx.io, warning);
+        }
         const result = await runOuterSession({
             sessionRoot,
             cwd: sessionRoot,

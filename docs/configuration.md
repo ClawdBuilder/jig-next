@@ -265,11 +265,19 @@ uses its own sandbox, which `jig setup claude-code` writes from the same protect
 | `network.allowedDomains`, `deniedDomains` | `[]` | Host names, `*.` for subdomains. A denied domain always wins |
 | `env.keep` | `[]` | Variables kept although their name looks like a credential. Your own file only |
 | `programs` | | Where `bwrap` or `sandbox-exec` is when not in a system folder. Your own file only |
+| `llmAuth` | `"proxy"` | How the agent gets model credentials. `proxy` keeps the real credential on the host and sends model requests through an auth proxy outside the sandbox; `scoped-credential` and `direct` are explicit opt-ins. An extended file's `proxy` cannot be loosened |
 
 Extended files set a floor: `denyRead`, `denyWrite` and `deniedDomains` add up, `network.mode` is the strictest any
 file says, and an extended file's `allowedDomains` is a ceiling yours can only narrow. `review` is offered only while
 the sandbox is active and `network.mode` is not `open`, since a command could otherwise reach its page on
 `127.0.0.1`.
+
+Under `llmAuth: "proxy"`, `jig run` starts a host LLM auth proxy. It also enforces each workflow stage's `models`
+list from the [workflow connector](../connectors/workflow/README.md#models-for-a-stage): every model request is
+checked against the current stage, including any fallback models in its `models` list, a model outside the list gets
+HTTP 400 before anything goes upstream, and a stage change takes effect at the next request. When `jig run` does not
+use the proxy and a stage at the start lists models, it warns that they are not enforced. A subscription login cannot
+use the proxy; set an API key or Bedrock credentials for a stage-limited workflow.
 
 ## `transports`: relays
 

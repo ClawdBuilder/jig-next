@@ -18,6 +18,7 @@ import { containingRepo, gitDirOf, readSmall } from "./git-files.ts";
 import { coversHome } from "./protected-paths.ts";
 import { subcommands } from "./shipped-match.ts";
 import { gitPlace, isInside, pathFrom, realOrResolved, walkShell } from "./shell-walk.ts";
+import { normalizeModel } from "./usage-prices.ts";
 import { errorMessage, isObject } from "./values.ts";
 
 export const WORKFLOW_HOLDS_FILE = "workflow-holds.json";
@@ -42,9 +43,25 @@ export interface ActiveWorkflowHold {
     metAt?: Readonly<Record<string, string>>;
 }
 
+/** The models one stage allows for a ticket: written for the host LLM proxy to check every request against. */
+export interface StageModels {
+    ticket: string;
+    workflow: string;
+    stage: string;
+    /** Patterns that match a model's full id or its normalized id: 1 to 20. */
+    allowed: readonly string[];
+    /** The real paths of the repositories bound to the ticket; empty when none is bound, since the ticket still matches. */
+    repos: readonly string[];
+}
+
 export interface WorkflowHoldsFile {
     version: 1;
     holds: readonly ActiveWorkflowHold[];
+    /**
+     * The active stages that limit models, when any does. `readWorkflowHolds` leaves them out and checks only that they
+     * are a list, so the hook carries no model code; `stageModelLimits` reads and checks them in full.
+     */
+    models?: readonly StageModels[];
 }
 
 /** What a hold check needs besides the operation. */
@@ -66,6 +83,12 @@ const WORKFLOW_TOOL = "workflow";
 /** The holds are a few lines per ticket; a file past this is not Jig's. */
 const MAX_BYTES = 1024 * 1024;
 const MAX_HOLDS = 1000;
+const MAX_STAGE_MODELS = 1000;
+const MAX_MODEL_PATTERNS = 20;
+const MAX_MODEL_PATTERN_CHARS = 200;
+const MAX_MODEL_STARS = 5;
+const MODEL_PATTERN = /^[A-Za-z0-9._:/@*-]{1,200}$/;
+const LINE_BREAK = /[\r\n\u2028\u2029]/;
 /** The words of `calls` that a file tool that writes answers to, and a shell command. */
 const FILE_WRITE = ["write", "edit"];
 const SHELL = "bash";
@@ -97,6 +120,12 @@ const NEXT_STEP: Readonly<Record<string, string>> = {
 
 const isText = (value: unknown): value is string => typeof value === "string" && value !== "";
 const isTextList = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
+const isModelPattern = (value: unknown): value is string =>
+    typeof value === "string" &&
+    !LINE_BREAK.test(value) &&
+    value.length <= MAX_MODEL_PATTERN_CHARS &&
+    MODEL_PATTERN.test(value) &&
+    (value.match(/\*/g)?.length ?? 0) <= MAX_MODEL_STARS;
 
 function holdOf(raw: unknown, index: number): ActiveWorkflowHold {
     const at = `holds[${index}]`;
@@ -128,26 +157,61 @@ function holdOf(raw: unknown, index: number): ActiveWorkflowHold {
     };
 }
 
-/** The file's holds, checked; a `TypeError` that says what is wrong when it is not a holds file. */
-function parseHolds(text: string): WorkflowHoldsFile {
-    let raw: unknown;
-    try {
-        raw = JSON.parse(text);
-    } catch {
-        throw new TypeError("it is not valid JSON");
+function modelPatternsOf(raw: unknown, at: string): string[] {
+    if (!Array.isArray(raw) || raw.length < 1 || raw.length > MAX_MODEL_PATTERNS) {
+        throw new TypeError(`${at} is not a list of 1 to ${MAX_MODEL_PATTERNS} model patterns`);
     }
-    if (!isObject(raw)) throw new TypeError("it is not a JSON object");
+    const out: string[] = [];
+    raw.forEach((item, index) => {
+        if (!isModelPattern(item)) {
+            throw new TypeError(
+                `${at}[${index}] is not a model pattern of 1 to ${MAX_MODEL_PATTERN_CHARS} letters, digits or . _ : / @ * - with at most ${MAX_MODEL_STARS} *`,
+            );
+        }
+        if (out.includes(item)) throw new TypeError(`${at}[${index}] is listed twice`);
+        out.push(item);
+    });
+    return out;
+}
+
+function stageModelsOf(raw: unknown, index: number): StageModels {
+    const at = `models[${index}]`;
+    if (!isObject(raw)) throw new TypeError(`${at} is not an object`);
+    for (const key of ["ticket", "workflow", "stage"] as const) {
+        if (!isText(raw[key])) throw new TypeError(`${at}.${key} is not text`);
+    }
+    const allowed = modelPatternsOf(raw.allowed, `${at}.allowed`);
+    if (!isTextList(raw.repos) || !raw.repos.every((repo) => path.isAbsolute(repo))) {
+        throw new TypeError(`${at}.repos is not a list of absolute paths`);
+    }
+    return {
+        ticket: raw.ticket as string,
+        workflow: raw.workflow as string,
+        stage: raw.stage as string,
+        allowed,
+        repos: [...raw.repos],
+    };
+}
+
+/** The file's holds, checked; a `TypeError` that says what is wrong when it is not a holds file. Models are left out. */
+function parseHolds(raw: Record<string, unknown>): WorkflowHoldsFile {
     if (raw.version !== 1) throw new TypeError(`version ${JSON.stringify(raw.version)} is not one Jig reads`);
     if (!Array.isArray(raw.holds)) throw new TypeError("holds is not a list");
     if (raw.holds.length > MAX_HOLDS) throw new TypeError(`it has more than ${MAX_HOLDS} holds`);
+    if (raw.models !== undefined && !Array.isArray(raw.models)) throw new TypeError("models is not a list");
     return { version: 1, holds: raw.holds.map(holdOf) };
 }
 
-/**
- * The holds in force: undefined when there is no file, which is the usual case. Throws when the file is there and cannot
- * be read or is not a holds file, so that a caller can fail closed.
- */
-export function readWorkflowHolds(stateDir: string): WorkflowHoldsFile | undefined {
+/** The file's stage models, checked in full: for the model check only, so that the hook does not carry this code. */
+function parseStageModels(raw: Record<string, unknown>): StageModels[] {
+    if (raw.models === undefined) return [];
+    if (!Array.isArray(raw.models)) throw new TypeError("models is not a list");
+    if (raw.models.length > MAX_STAGE_MODELS) throw new TypeError(`models has more than ${MAX_STAGE_MODELS} entries`);
+    return raw.models.map(stageModelsOf);
+}
+
+/** The file as a JSON object: undefined when there is none. Throws when it is there and cannot be read as one. */
+function readHoldsObject(stateDir: string): Record<string, unknown> | undefined {
     const file = path.join(stateDir, WORKFLOW_HOLDS_FILE);
     let text: string;
     try {
@@ -159,7 +223,80 @@ export function readWorkflowHolds(stateDir: string): WorkflowHoldsFile | undefin
         if (code === "ENOENT" || code === "ENOTDIR") return undefined;
         throw error;
     }
-    return parseHolds(text);
+    let raw: unknown;
+    try {
+        raw = JSON.parse(text);
+    } catch {
+        throw new TypeError("it is not valid JSON");
+    }
+    if (!isObject(raw)) throw new TypeError("it is not a JSON object");
+    return raw;
+}
+
+/**
+ * The holds in force: undefined when there is no file, which is the usual case. Throws when the file is there and cannot
+ * be read or is not a holds file, so that a caller can fail closed. The stage models are not part of the result.
+ */
+export function readWorkflowHolds(stateDir: string): WorkflowHoldsFile | undefined {
+    const raw = readHoldsObject(stateDir);
+    return raw === undefined ? undefined : parseHolds(raw);
+}
+
+/**
+ * The stage model limits that apply to a session: an entry whose bound repositories hold `root` (a link followed, as
+ * for holds), or whose ticket is this session's. No file means no limits; a file that cannot be read throws.
+ */
+export function stageModelLimits(input: { stateDir: string; root: string; ticket?: string }): StageModels[] {
+    const raw = readHoldsObject(input.stateDir);
+    if (raw === undefined) return [];
+    parseHolds(raw);
+    const models = parseStageModels(raw);
+    if (models.length === 0) return [];
+    const real = realOrResolved(input.root);
+    return models.filter(
+        (entry) =>
+            (input.ticket !== undefined && entry.ticket === input.ticket) ||
+            entry.repos.some((repo) => isInside(real, realOrResolved(repo))),
+    );
+}
+
+/** One `*`-separated pattern matched against a value, without a regex that can backtrack. */
+function patternMatches(pattern: string, value: string): boolean {
+    const parts = pattern.split("*");
+    if (parts.length === 1) return value === pattern;
+    const head = parts[0] as string;
+    if (!value.startsWith(head)) return false;
+    let at = head.length;
+    for (let index = 1; index < parts.length - 1; index++) {
+        const part = parts[index] as string;
+        if (part === "") continue;
+        const found = value.indexOf(part, at);
+        if (found < 0) return false;
+        at = found + part.length;
+    }
+    const tail = parts[parts.length - 1] as string;
+    return value.length - tail.length >= at && value.endsWith(tail);
+}
+
+function modelAllowed(pattern: string, model: string): boolean {
+    return patternMatches(pattern, model) || patternMatches(pattern, normalizeModel(model));
+}
+
+/**
+ * Why a request for `model` is refused by the stage model limits: undefined when every limit allows it. An undefined
+ * model is refused when there is any limit. The message names the ticket, stage, workflow and allowed models.
+ */
+export function stageModelProblem(limits: readonly StageModels[], model: string | undefined): string | undefined {
+    for (const limit of limits) {
+        if (model !== undefined && limit.allowed.some((pattern) => modelAllowed(pattern, model))) continue;
+        const asked = model === undefined ? "no model" : shown(model);
+        return (
+            `Jig: stage ${shown(limit.stage)} of ${shown(limit.ticket)} (workflow ${shown(limit.workflow)}) ` +
+            `allows the models ${limit.allowed.map(shown).join(", ")}, and this request asked for ${asked}. ` +
+            "Choose an allowed model and try again."
+        );
+    }
+    return undefined;
 }
 
 // ---- where a call acts ---------------------------------------------------------------------------------------------
