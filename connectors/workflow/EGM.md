@@ -39,7 +39,7 @@ Parent: [root](../../EGM.md).
 - Decisions: `definition.ts`, `load.ts`, `plan.ts`, `conditions.ts`, `holds.ts`, `gate.ts`.
 - `onStart`: `on-start.ts` (parsing a stage's calls, the placeholders and filling them) and `on-start-run.ts` (making the
   calls and writing what they came to).
-- Facts: `store.ts` (state files), `ticket.ts` (the ticket folder), `repos.ts` (git), `forge.ts` (`gh pr view`),
+- Facts: `store.ts` (state files and `updateState`), `lock.ts` (state and holds locks), `ticket.ts` (the ticket folder), `repos.ts` (git), `forge.ts` (`gh pr view`),
   `ticket-status.ts` (the ticket's status from the issue tracker), `tests.ts` and `java.ts` (test commands and the JDK
   for Gradle), `config.ts`, `work.ts`, `values.ts`.
 
@@ -76,6 +76,17 @@ Parent: [root](../../EGM.md).
 - **Protected state**: the state folder's `workflows/` and `workflow-holds.json` are guarded by the policy's defaults;
   the workflow folders by `addProtectedPaths` here and by `evaluateOperation` for the hook. Files are private (0600 in
   0700 folders) and replaced through a rename. The ticket folder is the agent's to write.
+- **State and holds writes are coordinated across processes.** `updateState` changes a ticket's `workflow.json` under
+  `workflows/<KEY>/.lock` (O_CREAT|O_EXCL, 0600, pid/time; dead-pid or old locks are taken over; a state lock still busy
+  after a few seconds fails with "call it again"). The lock is held only for synchronous file work: network reads, test
+  runs, git calls and people's answers happen before it. Every writer goes through it or `withStateLock` (`start` archives
+  and writes a replacement under the same lock after checking the state is the one planned against; moves check the stage
+  they were planned from). `saveReadings` rereads inside the lock, skips a ticket whose `startedAt` or `workflow` changed,
+  merges only `pullRequests` entries and `ticketStatus`, never replaces a newer `at`, and leaves stage, history, tests,
+  reviews, scenarios and `onStart` from disk. `syncHolds` computes and writes under `workflows/.holds.lock`; its compute
+  is `live: false` (files and git only), so the last publisher uses the latest states, and its asynchronous wait lasts
+  about a minute so a slow publisher does not fail an action whose state is already written. Raw `writeState` callers
+  outside these locks (tests, and the history archive file) are not covered; readers see whole files through the rename.
 - **Programs** run only through `jig.exec.git` and `jig.exec.run` (`gh` with the `git.accounts` credential; `/bin/sh` for
   tests outside a sandbox, after approval) or `jig.sandbox.run`.
 - **No state between calls**: settings, workflow files and state are read on every call.

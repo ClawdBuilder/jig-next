@@ -8,7 +8,7 @@ import type { Evidence, TicketStatusView } from "./conditions.ts";
 import type { Condition, Workflow } from "./definition.ts";
 import { syncHolds } from "./holds.ts";
 import type { Reply } from "./planned.ts";
-import { readState, tickets, writeState } from "./store.ts";
+import { readState, tickets, updateState } from "./store.ts";
 import type { PullRequestReading, WorkflowState } from "./store.ts";
 import { ticketKey } from "./ticket.ts";
 import { worthSaving } from "./ticket-status.ts";
@@ -90,22 +90,48 @@ function keptMerge(was: PullRequestReading | undefined, now: PullRequestReading)
     return was?.pr?.state === "MERGED" && was.branch !== now.branch && now.pr?.state !== "MERGED";
 }
 
-/** Saves what a status or an advance read, the pull requests and the ticket's status, when it changed. */
+/** Whether a reading's `at` is not older than the stored one. */
+function notOlder(at: string, previous: string | undefined): boolean {
+    if (previous === undefined) return true;
+    const next = Date.parse(at);
+    const old = Date.parse(previous);
+    return !Number.isFinite(old) || (Number.isFinite(next) && next >= old);
+}
+
+function sameReading(was: PullRequestReading | undefined, now: PullRequestReading): boolean {
+    const { at: _a, ...next } = now;
+    const { at: _b, ...before } = was ?? { at: "" };
+    return JSON.stringify(next) === JSON.stringify(before);
+}
+
+/**
+ * Saves what a status or an advance read, the pull requests and the ticket's status, when it changed. Runs inside
+ * `updateState`: a replaced ticket is skipped, and only these two fields are merged from disk; newer entries on disk
+ * and everything else the fresh state holds stay.
+ */
 export function saveReadings(work: Work, state: WorkflowState, evidence: Evidence): void {
     const { fresh } = evidence;
-    const pulls = [...fresh].filter(([root, reading]) => !keptMerge(state.pullRequests[root], reading));
-    const same = pulls.every(([root, reading]) => {
-        const { at: _a, ...now } = reading;
-        const { at: _b, ...was } = state.pullRequests[root] ?? { at: "" };
-        return JSON.stringify(now) === JSON.stringify(was);
-    });
     const status = evidence.freshTicketStatus();
-    const statusChanged = status !== undefined && worthSaving(state.ticketStatus, status);
-    if (same && !statusChanged) return;
-    writeState(work.places.stateDir, {
-        ...state,
-        pullRequests: same ? state.pullRequests : { ...state.pullRequests, ...Object.fromEntries(pulls) },
-        ...(statusChanged ? { ticketStatus: status } : {}),
+    if (fresh.size === 0 && status === undefined) return;
+    updateState(work.places.stateDir, state.ticket, (current) => {
+        if (current.startedAt !== state.startedAt || current.workflow !== state.workflow) return false;
+        let changed = false;
+        for (const [root, reading] of fresh) {
+            if (!current.repos.includes(root)) continue;
+            const stored = current.pullRequests[root];
+            if (!notOlder(reading.at, stored?.at)) continue;
+            if (keptMerge(stored, reading) || sameReading(stored, reading)) continue;
+            current.pullRequests = { ...current.pullRequests, [root]: reading };
+            changed = true;
+        }
+        if (status !== undefined) {
+            const stored = current.ticketStatus;
+            if (notOlder(status.at, stored?.at) && worthSaving(stored, status)) {
+                current.ticketStatus = status;
+                changed = true;
+            }
+        }
+        return changed ? undefined : false;
     });
 }
 

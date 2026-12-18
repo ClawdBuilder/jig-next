@@ -8,7 +8,7 @@ import { fingerprintOf, parsePlan } from "./plan.ts";
 import type { Plan, Scenario } from "./plan.ts";
 import type { Planned, Reply } from "./planned.ts";
 import { plain } from "./planned.ts";
-import { readState, writeState } from "./store.ts";
+import { updateState } from "./store.ts";
 import type { ScenarioRecord, WorkflowState } from "./store.ts";
 import { readText, ticketKey } from "./ticket.ts";
 import type { TicketFiles } from "./ticket.ts";
@@ -18,19 +18,17 @@ import type { Work } from "./work.ts";
 
 type Input = Readonly<Record<string, unknown>>;
 
-/** Changes the state as it is on disk now, writes it and the holds, and says what the state became. */
+/** Changes the state as it is on disk now under its lock, writes it and the holds, and says what it became. */
 export async function changeState(
     work: Work,
     ticket: string,
     change: (state: WorkflowState) => void,
 ): Promise<WorkflowState> {
-    const read = readState(work.places.stateDir, ticket);
-    if (read.kind !== "state")
-        throw new Error(`the workflow state of ${ticket} changed while the call ran; call it again`);
-    change(read.state);
-    writeState(work.places.stateDir, read.state);
+    const updated = updateState(work.places.stateDir, ticket, (current) => {
+        change(current);
+    });
     await syncHolds(work);
-    return read.state;
+    return updated;
 }
 
 /** The plan as it is now, checked; an `InputError` that lists what is wrong when it cannot be submitted. */

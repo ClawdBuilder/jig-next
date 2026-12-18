@@ -5,7 +5,7 @@ import type { NestedCallResult } from "@clawdbuilder/jig-protocol";
 import type { Stage } from "./definition.ts";
 import { fillInput } from "./on-start.ts";
 import type { OnStartCall } from "./on-start.ts";
-import { readState, writeState } from "./store.ts";
+import { StateMissingError, updateState } from "./store.ts";
 import type { OnStartResult, OnStartRun } from "./store.ts";
 import { firstLine } from "./values.ts";
 import type { Work } from "./work.ts";
@@ -76,10 +76,14 @@ export async function runOnStart(
     for (const entry of calls) {
         results.push({ tool: entry.tool, action: entry.action, ...(await callOne(work, entry, ticket)) });
     }
-    const read = readState(work.places.stateDir, ticket);
-    if (read.kind === "state") {
-        const run: OnStartRun = { stage: stage.id, at, results };
-        writeState(work.places.stateDir, { ...read.state, onStart: run });
+    const run: OnStartRun = { stage: stage.id, at, results };
+    try {
+        updateState(work.places.stateDir, ticket, (current) => {
+            if (current.stage !== stage.id || current.stageSince !== at) return false;
+            current.onStart = run;
+        });
+    } catch (error) {
+        if (!(error instanceof StateMissingError)) throw error;
     }
     return {
         lines: [

@@ -12,7 +12,8 @@ import { evaluateAll, evidenceFor } from "./conditions.ts";
 import type { ConditionResult } from "./conditions.ts";
 import { HEAD_CONDITIONS, REPOSITORY_CONDITIONS } from "./definition.ts";
 import type { Workflow } from "./definition.ts";
-import { readState, tickets } from "./store.ts";
+import { acquireFileLockAsync } from "./lock.ts";
+import { readState, tickets, WORKFLOWS_DIR } from "./store.ts";
 import type { WorkflowState } from "./store.ts";
 import type { Work } from "./work.ts";
 
@@ -74,11 +75,24 @@ export function holdsPath(stateDir: string): string {
     return path.join(stateDir, WORKFLOW_HOLDS_FILE);
 }
 
-/** Computes the holds and writes them, whole and private. Returns what was written. */
+export function holdsLockPath(stateDir: string): string {
+    return path.join(stateDir, WORKFLOWS_DIR, ".holds.lock");
+}
+
+/**
+ * Computes the holds and writes them, whole and private, under the state folder's holds lock. The compute reads only
+ * files and git (`live: false`), so the lock is never held across the network, a test run or a person's answer.
+ */
 export async function syncHolds(work: Work): Promise<ActiveWorkflowHold[]> {
-    const holds = await computeHolds(work);
-    const file: WorkflowHoldsFile = { version: 1, holds };
-    privateDirIn(work.places.stateDir);
-    replacePrivateFile(holdsPath(work.places.stateDir), `${JSON.stringify(file, null, 2)}\n`);
-    return holds;
+    privateDirIn(work.places.stateDir, WORKFLOWS_DIR);
+    const lock = await acquireFileLockAsync(holdsLockPath(work.places.stateDir), "the workflow holds");
+    try {
+        const holds = await computeHolds(work);
+        const file: WorkflowHoldsFile = { version: 1, holds };
+        privateDirIn(work.places.stateDir);
+        replacePrivateFile(holdsPath(work.places.stateDir), `${JSON.stringify(file, null, 2)}\n`);
+        return holds;
+    } finally {
+        lock.release();
+    }
 }
