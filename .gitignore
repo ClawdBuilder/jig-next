@@ -3,3 +3,4 @@ adapters/claude-code/dist/
 adapters/pi/dist/
 adapters/opencode/dist/
 packages/cli/dist/
+dist/claude-gateway-minimal/
