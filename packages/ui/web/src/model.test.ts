@@ -94,6 +94,14 @@ describe("a ticket", () => {
     expect(checksOf({ pass: 9, fail: 0, pending: 0, total: 9 })).toEqual({ text: "9 of 9 pass", tone: "quiet" });
     expect(checksOf({ pass: 3, fail: 0, pending: 6, total: 9 }).tone).toBe("ask");
     expect(checksOf({ pass: 3, fail: 1, pending: 5, total: 9 })).toEqual({ text: "1 of 9 failing", tone: "deny" });
+    expect(checksOf({ pass: 3, fail: 0, pending: 0, skipped: 2, total: 5 })).toEqual({
+      text: "3 of 5 pass, 2 skipped",
+      tone: "quiet",
+    });
+    expect(checksOf({ pass: 0, fail: 0, pending: 0, skipped: 2, total: 2 })).toEqual({
+      text: "no check ran: 2 skipped",
+      tone: "ask",
+    });
   });
 });
 
@@ -255,6 +263,21 @@ describe("what changed", () => {
     expect([...changedKeys([one, moved], seen, undefined)]).toEqual(["PAY-311"]);
     expect(changedKeys([one, moved], seen, "PAY-311").size).toBe(0);
     expect([...changedKeys([one, ticket({ key: "NEW-1" })], seen, undefined)]).toEqual(["NEW-1"]);
+    const withChecks = (skipped: number): UiTicket =>
+      ticket({
+        repos: [
+          {
+            root: "/work/orders-api",
+            name: "orders-api",
+            pullRequest: {
+              number: 12,
+              state: "OPEN",
+              checks: { pass: 2, fail: 0, pending: 0, skipped, total: 2 + skipped },
+            },
+          },
+        ],
+      });
+    expect(fingerprint(withChecks(1))).not.toBe(fingerprint(withChecks(2)));
   });
 });
 

@@ -5,6 +5,7 @@
 import type { ActiveWorkflowHold } from "@clawdbuilder/jig-policy";
 import { evaluateAll, evidenceFor } from "./conditions.ts";
 import type { Evidence, TicketStatusView } from "./conditions.ts";
+import { lastStageExitWarning } from "./definition.ts";
 import type { Condition, Workflow } from "./definition.ts";
 import { syncHolds } from "./holds.ts";
 import type { Reply } from "./planned.ts";
@@ -41,8 +42,12 @@ export function list(work: Work): Reply {
             `No workflow is defined. Put a workflow file (<name>.json) in ${work.settings.folders[0] ?? "a workflow folder"}.`,
         );
     }
-    for (const [, { workflow, file }] of [...workflows].sort(([a], [b]) => a.localeCompare(b))) {
-        lines.push(...describeWorkflow(workflow), `  file: ${file}`);
+    for (const [, { workflow, file, warnings }] of [...workflows].sort(([a], [b]) => a.localeCompare(b))) {
+        lines.push(
+            ...describeWorkflow(workflow),
+            `  file: ${file}`,
+            ...warnings.map((warning) => `  warning: ${warning}`),
+        );
     }
     if (failures.length > 0) {
         lines.push(
@@ -64,8 +69,13 @@ export function list(work: Work): Reply {
     return {
         text: lines.join("\n"),
         data: {
-            workflows: [...workflows.values()].map(({ workflow, file }) => ({ ...workflow, file })),
+            workflows: [...workflows.values()].map(({ workflow, file, warnings }) => ({
+                ...workflow,
+                file,
+                ...(warnings.length === 0 ? {} : { warnings }),
+            })),
             failures,
+            warnings: work.loaded.warnings,
             disabled,
             folders: work.settings.folders,
         },
@@ -177,9 +187,11 @@ async function ticketStatus(work: Work, ticket: string): Promise<Reply> {
     const holds = await syncHolds(work);
 
     const last = index === workflow.stages.length - 1;
+    const warning = lastStageExitWarning(workflow.stages);
     const lines = [
         `${ticket} · ${workflow.name} · stage ${index + 1} of ${workflow.stages.length}: ${stage.id}`,
         ...(stage.goal === undefined ? [] : [`Goal: ${stage.goal}`]),
+        ...(warning === undefined ? [] : [`Warning: ${warning}`]),
         `Ticket folder: ${files.dir} (notes.md, plan.md)`,
         ...statusLines(tracker, work.now()),
         ...(stage.tools === undefined ? [] : [`Tools for this stage: ${stage.tools.join(", ")}`]),
@@ -214,6 +226,7 @@ async function ticketStatus(work: Work, ticket: string): Promise<Reply> {
             ticket,
             workflow: workflow.name,
             stage: stage.id,
+            ...(warning === undefined ? {} : { warnings: [warning] }),
             missing,
             holds: holds.filter((hold) => hold.ticket === ticket),
             repos: repos.map((view) => ({ root: view.root, branch: view.branch, head: view.head, clean: view.clean })),
@@ -241,11 +254,13 @@ async function allStatus(work: Work): Promise<Reply> {
         const at = workflow?.stages.findIndex((stage) => stage.id === state.stage) ?? -1;
         const where = workflow === undefined ? state.stage : `${state.stage} (${at + 1} of ${workflow.stages.length})`;
         const held = holdLines(holds, ticket);
+        const warning = workflow === undefined ? undefined : lastStageExitWarning(workflow.stages);
         active.push({ ticket, workflow: state.workflow, stage: state.stage });
         lines.push(
             `${ticket}: ${state.workflow}, stage ${where}` +
                 (workflow === undefined ? " (its workflow file is not loaded, so its holds are not enforced)" : "") +
-                (held.length === 0 ? "" : `; held: ${held.join("; ")}`),
+                (held.length === 0 ? "" : `; held: ${held.join("; ")}`) +
+                (warning === undefined ? "" : `; warning: ${warning}`),
         );
     }
     if (lines.length === 0) lines.push("No workflow is running. workflow start with a ticket starts one.");

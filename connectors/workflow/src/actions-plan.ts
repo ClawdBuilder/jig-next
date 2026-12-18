@@ -135,10 +135,15 @@ export async function planScenario(work: Work, input: Input): Promise<Planned> {
     }
     const evidence = input.evidence === undefined ? undefined : line(input.evidence, "evidence", 2000);
     return plain(`Record scenario ${scenario.number} of ${ticket} as ${status}`, async (): Promise<Reply> => {
+        const views = await Promise.all(state.repos.map((root) => inspect(work.jig, root, work.signal)));
+        const heads: Record<string, string> = {};
+        for (const view of views) if (view.head !== undefined) heads[view.root] = view.head;
         const record: ScenarioRecord = {
             status,
             hash: scenario.hash,
             at: work.now().toISOString(),
+            source: "agent",
+            heads,
             ...(evidence === undefined ? {} : { evidence }),
         };
         const after = await changeState(work, ticket, (current) => {

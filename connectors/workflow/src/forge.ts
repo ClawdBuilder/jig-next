@@ -17,7 +17,8 @@ const HOST = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const FIELDS = "state,url,number,headRefOid,isDraft,statusCheckRollup,mergedAt";
 const NO_PR = /no (?:open )?pull requests? found|could not find any pull requests?/i;
 const SIGN_IN = /gh auth login|not logged in|HTTP 401|bad credentials|authentication required/i;
-const PASSED = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);
+const PASSED = new Set(["SUCCESS"]);
+const SKIPPED = new Set(["SKIPPED", "NEUTRAL"]);
 const PENDING = new Set(["PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED"]);
 
 /** A `git.accounts` pattern (`host:owner/name`, `*` for any characters) as a regular expression, without case. */
@@ -93,7 +94,7 @@ function isMoment(value: unknown): value is string {
 
 /** The checks of a roll-up, counted: a check run by its conclusion, a commit status by its state. */
 export function countChecks(rollup: unknown): NonNullable<PullRequestReading["checks"]> {
-    const counts = { pass: 0, fail: 0, pending: 0, total: 0 };
+    const counts = { pass: 0, fail: 0, pending: 0, skipped: 0, total: 0 };
     for (const item of Array.isArray(rollup) ? rollup : []) {
         if (!isObject(item)) continue;
         counts.total++;
@@ -101,6 +102,7 @@ export function countChecks(rollup: unknown): NonNullable<PullRequestReading["ch
         const outcome = String(item.conclusion ?? item.state ?? "").toUpperCase();
         if ((status !== "" && status !== "COMPLETED") || PENDING.has(outcome) || outcome === "") counts.pending++;
         else if (PASSED.has(outcome)) counts.pass++;
+        else if (SKIPPED.has(outcome)) counts.skipped++;
         else counts.fail++;
     }
     return counts;

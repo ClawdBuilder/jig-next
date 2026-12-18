@@ -26,6 +26,9 @@ export interface TestRecord {
     /** The tree had no changes, tracked or untracked, when the run began. */
     clean: boolean;
     sandboxed: boolean;
+    /** Lines in the output Jig kept from the run (the tail of a long one); 0 when it printed nothing. Absent in older
+     *  records. */
+    outputLines?: number;
     /** The JDK a Gradle build was given, or why it was left alone. */
     java?: string;
 }
@@ -39,6 +42,9 @@ export interface ReviewRecord {
     summary?: string;
 }
 
+/** Where a scenario result came from. */
+export type ScenarioSource = "agent" | "person" | "tool";
+
 export interface ScenarioRecord {
     status: "pass" | "fail" | "waived";
     /** The hash of the scenario's text when it was recorded: an edited scenario needs a new result. */
@@ -48,6 +54,10 @@ export interface ScenarioRecord {
     /** For a waiver: the person's reason. */
     reason?: string;
     at: string;
+    /** The path that recorded the result, set by Jig; absent in older records. */
+    source?: ScenarioSource;
+    /** Each bound repository's HEAD when the result was recorded; absent in older records. */
+    heads?: Record<string, string>;
 }
 
 /** The last reading of a repository's pull request. */
@@ -57,7 +67,7 @@ export interface PullRequestReading {
     /** The local HEAD when it was read. */
     head: string;
     pr?: { number: number; state: string; isDraft: boolean; url: string; headRefOid: string; mergedAt?: string };
-    checks?: { pass: number; fail: number; pending: number; total: number };
+    checks?: { pass: number; fail: number; pending: number; skipped?: number; total: number };
     /** Why there is no reading, when there is none. */
     error?: string;
 }
@@ -184,6 +194,9 @@ function testOf(raw: Record<string, unknown>): TestRecord | undefined {
         summary: str(raw.summary) ? raw.summary : "",
         clean: raw.clean === true,
         sandboxed: raw.sandboxed === true,
+        ...(typeof raw.outputLines === "number" && Number.isInteger(raw.outputLines) && raw.outputLines >= 0
+            ? { outputLines: raw.outputLines }
+            : {}),
         ...(str(raw.java) ? { java: raw.java } : {}),
     };
 }
@@ -198,22 +211,52 @@ function reviewOf(raw: Record<string, unknown>): ReviewRecord | undefined {
     };
 }
 
+const SCENARIO_SOURCES: readonly string[] = ["agent", "person", "tool"];
+
+function headsOf(raw: unknown): Record<string, string> | undefined {
+    if (!isObject(raw)) return undefined;
+    const heads: Record<string, string> = {};
+    for (const [root, head] of Object.entries(raw)) {
+        if (root !== "" && commit(head)) heads[root] = head;
+    }
+    return heads;
+}
+
 function scenarioOf(raw: Record<string, unknown>): ScenarioRecord | undefined {
     if (!["pass", "fail", "waived"].includes(String(raw.status)) || !str(raw.hash) || !str(raw.at)) return undefined;
+    const source =
+        str(raw.source) && SCENARIO_SOURCES.includes(raw.source) ? (raw.source as ScenarioSource) : undefined;
+    const heads = headsOf(raw.heads);
     return {
         status: raw.status as ScenarioRecord["status"],
         hash: raw.hash,
         at: raw.at,
         ...(str(raw.evidence) ? { evidence: raw.evidence } : {}),
         ...(str(raw.reason) ? { reason: raw.reason } : {}),
+        ...(source === undefined ? {} : { source }),
+        ...(heads === undefined ? {} : { heads }),
     };
 }
 
 function countsOf(raw: unknown): PullRequestReading["checks"] {
     if (!isObject(raw)) return undefined;
-    const { pass, fail, pending, total } = raw;
+    const { pass, fail, pending, total, skipped } = raw;
     const numbers = [pass, fail, pending, total].every((n) => typeof n === "number" && Number.isInteger(n) && n >= 0);
-    return numbers ? ({ pass, fail, pending, total } as NonNullable<PullRequestReading["checks"]>) : undefined;
+    if (!numbers) return undefined;
+    const skip =
+        skipped === undefined
+            ? undefined
+            : typeof skipped === "number" && Number.isInteger(skipped) && skipped >= 0
+              ? skipped
+              : null;
+    if (skip === null) return undefined;
+    return {
+        pass: pass as number,
+        fail: fail as number,
+        pending: pending as number,
+        ...(skip === undefined ? {} : { skipped: skip }),
+        total: total as number,
+    };
 }
 
 /** What a tracker's text field may hold: it reaches the workbench and a message, so it is one short line. */

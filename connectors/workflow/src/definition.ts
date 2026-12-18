@@ -67,7 +67,7 @@ export interface Workflow {
     holds: Hold[];
 }
 
-export type Parsed = { workflow: Workflow } | { errors: string[] };
+export type Parsed = { workflow: Workflow; warnings: string[] } | { errors: string[] };
 
 const FILE_FIELDS = ["name", "description", "match", "branch", "stages", "holds"];
 const STAGE_FIELDS = ["id", "goal", "exit", "scenarios", "tools", "onStart"];
@@ -213,6 +213,16 @@ function parseHolds(raw: unknown, errors: string[]): Hold[] {
     });
 }
 
+/** A last stage with exits is accepted, but those exits can never be checked. */
+export function lastStageExitWarning(stages: readonly Stage[]): string | undefined {
+    const last = stages.at(-1);
+    if (last === undefined || last.exit.length === 0) return undefined;
+    return (
+        `stage ${last.id} is the last stage, so its exits are never checked: ` +
+        'add an empty final stage, for example { "id": "done" }'
+    );
+}
+
 /** Checks the text of a workflow file. `fileName` is its name without `.json`, which the workflow's `name` must equal. */
 export function parseWorkflow(source: string, fileName: string): Parsed {
     let raw: unknown;
@@ -241,6 +251,7 @@ export function parseWorkflow(source: string, fileName: string): Parsed {
     const stages = parseStages(raw.stages, errors);
     const holds = parseHolds(raw.holds, errors);
     if (errors.length > 0 || typeof name !== "string") return { errors };
+    const warning = lastStageExitWarning(stages);
     return {
         workflow: {
             name,
@@ -250,5 +261,6 @@ export function parseWorkflow(source: string, fileName: string): Parsed {
             stages,
             holds,
         },
+        warnings: warning === undefined ? [] : [warning],
     };
 }

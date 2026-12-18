@@ -78,7 +78,7 @@ export interface UiRepoStatus {
         state?: string;
         isDraft?: boolean;
         url?: string;
-        checks?: { pass: number; fail: number; pending: number; total: number };
+        checks?: { pass: number; fail: number; pending: number; skipped?: number; total: number };
         error?: string;
     };
 }

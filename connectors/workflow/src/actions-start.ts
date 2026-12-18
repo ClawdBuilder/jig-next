@@ -4,6 +4,7 @@
 import { InputError } from "@clawdbuilder/jig-runtime";
 import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
+import { lastStageExitWarning } from "./definition.ts";
 import type { Stage, Workflow } from "./definition.ts";
 import { syncHolds } from "./holds.ts";
 import { matching } from "./load.ts";
@@ -30,7 +31,7 @@ export function describeStage(workflow: Workflow, index: number): string[] {
         `Stage ${index + 1} of ${workflow.stages.length}: ${stage.id}.`,
         ...(stage.goal === undefined ? [] : [`Goal: ${stage.goal}`]),
         last
-            ? "This is the last stage: the work is done."
+            ? (lastStageExitWarning(workflow.stages) ?? "This is the last stage: the work is done.")
             : stage.exit.length === 0
               ? "Nothing is needed to leave it."
               : `To leave it: ${stage.exit.join(", ")}.`,

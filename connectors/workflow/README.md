@@ -34,6 +34,12 @@ Put `<name>.json` in the `workflows` folder beside `jig.json` (or in a folder `w
 A file is checked strictly: an unknown field, condition or stage, or a duplicate stage id, rejects that file with the
 key at fault, and `workflow list` reports it; the other files still load. `name` must match the file's name.
 
+The last stage is the resting stage and must have no exits. A file whose last stage lists exits still loads, with a
+warning in `workflow list`, in `workflow status` for a ticket on that workflow, and from `advance` there (`not done:
+<the warning>` with `done: false`): `stage <id> is the last stage, so its exits are never checked: add an empty final
+stage, for example { "id": "done" }`. The warning names the exact empty final stage to add; it is a migration message,
+not a rejection, so existing tickets keep loading.
+
 ## Calls on entering a stage: `onStart`
 
 A stage may list `onStart`: up to 10 ordinary Jig tool calls that run, in order, when a ticket enters the stage by
@@ -79,13 +85,13 @@ For the Jira calls above, `transition` with `to` and `via` moves the ticket to a
 |---|---|
 | `notes-updated` | `notes.md` in the ticket folder changed since the stage began |
 | `plan-approved` | `plan.md` is valid and is the text the person approved (SHA-256 fingerprint) |
-| `tests-pass-at-head` | each bound repository passed `workflow test` at its HEAD, on a clean tree |
+| `tests-pass-at-head` | each bound repository's test command exited 0 at its HEAD, on a clean tree. The record says `command succeeded (exit 0)`, adds `no output` when it printed nothing, and keeps `outputLines`, the lines Jig kept from the run (the tail of a long one): exit 0 is the gate, and does not prove tests ran |
 | `review-done` | the person approved each bound repository at its HEAD: with `workflow review`, or with their passkey in the review page (the [`review`](../review/README.md) tool's branch review) |
 | `pull-request-open` | each bound repository's branch has an open pull request (`gh pr view`) |
-| `checks-pass` | that pull request is at HEAD and all its checks passed |
+| `checks-pass` | that pull request is at HEAD and at least one check succeeded, with none failed or pending. Skipped and neutral checks count as `skipped`, not passes, and are shown apart (`3 passed, 2 skipped`); all skipped or neutral is not met: `no check ran: all 2 were skipped or neutral` |
 | `pull-request-merged` | each bound repository's pull request for the branch is merged (`gh` says MERGED). A new commit does not undo it, and a merge read earlier stands when the repository is back on `main` |
 | `ticket-closed` | the issue tracker says the ticket is done: Jira's status category is `done`, whatever the status is called (Closed, Done, Resolved). Needs the `jira` section; without one it is never met, and says so |
-| `scenarios-pass` | each scenario in scope (`stage.scenarios`, else all) passed with evidence, or was waived |
+| `scenarios-pass` | each scenario in scope (`stage.scenarios`, else all) passed with evidence, or was waived. Each pass or fail records its `source` (`agent` from `workflow scenario`; `person` and `tool` are for later routes) and `heads` (each bound repository's HEAD). `status` shows `scenario 1: passed, agent reported at abc1234`, adds `(HEAD moved since)` when a recorded HEAD changed, and shows `source not recorded` for old records; a waiver stays `waived (...)`. The gate still checks only plan approval, the scenario text hash and the result: these labels do not verify a current deployment |
 | `you-approve` | the person said yes to `workflow advance` out of this stage |
 
 ## The ticket's status
@@ -151,8 +157,9 @@ refused: `jig.json` must not hold one in clear.
 - `<ticketsDir>/<KEY>/notes.md`, `plan.md`: the agent's, made on `start` when missing and never overwritten.
 - `<stateDir>/workflows/<KEY>/workflow.json`: the state, with the last pull request readings, the ticket's status and what
   the last `onStart` run did,
-  mode 0600 in a 0700 folder, written through a temporary file and a rename. `start` with `replace: true` keeps the
-  old one in `workflow-history/`.
+  mode 0600 in a 0700 folder, written through a temporary file and a rename. Records also keep optional `outputLines` on
+  tests (the lines Jig kept from the run: the tail of a long one), optional `source` and `heads` on scenarios, and optional `skipped` in pull request check counts; files written
+  before these fields still read. `start` with `replace: true` keeps the old one in `workflow-history/`.
 - `<stateDir>/workflow-holds.json`: the holds in force, mode 0600.
 
 Jig guards the state, the holds file and the workflow folders from the agent's file tools.

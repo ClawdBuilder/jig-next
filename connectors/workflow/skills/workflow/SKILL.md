@@ -32,13 +32,13 @@ person to remove it from the workflow and clears its holds.
 |---|---|---|
 | `notes-updated` | writing what you learned in the ticket's `notes.md` | that the notes changed since the stage began |
 | `plan-approved` | writing `plan.md`, then `submit_plan` | the person's yes to this exact text, by fingerprint |
-| `tests-pass-at-head` | committing, then `test` | a pass at the full commit, on a clean tree |
+| `tests-pass-at-head` | committing, then `test` | exit 0 at the full commit, on a clean tree; the summary says `command succeeded (exit 0)` (plus `no output` when it printed nothing) and records `outputLines`, the lines Jig kept from the run (the tail of a long one). That proves the command succeeded, not that tests ran |
 | `review-done` | committing, then `review` (or the `review` tool's browser review, approved with the person's passkey) | the person's approval of the change at those commits |
 | `pull-request-open` | pushing, then opening it with `pr create` | the open pull request of the branch, read with `gh` |
-| `checks-pass` | pushing, then waiting for CI; `status` reads the checks | every check passed at HEAD |
+| `checks-pass` | pushing, then waiting for CI; `status` reads the checks | at least one check succeeded at HEAD, with none failed or pending. Skipped and neutral checks count apart and are shown (`3 passed, 2 skipped`); all skipped or neutral is not met: `no check ran: all 2 were skipped or neutral` |
 | `pull-request-merged` | the pull request being merged (usually the person's step); `status` reads it | `gh` says the branch's pull request is MERGED; a later commit does not undo it |
 | `ticket-closed` | the ticket being closed in Jira (the person's step); `status` reads it | Jira's status category is done, whatever the status is called; with no `jira` section it cannot be met |
-| `scenarios-pass` | running each scenario, then `scenario` (or `waive`) | each pass with what you observed, or the person's waiver |
+| `scenarios-pass` | running each scenario, then `scenario` (or `waive`) | each pass with what you observed, or the person's waiver. A result records `source` (`agent`) and the bound repositories' `heads`; `status` shows `scenario 1: passed, agent reported at abc1234`, adds `(HEAD moved since)` when a recorded HEAD changed, and shows `source not recorded` for old records; a waiver stays `waived (...)` |
 | `you-approve` | `advance` | the person's yes to moving on, with the evidence in view |
 
 - **The plan** has three headings: `## Approach`, `## Repositories` (a list) and `## Scenarios` (a numbered list,
@@ -47,7 +47,12 @@ person to remove it from the workflow and clears its holds.
   a tree with uncommitted changes is reported and does not count.
 - **Tests run in Jig's sandbox** when there is one. Otherwise, and for a repository whose command is set to run
   `outside`, the person is asked with the exact commands; if they decline, say so and do not retry.
-- **A scenario's pass** needs `evidence`: say what you saw, not that it passed. Only the person can waive one.
+- **A scenario's pass** needs `evidence`: say what you saw, not that it passed. Only the person can waive one. A
+  reported pass is not a verified current deployment: the label says `agent reported at <commit>`, and
+  `(HEAD moved since)` means that commit is no longer HEAD.
+- **A last stage rests.** The last stage must have no exits. A workflow that ends with exits still loads, with a
+  migration warning in `list` and `status`, and `advance` there answers `not done: <the warning>` with `done: false`.
+  The warning names the exact empty final stage to add, such as `{ "id": "done" }`; its exits are never checked.
 
 ## When a call is held
 

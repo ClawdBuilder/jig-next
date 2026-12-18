@@ -294,7 +294,10 @@ describe("holds, across processes", () => {
         await toBuild(h);
         assert.equal(hook(h, bash("git push", h.repo)).finalDecision, "deny");
         const tested = succeeded(await h.call({ action: "test", ticket: "ACME-1" }));
-        assert.match(tested, /^orders-api: PASSED: passed at [0-9a-f]{7} outside the sandbox, as approved/);
+        assert.match(
+            tested,
+            /^orders-api: PASSED: command succeeded \(exit 0\), no output at [0-9a-f]{7} outside the sandbox, as approved/,
+        );
         const head = git(h.repo, "rev-parse", "HEAD");
         const pushHold = h.holdsFile().holds.find((hold) => hold.until === "tests-pass-at-head");
         assert.deepEqual(pushHold?.metAt, { [h.repo]: head });
@@ -442,7 +445,7 @@ describe("conditions and the questions", () => {
         const before = boxed.asked.length;
         assert.match(
             succeeded(await boxed.call({ action: "test", ticket: "ACME-1" })),
-            /PASSED: passed at [0-9a-f]{7} in the sandbox/,
+            /PASSED: command succeeded \(exit 0\) at [0-9a-f]{7} in the sandbox/,
         );
         assert.equal(boxed.asked.length, before, "a sandboxed run does not ask");
         assert.deepEqual(ran, [`${boxed.repo}: export JAVA_HOME='${boxed.home}/jdk'; make test`]);
