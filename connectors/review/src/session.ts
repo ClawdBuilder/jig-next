@@ -116,6 +116,8 @@ export class ReviewSession {
             delete record.pageApprovedAt;
             record.status = "awaiting-review";
             this.save(record);
+            // An open tab stays on the same URL. It needs a new event after the answer to show this round.
+            this.server?.publish("review-updated");
             return { record, fresh: true };
         }
         if (open !== undefined) this.end(open.record);

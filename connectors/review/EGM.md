@@ -64,6 +64,9 @@ agent. See [README](README.md) for how a review goes and its security model. Par
 
 ## Side effects
 
+When the agent answers a comment or starts a new round of the same review, the server sends a
+`review-updated` event to open tabs. The page reads the saved review again without opening another tab.
+
 Listens on 127.0.0.1 while a review is open; starts the platform's browser opener (`xdg-open`, `open`, `cmd /c start`, or
 `cmd.exe /c start` on WSL) with no shell and a `PATH` that leaves out the call's folder; runs git through
 `jig.exec.git`; reads `<stateDir>/workflows/<TICKET>/workflow.json` for a ticket's repositories; writes
