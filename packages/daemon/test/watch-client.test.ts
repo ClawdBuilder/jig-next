@@ -116,7 +116,7 @@ describe("when there is no daemon to ask", () => {
         const stateDir = stateFolder();
         mkdirSync(stateDir, { recursive: true, mode: 0o700 });
         const backend = daemonWatchBackend({ stateDir, configDir: CONFIG_DIR });
-        await assert.rejects(backend.start({ kind: "fake", spec: {}, labels }), /Start it with `jig daemon start`/);
+        await assert.rejects(backend.start({ kind: "fake", spec: {}, labels }), /Start it with `jig-v2 daemon start`/);
         assert.deepEqual(await backend.list(), []);
     });
 
@@ -132,8 +132,8 @@ describe("when there is no daemon to ask", () => {
         const { hello } = await connectDaemon(stateDir);
         assert.equal(watchesProblem(hello, CONFIG_DIR), undefined);
         assert.equal(watchesProblem({ ...hello, protocol: 7 }, CONFIG_DIR), undefined, "what counts is what it can do");
-        assert.match(watchesProblem({ ...hello, methods: ["hello"] }, CONFIG_DIR) ?? "", /jig daemon restart/);
-        assert.match(watchesProblem({ ...hello, watchProtocol: 2 }, CONFIG_DIR) ?? "", /jig daemon restart/);
+        assert.match(watchesProblem({ ...hello, methods: ["hello"] }, CONFIG_DIR) ?? "", /jig-v2 daemon restart/);
+        assert.match(watchesProblem({ ...hello, watchProtocol: 2 }, CONFIG_DIR) ?? "", /jig-v2 daemon restart/);
     });
 
     test("a start and a resume get the time that starting the program takes", () => {

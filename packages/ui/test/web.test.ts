@@ -88,7 +88,7 @@ test("the bundle never sets raw HTML, and speaks of no particular agent", () => 
     assert.doesNotMatch(js, /[{,]\s*__html\s*:/);
     for (const phrase of [/\bin Pi\b/, /Pi asks/, /@earendil-works/, /pi-coding-agent/])
         assert.doesNotMatch(js, phrase);
-    assert.match(js, /jig ui/);
+    assert.match(js, /jig-v2 ui/);
     // Only same-origin, relative requests.
     assert.doesNotMatch(js, /fetch\(\s*["'`]https?:/);
 });

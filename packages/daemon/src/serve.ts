@@ -135,7 +135,7 @@ async function heldError(stateDir: string, holder: DaemonLock | undefined): Prom
         }
         return new DaemonStartError(
             "not-answering",
-            `process ${holder.pid} holds the daemon lock and does not answer. If it is a stuck Jig daemon, run \`jig daemon stop --force\``,
+            `process ${holder.pid} holds the daemon lock and does not answer. If it is a stuck Jig daemon, run \`jig-v2 daemon stop --force\``,
         );
     }
 }
@@ -150,7 +150,7 @@ function portInUse(error: unknown): boolean {
 export async function startDaemon(options: StartDaemonOptions): Promise<RunningDaemon> {
     const platform = options.platform ?? process.platform;
     if (platform === "win32") {
-        throw new DaemonStartError("unsupported", "the Jig daemon does not run on Windows yet; use `jig ui`");
+        throw new DaemonStartError("unsupported", "the Jig daemon does not run on Windows yet; use `jig-v2 ui`");
     }
     const now = options.now ?? (() => new Date());
     const alive = options.alive ?? pidAlive;
@@ -328,7 +328,7 @@ async function run(options: StartDaemonOptions, started: Started): Promise<Runni
     if (open !== undefined) {
         throw new DaemonStartError(
             "workbench-open",
-            `a \`jig ui\` (pid ${open.pid}) is open${open.origin === "" ? "" : ` at ${open.origin}`}; close it first, then start the daemon`,
+            `a \`jig-v2 ui\` (pid ${open.pid}) is open${open.origin === "" ? "" : ` at ${open.origin}`}; close it first, then start the daemon`,
         );
     }
     const { registry, host } = startRuns(options, log, now, deliver);

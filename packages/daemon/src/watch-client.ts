@@ -25,10 +25,10 @@ export interface WatchBackendOptions {
 /** Why this daemon cannot keep watches for a caller with these settings, in words a person acts on, or undefined. */
 export function watchesProblem(hello: HelloReply, configDir: string): string | undefined {
     if (!(hello.methods ?? []).includes("watches.start") || hello.watchProtocol !== WATCH_PROTOCOL) {
-        return `the running daemon (jig ${hello.cliVersion}) cannot keep watches for this version of Jig. Run \`jig daemon restart\`, or update the agent's Jig plugin`;
+        return `the running daemon (jig ${hello.cliVersion}) cannot keep watches for this version of Jig. Run \`jig-v2 daemon restart\`, or update the agent's Jig plugin`;
     }
     if (path.resolve(hello.configDir) !== path.resolve(configDir)) {
-        return `the Jig daemon reads the settings in ${hello.configDir}, not ${configDir}. Stop it (\`jig daemon stop\`) and start it with these settings`;
+        return `the Jig daemon reads the settings in ${hello.configDir}, not ${configDir}. Stop it (\`jig-v2 daemon stop\`) and start it with these settings`;
     }
     return undefined;
 }
@@ -46,7 +46,7 @@ async function connect(options: WatchBackendOptions): Promise<DaemonClient> {
         daemon = await connectDaemon(options.stateDir, timeoutMs === undefined ? {} : { timeoutMs });
     } catch (error) {
         if (!(error instanceof DaemonClientError) || error.code !== "no-daemon") throw error;
-        throw new Error("no Jig daemon runs, and it is what keeps watches. Start it with `jig daemon start`", {
+        throw new Error("no Jig daemon runs, and it is what keeps watches. Start it with `jig-v2 daemon start`", {
             cause: error,
         });
     }
@@ -82,6 +82,6 @@ export function daemonWatchBackend(options: WatchBackendOptions): WatchBackend {
         problem: () =>
             daemonFileStatus(stateDir).status === "running"
                 ? undefined
-                : "no Jig daemon runs, so nothing is polled until `jig daemon start`",
+                : "no Jig daemon runs, so nothing is polled until `jig-v2 daemon start`",
     };
 }

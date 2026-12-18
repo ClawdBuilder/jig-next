@@ -132,7 +132,7 @@ export function pauseReason(id: string, code: WatchPauseCode, message: string): 
             : code === "errors"
               ? "to go on,"
               : "once that is put right,";
-    return `${message.slice(0, MAX_REASON)}\n${first} \`jig watches resume ${id}\``;
+    return `${message.slice(0, MAX_REASON)}\n${first} \`jig-v2 watches resume ${id}\``;
 }
 
 export function timedOutSummary({ polls, startedAt, timeoutAt }: WatchRecord): string {

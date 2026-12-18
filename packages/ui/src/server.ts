@@ -195,7 +195,7 @@ class Workbench {
         }
         if (!url.pathname.startsWith("/api/")) return serveStatic(res, url.pathname, this.webRoot);
         if (!this.tokens.isSession(req.headers.authorization)) {
-            return sendJson(res, 401, { error: "Open the workbench from the address `jig ui` printed." });
+            return sendJson(res, 401, { error: "Open the workbench from the address `jig-v2 ui` printed." });
         }
         return this.api(res, url);
     }
@@ -210,7 +210,7 @@ class Workbench {
         const token = this.tokens.exchange(given);
         if (token === undefined) {
             return sendJson(res, 403, {
-                error: "This address was already used or has expired. Run `jig ui` again for a new one.",
+                error: "This address was already used or has expired. Run `jig-v2 ui` again for a new one.",
             });
         }
         return sendJson(res, 200, { token });
@@ -223,7 +223,7 @@ class Workbench {
     private async answer(req: IncomingMessage, res: ServerResponse): Promise<void> {
         if (req.headers.origin !== this.origin) return send(res, 403, "Forbidden");
         if (!this.tokens.isSession(req.headers.authorization)) {
-            return sendJson(res, 401, { error: "Open the workbench from the address `jig ui` printed." });
+            return sendJson(res, 401, { error: "Open the workbench from the address `jig-v2 ui` printed." });
         }
         if (this.approvals === undefined) return sendJson(res, 404, { error: "Not found" });
         const type = req.headers["content-type"] ?? "";
