@@ -45,7 +45,9 @@ No setting, extended file, rule, session answer or connector lowers these.
 - **Masking.** Results from a production or unknown environment, and from a test environment configured with
   `mask: true`, are masked before the agent sees them. Emails, phone numbers, names, user names, personal fields and
   IP addresses become stable tokens (`email#3fa9c1`). Card numbers keep their last four digits. Identifiers are kept,
-  so the agent can follow a trail. The mask key is per machine, in the state folder. `maskFields` adds field names.
+  so the agent can follow a trail. Each state folder uses a different key per UTC day. The short labels can
+  collide. Use them for investigation, never as proof of identity. `maskFields` adds field names.
+  See [how to compare labels and what reaches a model provider](docs/privacy.md).
 - **Redaction.** Credential shapes (tokens, keys, passwords in URLs) are redacted from results, records and error
   messages. A result that cannot be redacted or masked is withheld, not passed through.
 - **Secret references.** Settings name where a secret lives (`pass:`, `env:`, `keychain:`, `op://`, `cmd:`,
@@ -93,10 +95,11 @@ after the daemon. No person is at a screen, so the launch is fixed and checked:
   the model reads, not code it runs, and Jig's hook judges every call they lead to.
 - **A pinned settings layer** (`--settings`) keeps hooks on, Jig's plugin enabled, and the sandbox on with no way out.
   Managed settings beat it, so the daemon refuses to start when they turn hooks off or allow only managed ones.
-- **No questions.** `--permission-mode acceptEdits` and `--permission-prompts none`: Jig's deny is a deny, an ask
-  becomes a deny (the hook judges with no screen, `no-screen`), and what Claude Code itself would ask is refused.
-  Jig's gateway tools are allowed at Claude Code's level (`--allowedTools mcp__plugin_jig_gateway__*`); the gateway
-  asks for itself, and with no screen refuses.
+- **No terminal prompts.** Claude Code uses `--permission-mode acceptEdits` and `--permission-prompts none`.
+  The hook refuses a built-in tool call that would ask and records `no-screen`. Claude Code allows Jig's gateway
+  tools at its own level (`--allowedTools mcp__plugin_jig_gateway__*`). The gateway applies its own checks and
+  can ask in an [open workbench with a trusted passkey](docs/approvals.md#the-workbench).
+  Without a way to obtain a required approval, it refuses the action.
 - **Checked before and after the start.** Before every start and resume the daemon checks the profile as `jig doctor`
   does and refuses an error, a plugin not enabled, a sandbox with a way out, missing deny rules or a plugin reading
   another `jig.json`; and `claude` and `node` must be programs of yours or root's, outside the checkout. The run counts

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="412" viewBox="0 0 1200 412" role="img" aria-labelledby="title">
-<title id="title">Jig · One set of rules for your coding agents. ClawdBuilder agent workbench.</title>
+<title id="title">Jig · Let agents work without “Allow all” · ClawdBuilder agent workbench</title>
 <defs>
 <linearGradient id="metal" x2="1" y2=".2"><stop stop-color="#585b54"/><stop offset=".23" stop-color="#2a2d29"/><stop offset=".47" stop-color="#74776b"/><stop offset=".84" stop-color="#282c24"/><stop offset="1" stop-color="#727568"/></linearGradient>
 <linearGradient id="acid" x2=".8" y2="1"><stop stop-color="#fbff91"/><stop offset=".7" stop-color="#e6f438"/><stop offset="1" stop-color="#ccdc29"/></linearGradient>
@@ -49,7 +49,7 @@
 <g fill="#f6f6ed" transform="translate(186 61) scale(1.09)"><path d="M24 4H76V59Q76 95 38 95Q0 95 0 60H24Q24 75 38 75Q52 75 52 59V24H24Z"/>
 <path d="M89 28H112V93H89Z"/><circle cx="100.5" cy="11" r="11.5"/>
 <path fill-rule="evenodd" d="M169 28H192V88Q192 121 157 121Q128 121 124 100H147Q149 105 157 105Q169 105 169 92V84Q163 92 151 92C113 92 113 26 151 26Q163 26 169 35ZM169 59A12 15 0 1 0 145 59A12 15 0 1 0 169 59Z"/></g>
-<text x="65" y="255" font-size="43" font-weight="700" fill="#f6f6ed" letter-spacing="-1.55" font-family="Arial, Helvetica, sans-serif">One set of rules for</text>
-<text x="65" y="304" font-size="43" font-weight="700" fill="#f6f6ed" letter-spacing="-1.55" font-family="Arial, Helvetica, sans-serif">your coding agents.</text>
+<text x="65" y="248" font-size="46" font-weight="700" fill="#f6f6ed" letter-spacing="-1.55" font-family="Arial, Helvetica, sans-serif">Let agents work</text>
+<text x="65" y="307" font-size="46" font-weight="700" fill="#f6f6ed" letter-spacing="-1.55" font-family="Arial, Helvetica, sans-serif">without “Allow all”</text>
 <text x="67" y="366" font-size="17" font-weight="500" fill="#b7bba9" letter-spacing="1.7" font-family="ui-monospace, Consolas, monospace">CLAWDBUILDER   /   AGENT WORKBENCH</text>
 </svg>

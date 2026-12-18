@@ -5,6 +5,8 @@ question appears, the answers a person can give, and how Jig makes sure what run
 
 ## Reads and writes
 
+![The gateway allows a Jira read, asks before opening a pull request and denies a production write.](assets/how-it-works.svg)
+
 Each call is classified by the environment it acts in and whether it reads or writes:
 
 | Environment | Read | Write |
@@ -14,9 +16,9 @@ Each call is classified by the environment it acts in and whether it reads or wr
 | a `test` environment (`staging`) | runs | **asks** |
 | `production`, or any unknown name | runs | **denied** |
 
-A call nothing classifies asks. Rules in `jig.json` can change a cell above the floor
-([Configuration](configuration.md#rules)). Reads never wait for a person: listing pull requests, searching logs or
-reading a Jira issue runs at once. Results from production are masked.
+By default, listing pull requests, searching logs and reading a Jira issue run without a prompt.
+Jig masks recognized personal data in production results. See the [missing receipt example](privacy.md).
+Unclassified calls ask. [Rules in `jig.json`](configuration.md#rules) can change the defaults within Jig's limits.
 
 ## Where the question appears
 
@@ -45,18 +47,22 @@ shell command outside the sandbox, a session allow covers that exact command onl
 The form shows the preview's summary, cut to fit. "Look in browser" shows all of it: a pull request's body, a Jira
 comment rendered as Jira will show it.
 
-A client that cannot show forms gets a refusal (`no-screen`), never a silent yes. So does a closed form, an expired
-one, or an answer that is not one of the choices offered.
+When a client cannot show forms, the gateway can still use [the workbench](#the-workbench).
+If neither route is available, the call gets a refusal (`no-screen`). Closing a form, letting it expire
+or sending an invalid choice also prevents the call from running.
 
 ### Agents the daemon starts
 
-An agent `jig work` started (it has `JIG_RUN_ID`) has nobody at its screen, and Claude Code runs it with
-`--permission-prompts none`. So every question becomes a refusal: the hook judges an ask as a `deny` with
-`no-screen`, and its record says so instead of claiming a question was asked; the gateway, with no form to show,
-refuses the same way. What such an agent may do without a person is what the rules allow. A run that needs an approval
-stops at it; `jig runs show` says what it was refused, and `jig runs resume` continues it once the rules or the
-ticket's state allow the call. The workbench's **Runs** view shows the same list and a run's page, and can stop a run or
-reply to one that ended, when a daemon is running.
+When `jig work` starts Claude Code, the agent has no interactive terminal. Permitted actions can run unattended.
+What happens to a question depends on the tool.
+
+- **Built-in tools** run with `--permission-prompts none`. The hook sees the run ID and refuses an action that
+  would need a terminal prompt. It records `no-screen`.
+- **Jig gateway tools** can still ask in an open workbench with a trusted passkey. If the gateway has no way
+  to ask, it refuses the action.
+
+Use `jig runs show` to inspect a refusal. Once the missing condition is met, use `jig runs resume` to continue
+an ended run. The workbench's **Runs** view also lets you inspect, stop and resume runs when the daemon is running.
 
 ### The workbench
 

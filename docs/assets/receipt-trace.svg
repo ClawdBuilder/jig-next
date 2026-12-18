@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="370" viewBox="0 0 1000 370" role="img" aria-labelledby="title desc" font-family="Arial, Helvetica, sans-serif" fill="#f0efe9">
+<title id="title">An agent traces a missing receipt through Jig</title>
+<desc id="desc">Checkout and timeout share a masked email. The retry uses a different one. Of three example actions, opening a pull request needs approval.</desc>
+<defs>
+<pattern id="dots" x="4" y="3" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".9" fill="#292a25"/></pattern>
+</defs>
+<rect width="1000" height="370" rx="14" fill="#131311"/>
+<rect width="1000" height="370" rx="14" fill="url(#dots)"/>
+<path d="M500 23V347" stroke="#797b71" stroke-width="1.9" stroke-dasharray="7 8"/>
+<g transform="translate(33 13)" stroke="#f0efe9" stroke-width="3.5" fill="#131311" stroke-linecap="round" stroke-linejoin="round">
+<path d="M39 20L38 12M12 34C0 30 1 42 2 49Q3 55 12 54M70 33C83 30 81 46 80 49Q79 55 71 54"/>
+<circle cx="38" cy="7" r="5" fill="#e6f438" stroke="#e6f438" stroke-width="2"/>
+<path d="M21 63Q16 74 25 74L56 74Q65 73 60 63M23 70L27 65M30 70L34 65M38 70L42 65M46 70L50 65" stroke-width="2.6"/>
+<path d="M11 34Q10 20 24 20Q46 18 59 20Q71 21 71 35L71 51Q71 64 58 64Q35 65 22 64C14 64 10 58 10 50Z"/>
+<path d="M23 34L31 41L23 48M36 48H44M51 40C51 34 58 34 58 40" stroke-width="3.5"/>
+<path d="M65 12L68 5M73 17L80 11M79 23L86 21" stroke="#e6f438" stroke-width="2.7"/>
+</g>
+<text x="133" y="66" fill="#f0efe9" font-size="31" font-weight="700" letter-spacing="-1.2">What the agent sees</text>
+<path d="M36 104Q217 102 462 104" fill="none" stroke="#4a4a43" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M56 150Q54 210 56 263" fill="none" stroke="#777a6f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="56" cy="145" r="7" fill="#131311" stroke="#b7bcac" stroke-width="3"/>
+<text x="85" y="153" fill="#f0efe9" font-size="25" font-weight="600">Checkout</text>
+<text x="239" y="153" fill="#f0efe9" font-size="25" font-weight="500" font-family="ui-monospace, Consolas, Liberation Mono, monospace">email#682eca</text>
+<circle cx="56" cy="203" r="7" fill="#131311" stroke="#b7bcac" stroke-width="3"/>
+<text x="85" y="211" fill="#f0efe9" font-size="25" font-weight="600">Timeout</text>
+<text x="239" y="211" fill="#f0efe9" font-size="25" font-weight="500" font-family="ui-monospace, Consolas, Liberation Mono, monospace">email#682eca</text>
+<circle cx="56" cy="261" r="7" fill="#e6f438" stroke="#e6f438" stroke-width="3"/>
+<text x="85" y="269" fill="#e6f438" font-size="25" font-weight="600">Retry</text>
+<text x="239" y="269" fill="#e6f438" font-size="25" font-weight="500" font-family="ui-monospace, Consolas, Liberation Mono, monospace">email#33c621</text>
+<path d="M376 239C338 231 246 233 227 248C200 274 262 286 331 285C411 285 450 270 433 252C420 238 363 237 337 238" fill="none" stroke="#e6f438" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M344 306Q345 296 349 290M342 293L349 288L353 296" fill="none" stroke="#e6f438" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="250" y="333" fill="#f0efe9" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-.55">The email changed on retry.</text>
+<g transform="translate(500 0)">
+<g transform="translate(43 27) scale(.72)"><rect width="80" height="80" rx="15" fill="#e6f438"/><g fill="#141511"><path d="M35 12H69V44A29 29 0 0 1 11 44H27A13 13 0 0 0 53 44V28H35Z"/><circle cx="19" cy="27" r="9"/></g></g>
+<text x="121" y="66" fill="#f0efe9" font-size="31" font-weight="700" letter-spacing="-1.2">Your rules in action</text>
+<path d="M36 104Q217 102 462 104" fill="none" stroke="#4a4a43" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-8 -12H4L9 -7V-2M-8 -12L-8 10H-3M-3 -6H3M9 8L14 13M10 4A6 6 0 1 1 -2 4A6 6 0 1 1 10 4" fill="none" stroke="#f0efe9" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" transform="translate(55 145)"/>
+<text x="87" y="153" fill="#f0efe9" font-size="25" font-weight="600">Search logs</text>
+<rect x="296" y="125" width="156" height="40" rx="8" fill="#182820"/>
+<path d="M-8 0l5 5 11-11" fill="none" stroke="#8fe3a8" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round" transform="translate(317 145)"/>
+<text x="389" y="153" fill="#8fe3a8" font-size="23" font-weight="700" text-anchor="middle">Allow</text>
+<path d="M-8 -5V6M-8 -11a3 3 0 1 0 .01 0M-8 6a3 3 0 1 0 .01 0M9 6a3 3 0 1 0 .01 0M9 6V-1Q9 -8 2 -8H0M4 -12L0 -8L4 -4" fill="none" stroke="#f0efe9" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" transform="translate(55 203)"/>
+<text x="87" y="211" fill="#f0efe9" font-size="25" font-weight="600">Open a PR</text>
+<rect x="296" y="183" width="156" height="40" rx="8" fill="#322c14"/>
+<path d="M-4 -7V7M4 -7V7" fill="none" stroke="#f2dc6d" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round" transform="translate(317 203)"/>
+<text x="389" y="211" fill="#f2dc6d" font-size="23" font-weight="700" text-anchor="middle">Ask you</text>
+<path d="M-12 -8C-12 -15 12 -15 12 -8C12 -1 -12 -1 -12 -8V8C-12 15 12 15 12 8V-8M-12 0C-12 7 12 7 12 0" fill="none" stroke="#f0efe9" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" transform="translate(55 261)"/>
+<text x="87" y="269" fill="#f0efe9" font-size="25" font-weight="600">Write to prod</text>
+<rect x="296" y="241" width="156" height="40" rx="8" fill="#351c19"/>
+<path d="M-6 -6L6 6M-6 6L6 -6" fill="none" stroke="#f49c92" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round" transform="translate(317 261)"/>
+<text x="389" y="269" fill="#f49c92" font-size="23" font-weight="700" text-anchor="middle">Deny</text>
+<text x="250" y="333" fill="#f0efe9" font-size="24" font-weight="700" text-anchor="middle" letter-spacing="-.55">Only the PR needs your call.</text>
+</g>
+</svg>

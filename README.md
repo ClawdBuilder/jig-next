@@ -1,10 +1,11 @@
 <p align="center">
-  <img src="docs/assets/jig-workbench.svg" width="100%" alt="Jig by ClawdBuilder. One set of rules for your coding agents.">
+  <img src="docs/assets/jig-workbench.svg" width="100%" alt="Jig by ClawdBuilder. Let agents work without “Allow all”.">
 </p>
 
 <p align="center">
   <a href="#why-jig">Why Jig?</a> ·
   <a href="#quickstart">Quickstart</a> ·
+  <a href="docs/privacy.md">Privacy</a> ·
   <a href="#supported-agents">Agents</a> ·
   <a href="#what-it-connects-to">Connectors</a> ·
   <a href="docs/README.md">Guides</a> ·
@@ -12,24 +13,30 @@
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
-# Jig Workbench for coding agents
+# Jig Workbench
 
-Jig gives Claude Code, Codex, OpenCode and Pi a shared set of rules and a local workbench.
-Preview a pull request before it opens, keep production databases read-only and see why a ticket is waiting.
+**How many times should you have to click “Allow” to fix one bug?**
+
+Jig is a privacy-first workbench for Claude Code, Codex, OpenCode and Pi. Set the rules on your machine
+and let your agent investigate issues and prepare fixes. Routine reads run without a prompt.
+Jig masks sensitive fields in production results and asks before opening a pull request.
 
 ## Why Jig?
 
-One agent fixes a payment bug. The tests pass. A second agent changes the retry logic and asks to push.
-**Did those tests run on the commit you're about to approve?**
+A customer paid, but the receipt never arrived. **Can your agent spot an email mismatch without seeing either address?**
+
+> Trace `req-42` in the production logs. Find out what happened to the receipt and prepare a fix for review.
 
 <picture>
-  <source media="(max-width: 720px)" srcset="docs/assets/why-jig-mobile.png">
-  <img src="docs/assets/why-jig.png" width="100%" alt="Three agents working on one repository. Separate setups repeat a rule in three places. With Jig, all three use the same jig.json configuration.">
+  <source media="(max-width: 720px)" srcset="docs/assets/receipt-trace-mobile.svg">
+  <img src="docs/assets/receipt-trace.svg" width="100%" alt="Checkout and timeout show the same masked email. The retry shows a different one. Jig allows a log search, asks before opening a pull request and blocks production writes.">
 </picture>
 
-In the [example workflow](connectors/workflow/README.md#a-workflow-file), Jig's Git tool **checks the commit before asking for approval**.
-A new commit puts the push on hold until the test command passes again.
-You define the rule once in `workflows/` beside [`jig.json`](docs/configuration.md). Both agents follow it on the same local ticket.
+Jig gives the same email the same label for the day. The label changes on retry, pointing the agent to the
+code that selects the recipient. [Try the log search offline](docs/privacy.md#try-it-offline) with three synthetic entries.
+
+These controls apply to calls through Jig. Your agent may send prompts, code and masked results to its model provider.
+[See what leaves your machine](docs/privacy.md#what-leaves-your-machine).
 
 ## Quickstart
 
@@ -61,8 +68,9 @@ open the workbench. From a checkout, substitute `node packages/cli/src/main.ts` 
 
 ## What needs your attention?
 
-A payment timed out. The agent has written a fix and wants to open a pull request.
-On **ORDERS-12**, you can read the plan, check the test result and answer the request without leaving the ticket.
+When the agent proposes a fix, review the diff and the test result before approving the pull request.
+If you track work by ticket, the workbench groups the plan, runs and decisions together.
+Here **ORDERS-12** is waiting for your answer.
 
 [![Jig ticket ORDERS-12. The agent requests permission to open a pull request. Tests passed, one scenario is pending and the workflow holds the merge until review.](docs/assets/workbench-approval.png)](docs/assets/workbench-approval.png)
 
@@ -82,9 +90,13 @@ not appear automatically.
 ## How it works
 
 A workshop jig guides a tool along a set path. Here, the [agent adapter](#supported-agents) and
-gateway check what the agent wants to do against your rules.
+gateway check what the agent wants to do against your rules. Define them once in [`jig.json`](docs/configuration.md)
+and share them across agents.
 
-![The gateway allows a Jira read, asks you before opening a pull request and denies a production write.](docs/assets/how-it-works.svg)
+<picture>
+  <source media="(max-width: 720px)" srcset="docs/assets/why-jig-mobile.png">
+  <img src="docs/assets/why-jig.png" width="100%" alt="Three agents working on one repository. Separate setups repeat a rule in three places. With Jig, all three use the same jig.json configuration.">
+</picture>
 
 | When the agent asks to… | What Jig does |
 | --- | --- |
@@ -95,13 +107,16 @@ gateway check what the agent wants to do against your rules.
 These are examples of calls routed through Jig. Rules can be stricter, and a ticket's workflow can hold
 an otherwise permitted action. See [approvals](docs/approvals.md) and [what each adapter covers](#supported-agents).
 
-## Take a ticket from idea to done
+## When the work spans sessions
 
 ![Example workflow from research through planning, implementation and delivery. The next stage can require written notes, plan approval, tests and review at the current commit, or passing checks.](docs/assets/ticket-line.svg)
 
-Choose the [stages and evidence](connectors/workflow/README.md) your team needs. For a payment fix, you might
-require tests on the current commit, a [review of the diff](connectors/review/README.md) and a scenario proving
-a retry creates only one charge. A new commit can make an earlier test result stale.
+One agent fixes a bug. The tests pass. Another agent changes the retry logic and asks to push.
+**Did those tests run on the commit you're about to approve?**
+
+In the [example workflow](connectors/workflow/README.md#a-workflow-file), Jig's Git tool checks the commit before
+asking for approval. A new commit puts the push on hold until the test command passes again.
+Both agents follow the same rule on the local ticket. You can also require a [review of the diff](connectors/review/README.md).
 
 Use **Runs** to start, stop or resume a supported agent through the daemon. Use **Activity** to see why a call
 was blocked. [The workbench guide](packages/ui/README.md) explains which actions need a daemon or a passkey.

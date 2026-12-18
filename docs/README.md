@@ -2,8 +2,9 @@
 
 **[Install Jig](getting-started.md)** → **[Choose an agent](#choose-an-agent)** → **[Open the workbench](getting-started.md#the-workbench)**
 
-Start with a setup preview. Once your agent is connected, try a read on a test project, then ask for a draft
-pull request. Check the preview before approving anything.
+Start with a [missing receipt](privacy.md#try-it-offline). Run an offline example that lets an agent spot
+an email mismatch without seeing either address. Then [check what leaves your machine](privacy.md#what-leaves-your-machine)
+before connecting a real service.
 
 ![In the workbench, one ticket links a running agent, a pending request, tests and a plan.](assets/workbench-operations.png)
 
@@ -16,7 +17,7 @@ pull request. Check the preview before approving anything.
 | Pi | [Extension setup](getting-started.md#pi) | [Events and built-in tools](../adapters/pi/README.md) |
 | Codex | [Managed configuration](getting-started.md#codex) | [Outer sandbox and gateway](../adapters/codex/README.md) |
 
-## Follow a ticket
+## Choose a task
 
 | Task | Guide |
 | --- | --- |
