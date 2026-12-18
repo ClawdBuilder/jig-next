@@ -3,6 +3,7 @@
 </p>
 
 <p align="center">
+  <a href="#why-jig">Why Jig?</a> ·
   <a href="#quickstart">Quickstart</a> ·
   <a href="#supported-agents">Agents</a> ·
   <a href="#what-it-connects-to">Connectors</a> ·
@@ -13,15 +14,26 @@
 
 # Jig Workbench for coding agents
 
-Let an agent investigate a bug, edit code and run tests. See the exact pull request before it opens.
-Keep production databases read-only. **Jig gives Claude Code, Codex, OpenCode and Pi a shared set of rules and a local workbench.**
+Jig gives Claude Code, Codex, OpenCode and Pi a shared set of rules and a local workbench.
+Preview a pull request before it opens, keep production databases read-only and see why a ticket is waiting.
 
-A workshop jig guides a tool along a path. Here, `jig.json` sets the rules, the agent adapter and gateway
-apply them, and the workbench shows you the decisions. Jig runs on Linux, WSL2 and macOS.
+## Why Jig?
+
+One agent fixes a payment bug. The tests pass. A second agent changes the retry logic and asks to push.
+**Did those tests run on the commit you're about to approve?**
+
+<picture>
+  <source media="(max-width: 720px)" srcset="docs/assets/why-jig-mobile.png">
+  <img src="docs/assets/why-jig.png" width="100%" alt="Three agents working on one repository. Separate setups repeat a rule in three places. With Jig, all three use the same jig.json configuration.">
+</picture>
+
+In the [example workflow](connectors/workflow/README.md#a-workflow-file), Jig's Git tool **checks the commit before asking for approval**.
+A new commit puts the push on hold until the test command passes again.
+You define the rule once in `workflows/` beside [`jig.json`](docs/configuration.md). Both agents follow it on the same local ticket.
 
 ## Quickstart
 
-You need Node.js **22.19 or newer** and npm. Preview setup before changing an agent's settings.
+You need Node.js **22.19 or newer** and npm on Linux, WSL2 or macOS. Preview setup before changing an agent's settings.
 
 **From a checkout** · Works before the first npm release. Run in Bash.
 
@@ -69,7 +81,10 @@ not appear automatically.
 
 ## How it works
 
-![Three example gateway calls. Read a Jira ticket runs, opening a pull request needs your approval, and writing to a production database is denied.](docs/assets/how-it-works.svg)
+A workshop jig guides a tool along a set path. Here, the [agent adapter](#supported-agents) and
+gateway check what the agent wants to do against your rules.
+
+![The gateway allows a Jira read, asks you before opening a pull request and denies a production write.](docs/assets/how-it-works.svg)
 
 | When the agent asks to… | What Jig does |
 | --- | --- |
