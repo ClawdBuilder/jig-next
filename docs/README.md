@@ -21,6 +21,8 @@ before connecting a real service.
 
 | Task | Guide |
 | --- | --- |
+| Share approved MCP tools and masking rules | [One policy across laptops](company-extensions.md#one-policy-across-laptops) |
+| Ask about a changed line without switching to the terminal | [Line comments and replies](../connectors/review/README.md#ask-about-a-changed-line) |
 | See why a run is waiting | [Workbench](../packages/ui/README.md) · [CLI commands](../packages/cli/README.md) |
 | Read the issue and define what counts as done | [Jira](../connectors/jira/README.md) · [Workflows](../connectors/workflow/README.md) |
 | Investigate an incident | [Logs](../connectors/logs/README.md) · [MongoDB](../connectors/mongo/README.md) · [Saved API requests](../connectors/api/README.md) |

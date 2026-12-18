@@ -6,6 +6,7 @@
   <a href="#why-jig">Why Jig?</a> ·
   <a href="#quickstart">Quickstart</a> ·
   <a href="docs/privacy.md">Privacy</a> ·
+  <a href="#for-teams">Teams</a> ·
   <a href="#supported-agents">Agents</a> ·
   <a href="#what-it-connects-to">Connectors</a> ·
   <a href="docs/README.md">Guides</a> ·
@@ -15,27 +16,28 @@
 
 # Jig Workbench
 
-**How many times should you have to click “Allow” to fix one bug?**
+**How much access should an agent need to fix one bug?**
 
-Jig is a privacy-first workbench for Claude Code, Codex, OpenCode and Pi. Set the rules on your machine
-and let your agent investigate issues and prepare fixes. Routine reads run without a prompt.
-Jig masks sensitive fields in production results and asks before opening a pull request.
+Jig is a local workbench for Claude Code, Codex, OpenCode and Pi. Choose which tools your agents can
+use, which fields to mask and when to ask for approval. Let an agent investigate production issues
+and prepare a fix on its own. Production writes through Jig stay blocked.
 
 ## Why Jig?
 
 A customer paid, but the receipt never arrived. **Can your agent spot an email mismatch without seeing either address?**
 
-> Trace `req-42` in the production logs. Find out what happened to the receipt and prepare a fix for review.
-
 <picture>
-  <source media="(max-width: 720px)" srcset="docs/assets/receipt-trace-mobile.svg">
-  <img src="docs/assets/receipt-trace.svg" width="100%" alt="Checkout and timeout show the same masked email. The retry shows a different one. Jig allows a log search, asks before opening a pull request and blocks production writes.">
+  <source media="(max-width: 720px)" srcset="docs/assets/agent-comparison-mobile.svg">
+  <img src="docs/assets/agent-comparison.svg" width="100%" alt="In a manual CLI workflow you configure each agent, paste redacted logs and copy a file and line back into the terminal. With Jig the same agents share an approved tool list, see different masked email labels on retry and answer your question on the diff.">
 </picture>
 
-Jig gives the same email the same label for the day. The label changes on retry, pointing the agent to the
-code that selects the recipient. [Try the log search offline](docs/privacy.md#try-it-offline) with three synthetic entries.
+Replace every address with `[redacted]` and the clue disappears. Jig gives the same email the same label
+for the day. The label changes on retry, so the agent knows to check how the code picks the recipient.
+[Try the log search offline](docs/privacy.md#try-it-offline).
 
-These controls apply to calls through Jig. Your agent may send prompts, code and masked results to its model provider.
+The standalone example shows a manual workflow. Each agent has its own controls. Jig adds
+[one shared policy for your team](#for-teams) and [a place to review the fix](#why-copy-a-line-number-back-into-a-terminal).
+Your agent can still send prompts, code and masked results to its provider.
 [See what leaves your machine](docs/privacy.md#what-leaves-your-machine).
 
 ## Quickstart
@@ -66,11 +68,20 @@ The installed command is `jig-v2` so it can coexist with Jig v1.
 requirements, a disposable profile and removal. After setup, run `jig-v2 doctor` to check it and `jig-v2 ui` to
 open the workbench. From a checkout, substitute `node packages/cli/src/main.ts` for `jig-v2`.
 
+## Why copy a line number back into a terminal?
+
+Ask your agent to [start a review](connectors/review/README.md#ask-about-a-changed-line). On the local review page, select the
+changed line and click **Ask**. The waiting agent receives your question with the file, line and side of
+the diff. Its answer appears under the code. You can reply there or inspect the next round in the same tab.
+
+![The agent explains on line 4 of receipt.ts why a retry uses the original checkout email. The second review round is ready.](docs/assets/review-answer.png)
+
+*Local demo with a sample order and a scripted reply. [See the question before sending it](docs/assets/review-ask.png).*
+
 ## What needs your attention?
 
-When the agent proposes a fix, review the diff and the test result before approving the pull request.
-If you track work by ticket, the workbench groups the plan, runs and decisions together.
-Here **ORDERS-12** is waiting for your answer.
+**Five agents are running. Which one needs you?** The workbench groups plans, runs and decisions
+by ticket. Here **ORDERS-12** is waiting for permission to open a pull request.
 
 [![Jig ticket ORDERS-12. The agent requests permission to open a pull request. Tests passed, one scenario is pending and the workflow holds the merge until review.](docs/assets/workbench-approval.png)](docs/assets/workbench-approval.png)
 
@@ -146,14 +157,44 @@ Adapter support and daemon launch support differ. Check the agent named in the r
 | [Review](connectors/review/README.md) | “Show me what changed in this commit.” | You sign off on the diff using a passkey. |
 | [Workflow](connectors/workflow/README.md) | “What is holding this ticket?” | Each stage specifies the evidence required to advance. |
 
-Jig can also front [upstream MCP servers](docs/configuration.md). When a pinned tool definition changes,
-Jig hides that server's tools until you review the change.
-
 ## For teams
 
-Share a base configuration and [lock settings](docs/company-extensions.md) that personal files must preserve.
-Store references to credentials in configuration. Use [model limits for a stage](connectors/workflow/README.md#models-for-a-stage)
-with the model proxy, and inspect recorded costs with `jig-v2 usage`.
+Two developers can use the same tool list and masking rules. Each laptop keeps its own record of
+what Jig allowed or blocked.
+
+<picture>
+  <source media="(max-width: 720px)" srcset="docs/assets/team-policy-mobile.svg">
+  <img src="docs/assets/team-policy.svg" width="100%" alt="Two laptops extend the same jig.json. Laptop A records an allowed read. Laptop B records a blocked production write. Both activity histories stay local.">
+</picture>
+
+### We approved log search. Did we just approve the whole MCP server?
+
+No. List the [tools your team reviewed](docs/company-extensions.md#vendors-mcp-servers) and pin their
+definitions. Jig exposes only those tools from that server. If a pinned definition changes, Jig hides
+the server's tools until the pin matches again.
+
+### How do we apply our data policy across different agents?
+
+Share a [base configuration](docs/company-extensions.md#one-policy-across-laptops). Lock the upstream server
+list and mask fields such as `customerRef` in production results. Developers can add fields to that list.
+Personal rules can override ordinary approval defaults. Production writes stay blocked.
+
+### Can we see what happened without opening every laptop?
+
+Today, [Activity](packages/ui/README.md#other-views) shows local decisions and blocked calls. Jig has no
+central view across laptops and cannot see agents run outside it. Teams that need an independent record
+can check access logs at the services they control.
+
+### How do we track model costs?
+
+Set [model limits for a stage](connectors/workflow/README.md#models-for-a-stage)
+with the model proxy and inspect recorded costs with `jig-v2 usage`.
+
+### Could a team chat mention start an investigation?
+
+**Future idea.** An approved teammate could mention Jig with a request ID. An agent could investigate in
+the background, prepare a private summary and wait for your approval before posting it. Jig does not
+listen to team chat today.
 
 ## How far you can trust it
 

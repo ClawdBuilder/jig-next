@@ -5,9 +5,23 @@ The `review` connector in `@clawdbuilder/jig-review` asks for your passkey to ap
 
 ![Review the diff, resolve comments and use a passkey to sign off.](../../docs/assets/review.svg)
 
-**Try it on a small change.** Ask the agent to start a review. On the retry handler, ask what happens
-after a timeout. Inspect the answer and the next diff before you sign. [Workflow evidence](../workflow/README.md#the-conditions)
-can tie that approval to the reviewed commit.
+## Ask about a changed line
+
+Ask the agent to start a review. In the [missing receipt example](../../docs/privacy.md), the fix
+changes the recipient on line 4. Click **+** beside that line, type your question and choose **Ask**
+or press **Shift+Enter**. **Add comment** saves a draft instead.
+
+![The comment box for the new side of src/receipt.ts line 4 asks why the retry uses the checkout email.](../../docs/assets/review-ask.png)
+
+The agent receives the location with your question. Read the reply under the line. When the agent
+starts another round, the same tab shows the updated review.
+
+![In round two, the reply explains that the account email can change after checkout.](../../docs/assets/review-answer.png)
+
+These screenshots use a sample repository and a scripted reply. Asking a question leaves approval
+pending. [Workflow evidence](../workflow/README.md#the-conditions) can tie your approval to the reviewed
+commit. With [Pi](../../adapters/pi/README.md) or [OpenCode](../../adapters/opencode/README.md), the review
+tool requires an active Jig sandbox with a network mode other than `open`.
 
 ## A review
 
