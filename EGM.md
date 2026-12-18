@@ -89,6 +89,7 @@ loads at start, for `jig status` and `jig doctor`.
 | `scripts/check-pi.mjs` | `npm run check:pi` | Packs `@clawdbuilder/jig-pi`, unpacks it with no `node_modules`, and runs one session of the bundle against a fake Pi API, with one `bash` command in the OS sandbox |
 | `scripts/build-opencode.mjs` | `npm run build:opencode`, the OpenCode adapter's `prepack` | Bundles `adapters/opencode/dist/jig-plugin.js` (policy and jig-sandbox's pure part, checked from esbuild's metafile), `dist/jig-gateway.mjs` (the gateway, the built-in connectors and jig-sandbox), `dist/jig-sandbox-shim.mjs` and `dist/jig-sandbox-proxy.mjs`; copies the review page to `dist/review-web/` |
 | `scripts/check-opencode.mjs` | `npm run check:opencode` | Packs `@clawdbuilder/jig-opencode`, unpacks it with no `node_modules`, starts the proxy, speaks MCP to the gateway, drives the plugin against a fake OpenCode, and runs a shell through the packed `jig-sh` in the OS sandbox |
+| `scripts/check-wsl2.mjs` | `npm run check:wsl2` | Local [WSL2 checks](CONTRIBUTING.md#platforms-and-tests) for interop, sandbox, daemon recovery and the packed Pi extension |
 | `scripts/check-commit-emails.mjs` | `npm run check:emails` | Commit author and committer emails against a private scan list (`JIG_SCAN_WORDS`) |
 | `scripts/imports.mjs` | the checks above | Reads the import specifiers of a source file |
 | `scripts/file-sizes.mjs` | nothing yet | A size ratchet for source files over 500 lines; its baseline file is not in this repository yet |
@@ -145,9 +146,11 @@ npm test               # every packages/*, connectors/* and adapters/* test
 npm run check:claude   # the packed Claude Code plugin, run with no node_modules
 npm run check:pi       # the packed Pi extension, run with no node_modules
 npm run check:opencode # the packed OpenCode plugin and gateway, run with no node_modules
+npm run check:wsl2    # local WSL2 verification
 ```
 
 One test file: `node --test packages/policy/test/evaluate.test.ts`. CI runs these commands on Node 22.19.0, 24 and 26,
 then fails if they left the working tree dirty. Tests that need a real OS sandbox skip without one; with
-`JIG_REQUIRE_SANDBOX=1` they fail instead. CI's `sandbox-linux` job (bubblewrap) runs the tests and the Pi and OpenCode
-checks that way, and `sandbox-macos` the sandbox's escape tests under Seatbelt.
+`JIG_REQUIRE_SANDBOX=1` they fail instead. CI's `sandbox-linux` job requires Bubblewrap for the suite and the packed Pi,
+OpenCode and CLI checks. The `sandbox-macos` job checks service files and daemon recovery. It requires Seatbelt for
+the sandbox tests and the packed Pi check.
