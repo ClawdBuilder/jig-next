@@ -1,11 +1,17 @@
-# mongo
+# MongoDB queries and reviewed writes
 
-`@clawdbuilder/jig-mongo` gives an agent one tool, `mongo`, for MongoDB: exploring, querying, query plans, aggregation,
-and writes in test environments after a preview. Jig decides each call by environment: a read runs, a write to a test
-environment asks with a preview, and every write to production is denied. What the agent may see is set by an allow list
-or a deny list. In Claude Code the tool is `mcp__plugin_jig_gateway__mongo`.
+Start with `access` to see what an environment permits without opening a database connection.
+Use `explain` to inspect a query plan. For ORDERS-12, ask how the test database locates a payment by order ID.
 
-A saved Mongo connection can be tested from the workbench's **Test connection** button: a ping and a list of the collections of one database, judged and recorded like any read.
+![Read access follows configured field rules. QA updates require approval and production updates are refused.](../../docs/assets/database.svg)
+
+**Before changing test data**, check the filter and affected count. Jig counts again before sending
+the operation. A changed count stops the write. Matching counts alone cannot prove that every document is unchanged.
+
+The `mongo` tool applies the configured allow or deny list. **Test connection** in the workbench pings
+the server and lists collections in one database. See [rules](#rules) and [driver limits](#limits-of-the-bundled-driver).
+
+Package `@clawdbuilder/jig-mongo` · Claude Code tool `mcp__plugin_jig_gateway__mongo`
 
 ## Actions
 
@@ -104,4 +110,8 @@ There is no separate switch. A rule in `jig.json` denies every write of the tool
   bundles carry it. A source install under strict `pnpm` cannot resolve it from inside `mongodb`, so SOCKS tunnels fail
   there; an npm install or a bundle is not affected.
 
-More: [EGM.md](EGM.md) and [skills/mongo/SKILL.md](skills/mongo/SKILL.md).
+### Further reading
+
+[EGM.md](EGM.md) and [skills/mongo/SKILL.md](skills/mongo/SKILL.md).
+
+[Jig guides](../../docs/README.md) · [Project home](../../README.md)

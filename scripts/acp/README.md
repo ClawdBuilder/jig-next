@@ -1,5 +1,12 @@
 # Check an OpenCode ACP turn on Linux
 
+Use this opt-in Agent Client Protocol (ACP) trial to check whether a worker can keep a session alive across
+a daemon restart. The agent is real. A local simulator supplies model replies, so no provider account is needed.
+
+![A real OpenCode turn survives a daemon restart. The trial then loads the saved session.](../../docs/assets/worker-turn.svg)
+
+## Run the experiment
+
 This opt-in experiment uses the installed OpenCode executable. It needs Linux with Bubblewrap and user namespaces,
 Node 26, Git and the workspace dependencies. It was exercised with OpenCode 2.5.1 on WSL2. From the repository root
 after `npm ci --ignore-scripts`, run
@@ -40,3 +47,5 @@ This exercises the browser's event connection with an HTTP client. It does not d
 installed agent against a simulated model and a single test connector. It does not load the production OpenCode plugin,
 delegate terminal or filesystem operations to the ACP client, test paid providers, recover a dead worker or prove
 compatibility with another agent or OS. Keep this launcher out of the default path.
+
+[Jig guides](../../docs/README.md) · [Project home](../../README.md)

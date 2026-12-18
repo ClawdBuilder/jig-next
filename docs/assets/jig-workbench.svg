@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="412" viewBox="0 0 1200 412" role="img" aria-labelledby="title">
+<title id="title">Jig · One set of rules for your coding agents. ClawdBuilder agent workbench.</title>
+<defs>
+<linearGradient id="metal" x2="1" y2=".2"><stop stop-color="#585b54"/><stop offset=".23" stop-color="#2a2d29"/><stop offset=".47" stop-color="#74776b"/><stop offset=".84" stop-color="#282c24"/><stop offset="1" stop-color="#727568"/></linearGradient>
+<linearGradient id="acid" x2=".8" y2="1"><stop stop-color="#fbff91"/><stop offset=".7" stop-color="#e6f438"/><stop offset="1" stop-color="#ccdc29"/></linearGradient>
+<linearGradient id="side"><stop stop-color="#6e7b11"/><stop offset=".4" stop-color="#495310"/><stop offset=".72" stop-color="#9aab12"/><stop offset="1" stop-color="#71800a"/></linearGradient>
+<linearGradient id="fade"><stop stop-color="#141511"/><stop offset=".45" stop-color="#141511"/><stop offset=".7" stop-color="#141511" stop-opacity="0"/></linearGradient>
+<pattern id="grid" width="80" height="46" patternUnits="userSpaceOnUse"><path d="M0 0L80 46M0 46L80 0" stroke="#30332b" fill="none"/><path d="M37 23H43M40 20V26" stroke="#54564c"/></pattern>
+</defs>
+<rect width="1200" height="412" rx="20" fill="#141511"/>
+<rect x="4" y="4" width="1192" height="404" rx="16" fill="url(#grid)"/>
+<rect width="1196" height="412" rx="20" fill="url(#fade)"/>
+<path d="M572 190h12M578 184v12" stroke="#999d87" fill="none" stroke-width="1.6" />
+<path d="M1129 239h12M1135 233v12" stroke="#999d87" fill="none" stroke-width="1.6" />
+<path d="M895 44h12M901 38v12" stroke="#999d87" fill="none" stroke-width="1.6" />
+<path d="M1028 361h12M1034 355v12" stroke="#999d87" fill="none" stroke-width="1.6" />
+<g transform="matrix(3.85 2.22 -3.85 2.22 879 66)"><rect x="1" y="1" width="78" height="78" rx="13" fill="#0b0c0a"/></g>
+<g transform="matrix(3.85 2.22 -3.85 2.22 879 53)"><rect x="1" y="1" width="78" height="78" rx="13" fill="url(#metal)"/></g>
+<g transform="matrix(3.85 2.22 -3.85 2.22 879 46)"><rect x="1" y="1" width="78" height="78" rx="13" fill="url(#metal)"/></g>
+<g transform="matrix(3.85 2.22 -3.85 2.22 879 39)"><rect x="1" y="1" width="78" height="78" rx="13" fill="url(#metal)"/></g>
+<g transform="matrix(3.85 2.22 -3.85 2.22 879 32)"><rect x="1" y="1" width="78" height="78" rx="13" fill="url(#metal)"/></g>
+<g transform="matrix(3.85 2.22 -3.85 2.22 879 25)"><rect x="1" y="1" width="78" height="78" rx="13" fill="url(#metal)"/></g>
+<g transform="matrix(3.85 2.22 -3.85 2.22 879 24)"><rect x="1" y="1" width="78" height="78" rx="13" fill="#30332e" stroke="#999e8f" stroke-width=".5"/><rect x="3.2" y="3.2" width="73.6" height="73.6" rx="11.5" fill="none" stroke="#62665a" stroke-width=".56"/><path d="M35 12H69V44A29 29 0 0 1 11 44H27A13 13 0 0 0 53 44V28H35Z" fill="#181a14" stroke="#717466" stroke-width=".42"/><circle cx="19" cy="27" r="9" fill="#10120d"/></g>
+<g transform="matrix(3.85 2.22 -3.85 2.22 879 24)"><circle cx="11" cy="11" r="2.7" fill="#6c7064"/><circle cx="11" cy="11" r="2.25" fill="#121410"/><circle cx="11" cy="11" r="1.2" fill="#414336"/><path d="M10 11h2" stroke="#11140b" fill="none" stroke-width="0.55" /></g>
+<g transform="matrix(3.85 2.22 -3.85 2.22 879 24)"><circle cx="69" cy="69" r="2.7" fill="#6c7064"/><circle cx="69" cy="69" r="2.25" fill="#121410"/><circle cx="69" cy="69" r="1.2" fill="#414336"/><path d="M68 69h2" stroke="#11140b" fill="none" stroke-width="0.55" /></g>
+<g transform="matrix(3.85 2.22 -3.85 2.22 879 24)"><circle cx="11" cy="69" r="2.7" fill="#6c7064"/><circle cx="11" cy="69" r="2.25" fill="#121410"/><circle cx="11" cy="69" r="1.2" fill="#414336"/><path d="M10 69h2" stroke="#11140b" fill="none" stroke-width="0.55" /></g>
+<g transform="matrix(3.85 2.22 -3.85 2.22 879 24)"><circle cx="47" cy="40" r="2.7" fill="#6c7064"/><circle cx="47" cy="40" r="2.25" fill="#121410"/><circle cx="47" cy="40" r="1.2" fill="#414336"/><path d="M46 40h2" stroke="#11140b" fill="none" stroke-width="0.55" /></g>
+<path d="M968 91V128" stroke="#b6c551" fill="none" stroke-width="1.6" stroke-dasharray="5 6"/>
+<path d="M1098 167V204" stroke="#b6c551" fill="none" stroke-width="1.6" stroke-dasharray="5 6"/>
+<path d="M752 109V146" stroke="#b6c551" fill="none" stroke-width="1.6" stroke-dasharray="5 6"/>
+<path d="M848 89V126" stroke="#b6c551" fill="none" stroke-width="1.6" stroke-dasharray="5 6"/>
+<path d="M752 238V275" stroke="#b6c551" fill="none" stroke-width="1.6" stroke-dasharray="5 6"/>
+<g transform="matrix(3.85 2.22 -3.85 2.22 879 0)"><path d="M35 12H69V44A29 29 0 0 1 11 44H27A13 13 0 0 0 53 44V28H35Z" fill="url(#side)" stroke="none" stroke-width=".42"/><circle cx="19" cy="27" r="9" fill="url(#side)"/></g>
+<g transform="matrix(3.85 2.22 -3.85 2.22 879 -3)"><path d="M35 12H69V44A29 29 0 0 1 11 44H27A13 13 0 0 0 53 44V28H35Z" fill="url(#side)" stroke="none" stroke-width=".42"/><circle cx="19" cy="27" r="9" fill="url(#side)"/></g>
+<g transform="matrix(3.85 2.22 -3.85 2.22 879 -6)"><path d="M35 12H69V44A29 29 0 0 1 11 44H27A13 13 0 0 0 53 44V28H35Z" fill="url(#side)" stroke="none" stroke-width=".42"/><circle cx="19" cy="27" r="9" fill="url(#side)"/></g>
+<g transform="matrix(3.85 2.22 -3.85 2.22 879 -9)"><path d="M35 12H69V44A29 29 0 0 1 11 44H27A13 13 0 0 0 53 44V28H35Z" fill="url(#side)" stroke="none" stroke-width=".42"/><circle cx="19" cy="27" r="9" fill="url(#side)"/></g>
+<g transform="matrix(3.85 2.22 -3.85 2.22 879 -12)"><path d="M35 12H69V44A29 29 0 0 1 11 44H27A13 13 0 0 0 53 44V28H35Z" fill="url(#side)" stroke="none" stroke-width=".42"/><circle cx="19" cy="27" r="9" fill="url(#side)"/></g>
+<g transform="matrix(3.85 2.22 -3.85 2.22 879 -15)"><path d="M35 12H69V44A29 29 0 0 1 11 44H27A13 13 0 0 0 53 44V28H35Z" fill="url(#side)" stroke="none" stroke-width=".42"/><circle cx="19" cy="27" r="9" fill="url(#side)"/></g>
+<g transform="matrix(3.85 2.22 -3.85 2.22 879 -18)"><path d="M35 12H69V44A29 29 0 0 1 11 44H27A13 13 0 0 0 53 44V28H35Z" fill="url(#side)" stroke="none" stroke-width=".42"/><circle cx="19" cy="27" r="9" fill="url(#side)"/></g>
+<g transform="matrix(3.85 2.22 -3.85 2.22 879 -21)"><path d="M35 12H69V44A29 29 0 0 1 11 44H27A13 13 0 0 0 53 44V28H35Z" fill="url(#side)" stroke="none" stroke-width=".42"/><circle cx="19" cy="27" r="9" fill="url(#side)"/></g>
+<g transform="matrix(3.85 2.22 -3.85 2.22 879 -24)"><path d="M35 12H69V44A29 29 0 0 1 11 44H27A13 13 0 0 0 53 44V28H35Z" fill="url(#side)" stroke="none" stroke-width=".42"/><circle cx="19" cy="27" r="9" fill="url(#side)"/></g>
+<g transform="matrix(3.85 2.22 -3.85 2.22 879 -27)"><path d="M35 12H69V44A29 29 0 0 1 11 44H27A13 13 0 0 0 53 44V28H35Z" fill="url(#side)" stroke="none" stroke-width=".42"/><circle cx="19" cy="27" r="9" fill="url(#side)"/></g>
+<path d="M1098.45 149.82000000000002L975.25 220.86v30L1098.45 179.82000000000002Z" fill="#76830f"/>
+<path d="M905.95 109.86000000000001L975.25 149.82000000000002v30L905.95 139.86Z" fill="#515a0e"/>
+<path d="M813.55 127.62L809.7 129.84v30L813.55 157.62Z" fill="#6b740b"/>
+<g transform="matrix(3.85 2.22 -3.85 2.22 879 -30)"><path d="M35 12H69V44A29 29 0 0 1 11 44H27A13 13 0 0 0 53 44V28H35Z" fill="url(#acid)" stroke="#f6fc88" stroke-width=".42"/><circle cx="19" cy="27" r="9" fill="url(#acid)"/><path d="M36 13H68V44A28 28 0 0 1 12 44" stroke="#fbffb2" fill="none" stroke-width="0.5" /></g>
+<g transform="matrix(3.85 2.22 -3.85 2.22 879 -30)"><path d="M40 20H61V44A21 21 0 0 1 19 44" stroke="#84910c" fill="none" stroke-width="0.56" /><circle cx="40" cy="20" r="1.5" fill="#525d05"/><circle cx="19" cy="44" r="1.5" fill="#525d05"/><circle cx="19" cy="27" r="3.6" fill="#919b0c"/><circle cx="19" cy="27" r="2.7" fill="#383e04"/></g>
+<g transform="translate(64 67) scale(1.18)"><rect width="80" height="80" rx="15" fill="#e6f438"/><g fill="#141511"><path d="M35 12H69V44A29 29 0 0 1 11 44H27A13 13 0 0 0 53 44V28H35Z"/><circle cx="19" cy="27" r="9"/></g></g>
+<g fill="#f6f6ed" transform="translate(186 61) scale(1.09)"><path d="M24 4H76V59Q76 95 38 95Q0 95 0 60H24Q24 75 38 75Q52 75 52 59V24H24Z"/>
+<path d="M89 28H112V93H89Z"/><circle cx="100.5" cy="11" r="11.5"/>
+<path fill-rule="evenodd" d="M169 28H192V88Q192 121 157 121Q128 121 124 100H147Q149 105 157 105Q169 105 169 92V84Q163 92 151 92C113 92 113 26 151 26Q163 26 169 35ZM169 59A12 15 0 1 0 145 59A12 15 0 1 0 169 59Z"/></g>
+<text x="65" y="255" font-size="43" font-weight="700" fill="#f6f6ed" letter-spacing="-1.55" font-family="Arial, Helvetica, sans-serif">One set of rules for</text>
+<text x="65" y="304" font-size="43" font-weight="700" fill="#f6f6ed" letter-spacing="-1.55" font-family="Arial, Helvetica, sans-serif">your coding agents.</text>
+<text x="67" y="366" font-size="17" font-weight="500" fill="#b7bba9" letter-spacing="1.7" font-family="ui-monospace, Consolas, monospace">CLAWDBUILDER   /   AGENT WORKBENCH</text>
+</svg>

@@ -1,8 +1,13 @@
-# @clawdbuilder/jig-review
+# Review a diff with your agent
 
-Interactive code review for Jig. The agent opens its change in your browser and waits; you comment on lines; it answers
-each comment and opens the next round; you approve with your passkey. The agent cannot approve for you: only a signature
-made by your device, after it checked it is you, approves a review.
+Open the diff in a browser, leave comments on individual lines and see how the agent responds in the next round.
+The `review` connector in `@clawdbuilder/jig-review` asks for your passkey to approve the covered changes.
+
+![Review the diff, resolve comments and use a passkey to sign off.](../../docs/assets/review.svg)
+
+**Try it on a small change.** Ask the agent to start a review. On the retry handler, ask what happens
+after a timeout. Inspect the answer and the next diff before you sign. [Workflow evidence](../workflow/README.md#the-conditions)
+can tie that approval to the reviewed commit.
 
 ## A review
 
@@ -75,3 +80,5 @@ forwarding. If no browser can be opened, `start` says so and nothing waits.
 The Claude Code plugin, Jig for Pi and Jig for OpenCode each ship it as `dist/review-web/` beside the code that serves
 it. Pi and OpenCode offer `review` only while Jig's OS sandbox is active with a network that is not `open`, since a
 shell command could otherwise reach its page on `127.0.0.1`.
+
+[Jig guides](../../docs/README.md) · [Project home](../../README.md)

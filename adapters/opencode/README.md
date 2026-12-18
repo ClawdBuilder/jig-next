@@ -1,14 +1,15 @@
 # Jig for OpenCode
 
-`@clawdbuilder/jig-opencode` is two things:
+The plugin checks tool calls in **OpenCode 2.0.27 or newer**, runs shells in Jig's OS sandbox,
+cleans tool results and pins the gateway as the `jig` MCP server.
 
-- **An OpenCode plugin.** `dist/jig-plugin.js` judges every tool call in an OpenCode session with Jig's policy engine
-  before it runs, runs every shell in Jig's OS sandbox, cleans secrets out of what tools return, and pins Jig's gateway
-  as OpenCode's `jig` MCP server. It needs OpenCode 2.0.27 or newer.
-- **Jig's `AgentAdapter` for OpenCode**, which the `jig` command uses to detect OpenCode, check and set up its settings,
-  and copy skills into it. It never loads OpenCode.
+![The OpenCode plugin checks a command before an allowed shell runs in the OS sandbox.](../../docs/assets/open-plugin.svg)
 
-Nothing in this repository needs OpenCode installed.
+**First check.** With the installed CLI, run `jig-v2 setup opencode --dry-run` and inspect the loader path.
+Use a global install to keep that path stable. [Complete setup](../../docs/getting-started.md#opencode)
+and verify the result with `jig-v2 doctor --agent opencode`.
+
+The `@clawdbuilder/jig-opencode` adapter inspects settings and copies skills without loading OpenCode.
 
 ## Folders
 
@@ -19,12 +20,12 @@ Nothing in this repository needs OpenCode installed.
   `XDG_DATA_HOME` and `XDG_STATE_HOME` the same way.
 - `jig.json`: the same file as every other Jig command ([Configuration](../../docs/configuration.md#where-jigjson-is)).
 - Records: `<state folder>/records/YYYY-MM-DD.jsonl`, with `enforcedBy: "hook"` and `agent: "opencode"`. Each model step is also a
-  `turn` record (tokens and OpenCode's own cost), counted from OpenCode's event stream for `jig usage`; a version of OpenCode
+  `turn` record (tokens and OpenCode's own cost), counted from OpenCode's event stream for `jig-v2 usage`; a version of OpenCode
   without that stream is not counted.
 
 ## Inside OpenCode
 
-`jig setup opencode` writes `<config folder>/plugins/jig.js`, a three-line loader that imports this package's
+`jig-v2 setup opencode` writes `<config folder>/plugins/jig.js`, a three-line loader that imports this package's
 `dist/jig-plugin.js` and passes it the Node program, the gateway and the sandbox shell to use (OpenCode's own program
 is not Node), and `<config folder>/jig-sh`, the sandbox shell. When OpenCode loads the plugin:
 
@@ -56,20 +57,28 @@ is not Node), and `<config folder>/jig-sh`, the sandbox shell. When OpenCode loa
 
 What the sandbox does not cover: `!` templates in OpenCode's commands, its PTY terminals, `opencode_worktree_create`
 hooks and codemode run outside it. OpenCode's own `permission` settings can auto-approve calls and a repository's
-`.opencode/` can load plugins; Jig's plugin still judges those calls, and `jig doctor` says so. With
+`.opencode/` can load plugins; Jig's plugin still judges those calls, and `jig-v2 doctor` says so. With
 `"sandbox": { "enabled": false }` shells run without the sandbox, credential variables still stripped. `connectors` and
 `upstreams` in `jig.json` are loaded by the gateway.
 
 ## Commands
 
+Preview the target files first.
+
 ```bash
-jig setup opencode --dry-run              # show what would change
-jig setup opencode --yes                  # apply
-jig setup opencode --yes --allow-gateway-tools
-jig doctor --agent opencode
-jig skills sync --agent opencode
-jig setup opencode --remove
+jig-v2 setup opencode --dry-run
 ```
+
+If the paths look right, apply setup interactively, check the result and sync skills.
+
+```bash
+jig-v2 setup opencode
+jig-v2 doctor --agent opencode
+jig-v2 skills sync --agent opencode
+```
+
+To skip the extra OpenCode prompt for Jig gateway tools, add `--allow-gateway-tools` when applying setup.
+Jig still requests its own approvals. To undo setup later, run `jig-v2 setup opencode --remove`.
 
 ### `setup`
 
@@ -129,3 +138,5 @@ npm run check:opencode    # packs the package, speaks MCP to the gateway, drives
 OpenCode itself. The plugin is tested against a fake OpenCode API written from OpenCode 2.0.27's plugin interface. After
 changing it, or what setup writes, check it with a real OpenCode in an isolated profile (`OPENCODE_CONFIG_DIR`,
 `XDG_DATA_HOME`, `XDG_STATE_HOME`). Internals: [EGM.md](EGM.md).
+
+[Jig guides](../../docs/README.md) · [Project home](../../README.md)

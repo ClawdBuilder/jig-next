@@ -1,23 +1,40 @@
 # Jig for Pi
 
-`@clawdbuilder/jig-pi` is two things:
+Install the `@clawdbuilder/jig-pi` extension for **Pi 1.7.0 or newer**.
+It adds Jig's tools, checks Pi tool calls and confines Bash commands when the sandbox is enabled.
 
-- **A Pi package.** Its extension, `dist/jig-pi.mjs`, judges every tool call in a Pi session with Jig's policy engine
-  and adds Jig's own tools. Install it with `pi install npm:@clawdbuilder/jig-pi`. It needs Pi 1.7.0 or newer.
-- **Jig's `AgentAdapter` for Pi**, which the `jig` command uses to detect Pi, check and set up Pi's settings, and copy
-  skills into Pi. It never loads Pi.
+```text
+Pi extension
+  ├─ Tool call   →  check policy  →  allow, ask or deny
+  ├─ Bash        →  OS sandbox   →  stream command output
+  └─ End of turn →  usage record →  inspect with jig-v2 usage
+```
 
-Nothing in this repository needs Pi installed. The older `@clawdbuilder/jig` Pi package (Jig v1) is replaced by this one.
+## Get started
+
+For a published release, install the extension directly in Pi.
+
+```sh
+pi install npm:@clawdbuilder/jig-pi
+```
+
+Restart Pi and check the footer for configuration or sandbox warnings. If you use the
+[Jig CLI](https://github.com/ClawdBuilder/jig-next/blob/main/packages/cli/README.md), [preview setup](#commands) to see the profile and package pin.
+The adapter can inspect Pi settings without loading Pi. The older `@clawdbuilder/jig` package is Jig v1.
+
+With a [ticket workflow](https://github.com/ClawdBuilder/jig-next/blob/main/connectors/workflow/README.md), a call can wait for evidence such as a reviewed commit. The following example shows one possible sequence.
+
+![An example workflow can require notes, plan approval, passing tests and a review before delivery.](https://raw.githubusercontent.com/ClawdBuilder/jig-next/main/docs/assets/ticket-line.svg)
 
 ## Folders
 
 - Pi's agent folder: `$PI_CODING_AGENT_DIR` (empty means unset, and a leading `~` expands), else `~/.pi/agent`.
   Setup and doctor use `--profile <dir>`, else `agents.pi.configDir` in `jig.json` when set, else that folder; the
   workbench's separate default is `~/.pi/jig-next-agent`.
-- `jig.json`: the same file as every other Jig command ([Configuration](../../docs/configuration.md#where-jigjson-is)),
+- `jig.json`: the same file as every other Jig command ([Configuration](https://github.com/ClawdBuilder/jig-next/blob/main/docs/configuration.md#where-jigjson-is)),
   inside Pi too. A `jig.json` in Pi's agent folder is a Jig v1 file that is not read.
 - Records: `<state folder>/records/YYYY-MM-DD.jsonl`, with `enforcedBy: "pi"` and `agent: "pi"`. Each turn is also a `turn` record
-  (tokens, and Pi's cost, else the price from Jig's table) for `jig usage`.
+  (tokens, and Pi's cost, else the price from Jig's table) for `jig-v2 usage`.
 
 ## Inside Pi
 
@@ -40,7 +57,7 @@ session's folder and id; a call that comes before that is refused.
   `Don't`), run, cleaned and recorded. `Look in browser` opens a page that only shows the preview; the answer is given in
   Pi.
 - **`bash`** runs every command in Jig's OS sandbox (bubblewrap on Linux, Seatbelt on macOS;
-  [jig-sandbox](../../packages/sandbox/README.md)): it writes only in the session's folder and a `/tmp` of its own,
+  [jig-sandbox](https://github.com/ClawdBuilder/jig-next/blob/main/packages/sandbox/README.md)): it writes only in the session's folder and a `/tmp` of its own,
   reads no credential store, sees no credential variable, and has the network `sandbox.network.mode` gives it (none by
   default). Output streams as it comes; past 2000 lines or 50 KiB the end is kept and the whole of it is saved, redacted,
   to `<state folder>/spills/<session>/<call>.log`. When the sandbox cannot start, `bash` refuses every command and
@@ -49,7 +66,7 @@ session's folder and id; a call that comes before that is refused.
 - **`review`** is registered only while the sandbox is active and its network is not `open`: the review page approves
   on `127.0.0.1`, and the sandbox is what keeps a command away from it. Otherwise it is left out, with the reason.
 - **The footer** says the sandbox's state, `jig: config changed — run /reload` when `jig.json` changed, and `jig: config problem (read-only)
-  — run jig doctor` when it has a problem, in which case only reads go on.
+  — run jig doctor` when it has a problem, in which case only reads go on. With the installed CLI, run `jig-v2 doctor`.
 - `session_shutdown` dismisses open questions and stops the runtime.
 
 What the sandbox does not cover: commands you type yourself with `!` (Pi's `user_bash`) run outside it, and a `bash`
@@ -58,13 +75,21 @@ role refuses. `connectors` and `upstreams` in `jig.json` are not loaded inside P
 
 ## Commands
 
+Preview the target files first.
+
 ```bash
-jig setup pi --dry-run    # show what would change
-jig setup pi --yes        # apply
-jig doctor --agent pi
-jig skills sync --agent pi
-jig setup pi --remove
+jig-v2 setup pi --dry-run
 ```
+
+If the paths look right, apply setup interactively, check the result and sync skills.
+
+```bash
+jig-v2 setup pi
+jig-v2 doctor --agent pi
+jig-v2 skills sync --agent pi
+```
+
+To undo setup later, run `jig-v2 setup pi --remove`.
 
 ### `setup`
 
@@ -93,7 +118,7 @@ is now empty, and `jig.json` only while it still holds exactly `{}`.
 - Pi OS sandbox: `ok` with the backend, its version and the network mode; an error with the reason and the fix when it
   cannot start (Jig's `bash` then refuses every command); a warning when `jig.json` switches it off.
 - `@clawdbuilder/jig-pi` is listed among Pi's packages, and is the last of them.
-- An `npm:@clawdbuilder/jig-pi` pin of another version (or none) warns: `jig setup pi` leaves it as it is, and the person
+- An `npm:@clawdbuilder/jig-pi` pin of another version (or none) warns: `jig-v2 setup pi` leaves it as it is, and the person
   edits or removes that `packages` entry in `settings.json`.
 - The older `@clawdbuilder/jig`: a warning when it is listed alone, an error when it is listed beside `jig-pi`.
 - `$JIG_HOME` set: a warning, since it moves where `jig.json` is read.
@@ -103,7 +128,7 @@ is now empty, and `jig.json` only while it still holds exactly `{}`.
 ### `skills sync`
 
 Writes `<pi folder>/skills/<name>/` for each source, with overlays appended and the frontmatter synced
-([Company extensions](../../docs/company-extensions.md#skills-and-overlays)). A folder without the `.jig-skill` mark that
+([Company extensions](https://github.com/ClawdBuilder/jig-next/blob/main/docs/company-extensions.md#skills-and-overlays)). A folder without the `.jig-skill` mark that
 holds another skill is never written to. Every skill is checked before the first one is written.
 
 ## As a library
@@ -124,4 +149,6 @@ npm run check:pi    # packs the package, and runs one session of the packed bund
 ## Not covered by tests
 
 Pi itself. The extension is tested against a fake Pi API. After changing it, or what setup or skill sync writes, check it
-with a real Pi in an isolated profile (`PI_CODING_AGENT_DIR`). Internals: [EGM.md](EGM.md).
+with a real Pi in an isolated profile (`PI_CODING_AGENT_DIR`). Internals: [EGM.md](https://github.com/ClawdBuilder/jig-next/blob/main/adapters/pi/EGM.md).
+
+[Jig guides](https://github.com/ClawdBuilder/jig-next/blob/main/docs/README.md) · [Project home](https://github.com/ClawdBuilder/jig-next/blob/main/README.md)

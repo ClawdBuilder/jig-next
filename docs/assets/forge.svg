@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="182" viewBox="0 0 900 182" font-family="Arial, Helvetica, sans-serif" role="img" aria-labelledby="title">
+<title id="title">Pull request (Inspect the head commit) → Review the merge (Confirm the target) → Verify the head (Stop if it changed)</title>
+<rect x="0" y="0" width="900" height="182" rx="14" fill="#141511" stroke="none"/>
+<rect x="127" y="26" width="56" height="56" rx="16" fill="#282b23" stroke="#43473c"/>
+<path transform="translate(140.36 39.36) scale(1.22)" d="M5 8V17M19 16V10Q19 6 15 6H12M14 3L11 6L14 9M2 5A3 3 0 1 0 8 5A3 3 0 1 0 2 5M2 19A3 3 0 1 0 8 19A3 3 0 1 0 2 19M16 19A3 3 0 1 0 22 19A3 3 0 1 0 16 19" fill="none" stroke="#f6f6ef" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="155" y="119" text-anchor="middle" font-size="23" fill="#f6f6ef" font-weight="700">Pull request</text>
+<text x="155" y="149" text-anchor="middle" font-size="18" fill="#c2c5b9" font-weight="400">Inspect the head commit</text>
+<path d="M197 54H406m-9 -7l9 7 -9 7" fill="none" stroke="#8d9183" stroke-width="2"/>
+<rect x="422" y="26" width="56" height="56" rx="16" fill="#e6f438" stroke="#43473c"/>
+<path transform="translate(435.36 39.36) scale(1.22)" d="M2 12Q12 -3 22 12Q12 27 2 12ZM9 12A3 3 0 1 0 15 12A3 3 0 1 0 9 12Z" fill="none" stroke="#141511" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="450" y="119" text-anchor="middle" font-size="23" fill="#f6f6ef" font-weight="700">Review the merge</text>
+<text x="450" y="149" text-anchor="middle" font-size="18" fill="#c2c5b9" font-weight="400">Confirm the target</text>
+<path d="M492 54H701m-9 -7l9 7 -9 7" fill="none" stroke="#8d9183" stroke-width="2"/>
+<rect x="717" y="26" width="56" height="56" rx="16" fill="#282b23" stroke="#43473c"/>
+<path transform="translate(730.36 39.36) scale(1.22)" d="M3 5L12 2L21 5V11Q21 18 12 22Q3 18 3 11ZM8 12L11 15L16 9" fill="none" stroke="#9dddcf" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="745" y="119" text-anchor="middle" font-size="23" fill="#f6f6ef" font-weight="700">Verify the head</text>
+<text x="745" y="149" text-anchor="middle" font-size="18" fill="#c2c5b9" font-weight="400">Stop if it changed</text>
+</svg>

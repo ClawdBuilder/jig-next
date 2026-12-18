@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="266" viewBox="0 0 900 266" font-family="Arial, Helvetica, sans-serif" role="img" aria-labelledby="title">
+<title id="title">Database reads are filtered. Test writes need a preview and approval. Production writes are denied.</title>
+<rect x="0" y="0" width="900" height="266" rx="14" fill="#141511" stroke="none"/>
+<rect x="26" y="80" width="218" height="106" rx="15" fill="#262822" stroke="#4d5145"/>
+<text x="135" y="127" text-anchor="middle" font-size="24" fill="#e6f438" font-weight="700">MongoDB</text>
+<text x="135" y="155" text-anchor="middle" font-size="17" fill="#c2c5b9" font-weight="400">Configured access</text>
+<path d="M244 133H308M334 51H327Q308 51 308 70V196Q308 215 327 215H334M308 133H334" fill="none" stroke="#919788" stroke-width="2.5"/>
+<path d="M332 45l7 6-7 6" fill="none" stroke="#919788" stroke-width="2.5"/>
+<rect x="358" y="20" width="516" height="62" rx="10" fill="#21231e" stroke="#383b32"/>
+<text x="378" y="58" text-anchor="start" font-size="20" fill="#f6f6ef" font-weight="500">Read records</text>
+<path transform="translate(678.6 39.6) scale(0.95)" d="M2 12Q12 -3 22 12Q12 27 2 12ZM9 12A3 3 0 1 0 15 12A3 3 0 1 0 9 12Z" fill="none" stroke="#9dddcf" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="715" y="58" text-anchor="start" font-size="20" fill="#9dddcf" font-weight="700">Filter fields</text>
+<path d="M332 127l7 6-7 6" fill="none" stroke="#919788" stroke-width="2.5"/>
+<rect x="358" y="102" width="516" height="62" rx="10" fill="#21231e" stroke="#383b32"/>
+<text x="378" y="140" text-anchor="start" font-size="20" fill="#f6f6ef" font-weight="500">Update in QA</text>
+<path transform="translate(678.6 121.6) scale(0.95)" d="M8 5V19M16 5V19" fill="none" stroke="#f9d37d" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="715" y="140" text-anchor="start" font-size="20" fill="#f9d37d" font-weight="700">Ask you</text>
+<path d="M332 209l7 6-7 6" fill="none" stroke="#919788" stroke-width="2.5"/>
+<rect x="358" y="184" width="516" height="62" rx="10" fill="#21231e" stroke="#383b32"/>
+<text x="378" y="222" text-anchor="start" font-size="20" fill="#f6f6ef" font-weight="500">Update in production</text>
+<path transform="translate(678.6 203.6) scale(0.95)" d="M5 5L19 19M5 19L19 5" fill="none" stroke="#ffaaa2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="715" y="222" text-anchor="start" font-size="20" fill="#ffaaa2" font-weight="700">Deny</text>
+</svg>

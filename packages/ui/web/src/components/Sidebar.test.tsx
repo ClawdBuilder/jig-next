@@ -24,6 +24,12 @@ const sidebar = (view: View, patch: Partial<Parameters<typeof Sidebar>[0]> = {})
 const current = (html: string): string[] => [...html.matchAll(/<button[^>]*aria-current="page"[^>]*>.*?<span class="nav-label">([^<]*)<\/span>/g)].map((match) => match[1] ?? "");
 
 describe("the sidebar", () => {
+  test("pairs the local tab icon with a single accessible brand name", () => {
+    const html = sidebar({ kind: "inbox" });
+    expect(html).toMatch(/<img [^>]*src="\/favicon\.svg"[^>]*alt=""/);
+    expect(html).toContain('class="wordmark">Jig</span>');
+  });
+
   test("marks the open view's item as the current page", () => {
     expect(current(sidebar({ kind: "board" }))).toEqual(["Board"]);
     expect(current(sidebar({ kind: "connections" }))).toEqual(["Connections"]);

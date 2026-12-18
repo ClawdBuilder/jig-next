@@ -88,6 +88,7 @@ export function Sidebar(props: {
   return (
     <nav className="sidebar" aria-label="Workbench">
       <div className="brand">
+        <img src="/favicon.svg" alt="" width={22} height={22} style={{ alignSelf: "center" }} />
         <span className="wordmark">Jig</span>
         <span className="brand-sub">workbench</span>
       </div>
