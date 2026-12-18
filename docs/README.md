@@ -9,6 +9,7 @@ Start with the page for what you want to do.
 | Write or change `jig.json` | [Configuration](configuration.md) |
 | Understand what asks, what runs at once, and how a question is answered | [Approvals](approvals.md) |
 | Roll Jig out across an organization without writing code | [Company extensions](company-extensions.md) |
+| Decide how a remote HTTP MCP provider would fit | [Remote HTTP MCP](designs/remote-http-mcp.md) |
 | Understand how the pieces fit, or change the engine | [Architecture](architecture.md) |
 | Build a relay that makes requests for Jig | [Relay protocol](relay-protocol.md) |
 

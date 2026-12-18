@@ -21,6 +21,15 @@ export interface Vendor {
     connectClient: ConnectUpstream;
 }
 
+/** Exercise MCP discovery and calls in memory, with no external command or network. */
+export async function linkVendor(server: McpServer): Promise<Client> {
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverSide);
+    const client = new Client({ name: "jig-gateway", version: "0.0.0" });
+    await client.connect(clientSide);
+    return client;
+}
+
 export function vendor(): Vendor {
     const made: Vendor = {
         launches: [],
@@ -52,10 +61,7 @@ export function vendor(): Vendor {
                     },
                 );
             }
-            const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-            await server.connect(serverSide);
-            const client = new Client({ name: "jig-gateway", version: "0.0.0" });
-            await client.connect(clientSide);
+            const client = await linkVendor(server);
             const close = client.close.bind(client);
             client.close = async () => {
                 made.closed += 1;
