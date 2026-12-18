@@ -7,7 +7,7 @@ import { readRunRecords } from "@clawdbuilder/jig-daemon/runs-files";
 import type { RunRecord } from "@clawdbuilder/jig-protocol";
 import type { CliContext } from "./context.ts";
 import { messageOf, UsageError } from "./errors.ts";
-import { say, warn } from "./output.ts";
+import { heading, literal, say, warn } from "./output.ts";
 import { CLI_VERSION } from "./version.ts";
 
 const loadClient = () => import("@clawdbuilder/jig-daemon/client");
@@ -123,6 +123,8 @@ export function sayStarted(ctx: CliContext, record: RunRecord): void {
     else if (record.status === "starting") {
         say(ctx.io, `Run ${record.runId}: ${record.ticket.key} has not shown that it runs governed after 30 s`);
     } else say(ctx.io, `Run ${record.runId}: ${record.ticket.key}, ${statusOf(record)}`);
-    say(ctx.io, `  jig runs show ${record.runId}`);
-    if (record.status === "running" || record.status === "starting") say(ctx.io, `  jig runs stop ${record.runId}`);
+    heading(ctx.io, "Next steps");
+    literal(ctx.io, `  jig runs show ${record.runId}`, "hint");
+    if (record.status === "running" || record.status === "starting")
+        literal(ctx.io, `  jig runs stop ${record.runId}`, "hint");
 }

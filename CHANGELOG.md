@@ -6,6 +6,12 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## 0.3.0 — 2026-12-18
 
+### Command line
+
+- Help groups related commands and includes examples for each topic. Status and diagnostics group related checks.
+  Tables keep numbers aligned and switch to labeled records on narrow terminals. Redirected output stays plain.
+  Use `NO_COLOR=1` for an unstyled terminal. JSON, JSON Lines and OpenTelemetry keep their existing formats.
+
 ### Operations
 
 - Open **Operations** in the workbench to see which tickets have active runs, need a decision or have recorded

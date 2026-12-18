@@ -9,13 +9,12 @@ import { defaultAdapters } from "./adapters.ts";
 import type { RegisteredAdapter } from "./adapters.ts";
 import { resolvePackageFile } from "./built-ins.ts";
 import type { ResolvePackageFile } from "./built-ins.ts";
+import type { Display, Sink } from "./output.ts";
 
 /** The workbench package, as `jig ui` loads it. A type only: naming it loads nothing. */
 export type UiModule = typeof import("@clawdbuilder/jig-ui");
 
-export interface CliIo {
-    stdout(text: string): void;
-    stderr(text: string): void;
+export interface CliIo extends Sink {
     /** Whether a person can be asked. */
     readonly isTty: boolean;
     /** Asks a yes or no question. Anything but a clear yes is a no. */
@@ -130,8 +129,16 @@ async function askAtTerminal(question: string): Promise<boolean> {
     }
 }
 
-export function createIo(given: Partial<CliIo> = {}): CliIo {
+// Input may be interactive while stdout is redirected. Decide layout separately for each output stream.
+function display(stream: NodeJS.WriteStream, env: NodeJS.ProcessEnv): Display | undefined {
+    if (!stream.isTTY) return undefined;
+    return { width: Math.max(20, stream.columns || 80), color: env.NO_COLOR === undefined && env.TERM !== "dumb" };
+}
+
+export function createIo(given: Partial<CliIo> = {}, env: NodeJS.ProcessEnv = process.env): CliIo {
     return {
+        outDisplay: given.outDisplay ?? (given.stdout ? undefined : display(process.stdout, env)),
+        errDisplay: given.errDisplay ?? (given.stderr ? undefined : display(process.stderr, env)),
         stdout: given.stdout ?? ((text) => void process.stdout.write(text)),
         stderr: given.stderr ?? ((text) => void process.stderr.write(text)),
         isTty: given.isTty ?? (process.stdin.isTTY === true && process.stderr.isTTY === true),
@@ -155,7 +162,7 @@ export function createContext(options: CliOptions, configDirFlag: string | undef
         cwd,
         home,
         now: options.now ?? (() => new Date()),
-        io: createIo(options.io),
+        io: createIo(options.io, env),
         adapters: options.adapters ?? defaultAdapters({ env }),
         configFile,
         configDir: configFile.dir,

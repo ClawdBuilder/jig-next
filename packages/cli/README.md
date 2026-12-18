@@ -11,6 +11,10 @@ jig-v2 setup opencode      # or: setup pi, setup claude-code
 
 The command is `jig-v2` so it can coexist with the `jig` command from Jig v1. It needs Node 22.19 or later.
 
+For examples, run `jig-v2 help setup` or `jig-v2 runs --help`. Reports adapt to the terminal width. Narrow
+terminals show labeled values when columns would overflow. Set `NO_COLOR=1` to turn off color. Redirected output
+stays plain. For scripts, use `--json` where supported or `jig-v2 lens --format jsonl` for one record per line.
+
 | Command | What it does |
 | --- | --- |
 | `jig-v2 doctor` | checks the settings, each section, the pinned upstream tools and each agent's setup |

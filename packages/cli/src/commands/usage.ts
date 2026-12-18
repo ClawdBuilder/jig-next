@@ -26,7 +26,7 @@ import { booleanFlag, stringFlag } from "../args.ts";
 import type { ParsedArgs } from "../args.ts";
 import type { CliContext } from "../context.ts";
 import { UsageError } from "../errors.ts";
-import { clip, count, printableText, say, warn, writeJson } from "../output.ts";
+import { clip, count, heading, literal, table, say, warn, writeJson } from "../output.ts";
 import { agentOf, readMonth } from "./records-read.ts";
 
 const FORMATS = ["table", "json"] as const;
@@ -89,28 +89,14 @@ const totalCells = (row: UsageTotals): string[] => [
     money(row.cost) + (row.unpriced > 0 ? "*" : ""),
 ];
 
-/** Rows of cells as lines: the first `left` columns padded on the right, the numbers that follow on the left. */
-function grid(head: readonly string[], rows: readonly (readonly string[])[], left: number): string[] {
-    const all = [head, ...rows].map((row) => row.map(printableText));
-    const widths = head.map((_, index) => Math.max(...all.map((row) => (row[index] ?? "").length)));
-    return all.map((row) =>
-        row
-            .map((cell, index) => (index < left ? cell.padEnd(widths[index] ?? 0) : cell.padStart(widths[index] ?? 0)))
-            .join("  ")
-            .trimEnd(),
-    );
-}
-
 function section(io: CliContext["io"], title: string, head: string, rows: readonly UsageRow[]): void {
-    say(io);
-    say(io, title);
+    heading(io, title);
     const cells = rows.map((row) => [clip(row.key, 48), ...totalCells(row)]);
-    for (const line of grid([head, ...TOTAL_HEAD], cells, 1)) say(io, `  ${line}`);
+    table(io, [head, ...TOTAL_HEAD], cells, { left: 1, indent: 2 });
 }
 
 function sessionsSection(io: CliContext["io"], title: string, sessions: readonly UsageSession[]): void {
-    say(io);
-    say(io, title);
+    heading(io, title);
     const cells = sessions.map((session) => [
         clip(session.key, 40),
         session.agent ?? "-",
@@ -119,20 +105,16 @@ function sessionsSection(io: CliContext["io"], title: string, sessions: readonly
         time(session.last),
         ...totalCells(session),
     ]);
-    for (const line of grid(["session", "agent", "ticket", "first", "last", ...TOTAL_HEAD], cells, 5))
-        say(io, `  ${line}`);
+    table(io, ["session", "agent", "ticket", "first", "last", ...TOTAL_HEAD], cells, { left: 5, indent: 2 });
 }
 
 function printReport(ctx: CliContext, report: UsageReport, by: UsageBy | undefined): void {
     const { io } = ctx;
     const { total } = report;
-    say(
-        io,
-        `Usage for ${report.month} (UTC). The prompt is input + cache write + cache read; "cache hit" is cache read over the prompt.`,
-    );
-    say(io);
-    say(io, `Total: ${count(total.turns, "turn")} in ${count(report.sessions, "session")}`);
-    for (const line of grid(TOTAL_HEAD, [totalCells(total)], 0)) say(io, `  ${line}`);
+    heading(io, `Usage for ${report.month} (UTC).`, true);
+    say(io, "Prompt tokens include input, cache writes and cache reads. Cache hit is the share read from cache.");
+    heading(io, `Total: ${count(total.turns, "turn")} in ${count(report.sessions, "session")}`);
+    table(io, TOTAL_HEAD, [totalCells(total)], { left: 0, indent: 2 });
     if (by === undefined || by === "model") section(io, "By model", "model", report.byModel);
     if (by === undefined || by === "agent") section(io, "By agent", "agent", report.byAgent);
     if (by === "day") section(io, "By day", "day", report.byDay);
@@ -203,11 +185,10 @@ function show(ctx: CliContext, args: ParsedArgs): number {
     if (json || format === "json") {
         writeJson(ctx.io, report);
     } else if (report.total.turns === 0) {
-        say(ctx.io, `No usage is recorded for ${month}.`);
-        say(
-            ctx.io,
-            "Agents record it as they work once `jig setup` has run for them; `jig usage import claude-code` counts the past.",
-        );
+        say(ctx.io, `No usage is recorded for ${month}.`, "title");
+        say(ctx.io, "Run `jig setup` to track future usage.");
+        say(ctx.io, "To import earlier Claude Code sessions, run");
+        literal(ctx.io, "  jig usage import claude-code", "hint");
     } else {
         printReport(ctx, report, by);
     }
@@ -320,10 +301,9 @@ function describeScan(ctx: CliContext, found: Scan, say_: (line: string) => void
 
 function describeMonth(io: CliContext["io"], report: UsageReport): void {
     const unpriced = report.total.unpriced > 0 ? " (some without a price)" : "";
-    say(io);
-    say(io, `${report.month}: ${count(report.total.turns, "message")}, ${money(report.total.cost)}${unpriced}`);
+    heading(io, `${report.month}: ${count(report.total.turns, "message")}, ${money(report.total.cost)}${unpriced}`);
     const rows = report.byModel.map((row) => [clip(row.key, 48), ...totalCells(row)]);
-    for (const line of grid(["model", ...TOTAL_HEAD], rows, 1)) say(io, `  ${line}`);
+    table(io, ["model", ...TOTAL_HEAD], rows, { left: 1, indent: 2 });
 }
 
 async function importClaudeCode(ctx: CliContext, args: ParsedArgs): Promise<number> {

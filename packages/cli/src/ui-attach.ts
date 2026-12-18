@@ -11,7 +11,7 @@ import { booleanFlag } from "./args.ts";
 import type { ParsedArgs } from "./args.ts";
 import type { CliContext } from "./context.ts";
 import { messageOf } from "./errors.ts";
-import { say, warn, writeJson } from "./output.ts";
+import { literal, say, warn, writeJson } from "./output.ts";
 import { CLI_VERSION } from "./version.ts";
 
 const loadClient = () => import("@clawdbuilder/jig-daemon/client");
@@ -72,10 +72,10 @@ export async function attachToDaemon(ctx: CliContext, args: ParsedArgs): Promise
         });
         return 0;
     }
-    say(ctx.io, `Jig workbench: ${minted.origin} (served by the Jig daemon, pid ${hello.pid})`);
+    say(ctx.io, `Jig workbench: ${minted.origin} (served by the Jig daemon, pid ${hello.pid})`, "title");
     if (open) say(ctx.io, minted.opened ? "Opened in your browser." : "No browser could be opened.");
     if (booleanFlag(args, "print")) {
-        say(ctx.io, `One-time address (works once, for five minutes): ${minted.url}`);
+        literal(ctx.io, `One-time address (works once, for five minutes): ${minted.url}`);
     } else if (!minted.opened) {
         say(ctx.io, "Run `jig ui --print` for a one-time address to open yourself.");
     }

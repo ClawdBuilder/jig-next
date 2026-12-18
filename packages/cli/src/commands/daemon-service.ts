@@ -16,7 +16,7 @@ import {
 } from "../daemon-service-plan.ts";
 import type { InstallPlan, ServiceChange, UninstallPlan } from "../daemon-service-plan.ts";
 import { messageOf } from "../errors.ts";
-import { say, warn, writeJson } from "../output.ts";
+import { literal, printableText, say, warn, writeJson } from "../output.ts";
 import { serviceLayout, inspectServiceFile, supportedServicePlatform } from "@clawdbuilder/jig-daemon/service-files";
 import { logTail } from "./daemon-start.ts";
 
@@ -57,14 +57,15 @@ function refusal(ctx: CliContext, args: ParsedArgs, action: "install" | "uninsta
 }
 
 function showPlan(ctx: CliContext, plan: Plan, toStderr: boolean): void {
-    const show = (line: string): void => {
+    const show = (line: string, title = false): void => {
         if (toStderr) warn(ctx.io, line);
-        else say(ctx.io, line);
+        else say(ctx.io, line, title ? "title" : undefined);
     };
     show(
         plan.action === "install"
             ? `Planned changes for the Jig daemon service (${plan.layout.manager}):`
             : `Planned removal of the Jig daemon service (${plan.layout.manager}):`,
+        true,
     );
     for (const change of plan.changes) {
         show(`  ${change.kind}  ${change.target}`);
@@ -72,8 +73,11 @@ function showPlan(ctx: CliContext, plan: Plan, toStderr: boolean): void {
     }
     if (plan.action === "install") {
         show("");
-        show(`The service file ${plan.layout.file}:`);
-        for (const line of plan.content.split("\n")) show(line);
+        show(`The service file ${plan.layout.file}:`, true);
+        for (const line of plan.content.split("\n")) {
+            if (toStderr) ctx.io.stderr(`${printableText(line)}\n`);
+            else literal(ctx.io, line);
+        }
         if (plan.droppedPath.length > 0) {
             show("");
             show(`PATH entries left out (${plan.droppedPath.length}):`);

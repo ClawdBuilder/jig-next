@@ -167,6 +167,13 @@ No command names an agent.
 
 ## Invariants
 
+- **Terminal output.** `context.ts` detects the width and color support of stdout and stderr independently.
+  Redirected streams stay plain. `NO_COLOR` and `TERM=dumb` disable styling. `output.ts` strips untrusted controls
+  before adding its own styles. `terminal.ts` measures display cells and wraps prose. Tables that exceed the terminal
+  width switch to labeled records. Literal commands, service previews and one-time URLs stay copyable. Help topics
+  and the root menu use `help-render.ts`. JSON, JSON Lines, OpenTelemetry and delegated agent streams bypass the
+  human renderer. Prompt eligibility still depends on stdin and stderr. See `test/terminal.test.ts`.
+
 - **Imports** : its own files, `node:` modules, the protocol, the policy engine and the Claude Code
   and Pi adapters. The gateway and the runtime only as `import type` or `await import()`; no Pi, `typebox` or plugin.
   `@clawdbuilder/jig-ui` only as `import type`, and as `await import()` inside `commands/ui.ts` and `commands/serve.ts`.

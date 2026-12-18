@@ -11,7 +11,7 @@ import type { ParsedArgs } from "../args.ts";
 import type { CliContext } from "../context.ts";
 import { daemonAutostart, daemonSummary, describeAutostart, describeDaemon } from "../daemon-report.ts";
 import { messageOf, UsageError } from "../errors.ts";
-import { say, warn, writeJson } from "../output.ts";
+import { field, heading, say, warn, writeJson } from "../output.ts";
 import { CLI_VERSION } from "../version.ts";
 import { DaemonStartRefused, logTail, spawnDaemon } from "./daemon-start.ts";
 import { daemonServiceCommand, serviceLifecycle } from "./daemon-service.ts";
@@ -84,8 +84,9 @@ async function status(ctx: CliContext, args: ParsedArgs): Promise<number> {
             autostart,
         });
     } else {
-        say(ctx.io, `daemon  ${describeDaemon(summary)}`);
-        if (autostart !== null) say(ctx.io, `autostart  ${describeAutostart(autostart)}`);
+        heading(ctx.io, "Jig daemon", true);
+        field(ctx.io, "daemon", describeDaemon(summary), 11);
+        if (autostart !== null) field(ctx.io, "autostart", describeAutostart(autostart), 11);
         if (problem !== undefined) say(ctx.io, `        but it does not answer: ${problem}`);
         if (versionMatches === false) say(ctx.io, `        this is jig ${CLI_VERSION}: run \`jig daemon restart\``);
     }
@@ -119,7 +120,10 @@ async function start(ctx: CliContext, args: ParsedArgs, skipService = false): Pr
     }
     if ("error" in result) {
         const tail = logTail(ctx.stateDir);
-        if (!booleanFlag(args, "json") && tail !== "") warn(ctx.io, `The end of the daemon's log:\n${tail}`);
+        if (!booleanFlag(args, "json") && tail !== "") {
+            warn(ctx.io, "The end of the daemon's log:");
+            for (const line of tail.split("\n")) warn(ctx.io, `  ${line}`);
+        }
         return refuse(ctx, args, result.error);
     }
     if (booleanFlag(args, "json")) {

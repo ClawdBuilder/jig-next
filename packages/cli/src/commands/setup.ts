@@ -9,7 +9,7 @@ import { booleanFlag, listFlag, stringFlag } from "../args.ts";
 import type { ParsedArgs } from "../args.ts";
 import type { CliContext } from "../context.ts";
 import { UsageError } from "../errors.ts";
-import { count, say, warn, writeJson } from "../output.ts";
+import { count, heading, literal, say, warn, writeJson } from "../output.ts";
 
 interface Request {
     action: "install" | "remove";
@@ -52,13 +52,15 @@ function finish(
 ): void {
     const next = request.action === "install" ? request.nextSteps : undefined;
     if (!request.json) {
-        say(ctx.io, line);
+        if (changes.length) say(ctx.io);
+        say(ctx.io, line, applied ? "ok" : "label");
         if (next !== undefined) {
-            say(ctx.io, "");
+            heading(ctx.io, "Next steps");
             say(ctx.io, next.about);
-            for (const command of next.commands) say(ctx.io, `  ${command}`);
+            for (const command of next.commands) literal(ctx.io, `  ${command}`, "hint");
             for (const alternative of next.alternatives ?? [])
-                say(ctx.io, alternative.startsWith("/") ? `  ${alternative}` : alternative);
+                if (alternative.startsWith("/")) literal(ctx.io, `  ${alternative}`, "hint");
+                else say(ctx.io, alternative);
         }
         return;
     }
@@ -85,10 +87,11 @@ async function carryOut(
     apply: () => Promise<void>,
 ): Promise<number> {
     const removing = request.action === "remove";
-    const show = (line: string) => (request.json ? warn(ctx.io, line) : say(ctx.io, line));
+    const show = (line: string, title = false) =>
+        request.json ? warn(ctx.io, line) : say(ctx.io, line, title ? "title" : undefined);
     const asking = !request.dryRun && !request.yes;
     if (!request.json || (asking && ctx.io.isTty)) {
-        show(removing ? `Setup of ${request.agent} to take out:` : `Planned changes for ${request.agent}:`);
+        show(removing ? `Setup of ${request.agent} to take out:` : `Planned changes for ${request.agent}:`, true);
         for (const change of changes) {
             show(`  ${removing ? "undo " : ""}${change.kind}  ${change.target}`);
             show(`      ${change.summary}`);

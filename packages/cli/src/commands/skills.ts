@@ -330,7 +330,11 @@ function print(
         const left = new Set(skipped.map((one) => one.name));
         const written = sources.filter((source) => !left.has(source.name));
         const applied = overlays.filter((overlay) => !left.has(overlay.skill));
-        say(ctx.io, `Synced ${count(written.length, "skill")} with ${count(applied.length, "overlay")} into ${agent}:`);
+        say(
+            ctx.io,
+            `Synced ${count(written.length, "skill")} with ${count(applied.length, "overlay")} into ${agent}:`,
+            "title",
+        );
         for (const { name, path: where, origin } of written) {
             say(ctx.io, `  skill    ${name}  from ${where}${origin === "built-in" ? "  (built-in)" : ""}`);
         }

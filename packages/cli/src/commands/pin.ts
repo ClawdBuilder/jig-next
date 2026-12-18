@@ -9,7 +9,7 @@ import { booleanFlag } from "../args.ts";
 import type { ParsedArgs } from "../args.ts";
 import type { CliContext } from "../context.ts";
 import { messageOf, UsageError } from "../errors.ts";
-import { count, say, warn, writeJson } from "../output.ts";
+import { count, heading, say, warn, writeJson } from "../output.ts";
 import { describePin, pinReport, readPinState } from "../pin-files.ts";
 import type { PinState } from "../pin-files.ts";
 import { upstreamReport } from "../settings.ts";
@@ -39,8 +39,9 @@ function listPins(ctx: CliContext, name: string | undefined, json: boolean): num
         writeJson(ctx.io, { schema: 1, upstreams, problems });
     } else if (entries.length === 0) {
         // With a problem, what is configured is not known.
-        if (problems.length === 0) say(ctx.io, "No upstreams are configured.");
+        if (problems.length === 0) say(ctx.io, "No upstreams are configured.", "info");
     } else {
+        if (ctx.io.outDisplay || entries.length > 1) heading(ctx.io, "Upstream pins", true);
         for (const { name: upstream, environment, pin } of entries) {
             say(ctx.io, `${upstream} (${environment ?? "no environment"}): ${describePin(pin)}`);
         }
@@ -133,9 +134,9 @@ function check(ctx: CliContext, gateway: Gateway, { name, before, offered, json 
             : { ok: false, hash: result.actual, expected: result.expected, reason: result.reason };
         writeJson(ctx.io, { schema: 1, upstream: name, action: "check", ...verdict, ...found, notes });
     } else if (result.ok) {
-        say(ctx.io, `${name}: ok, ${count(tools.length, "tool")} as pinned (${result.hash})`);
+        say(ctx.io, `${name}: ok, ${count(tools.length, "tool")} as pinned (${result.hash})`, "ok");
     } else {
-        say(ctx.io, `${name}: failed: ${result.reason}`);
+        say(ctx.io, `${name}: failed: ${result.reason}`, "error");
         sayDifferences(ctx, found);
         say(ctx.io, `Review the change, then run \`jig pin ${name} --accept\` to trust the tools as they are now.`);
     }

@@ -130,7 +130,7 @@ export async function serveCommand(ctx: CliContext, args: ParsedArgs): Promise<n
         } else if (booleanFlag(args, "json")) {
             writeJson(ctx.io, { schema: 1, pid, origin, port: listening, stateDir: ctx.stateDir });
         } else {
-            say(ctx.io, `Jig daemon (pid ${pid}): the workbench is at ${origin}`);
+            say(ctx.io, `Jig daemon (pid ${pid}): the workbench is at ${origin}`, "title");
             say(ctx.io, "Run `jig ui` to open it. Press Ctrl+C to stop.");
         }
         await Promise.race([stop.promise, running.stopped]);

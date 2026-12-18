@@ -11,7 +11,7 @@ import { booleanFlag, stringFlag } from "../args.ts";
 import type { ParsedArgs } from "../args.ts";
 import type { CliContext } from "../context.ts";
 import { UsageError } from "../errors.ts";
-import { clip, columns, say, warn, writeJson } from "../output.ts";
+import { clip, literal, field, heading, table, say, warn, writeJson } from "../output.ts";
 import { notPolled, pausedFor, wakeText, watchCounts } from "../watch-report.ts";
 
 const TABLE_ROWS = 50;
@@ -46,6 +46,7 @@ function list(ctx: CliContext, args: ParsedArgs): number {
         writeJson(ctx.io, { schema: 1, watches: records.map(watchInfo) });
         return 0;
     }
+    heading(ctx.io, "Watches", true);
     if (records.length === 0) {
         say(ctx.io, "No watches. An agent starts one with Jig's ci or runtime tool.");
         return 0;
@@ -61,9 +62,7 @@ function list(ctx: CliContext, args: ParsedArgs): number {
             String(one.polls),
             clip(one.title, 70),
         ]);
-    for (const line of columns([["WATCH", "STATUS", "TICKET", "ENV", "STARTED", "POLLS", "WHAT"], ...rows])) {
-        say(ctx.io, line);
-    }
+    table(ctx.io, ["WATCH", "STATUS", "TICKET", "ENV", "STARTED", "POLLS", "WHAT"], rows);
     if (records.length > TABLE_ROWS) say(ctx.io, `(the first ${TABLE_ROWS} of ${records.length}; all with --json)`);
     return 0;
 }
@@ -108,6 +107,7 @@ function show(ctx: CliContext, args: ParsedArgs, given: string | undefined): num
         writeJson(ctx.io, { schema: 1, watch: watchInfo(record), events });
         return 0;
     }
+    heading(ctx.io, "Watch details", true);
     const lines: [string, string | undefined][] = [
         ["Watch", record.id],
         ["What", record.title],
@@ -127,20 +127,22 @@ function show(ctx: CliContext, args: ParsedArgs, given: string | undefined): num
         ["Last error", record.lastError?.split("\n")[0]],
         ...(record.result?.links ?? []).map((link): [string, string] => ["Link", link]),
     ];
-    for (const [label, value] of lines) if (value !== undefined) say(ctx.io, `${`${label}:`.padEnd(12)}${value}`);
+    for (const [label, value] of lines) {
+        if (value !== undefined) field(ctx.io, `${label}:`, value, 12);
+    }
     const details = record.result?.details;
     if (details !== undefined) {
-        say(ctx.io);
+        heading(ctx.io, "Details");
         for (const line of details.split("\n")) say(ctx.io, `  ${line}`);
     }
     if (events.length > 0) {
-        say(ctx.io);
+        heading(ctx.io, "Recent events");
         for (const event of events.slice(-SHOWN_EVENTS))
             say(ctx.io, `${time(event.at)}  ${clip(eventLine(event), 300)}`);
     }
     if (record.status === "paused") {
-        say(ctx.io);
-        say(ctx.io, `  jig watches resume ${record.id}`);
+        heading(ctx.io, "Resume");
+        literal(ctx.io, `  jig watches resume ${record.id}`);
     }
     return 0;
 }

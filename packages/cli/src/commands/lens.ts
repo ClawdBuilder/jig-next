@@ -6,7 +6,7 @@ import { booleanFlag, stringFlag } from "../args.ts";
 import type { ParsedArgs } from "../args.ts";
 import type { CliContext } from "../context.ts";
 import { UsageError } from "../errors.ts";
-import { clip, columns, count, say, warn, writeJson } from "../output.ts";
+import { clip, table as printTable, heading, count, say, warn, writeJson } from "../output.ts";
 import { toOtlpLogs } from "./otel.ts";
 import { agentOf, isBlocked, MAX_DAYS, readRecords, summarizeRecords } from "./records-read.ts";
 import type { RecordSummary } from "./records-read.ts";
@@ -97,7 +97,7 @@ function row(record: RecordLine): string[] {
 }
 
 function table(ctx: CliContext, query: Query, records: readonly RecordLine[], summary: RecordSummary): void {
-    say(ctx.io, `Jig records, last ${count(query.days, "day")} (UTC)`);
+    heading(ctx.io, `Jig records, last ${count(query.days, "day")} (UTC)`, true);
     const { calls, decisions, blocked, errors, turns, settings, agents } = summary;
     const changes = settings === 0 ? "" : `  settings ${settings}`;
     say(
@@ -113,7 +113,7 @@ function table(ctx: CliContext, query: Query, records: readonly RecordLine[], su
     say(ctx.io);
     const rows = records.slice(-(query.limit ?? DEFAULT_ROWS));
     const header = ["TIME", "AGENT", "KIND", "TOOL/ACTION", "RESULT", "BY", "DETAIL"];
-    for (const line of columns([header, ...rows.map(row)])) say(ctx.io, line);
+    printTable(ctx.io, header, rows.map(row));
     if (rows.length < records.length) {
         say(ctx.io, `(the newest ${rows.length} of ${records.length}; see more with --limit)`);
     }

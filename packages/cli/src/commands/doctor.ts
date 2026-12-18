@@ -19,7 +19,7 @@ import type { ParsedArgs } from "../args.ts";
 import type { CliContext } from "../context.ts";
 import { daemonDoctorLines } from "../daemon-report.ts";
 import { messageOf } from "../errors.ts";
-import { count, say, writeJson } from "../output.ts";
+import { count, field, heading, say, writeJson } from "../output.ts";
 import { connectorReport, upstreamReport } from "../settings.ts";
 import type { SectionReport, UpstreamReport } from "../settings.ts";
 import { watchDoctorLines } from "../watch-report.ts";
@@ -157,15 +157,23 @@ async function agentLines(
 const sameFact = (line: DoctorLine): string => JSON.stringify([line.status, line.label, line.detail]);
 
 function printLines(ctx: CliContext, lines: readonly AgentDoctorLine[]): void {
+    heading(ctx.io, "Jig doctor", true);
+    let group: string | undefined;
     for (const line of lines) {
+        if (line.agent !== group) say(ctx.io);
+        group = line.agent;
         const label = line.agent === undefined ? line.label : `[${line.agent}] ${line.label}`;
-        say(ctx.io, `${line.status.padEnd(5)}  ${label}${line.detail === undefined ? "" : `: ${line.detail}`}`);
-        if (line.fix !== undefined) say(ctx.io, `       fix: ${line.fix}`);
+        field(ctx.io, line.status, line.detail === undefined ? label : `${label}: ${line.detail}`, 7, line.status);
+        if (line.fix !== undefined) field(ctx.io, "       fix:", line.fix, 12, "hint");
     }
     const errors = lines.filter((line) => line.status === "error").length;
     const warnings = lines.filter((line) => line.status === "warn").length;
     say(ctx.io);
-    say(ctx.io, `${count(errors, "error")}, ${count(warnings, "warning")}`);
+    say(
+        ctx.io,
+        `${count(errors, "error")}, ${count(warnings, "warning")}`,
+        errors ? "error" : warnings ? "warn" : "ok",
+    );
 }
 
 export interface DoctorReport {
