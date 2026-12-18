@@ -294,7 +294,7 @@ function loadCheckedConfig(ctx: CliContext): LoadedPolicyConfig {
     const config = loadPolicyConfig({ file: ctx.configFile.file });
     if (config.problems.length > 0) {
         throw new Error(
-            `jig.json has configuration problems (${config.problems[0]?.message ?? "invalid"}); run \`jig doctor\``,
+            `jig.json has configuration problems (${config.problems[0]?.message ?? "invalid"}); run \`jig-v2 doctor\``,
         );
     }
     return config;

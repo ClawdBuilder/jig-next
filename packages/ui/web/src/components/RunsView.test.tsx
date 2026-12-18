@@ -141,7 +141,7 @@ describe("the Runs view", () => {
     test("says when no run has been started, and while loading or after an error", () => {
         const empty = page({ runs: loaded(runs([])) });
         expect(empty).toContain('<p class="empty-title">No runs yet</p>');
-        expect(empty).toContain("Start an agent on a ticket here, or with jig work in a terminal. Its runs appear here.");
+        expect(empty).toContain("Start an agent on a ticket here, or with jig-v2 work in a terminal. Its runs appear here.");
         expect(empty).not.toContain("run-table");
         expect(empty).toContain(">Start a run</button>");
 
@@ -166,8 +166,8 @@ describe("the Runs view", () => {
         expect(html).toContain("The agent was started as run 0b3f2a52.");
         expect(html).toContain('aria-label="Dismiss"');
         expect(html).toContain("Only the newest 1 are listed.");
-        expect(html).toContain('<code class="mono tick">jig runs list</code> shows more.');
-        expect(html).not.toContain("`jig runs list`");
+        expect(html).toContain('<code class="mono tick">jig-v2 runs list</code> shows more.');
+        expect(html).not.toContain("`jig-v2 runs list`");
     });
 
     test("opens a run once from its ticket button, or from anywhere on its row", () => {
@@ -227,10 +227,10 @@ describe("the Runs view", () => {
         expect(html).toContain("No Jig daemon runs for this state folder.");
         expect(html).toContain("The page starts and stops agents only through the Jig daemon, so here it shows the commands instead.");
         expect(html).toContain('<span class="text-muted">Start the daemon</span>');
-        expect(html).toContain('<code class="cmd-text" title="jig daemon start --config-dir /work/settings">jig daemon start --config-dir /work/settings</code>');
+        expect(html).toContain('<code class="cmd-text" title="jig-v2 daemon start --config-dir /work/settings">jig-v2 daemon start --config-dir /work/settings</code>');
         expect(html).toContain('<span class="text-muted">Then start the run</span>');
         expect(html).toContain(
-            '<code class="cmd-text" title="jig work ORDERS-12 --repo &lt;path&gt; --config-dir /work/settings">jig work ORDERS-12 --repo &lt;path&gt; --config-dir /work/settings</code>',
+            '<code class="cmd-text" title="jig-v2 work ORDERS-12 --repo &lt;path&gt; --config-dir /work/settings">jig-v2 work ORDERS-12 --repo &lt;path&gt; --config-dir /work/settings</code>',
         );
         expect(html).not.toContain(">Review</button>");
         expect(html).toContain(">Cancel</button>");

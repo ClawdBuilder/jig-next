@@ -4,7 +4,7 @@
 
 `@clawdbuilder/jig-cli`: Jig's command line for any agent. It needs no Pi, no Jig home (`~/.jig`) and no plugin. It reads
 the settings and records, and sets agents up through their `AgentAdapter`. The command is installed as `jig-v2`; the root
-package's `jig` is the legacy Pi launcher and is separate. Its help calls itself `jig`. Parent:
+package's `jig` is the legacy Pi launcher and is separate. Help and examples use `jig-v2`. The version line still starts with `jig`. Parent:
 [root](../../EGM.md).
 
 ## Interface

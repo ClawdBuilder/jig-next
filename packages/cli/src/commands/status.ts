@@ -60,7 +60,7 @@ function print(
     for (const file of jig.files) if (file !== jig.configFile) out("extends", file);
     out("state", ctx.stateDir);
     out("secrets", jig.secrets.backends.join(", ") || "no backend is on");
-    out("problems", `${jig.problems.length}${jig.problems.length === 0 ? "" : " (see `jig doctor`)"}`);
+    out("problems", `${jig.problems.length}${jig.problems.length === 0 ? "" : " (see `jig-v2 doctor`)"}`);
 
     heading(ctx.io, "Runtime");
     out("daemon", describeDaemon(daemon));
@@ -79,7 +79,7 @@ function print(
         out("upstream", `${name} (${environment ?? "no environment"}): ${describePin(pin)}`);
     }
     for (const { name, module } of connectors.entries) out("connector", `${name}: ${module}`);
-    if (sectionProblems > 0) out("sections", `${count(sectionProblems, "problem")} (see \`jig doctor\`)`);
+    if (sectionProblems > 0) out("sections", `${count(sectionProblems, "problem")} (see \`jig-v2 doctor\`)`);
     const { date, calls, decisions, blocked, errors, turns } = records;
     heading(ctx.io, "Activity");
     out(

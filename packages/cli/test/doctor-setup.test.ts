@@ -52,6 +52,7 @@ describe("doctor", () => {
         assert.deepEqual([report.schema, report.configFile, report.extendsFiles], [1, m.files.jig, []]);
         const said = labelled("Jig configuration");
         assert.deepEqual([said.length, said[0]?.status, said[0]?.fix], [1, "warn", "Run `jig setup`"]);
+        assert.match((await m.run(["doctor"])).stdout, /Run `jig-v2 setup`/);
         assert.deepEqual(report.agents, [
             { agent: "claude-code", detected: true, version: "2.1.300", configDir: m.claudeDir },
         ]);
@@ -62,7 +63,9 @@ describe("doctor", () => {
 
     test("after setup is clean of errors and exits 0, with warnings", async () => {
         const m = machine();
-        assert.equal((await m.run(["setup", "--yes"])).code, 0);
+        const setup = await m.run(["setup", "--yes"]);
+        assert.equal(setup.code, 0);
+        assert.match(setup.stdout, /`jig-v2 doctor`/);
         const { code, report, lines } = await doctor(m);
         assert.deepEqual(
             lines.filter((line) => line.status === "error"),

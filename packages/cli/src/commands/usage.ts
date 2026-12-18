@@ -186,9 +186,9 @@ function show(ctx: CliContext, args: ParsedArgs): number {
         writeJson(ctx.io, report);
     } else if (report.total.turns === 0) {
         say(ctx.io, `No usage is recorded for ${month}.`, "title");
-        say(ctx.io, "Run `jig setup` to track future usage.");
+        say(ctx.io, "Run `jig-v2 setup` to track future usage.");
         say(ctx.io, "To import earlier Claude Code sessions, run");
-        literal(ctx.io, "  jig usage import claude-code", "hint");
+        literal(ctx.io, "  jig-v2 usage import claude-code", "hint");
     } else {
         printReport(ctx, report, by);
     }
@@ -365,7 +365,7 @@ async function importClaudeCode(ctx: CliContext, args: ParsedArgs): Promise<numb
         say(ctx.io);
         say(
             ctx.io,
-            `Added ${count(written, "message")} to ${path.join(ctx.stateDir, "records")}. See them with \`jig usage --month <YYYY-MM>\`.`,
+            `Added ${count(written, "message")} to ${path.join(ctx.stateDir, "records")}. See them with \`jig-v2 usage --month <YYYY-MM>\`.`,
         );
     }
     finish(true, written);
@@ -376,14 +376,14 @@ export async function usageCommand(ctx: CliContext, args: ParsedArgs): Promise<n
     const [first, second] = args.positionals;
     if (first === undefined) {
         for (const flag of ["since", "claude-config-dir", "yes"]) {
-            if (args.flags.has(flag)) throw new UsageError(`--${flag} is for \`jig usage import claude-code\``);
+            if (args.flags.has(flag)) throw new UsageError(`--${flag} is for \`jig-v2 usage import claude-code\``);
         }
         return show(ctx, args);
     }
     if (first !== "import") {
-        throw new UsageError(`unknown argument "${first}": did you mean \`jig usage import claude-code\`?`);
+        throw new UsageError(`unknown argument "${first}": did you mean \`jig-v2 usage import claude-code\`?`);
     }
-    if (second === undefined) throw new UsageError("name the agent: jig usage import claude-code");
+    if (second === undefined) throw new UsageError("name the agent: jig-v2 usage import claude-code");
     if (second !== USAGE_AGENT) {
         throw new UsageError(
             `there is no import for "${second}": only claude-code has transcripts to read; OpenCode and Pi record as they run`,

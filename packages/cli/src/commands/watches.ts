@@ -142,7 +142,7 @@ function show(ctx: CliContext, args: ParsedArgs, given: string | undefined): num
     }
     if (record.status === "paused") {
         heading(ctx.io, "Resume");
-        literal(ctx.io, `  jig watches resume ${record.id}`);
+        literal(ctx.io, `  jig-v2 watches resume ${record.id}`);
     }
     return 0;
 }
@@ -170,7 +170,7 @@ async function change(
 export async function watchesCommand(ctx: CliContext, args: ParsedArgs): Promise<number> {
     const [action = "list", id] = args.positionals;
     if (action !== "list" && (booleanFlag(args, "open") || args.flags.has("ticket"))) {
-        throw new UsageError("--open and --ticket go with `jig watches list` only");
+        throw new UsageError("--open and --ticket go with `jig-v2 watches list` only");
     }
     if (action === "list") {
         if (id !== undefined) throw new UsageError(`unexpected argument "${id}"`);

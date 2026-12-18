@@ -86,7 +86,7 @@ export async function runCli(argv: readonly string[], options: CliOptions = {}):
         if (!(error instanceof UsageError)) return 1;
         const command = argv[0];
         const topic = command && Object.hasOwn(COMMAND_FLAGS, command) && command !== "help" ? ` ${command}` : "";
-        warn(io, `Run \`jig help${topic}\` for options and examples.`);
+        warn(io, `Run \`jig-v2 help${topic}\` for options and examples.`);
         return 2;
     }
 }

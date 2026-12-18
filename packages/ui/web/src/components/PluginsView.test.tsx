@@ -89,9 +89,9 @@ describe("the Plugins agent rows", () => {
     expect(html).toContain(">Update setup</button>");
     expect(html).toContain(">Remove setup</button>");
     expect(html).toContain(">Set up</button>");
-    expect(html).not.toContain('title="jig setup claude-code"');
-    expect(html).not.toContain('title="jig setup pi"');
-    expect(html).toContain('title="jig setup opencode"');
+    expect(html).not.toContain('title="jig-v2 setup claude-code"');
+    expect(html).not.toContain('title="jig-v2 setup pi"');
+    expect(html).toContain('title="jig-v2 setup opencode"');
   });
 
   test("shows the profile Jig uses under the agent's path, in plain words", () => {
@@ -115,7 +115,7 @@ describe("the Plugins agent rows", () => {
   test("Codex keeps the command to copy and no profile label", () => {
     const codex = agent({ agent: "codex", configDir: "/home/me/.codex", profile: undefined });
     const html = plugins(status([codex]), true);
-    expect(html).toContain('title="jig setup codex"');
+    expect(html).toContain('title="jig-v2 setup codex"');
     expect(html).not.toContain(">Set up</button>");
     expect(html).not.toContain("Jig profile");
     expect(html).toContain('<span class="mono">/home/me/.codex</span>');
@@ -126,7 +126,7 @@ describe("the Plugins agent rows", () => {
     expect(html).not.toContain(">Set up</button>");
     expect(html).not.toContain(">Update setup</button>");
     expect(html).not.toContain(">Remove setup</button>");
-    for (const command of ["jig setup claude-code", "jig setup pi", "jig setup opencode"]) {
+    for (const command of ["jig-v2 setup claude-code", "jig-v2 setup pi", "jig-v2 setup opencode"]) {
       expect(html).toContain(`title="${command}"`);
     }
   });

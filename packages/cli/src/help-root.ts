@@ -8,7 +8,7 @@ function menu(heading: string, commands: Record<string, string>): HelpBlock {
 export const ROOT_HELP: HelpDoc = {
     blocks: [
         { kind: "paragraph", text: "Jig  •  Coding agent tools and controls" },
-        { kind: "usage", lines: ["Usage: jig <command> [flags]"] },
+        { kind: "usage", lines: ["Usage: jig-v2 <command> [flags]"] },
         menu("Setup and checks", {
             setup: "Review, apply or remove agent setup",
             doctor: "Check settings and see suggested fixes",

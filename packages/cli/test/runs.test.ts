@@ -164,7 +164,7 @@ describe("jig work", () => {
         let result = await work(["--claude-config-dir", flag]);
         assert.equal(result.code, 1);
         assert.match(result.stdout, new RegExp(`Claude Code profile: ${flag} \\(from --claude-config-dir\\)`));
-        assert.match(result.stderr, /no Jig daemon runs for this state folder\. Start it with `jig daemon start`/);
+        assert.match(result.stderr, /no Jig daemon runs for this state folder\. Start it with `jig-v2 daemon start`/);
         m.settings({ agents: { "claude-code": { configDir: "~/.claude-jig" } } });
         result = await work();
         assert.match(result.stdout, /\.claude-jig \(from agents\.claude-code\.configDir in jig\.json\)/);

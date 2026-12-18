@@ -34,7 +34,7 @@ function list(ctx: CliContext, json: boolean): number {
     }
     heading(ctx.io, "Runs", true);
     if (records.length === 0) {
-        say(ctx.io, "No runs. Start one with `jig work <TICKET> --repo <path>`.");
+        say(ctx.io, "No runs. Start one with `jig-v2 work <TICKET> --repo <path>`.");
         return 0;
     }
     const rows = records
@@ -134,7 +134,7 @@ export async function runsCommand(ctx: CliContext, args: ParsedArgs): Promise<nu
     const [action = "list", id] = args.positionals;
     const json = booleanFlag(args, "json");
     if (action !== "resume" && (stringFlag(args, "prompt") !== undefined || booleanFlag(args, "allow-dirty"))) {
-        throw new UsageError("--prompt and --allow-dirty go with `jig runs resume` only");
+        throw new UsageError("--prompt and --allow-dirty go with `jig-v2 runs resume` only");
     }
     if (action === "list") {
         if (id !== undefined) throw new UsageError(`unexpected argument "${id}"`);

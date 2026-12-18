@@ -5,7 +5,7 @@ import { ROOT_HELP } from "./help-root.ts";
 
 function topic(syntax: string | string[], summary: string, ...blocks: HelpBlock[]): HelpDoc {
     const lines = (typeof syntax === "string" ? [syntax] : syntax).map(
-        (line, i) => `${i ? "       " : "Usage: "}jig ${line}`,
+        (line, i) => `${i ? "       " : "Usage: "}jig-v2 ${line}`,
     );
     return { blocks: [{ kind: "usage", lines }, { kind: "paragraph", text: summary }, ...blocks] };
 }
@@ -32,7 +32,7 @@ const topics: Readonly<Record<string, HelpDoc>> = {
     doctor: topic(
         "doctor [--agent <name>] [--config-dir <dir>] [--json]",
         "Check Jig settings and each detected agent. Review the suggested fixes before making changes.",
-        examples("jig doctor --agent claude-code"),
+        examples("jig-v2 doctor --agent claude-code"),
         group("Options", {
             "--agent <name>": "Check one agent even if detection missed it.",
             "--json": "Return the checks, agent list, configuration files and overall result.",
@@ -47,7 +47,7 @@ const topics: Readonly<Record<string, HelpDoc>> = {
     setup: topic(
         "setup [agent] [--profile <dir>] [--dry-run] [--yes] [--remove] [--allow-gateway-tools] [--allow-domain <host>]... [--config-dir <dir>] [--json]",
         "Preview setup for Claude Code, Pi, OpenCode or Codex. Jig asks before applying changes. Omit the agent if only one is detected or only one is set up for removal.",
-        examples("jig setup claude-code --dry-run", "jig setup pi --profile ~/.pi/jig"),
+        examples("jig-v2 setup claude-code --dry-run", "jig-v2 setup pi --profile ~/.pi/jig"),
         group("Options", {
             "--profile <dir>":
                 "Choose an absolute path or a path starting with ~/. Defaults to agents.<agent>.configDir in jig.json, then the usual agent folder. Codex uses CODEX_HOME instead.",
@@ -63,13 +63,13 @@ const topics: Readonly<Record<string, HelpDoc>> = {
     status: topic(
         "status [--config-dir <dir>] [--json]",
         "Show configuration files, state folder, secret backends, daemon and login service, watches, agent detection, upstream pins, connectors and today's activity in UTC.",
-        examples("jig status", "jig status --json"),
-        note("Next step", "Run `jig doctor` for checks and suggested fixes."),
+        examples("jig-v2 status", "jig-v2 status --json"),
+        note("Next step", "Run `jig-v2 doctor` for checks and suggested fixes."),
     ),
     lens: topic(
         "lens [--days <n>] [--limit <n>] [--agent <name>] [--kind <kind>] [--session <id>] [--run <id>] [--only-blocked] [--format <format>] [--config-dir <dir>] [--json]",
         "Read activity records from the state folder. Records omit tool arguments and tool output.",
-        examples("jig lens --days 7 --only-blocked", "jig lens --kind turn --format jsonl"),
+        examples("jig-v2 lens --days 7 --only-blocked", "jig-v2 lens --kind turn --format jsonl"),
         group("Filters", {
             "--days <n>": "Read 1 to 365 UTC days including today. Defaults to 1.",
             "--limit <n>":
@@ -93,7 +93,7 @@ const topics: Readonly<Record<string, HelpDoc>> = {
             "usage import claude-code [--claude-config-dir <dir>] [--since <YYYY-MM-DD>] [--yes] [--json]",
         ],
         "Review token counts and costs for a UTC month. The default report groups by model and agent and shows the ten most expensive sessions.",
-        examples("jig usage --by ticket", "jig usage --month 2026-03 --by day"),
+        examples("jig-v2 usage --by ticket", "jig-v2 usage --month 2026-03 --by day"),
         group("Report options", {
             "--month <YYYY-MM>": "Default to the current UTC month.",
             "--by <view>": "Group by model, agent, session, day or ticket.",
@@ -121,7 +121,7 @@ const topics: Readonly<Record<string, HelpDoc>> = {
     skills: topic(
         "skills sync [--agent <name>] [--source <name=dir>]... [--overlay <skill:displayName=file>]... [--config-dir <dir>] [--json]",
         "Copy skills and overlays into one agent or every detected agent.",
-        examples("jig skills sync --agent pi"),
+        examples("jig-v2 skills sync --agent pi"),
         group("Options", {
             "--agent <name>": "Sync only this agent.",
             "--source <name=dir>": "Add a skill folder. Repeat for more sources.",
@@ -138,7 +138,7 @@ const topics: Readonly<Record<string, HelpDoc>> = {
     pin: topic(
         "pin [upstream] [--check | --accept] [--config-dir <dir>] [--json]",
         "List upstream servers and their tool pins without starting them. Name one upstream to inspect just that server.",
-        examples("jig pin", "jig pin example --check"),
+        examples("jig-v2 pin", "jig-v2 pin example --check"),
         group("Options", {
             "--check": "Start the server and compare tools with the pin. A difference returns exit code 1.",
             "--accept": "Start the server and pin its current tools. Review the differences first.",
@@ -152,7 +152,7 @@ const topics: Readonly<Record<string, HelpDoc>> = {
     ui: topic(
         "ui [--no-open] [--print] [--standalone] [--config-dir <dir>] [--json]",
         "Open the local workbench. Inspect tickets, runs, files and activity. Review agent setup and connection changes before applying them.",
-        examples("jig ui", "jig ui --no-open --print"),
+        examples("jig-v2 ui", "jig-v2 ui --no-open --print"),
         group("Options", {
             "--no-open": "Skip opening the browser. Add --print to get a one-time link when using the daemon.",
             "--print": "Include the one-time address when the daemon serves the workbench.",
@@ -168,7 +168,7 @@ const topics: Readonly<Record<string, HelpDoc>> = {
     serve: topic(
         "serve [--port <n>] [--config-dir <dir>] [--json]",
         "Run one foreground daemon per state folder until Ctrl+C, SIGTERM or terminal close. The workbench listens on 127.0.0.1. Control uses a private socket in <state>/daemon.",
-        examples("jig serve --port 4800"),
+        examples("jig-v2 serve --port 4800"),
         group("Options", {
             "--port <n>": "Use this port, daemon.port or a free system port. An occupied requested port fails.",
             "--json": "Report PID, origin, port and state folder once ready.",
@@ -179,7 +179,7 @@ const topics: Readonly<Record<string, HelpDoc>> = {
         note(
             "Maintenance",
             "At startup and hourly, Jig cleans stale approvals and presence files and removes spill files after daemon.maintenance.spillDays (14 by default). Record deletion requires an explicit recordDays.",
-            "Agents started with `jig work` outlive a daemon restart. The daemon reattaches to runs and polls open watches through the gateway.",
+            "Agents started with `jig-v2 work` outlive a daemon restart. The daemon reattaches to runs and polls open watches through the gateway.",
         ),
         note(
             "Optional features",
@@ -197,7 +197,7 @@ const topics: Readonly<Record<string, HelpDoc>> = {
             "daemon uninstall [--dry-run] [--yes] [--json]",
         ],
         "Manage the background daemon and the optional login service for this state folder.",
-        examples("jig daemon status", "jig daemon install --dry-run"),
+        examples("jig-v2 daemon status", "jig-v2 daemon install --dry-run"),
         group("Actions", {
             start: "Start the installed CLI and wait up to 10 seconds for readiness. Leaves an existing daemon running.",
             stop: "Request a clean stop and wait up to 10 seconds.",
@@ -228,7 +228,7 @@ const topics: Readonly<Record<string, HelpDoc>> = {
     work: topic(
         "work <TICKET> --repo <path> [--agent claude-code] [--claude-config-dir <dir>] [--prompt <text>] [--allow-dirty] [--config-dir <dir>] [--json]",
         "Ask the running daemon to start an agent on a ticket. Jig waits up to 30 seconds for proof that the agent is running under its rules. The run continues independently.",
-        examples("jig work APP-42 --repo ."),
+        examples("jig-v2 work APP-42 --repo ."),
         group("Options", {
             "--repo <path>": "Point at the top of a Git checkout you own.",
             "--agent <name>": "Choose the agent. The default is claude-code.",
@@ -241,7 +241,7 @@ const topics: Readonly<Record<string, HelpDoc>> = {
         note(
             "Start checks",
             "The daemon rejects unsafe Git settings, a busy ticket or checkout, and runs above daemon.runs.maxConcurrent (default 1). It cannot detect agents you start by hand.",
-            "Claude Code runs headless with user settings only. The checkout's .claude/settings.json and .mcp.json stay out. Jig requires the plugin, hooks and sandbox. Run `jig doctor` to check the profile. Managed settings that disable hooks prevent startup.",
+            "Claude Code runs headless with user settings only. The checkout's .claude/settings.json and .mcp.json stay out. Jig requires the plugin, hooks and sandbox. Run `jig-v2 doctor` to check the profile. Managed settings that disable hooks prevent startup.",
             "The agent may edit and call gateway tools. Jig still checks calls. Other questions receive a negative answer. Exit code 0 means the governed run started or already completed.",
         ),
         note(
@@ -257,7 +257,7 @@ const topics: Readonly<Record<string, HelpDoc>> = {
             "runs resume <run> [--prompt <text>] [--allow-dirty] [--json]",
         ],
         "Inspect or control daemon runs. Use the full run ID or its first eight characters.",
-        examples("jig runs list", "jig runs show 1234abcd"),
+        examples("jig-v2 runs list", "jig-v2 runs show 1234abcd"),
         group("Actions", {
             list: "Read the newest runs first without a daemon.",
             show: "Read the run record and any redacted summary and errors.",
@@ -277,7 +277,7 @@ const topics: Readonly<Record<string, HelpDoc>> = {
             "watches resume <watch> [--json]",
         ],
         "Follow a pipeline, pull request or rollout. Use the full watch ID or at least the first eight characters.",
-        examples("jig watches --open", "jig watches --ticket APP-42"),
+        examples("jig-v2 watches --open", "jig-v2 watches --ticket APP-42"),
         group("Actions", {
             list: "Read local records with unfinished watches first. No daemon required.",
             show: "See progress, recent events, outcome and whether a run woke.",
@@ -297,7 +297,7 @@ const topics: Readonly<Record<string, HelpDoc>> = {
     run: topic(
         "run <claude-code|codex|generic> [flags] [-- <agent-args...>]",
         "Run an agent inside the OS sandbox with a host MCP gateway and model proxy. Linux uses Bubblewrap and macOS uses Seatbelt.",
-        examples("jig run claude-code", "jig run codex --cwd ."),
+        examples("jig-v2 run claude-code", "jig-v2 run codex --cwd ."),
         group("Session options", {
             "--cwd <dir>": "Choose the workspace. Defaults to the current folder.",
             "--claude-config-dir <dir>": "Choose the Claude Code profile. Defaults to CLAUDE_CONFIG_DIR or ~/.claude.",
@@ -318,13 +318,13 @@ const topics: Readonly<Record<string, HelpDoc>> = {
         note(
             "Isolation",
             "The host manages the one-shot gateway, optional filtered network proxy and model credentials. Claude Code also uses the host hook broker to record actions and enforce workflow holds. Codex and generic sessions have no Claude-style shell hooks.",
-            "Interactive Linux sessions require /proc/sys/dev/tty/legacy_tiocsti to be 0. Otherwise use --headless or `jig work`.",
+            "Interactive Linux sessions require /proc/sys/dev/tty/legacy_tiocsti to be 0. Otherwise use --headless or `jig-v2 work`.",
         ),
     ),
     help: topic(
         "help [command]",
         "Show all commands or the options for one command.",
-        examples("jig help setup", "jig runs --help"),
+        examples("jig-v2 help setup", "jig-v2 runs --help"),
     ),
 };
 

@@ -29,7 +29,7 @@ export interface OuterRunRequest {
 function parseRequest(args: ParsedArgs): OuterRunRequest {
     const [rawAgent] = args.positionals;
     if (rawAgent === undefined) {
-        throw new UsageError(`name the agent to run: jig run <${OUTER_AGENTS.join("|")}> [-- <args...>]`);
+        throw new UsageError(`name the agent to run: jig-v2 run <${OUTER_AGENTS.join("|")}> [-- <args...>]`);
     }
     if (!(OUTER_AGENTS as readonly string[]).includes(rawAgent)) {
         throw new UsageError(`unknown outer-sandbox agent "${rawAgent}"; expected one of: ${OUTER_AGENTS.join(", ")}`);
@@ -48,7 +48,7 @@ function parseRequest(args: ParsedArgs): OuterRunRequest {
         throw new UsageError(`--llm-auth must be one of: proxy, scoped-credential, direct (got "${llmAuthRaw}")`);
     }
     if (agent === "generic" && args.passthrough.length === 0) {
-        throw new UsageError("generic requires a program after --: jig run generic -- <program> [args...]");
+        throw new UsageError("generic requires a program after --: jig-v2 run generic -- <program> [args...]");
     }
     const cwdFlag = stringFlag(args, "cwd");
     const providerFlag = stringFlag(args, "provider");

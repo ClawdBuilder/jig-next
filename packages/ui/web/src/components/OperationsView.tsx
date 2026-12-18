@@ -244,7 +244,7 @@ export function OperationsView({
         ) : null}
         {runs.data === undefined ? null : runs.data.runs.length === 0 ? (
           <Empty title="No agent runs yet">
-            Start an agent on a ticket in Runs, or with jig work in a terminal. Its runs appear here.
+            Start an agent on a ticket in Runs, or with jig-v2 work in a terminal. Its runs appear here.
           </Empty>
         ) : (
           <>
@@ -274,7 +274,7 @@ export function OperationsView({
             </div>
             {runs.data.more ? (
               <p className="conn-note">
-                Only the newest {runs.data.runs.length} runs are listed. <code className="mono tick">jig runs list</code> shows
+                Only the newest {runs.data.runs.length} runs are listed. <code className="mono tick">jig-v2 runs list</code> shows
                 more.
               </p>
             ) : null}

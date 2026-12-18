@@ -214,7 +214,7 @@ describe("the Operations view", () => {
 
     const empty = page({ runs: loaded(runs([]), { updatedAt: AT }) });
     expect(empty).toContain('<p class="empty-title">No agent runs yet</p>');
-    expect(empty).toContain("Start an agent on a ticket in Runs, or with jig work in a terminal.");
+    expect(empty).toContain("Start an agent on a ticket in Runs, or with jig-v2 work in a terminal.");
     expect(empty).not.toContain('class="ops-tools"');
 
     const noTickets = page({

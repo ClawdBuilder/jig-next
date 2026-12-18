@@ -7,6 +7,8 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
 
 ## Interface
 
+Jig commands offered for copying use the installed executable `jig-v2`, including suggestions received as `jig` from the host. Copying preserves arguments and commands for other programs.
+
 - **`src/App.tsx`**: starts the session (`api.ts`), then the sidebar, one view and the status bar. It loads the overview,
   the tickets, the status and (when `/api/meta` says the host has `runs`) the runs, and reloads each when the stream
   names its section (`update` with `{ sections }`); every section reloads on (re)connect. A start or reply sets a notice

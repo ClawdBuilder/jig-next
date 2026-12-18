@@ -8,7 +8,8 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ### Command line
 
-- Help groups related commands and includes examples for each topic. Status and diagnostics group related checks.
+- Help groups related commands and gives examples using the installed `jig-v2` command for each topic.
+  Status and diagnostics group related checks.
   Tables keep numbers aligned and switch to labeled records on narrow terminals. Redirected output stays plain.
   Use `NO_COLOR=1` for an unstyled terminal. JSON, JSON Lines and OpenTelemetry keep their existing formats.
 

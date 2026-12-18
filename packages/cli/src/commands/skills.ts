@@ -360,7 +360,7 @@ export async function skillsCommand(ctx: CliContext, args: ParsedArgs): Promise<
     const [action] = args.positionals;
     if (action !== "sync") {
         const hint = action !== undefined && nearest(action, ["sync"]) === "sync" ? '. Did you mean "sync"?' : "";
-        throw new UsageError(`the skills command is \`jig skills sync\`${hint}`);
+        throw new UsageError(`the skills command is \`jig-v2 skills sync\`${hint}`);
     }
     const name = stringFlag(args, "agent");
     const named = name === undefined ? undefined : adapterNamed(ctx.adapters, name);
@@ -370,7 +370,7 @@ export async function skillsCommand(ctx: CliContext, args: ParsedArgs): Promise<
     const plan = planOf(ctx, jig, [...settingsParts(ctx, jig, problems), flags], problems);
     if (problems.length > 0) {
         for (const problem of problems) warn(ctx.io, `jig: ${problem}`);
-        warn(ctx.io, "jig: nothing was synced while the settings have a problem. Run `jig doctor`.");
+        warn(ctx.io, "jig: nothing was synced while the settings have a problem. Run `jig-v2 doctor`.");
         return 1;
     }
     for (const problem of plan.missing) warn(ctx.io, `warning: ${problem}; it is left out`);

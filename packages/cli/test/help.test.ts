@@ -37,7 +37,7 @@ describe("the root help menu", () => {
             assertLayout(text, width);
             assert.ok(text.startsWith("Jig • Coding agent tools and controls"));
             assert.ok(text.includes("jig-v2 doctor"));
-            assert.ok(text.includes("Usage: jig <command> [flags]"));
+            assert.ok(text.includes("Usage: jig-v2 <command> [flags]"));
         }
     });
 
@@ -122,8 +122,9 @@ describe("every command help topic", () => {
         test(`${name} shows examples and every command flag, without overflowing`, () => {
             for (const width of WIDTHS) {
                 const text = helpFor(name, width);
-                assert.ok(text.startsWith(`Usage: jig ${name}`));
-                assert.match(text, /\nExamples?\n  jig /);
+                assert.ok(text.startsWith(`Usage: jig-v2 ${name}`));
+                assert.match(text, /\nExamples?\n  jig-v2 /);
+                assert.doesNotMatch(text, /\bjig /);
                 for (const flag of Object.keys(flags)) assert.ok(text.includes(`--${flag}`), flag);
                 for (const line of text.split("\n")) {
                     assert.ok(line.length <= width, `${width}: ${line}`);
