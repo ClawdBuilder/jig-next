@@ -23,9 +23,16 @@ Parent: [root](../../EGM.md).
   `pull-request-open`, `checks-pass`, `pull-request-merged`, `ticket-closed`, `scenarios-pass`, `you-approve`. Repository
   conditions are decided for each bound repository (`REPOSITORY_CONDITIONS`: the tests, review, pull request and checks
   ones, and `pull-request-merged`); of those, `tests-pass-at-head`, `review-done` and `checks-pass` belong to one commit
-  (`HEAD_CONDITIONS`, written with `metAt`). `ticket-closed` is about the ticket.
+  (`HEAD_CONDITIONS`, written with `metAt`). `ticket-closed` is about the ticket. `checks-pass` needs at least one
+  succeeded check and nothing failed or pending; skipped and neutral checks are counted in `checks.skipped` and shown
+  apart, and all-skipped is not met. `scenarios-pass` still decides only from plan approval, the scenario hash and the
+  result; scenario records keep optional `source` and `heads` shown in `status` (`agent reported at <commit>`,
+  `(HEAD moved since)`, `source not recorded`), with waivers shown as `waived`; old records without them read.
 - `WORKFLOW_VERSION`, `recordReviewApproval`, `validateWorkflowSection`, `settingsFrom`, `parseWorkflow`, `CONDITIONS`, `parsePlan`,
-  `chooseJava`, `ACTION_NAMES`, `TOOL_NAME`, `GATE_NAME`, and their types.
+  `chooseJava`, `ACTION_NAMES`, `TOOL_NAME`, `GATE_NAME`, and their types. `parseWorkflow` returns `warnings` beside a
+  valid workflow: a last stage with exits loads, never runs those exits, and gets the migration message naming the empty
+  final stage to add. `loadWorkflows` carries warnings beside failures in `Loaded`, `list` and `status` show them, and
+  `advance` at that stage answers `not done: <warning>` with `done: false`.
 - **Actions** (`usesFolder: true`, so the gateway adds `dir`; `sequential`): `list`, `status` (reads: files and git, `gh` for pull requests, one GET for the ticket's status); `start`
   (`always: "ask"` with `replace`), `bind`, `unbind` (`always: "ask"`), `submit_plan` and `review` (`always: "ask"`, review screen), `test`
   (`atLeast: "ask"` when no sandbox can run it or a `tests` entry is `outside`, so session allow and user rules apply), `scenario`, `waive` (`always: "ask"`),
@@ -66,13 +73,19 @@ Parent: [root](../../EGM.md).
   replaced by a reading of another branch with no merge (the person went back to `main`).
 - **No claim of the agent's counts.** Every condition is decided from a record this connector made (a test run, an
   approval through Jig's question) compared with the repository or the plan as it is now: a test or review result
-  belongs to a full commit, a plan approval to a SHA-256 fingerprint, a scenario result to the hash of its text.
+  belongs to a full commit, a plan approval to a SHA-256 fingerprint, a scenario result to the hash of its text. A test
+  record says `command succeeded (exit 0)`, adds `no output` for empty output and keeps `outputLines`, the lines Jig kept from the run (the tail of a long
+  one): it proves exit 0, not that tests ran. A scenario result's `source` is set by Jig from the call path (`agent` today), with `heads` the
+  bound repositories' commits when recorded; these labels are shown but do not change the gate and a reported pass is not
+  a verified current deployment.
 - **What the person approves is what runs.** `execute` plans again and refuses (`RefusedError`) when the fingerprint
   differs from `call.seen`, or when an action that needs a yes was not asked.
 - **Holds are cross-process.** `holds.ts` writes `<stateDir>/workflow-holds.json` (policy's `WorkflowHoldsFile`) after
   every change and on `status`; `@clawdbuilder/jig-policy`'s `checkWorkflowHolds` matches calls against it in every
   `evaluateOperation`, and the gate uses the same function. Commit-bound conditions carry `metAt`, so a moved HEAD
   brings a hold back without this connector running. The `workflow` tool is never held.
+- **Optional new state fields**: test `outputLines`, scenario `source`/`heads` and check `skipped` are optional, so a
+  state file written before them still reads.
 - **Protected state**: the state folder's `workflows/` and `workflow-holds.json` are guarded by the policy's defaults;
   the workflow folders by `addProtectedPaths` here and by `evaluateOperation` for the hook. Files are private (0600 in
   0700 folders) and replaced through a rename. The ticket folder is the agent's to write.

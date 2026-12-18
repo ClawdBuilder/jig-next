@@ -9,6 +9,8 @@ import type { Workflow } from "./definition.ts";
 export interface LoadedWorkflow {
     workflow: Workflow;
     file: string;
+    /** What is wrong with the file, though it loaded. */
+    warnings: string[];
 }
 
 export interface Failure {
@@ -17,9 +19,16 @@ export interface Failure {
     reason: string;
 }
 
+export interface Warning {
+    file: string;
+    /** What is wrong with the file, though it loaded. */
+    reason: string;
+}
+
 export interface Loaded {
     workflows: Map<string, LoadedWorkflow>;
     failures: Failure[];
+    warnings: Warning[];
     /** The names `workflow.disabled` lists, each with the file it left out, if one had that name. */
     disabled: Array<{ name: string; file?: string }>;
 }
@@ -27,7 +36,7 @@ export interface Loaded {
 /** A workflow file is a few lines of JSON; anything larger is not one. */
 const MAX_FILE_BYTES = 64 * 1024;
 
-function readOne(file: string, stem: string): Workflow | { reason: string } {
+function readOne(file: string, stem: string): { workflow: Workflow; warnings: string[] } | { reason: string } {
     let text: string;
     try {
         const stat = statSync(file);
@@ -38,7 +47,7 @@ function readOne(file: string, stem: string): Workflow | { reason: string } {
         return { reason: `cannot be read (${(error as Error).message.split("\n")[0]})` };
     }
     const parsed = parseWorkflow(text, stem);
-    if ("workflow" in parsed) return parsed.workflow;
+    if ("workflow" in parsed) return { workflow: parsed.workflow, warnings: parsed.warnings };
     const [first, ...more] = parsed.errors;
     return { reason: `${first ?? "not a workflow"}${more.length > 0 ? ` (and ${more.length} more)` : ""}` };
 }
@@ -60,15 +69,18 @@ export function loadWorkflows(folders: readonly string[], disabled: readonly str
             const file = path.join(folder, name);
             const read = readOne(file, name.slice(0, -".json".length));
             if ("reason" in read) failures.push({ file, reason: read.reason });
-            else workflows.set(read.name, { workflow: read, file });
+            else workflows.set(read.workflow.name, { workflow: read.workflow, file, warnings: read.warnings });
         }
     }
+    const warnings = [...workflows.values()].flatMap(({ file, warnings: messages }) =>
+        messages.map((reason) => ({ file, reason })),
+    );
     const left = disabled.map((name) => {
         const found = workflows.get(name);
         workflows.delete(name);
         return found === undefined ? { name } : { name, file: found.file };
     });
-    return { workflows, failures, disabled: left };
+    return { workflows, failures, warnings, disabled: left };
 }
 
 /** The workflows whose `match.ticket` matches a ticket key, by name. */

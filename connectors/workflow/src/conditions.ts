@@ -9,7 +9,7 @@ import { readPullRequest } from "./forge.ts";
 import { fingerprintOf, parsePlan } from "./plan.ts";
 import { inspect } from "./repos.ts";
 import type { RepoView } from "./repos.ts";
-import type { PullRequestReading, TicketStatusReading, WorkflowState } from "./store.ts";
+import type { PullRequestReading, ScenarioRecord, TicketStatusReading, WorkflowState } from "./store.ts";
 import { readText, ticketFiles } from "./ticket.ts";
 import type { TicketFiles } from "./ticket.ts";
 import { mergeTicketStatus, readTicketStatus } from "./ticket-status.ts";
@@ -296,15 +296,27 @@ const checksPass: RepoCheck = async (view, ev) => {
     if (!ev.init.live && seen.head !== head) {
         return { ok: false, line: `the checks were not read at ${short(head)}: run workflow status` };
     }
-    const checks = seen.checks ?? { pass: 0, fail: 0, pending: 0, total: 0 };
+    const checks = seen.checks ?? { pass: 0, fail: 0, pending: 0, skipped: 0, total: 0 };
+    const skipped = checks.skipped ?? 0;
+    const counted = skipped === 0 ? "" : ` (${checks.pass} passed, ${skipped} skipped)`;
     if (checks.total === 0) return { ok: false, line: "the pull request has no checks yet" };
     if (checks.fail > 0) {
-        return { ok: false, line: `${count(checks.fail, "check")} of ${checks.total} failed: fix, commit and push` };
+        return {
+            ok: false,
+            line: `${count(checks.fail, "check")} of ${checks.total} failed${counted}: fix, commit and push`,
+        };
     }
     if (checks.pending > 0) {
-        return { ok: false, line: `${checks.pending} of ${checks.total} checks are still running` };
+        return {
+            ok: false,
+            line: `${checks.pending} of ${checks.total} checks are still running${counted}`,
+        };
     }
-    return { ok: true, line: `all ${checks.total} checks passed at ${short(head)}` };
+    if (checks.pass === 0) {
+        return { ok: false, line: `no check ran: all ${checks.total} were skipped or neutral` };
+    }
+    const passed = skipped === 0 ? `all ${checks.total} checks passed` : `${checks.pass} passed, ${skipped} skipped`;
+    return { ok: true, line: `${passed} at ${short(head)}` };
 };
 
 /**
@@ -330,7 +342,25 @@ async function ticketClosed(ev: Evidence): Promise<ConditionResult> {
         : result("ticket-closed", false, [`${ticket} is not done in the issue tracker (${how}): close it there`]);
 }
 
-function scenariosPass(ev: Evidence): ConditionResult {
+function scenarioSource(recorded: ScenarioRecord, moved: boolean): string {
+    const source = recorded.source === undefined ? "source not recorded" : `${recorded.source} reported`;
+    const commits = [...new Set(Object.values(recorded.heads ?? {}))];
+    const at = commits.length === 0 ? "" : ` at ${commits.map((commit) => short(commit)).join(", ")}`;
+    return `${source}${at}${moved ? " (HEAD moved since)" : ""}`;
+}
+
+async function headMoved(ev: Evidence, recorded: ScenarioRecord): Promise<boolean> {
+    if (recorded.heads === undefined || typeof ev.view !== "function") return false;
+    const bound = new Set(ev.init.state.repos);
+    for (const [root, head] of Object.entries(recorded.heads)) {
+        if (!bound.has(root)) continue;
+        const view = await ev.view(root);
+        if (view.head !== head) return true;
+    }
+    return false;
+}
+
+async function scenariosPass(ev: Evidence): Promise<ConditionResult> {
     if (!planApproved(ev).ok) {
         return result("scenarios-pass", false, ["the plan must be approved first, so the scenarios are the ones read"]);
     }
@@ -344,11 +374,21 @@ function scenariosPass(ev: Evidence): ConditionResult {
     for (const scenario of scenarios) {
         const recorded = ev.init.state.scenarios[String(scenario.number)];
         const at = `scenario ${scenario.number}`;
-        if (recorded === undefined)
+        if (recorded === undefined) {
             lines.push(`${at}: no result yet: run it, then workflow scenario or workflow waive`);
-        else if (recorded.hash !== scenario.hash) lines.push(`${at}: its text changed since its result: run it again`);
-        else if (recorded.status === "fail") lines.push(`${at}: failed: fix the cause and record a pass with evidence`);
-        else passed.push(`${at}: ${recorded.status === "waived" ? `waived (${recorded.reason ?? ""})` : "passed"}`);
+        } else if (recorded.hash !== scenario.hash) {
+            lines.push(`${at}: its text changed since its result: run it again`);
+        } else if (recorded.status === "fail") {
+            const moved = await headMoved(ev, recorded);
+            lines.push(
+                `${at}: failed, ${scenarioSource(recorded, moved)}: fix the cause and record a pass with evidence`,
+            );
+        } else if (recorded.status === "waived") {
+            passed.push(`${at}: waived (${recorded.reason ?? ""})`);
+        } else {
+            const moved = await headMoved(ev, recorded);
+            passed.push(`${at}: passed, ${scenarioSource(recorded, moved)}`);
+        }
     }
     if (scenarios.length === 0 && lines.length === 0) lines.push("the plan has no scenarios in this stage's scope");
     return lines.length === 0
@@ -382,7 +422,7 @@ export function evaluate(condition: Condition, ev: Evidence): Promise<ConditionR
         case "ticket-closed":
             return ticketClosed(ev);
         case "scenarios-pass":
-            return Promise.resolve(scenariosPass(ev));
+            return scenariosPass(ev);
         case "you-approve":
             return Promise.resolve(youApprove(ev));
     }

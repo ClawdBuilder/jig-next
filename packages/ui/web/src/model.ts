@@ -74,10 +74,15 @@ export function upcomingStages(ticket: UiTicket): string[] {
 export type Tone = "deny" | "ask" | "quiet";
 
 /** A pull request's checks in words, and whether they need attention. */
-export function checksOf(checks: { pass: number; fail: number; pending: number; total: number }): { text: string; tone: Tone } {
+export function checksOf(checks: { pass: number; fail: number; pending: number; skipped?: number; total: number }): {
+  text: string;
+  tone: Tone;
+} {
   if (checks.fail > 0) return { text: `${checks.fail} of ${checks.total} failing`, tone: "deny" };
   if (checks.pending > 0) return { text: `${checks.pass} of ${checks.total} pass, ${checks.pending} running`, tone: "ask" };
-  return { text: `${checks.pass} of ${checks.total} pass`, tone: "quiet" };
+  const skipped = checks.skipped ?? 0;
+  if (checks.pass === 0 && skipped > 0) return { text: `no check ran: ${skipped} skipped`, tone: "ask" };
+  return { text: `${checks.pass} of ${checks.total} pass${skipped > 0 ? `, ${skipped} skipped` : ""}`, tone: "quiet" };
 }
 
 /** A repository's state in a word or two, for a board card: its pull request when it has one, else its tests. */
@@ -205,6 +210,7 @@ export function fingerprint(ticket: UiTicket): string {
       repo.pullRequest?.checks?.pass,
       repo.pullRequest?.checks?.fail,
       repo.pullRequest?.checks?.pending,
+      repo.pullRequest?.checks?.skipped,
     ]),
     ticket.scenarios.map((scenario) => `${scenario.id}:${scenario.status}`),
     ticket.files.map((file) => `${file.name}@${file.updatedAt}`).sort(),

@@ -8,6 +8,7 @@ import { runOnStart } from "./on-start-run.ts";
 import type { OnStartReport } from "./on-start-run.ts";
 import { evaluateAll, evidenceFor, readsPullRequests, readsTicketStatus } from "./conditions.ts";
 import type { ConditionResult } from "./conditions.ts";
+import { lastStageExitWarning } from "./definition.ts";
 import type { Stage } from "./definition.ts";
 import { syncHolds } from "./holds.ts";
 import { parsePlan } from "./plan.ts";
@@ -93,6 +94,13 @@ export async function planAdvance(work: Work, input: Input): Promise<Planned> {
     const { state, workflow, index, stage, files } = started(work, ticket);
     const next = workflow.stages[index + 1];
     if (next === undefined) {
+        const warning = lastStageExitWarning(workflow.stages);
+        if (warning !== undefined) {
+            return plain(`${ticket} is at its last stage`, () => ({
+                text: `not done: ${warning}`,
+                data: { ticket, stage: stage.id, done: false },
+            }));
+        }
         return plain(`${ticket} is at its last stage`, () => ({
             text: `${ticket} is at the last stage, ${stage.id}: the work is done.`,
             data: { ticket, stage: stage.id, done: true },

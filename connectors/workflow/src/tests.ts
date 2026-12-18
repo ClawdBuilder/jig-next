@@ -182,8 +182,13 @@ export async function runTest(
     if (options.signal?.aborted === true) throw new Error("the test run was cancelled");
     const seconds = ((options.now().getTime() - started.getTime()) / 1000).toFixed(1);
     const passed = code === 0 && !timedOut;
+    const outputLines = output.trim() === "" ? 0 : output.replace(/\r\n?/g, "\n").trimEnd().split("\n").length;
     const where = options.sandboxed ? "in the sandbox" : "outside the sandbox, as approved";
-    const how = passed ? "passed" : timedOut ? `timed out after ${options.timeoutSeconds} s` : `failed (exit ${code})`;
+    const how = passed
+        ? `command succeeded (exit 0)${outputLines === 0 ? ", no output" : ""}`
+        : timedOut
+          ? `timed out after ${options.timeoutSeconds} s`
+          : `failed (exit ${code})`;
     const why = passed ? "" : (errorLines(output, 1).map((line) => `: ${line}`)[0] ?? "");
     return {
         record: {
@@ -195,6 +200,7 @@ export async function runTest(
             summary: `${how} at ${short(view.head)} ${where} in ${seconds} s${why}`,
             clean: view.clean === true,
             sandboxed: options.sandboxed,
+            outputLines,
             ...(plan.java === undefined ? {} : { java: plan.java }),
         },
         tail: tailOf(output),
