@@ -4,6 +4,11 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
+### Optional connectors
+
+- Build the read-only logs connector as a private, standalone [package](connectors/logs/README.md#trying-the-separate-package)
+  for the minimal gateway. The full distributions still include it.
+
 ### Platform checks
 
 - Run `npm run check:wsl2` in a WSL2 distribution to check Windows interop isolation, the sandbox, daemon recovery

@@ -78,7 +78,17 @@ The `logs` section, with the same keys as jig-logs reads: `backend` (`type` `ela
 Sends read requests to the configured backend. A secret is read once for each call's requests. Nothing is written to disk
 by this code, and nothing runs in the background.
 
+## Optional standalone build
+
+`node scripts/build-logs-connector.mjs <new-folder>` bundles the factory as `createConnector` for a minimal
+gateway, copies the skill, README, license and notices, and writes a private package manifest. The native tool
+keeps the same name, section, probe and classification. The host supplies the runtime API. The package is built
+separately from each adapter. Only the supplied new directory is written.
+
 ## Verification
+
+- `node --test scripts/test/logs-connector.test.ts` installs a local tarball offline, exercises removal and
+  recovery in a minimal gateway and verifies a production read with simulated HTTP, the probe, masking and audit.
 
 - Run: `npm test` (includes `connectors/logs/test/*.test.ts`, with a made-up network; `probe.test.ts` is the connection test)
 - Run: `npm run check`

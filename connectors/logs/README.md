@@ -10,6 +10,30 @@ It never changes anything and never asks. In Claude Code it is `mcp__plugin_jig_
 
 A saved log store can be tested from the workbench's **Test connection** button: one count of the last minute's lines in an environment, judged and recorded like any read.
 
+## Trying the separate package
+
+The full distributions include logs. For a gateway built with `--minimal`, you can install the same tool
+as a private package beside a separate `jig.json`. A native module executes in the gateway process. Use only
+an artifact you have built or reviewed. Upstream MCP tool pins do not cover native modules.
+
+From the repository root after installing workspace dependencies, run this local trial on Linux or macOS.
+
+```sh
+trial="$(mktemp -d)"
+node scripts/build-claude-plugin.mjs --minimal --out "$trial/gateway"
+node scripts/build-logs-connector.mjs "$trial/logs"
+archive="$(cd "$trial/logs" && npm pack --ignore-scripts --silent)"
+mkdir "$trial/config"
+npm install --prefix "$trial/config" --ignore-scripts --offline --no-save --no-audit --no-fund "$trial/logs/$archive"
+printf '%s\n' '{"connectors":{"logs":"@clawdbuilder/jig-connector-logs"}}' > "$trial/config/jig.json"
+```
+
+Point an MCP client at `node "$trial/gateway/jig-gateway.mjs" --agent claude-code --config-dir "$trial/config"`,
+substituting the actual paths. The tools are `jig` and `logs`. Add the `logs` settings below to search a store.
+The package includes its skill and probe. This trial does not change skill sync or the default adapter catalogs.
+Remove the connector entry and restart the minimal gateway to return to `jig` alone. When switching back to
+a full distribution, keep the settings and omit the duplicate connector entry.
+
 ## Actions
 
 | Action | What it does |

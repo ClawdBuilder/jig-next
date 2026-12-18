@@ -83,6 +83,7 @@ loads at start, for `jig status` and `jig doctor`.
 | --- | --- | --- |
 | `scripts/check-pinned-deps.mjs` | `npm run check` | Every dependency version in every `package.json` is exact |
 | `scripts/check-runtime-deps.mjs` | `npm run check` | Every bare import in shipped code names a dependency of its own package |
+| `scripts/build-logs-connector.mjs` | `node scripts/build-logs-connector.mjs <new-folder>` | Builds the private [logs package](connectors/logs/README.md#trying-the-separate-package) for a minimal gateway |
 | `scripts/build-claude-plugin.mjs` | `npm run build:claude`, the adapter's `prepack` | Bundles `dist/jig-hook.mjs` and `dist/jig-gateway.mjs` with esbuild, and copies the review page to `dist/review-web/` |
 | `scripts/check-claude.mjs` | `npm run check:claude` | Packs the plugin as npm ships it, unpacks it with no `node_modules` and runs both bundles |
 | `scripts/build-pi-extension.mjs` | `npm run build:pi`, the Pi adapter's `prepack` | Bundles `adapters/pi/dist/jig-pi.mjs` with esbuild: the runtime, policy, jig-sandbox, the built-in connectors, and the four plain gateway modules the extension uses (no MCP SDK); copies the review page to `dist/review-web/` |
