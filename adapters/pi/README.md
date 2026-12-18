@@ -68,9 +68,12 @@ jig setup pi --remove
 
 ### `setup`
 
-- Adds `npm:@clawdbuilder/jig-pi` to the end of `packages` in `<pi folder>/settings.json`, unless it is listed already:
-  by npm name (any version), by a git or web source whose repository is named `jig-pi`, or by a local path whose
-  `package.json` is named `@clawdbuilder/jig-pi`. The older `@clawdbuilder/jig` does not count and is left in place.
+- Adds `npm:@clawdbuilder/jig-pi` to the end of `packages` in `<profile folder>/settings.json` (the folder `--profile`
+  names, else `agents.pi.configDir`, else Pi's agent folder), unless it is listed already: by npm name (any version), by
+  a git or web source whose repository is named `jig-pi`, or by a local path whose `package.json` is named
+  `@clawdbuilder/jig-pi`. An existing entry is not rewritten, including a version that is no longer current: `jig
+  doctor` warns while the listed version differs, and the person edits or removes that `packages` entry. The older
+  `@clawdbuilder/jig` does not count and is left in place.
 - Creates `jig.json` as `{}` when there is none.
 - Records both in `<state folder>/setup-list.json` under `pi`.
 - Runs no `pi install` and reaches no network. Run `pi install npm:@clawdbuilder/jig-pi` to install it now.
@@ -90,6 +93,8 @@ is now empty, and `jig.json` only while it still holds exactly `{}`.
 - Pi OS sandbox: `ok` with the backend, its version and the network mode; an error with the reason and the fix when it
   cannot start (Jig's `bash` then refuses every command); a warning when `jig.json` switches it off.
 - `@clawdbuilder/jig-pi` is listed among Pi's packages, and is the last of them.
+- An `npm:@clawdbuilder/jig-pi` pin of another version (or none) warns: `jig setup pi` leaves it as it is, and the person
+  edits or removes that `packages` entry in `settings.json`.
 - The older `@clawdbuilder/jig`: a warning when it is listed alone, an error when it is listed beside `jig-pi`.
 - `$JIG_HOME` set: a warning, since it moves where `jig.json` is read.
 - Names any other `jig.json` it finds: in Pi's agent folder, `~/.jig` or `$JIG_HOME`. With `jig-pi` listed they are

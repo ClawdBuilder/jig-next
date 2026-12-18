@@ -175,10 +175,13 @@ jig doctor
 ```
 
 Setup adds `npm:@clawdbuilder/jig-pi@<version>`, the Jig for Pi extension at the CLI's own version, to the end of the
-`packages` of Pi's `settings.json` (`$PI_CODING_AGENT_DIR`, else `~/.pi/agent`). It creates `jig.json` if there is
-none. It runs no `pi install` and reaches no network. To install the package at once, run
-`pi install npm:@clawdbuilder/jig-pi@<version>` with the version `jig --version` prints. The extension and the CLI read
-the same files and are released together, so `jig doctor` warns when Pi lists another version, or none.
+`packages` of Pi's `settings.json` (`--profile <dir>`, else `agents.pi.configDir` in `jig.json`, else
+`$PI_CODING_AGENT_DIR`, else `~/.pi/agent`), unless Pi already lists Jig for Pi (by npm name at any version, or as a
+git, web or local source for this package). It creates `jig.json` if there is none. It runs no `pi install` and reaches
+no network. To install the package at once, run `pi install npm:@clawdbuilder/jig-pi@<version>` with the version
+`jig --version` prints. The extension and the CLI read the same files and are released together, so `jig doctor`
+warns when Pi lists another version, or none. That existing pin is left as it is: to change it, edit or remove the
+`packages` entry in `settings.json` yourself.
 
 Inside Pi, the extension reads the same `jig.json` as every other Jig command, with its `extends`. It judges every
 call of Pi's file tools, shell and other extensions' tools before it runs, asks in Pi's terminal when a call needs a
@@ -211,7 +214,8 @@ jig setup opencode --yes
 jig doctor
 ```
 
-Setup writes `plugins/jig.js` in OpenCode's config folder (`$OPENCODE_CONFIG_DIR`, else `~/.config/opencode`), a
+Setup writes `plugins/jig.js` in OpenCode's config folder (`--profile <dir>`, else `agents.opencode.configDir` in
+`jig.json`, else `$OPENCODE_CONFIG_DIR`, else `$XDG_CONFIG_HOME/opencode` when absolute, else `~/.config/opencode`), a
 loader for Jig's plugin, and `jig-sh`, the shell that runs commands in Jig's OS sandbox, and adds the `jig` MCP server
 to `opencode.json` there. `--allow-gateway-tools` also allows Jig's seven tools by exact id. It never writes
 `opencode.jsonc`.

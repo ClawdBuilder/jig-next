@@ -625,7 +625,7 @@ Phase 5B wires the outer sandbox into `jig run` for Claude Code, Codex and gener
   16 MiB body cap, streaming relay, Linux in-sandbox TCP→Unix LLM relay working even under `network.mode: "off"`, macOS
   Seatbelt LLM port & hook socket allowances, periodic workspace guard audit, and strictest-wins `sandbox.llmAuth` floor.
 - **Claude Code outer hook broker and profile** (`adapters/claude-code/src/{hook-outer-main,outer-hook-broker,outer-session,outer-profile,outer}.ts`):
-  keeps `dist/jig-hook.mjs` pure and small (190.7 KiB), ships standalone `dist/jig-hook-outer.mjs` (fail-closed on
+  keeps `dist/jig-hook.mjs` pure and within its 192 KiB budget, ships standalone `dist/jig-hook-outer.mjs` (fail-closed on
   `PreToolUse`), runs host-side policy/records/usage evaluation over a private `0600` Unix socket with event/field
   validation, rate limits, line cap and `projects/` transcript confinement, generates a read-only plugin overlay keeping
   `plugin:jig:gateway` identity while pinning `sandbox.enabled: false` inside the outer sandbox, and hides

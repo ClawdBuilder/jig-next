@@ -38,7 +38,8 @@ The package is one bundle with no dependencies to install. Beside it are:
 - the review page and the workbench page;
 - `THIRD-PARTY-NOTICES.txt`, which lists every package in these files with its license.
 
-`jig-v2 setup pi` adds `@clawdbuilder/jig-pi` at this same version to Pi's packages. `jig-v2 setup claude-code` writes
+`jig-v2 setup pi` adds `@clawdbuilder/jig-pi` at this same version to Pi's packages when no Jig for Pi entry is listed;
+an existing pin stays as it is and `jig-v2 doctor` warns while it differs. `jig-v2 setup claude-code` writes
 Jig's settings for Claude Code; the plugin itself is installed from within Claude Code. `jig-v2 setup claude-code`, `pi`
 and `opencode` can each target a separate profile with `--profile <dir>` or `agents.<agent>.configDir` in `jig.json`
 (otherwise the agent's usual folder); the workbench's Plugins page offers the same choice, with `~/.claude-jig`,

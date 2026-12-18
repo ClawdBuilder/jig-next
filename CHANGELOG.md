@@ -32,10 +32,20 @@ Every change that matters to someone using Jig is written here. Versions follow 
   and the Plugins row shows which profile the folder is in plain words. A person can switch profiles later; switching
   never deletes the old profile. Codex keeps its own route: `jig setup codex` writes the marked `[mcp_servers.jig]` block
   in `CODEX_HOME/config.toml`, and `jig run codex` or `--codex-home` selects its home; it has no `--profile` choice.
+- `jig setup pi` does not rewrite a Pi package pin you already set (for example an older version of
+  `npm:@clawdbuilder/jig-pi`); `jig doctor` warns while the listed version differs, and you edit or remove that
+  `packages` entry yourself.
 
 ### Workflow and workbench
 
 - A slow status refresh preserves stage changes, recorded evidence and holds written while it was waiting.
+- A stage may list `models`: 1 to 20 patterns such as `claude-sonnet-*`, refused when empty, invalid, duplicated or on
+  the last stage. Under `jig run`'s host model proxy a request for a model or a fallback outside the current stage's list
+  gets HTTP 400 before anything reaches the upstream, and the stage is read again on every request. Without the proxy
+  `jig run` warns that the limits are not enforced.
+- The workbench keeps each test result's `outputLines`, each scenario's `source`, recorded `heads`, `evidence` and
+  `reason`, and a pull request check's `skipped` count, so skipped checks show apart from passes and agent-reported
+  scenarios keep their provenance. Older workflow state files still read.
 - Tickets show the active run and who acts next. Stop a run or resume a saved conversation directly from the ticket.
   The Inbox badge counts questions you can answer. Holds and prior blocks remain visible.
 
@@ -224,6 +234,11 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ### Fixed
 
+- The MCP socket supervisor clears its 500 ms shutdown grace timer when the gateway exits early, so closing a quick
+  gateway does not wait out the timer; a stalled gateway is still sent SIGKILL after the grace period.
+- Relay, Jira and log store failures now name the failing layer and one next step: a missing or refused relay token, a
+  relay that is down, a timeout or lost connection, Jira 401/403/404/5xx or an unreachable read, and a timed-out log
+  store probe. Messages never repeat a token or relay address, and a write whose outcome is unknown is still sent once.
 - `jig daemon stop` no longer waits for a client that has its reply and does not close its side of the connection.
 - "Test connection" in `jig ui` (`jig-gateway --probe`) loads the connectors your `connectors` section names, as the gateway does.
   Before, a connection that goes through a company's transport or sign-in service always failed its test, and a company's gates
