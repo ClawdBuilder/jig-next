@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { WorkbenchQuestion } from "@clawdbuilder/jig-protocol";
 import { describe, expect, test } from "vitest";
 import type { AnswerApi } from "../approvals.ts";
-import type { AnswerState } from "../model.ts";
+import { questionCount, type AnswerState } from "../model.ts";
 import { AnswerContext, ApprovalList, ApprovalRow, Preview } from "./ApprovalRow.tsx";
 
 const question = (patch: Partial<WorkbenchQuestion> = {}): WorkbenchQuestion => ({
@@ -43,6 +43,16 @@ const row = (q: WorkbenchQuestion, answers: AnswerApi = api()): string =>
   );
 
 describe("a question's row", () => {
+  test("counts only the rows a person can still answer, including a refusal on the next read", () => {
+    const waiting = [question({ id: "pending" }), question({ id: "sent", problem: "Try again" }), question({ id: "open" })];
+    const states: Record<string, AnswerState> = { pending: { kind: "signing" }, sent: { kind: "sent", revision: 4 } };
+    expect(questionCount(waiting, states, 4)).toBe(1);
+    expect(questionCount(waiting, states, 5)).toBe(2);
+    expect(questionCount(waiting, { ...states, pending: { kind: "sending" } }, 4)).toBe(1);
+    expect(questionCount(waiting, { ...states, pending: { kind: "cancelled" } }, 4)).toBe(2);
+    expect(questionCount(waiting, { ...states, pending: { kind: "failed", message: "Offline" } }, 5)).toBe(3);
+  });
+
   test("shows the header as the title, the summary, and one muted line with the agent, tool, action, place, age and closing time", () => {
     const html = row(question());
     expect(html).toContain('<p class="row-title">Open a pull request in orders-api</p>');

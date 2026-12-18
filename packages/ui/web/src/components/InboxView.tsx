@@ -61,6 +61,7 @@ export function InboxView(props: {
   items: readonly InboxItem[];
   /** The approval questions that wait for the person. */
   questions: readonly WorkbenchQuestion[];
+  actionable: number;
   /** What the server last said about approvals, and whether this host has none. */
   approvals: UiApprovals | undefined;
   approvalsUnavailable: boolean;
@@ -68,12 +69,17 @@ export function InboxView(props: {
   onOpenTicket: (key: string) => void;
   onShowBlocked: () => void;
 }) {
-  const { items, questions } = props;
+  const { items, questions, actionable } = props;
   const total = items.length + questions.length;
+  const subtitle = props.approvalsUnavailable ? "Approvals unavailable here"
+    : props.approvals === undefined ? "Checking for questions…"
+    : actionable === 0 ? "No questions waiting for you"
+    : actionable === 1 ? "1 question needs your answer"
+    : `${actionable} questions need your answer`;
   const approvals = (
     <section className="group" aria-labelledby="inbox-approvals">
       <h2 className="label group-title" id="inbox-approvals">
-        Approvals and reviews {questions.length > 0 ? <span className="num">{questions.length}</span> : null}
+        Approvals and reviews {actionable > 0 ? <span className="num">{actionable}</span> : null}
       </h2>
       {questions.length > 0 ? (
         <ApprovalList questions={questions} label="Questions waiting for you" />
@@ -91,13 +97,11 @@ export function InboxView(props: {
     <div className="view">
       <header className="view-head">
         <h1 className="view-title">Inbox</h1>
-        <p className="view-meta">
-          {total === 0 ? "Nothing needs you" : total === 1 ? "1 thing needs you" : `${total} things need you`}
-        </p>
+        <p className="view-meta">{subtitle}</p>
       </header>
       <div className="view-body">
         {props.loading && total === 0 ? <Loading what="the inbox" /> : null}
-        {!props.loading && total === 0 ? (
+        {!props.loading && props.approvals !== undefined && total === 0 ? (
           <Empty title="Nothing needs you">
             No question waits for you, and there are no holds, no problems and no blocked calls today. Tickets that change are marked in the sidebar.
           </Empty>
