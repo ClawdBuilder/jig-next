@@ -4,7 +4,16 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
+### Workflow and workbench
+
+- A slow status refresh preserves stage changes, recorded evidence and holds written while it was waiting.
+- Tickets show the active run and who acts next. Stop a run or resume a saved conversation directly from the ticket.
+  The Inbox badge counts questions you can answer. Holds and prior blocks remain visible.
+
 ### Optional connectors
+
+- Build a separate gateway with `node scripts/build-claude-plugin.mjs --minimal`. It starts with only the Jig tool
+  and loads configured providers. See [company extensions](docs/company-extensions.md) for local MCP examples.
 
 - Build the read-only logs connector as a private, standalone [package](connectors/logs/README.md#trying-the-separate-package)
   for the minimal gateway. The full distributions still include it.
