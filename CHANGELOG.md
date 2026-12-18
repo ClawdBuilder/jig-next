@@ -6,6 +6,15 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## 0.3.0 — 2026-12-18
 
+### Review and guides
+
+- Keep the review tab open after asking about a changed line. When the agent starts the next round,
+  the page now shows the new diff and review status without a manual refresh.
+- Follow a [missing receipt investigation](docs/privacy.md#try-it-offline) with masked email addresses,
+  [ask a question on the diff](connectors/review/README.md#ask-about-a-changed-line) and
+  [share approved tools across a team](docs/company-extensions.md#one-policy-across-laptops).
+  The illustrated guides and workbench use the new Jig logo.
+
 ### Command line
 
 - Help groups related commands and gives examples using the installed `jig-v2` command for each topic.
