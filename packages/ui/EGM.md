@@ -41,7 +41,8 @@ its one host today, and `jig serve` the other. Parent: [root](../../EGM.md).
   masked, which an older CLI does not send) is optional, so a CLI older than the page still works and the page says to update. A
   `UiTicket` carries `ticketStatus` when the workflow connector has stored one: the issue tracker's status `name` and
   `category` key, when they were read (`at`) and why the latest read failed (`error`). The server passes it on and decides
-  nothing from it.
+  nothing from it. A repository's test entry carries optional `outputLines`, and a scenario carries optional `source`,
+  `heads`, `evidence` and `reason`, as the workflow connector recorded them.
 - **`readConfinedTextFile(ticketsDir, key, name)`**, **`listTicketFiles(ticketsDir, key)`**, `isTicketKey`,
   `isTicketFileName`, `UiFileError`, `MAX_TICKET_FILE_BYTES` (512 KiB), `MAX_LISTED_FILES` (100) (`files.ts`).
 - **`openBrowserUrl(url, options)`**, `browserCommand`, `safeSearchPath` (`opener.ts`). `UI_VERSION` (`version.ts`).

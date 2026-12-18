@@ -56,7 +56,9 @@ also warns when `daemon.notifications.enabled` is true without a usable desktop 
 a Linux login service, and `daemonDoctorLines` validates `daemon.notifications` and `daemon.watches.wake` through
 `parseDaemonSection`. `workflow-read.ts` reads the workflow connector's `workflow.json` (the protocol's `WorkflowStateFile`) and the
 stage ids of a workflow definition, without loading the connector. A `ticketStatus` that is not whole (a name or a
-category that is not one short line) is dropped, and a file without one is read as before. `ui-source.ts` builds the `UiSource` from these readers (agent `configDir` is the configured `agents.<agent>.configDir`
+category that is not one short line) is dropped, and a file without one is read as before. Optional test `outputLines`,
+scenario `source`/`heads`/`evidence`/`reason` and pull request check `skipped` are kept when whole and dropped when not,
+and `ui-source.ts` passes them to the workbench's ticket data. `ui-source.ts` builds the `UiSource` from these readers (agent `configDir` is the configured `agents.<agent>.configDir`
 when set, else the detected usual one, and `agentSetup` is the setup controller) (a ticket's `ticketStatus` is passed on as stored: the page does the judging),
 `shell-word.ts` (`shellWord`) quotes a word for a copied command or `--config-dir` when jig.json is not in the usual place.
 **Runs in the workbench.** `ui-runs-read.ts` turns the daemon's run records and redacted summaries into the page's runs:

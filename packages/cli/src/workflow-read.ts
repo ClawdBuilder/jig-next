@@ -48,6 +48,9 @@ const testOf = (raw: Record<string, unknown>): WorkflowTestResult | undefined =>
               summary: str(raw.summary) ? raw.summary : "",
               clean: raw.clean === true,
               sandboxed: raw.sandboxed === true,
+              ...(typeof raw.outputLines === "number" && Number.isInteger(raw.outputLines) && raw.outputLines >= 0
+                  ? { outputLines: raw.outputLines }
+                  : {}),
           }
         : undefined;
 
@@ -56,16 +59,55 @@ const reviewOf = (raw: Record<string, unknown>): WorkflowReviewResult | undefine
         ? { head: raw.head, at: raw.at, ...(str(raw.branch) ? { branch: raw.branch } : {}) }
         : undefined;
 
-const scenarioOf = (raw: Record<string, unknown>): WorkflowScenarioResult | undefined =>
-    (raw.status === "pass" || raw.status === "fail" || raw.status === "waived") && str(raw.hash) && str(raw.at)
-        ? { status: raw.status, hash: raw.hash, at: raw.at }
-        : undefined;
+const SCENARIO_SOURCES: readonly string[] = ["agent", "person", "tool"];
+const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+function headsOf(raw: unknown): Record<string, string> | undefined {
+    if (!isRecord(raw)) return undefined;
+    const heads: Record<string, string> = {};
+    for (const [root, head] of Object.entries(raw)) {
+        if (root !== "" && str(head) && COMMIT.test(head)) heads[root] = head;
+    }
+    return heads;
+}
+
+const scenarioOf = (raw: Record<string, unknown>): WorkflowScenarioResult | undefined => {
+    if ((raw.status !== "pass" && raw.status !== "fail" && raw.status !== "waived") || !str(raw.hash) || !str(raw.at))
+        return undefined;
+    const source =
+        str(raw.source) && SCENARIO_SOURCES.includes(raw.source)
+            ? (raw.source as NonNullable<WorkflowScenarioResult["source"]>)
+            : undefined;
+    const heads = headsOf(raw.heads);
+    return {
+        status: raw.status,
+        hash: raw.hash,
+        at: raw.at,
+        ...(str(raw.evidence) && raw.evidence.length <= 2000 ? { evidence: raw.evidence } : {}),
+        ...(str(raw.reason) && raw.reason.length <= 500 ? { reason: raw.reason } : {}),
+        ...(source === undefined ? {} : { source }),
+        ...(heads === undefined ? {} : { heads }),
+    };
+};
 
 function checksOf(raw: unknown): WorkflowPullRequestReading["checks"] {
     if (!isRecord(raw)) return undefined;
-    const { pass, fail, pending, total } = raw;
+    const { pass, fail, pending, total, skipped } = raw;
     const counts = [pass, fail, pending, total].every((n) => typeof n === "number" && Number.isInteger(n) && n >= 0);
-    return counts ? ({ pass, fail, pending, total } as NonNullable<WorkflowPullRequestReading["checks"]>) : undefined;
+    const skip =
+        skipped === undefined
+            ? undefined
+            : typeof skipped === "number" && Number.isInteger(skipped) && skipped >= 0
+              ? skipped
+              : null;
+    if (!counts || skip === null) return undefined;
+    return {
+        pass: pass as number,
+        fail: fail as number,
+        pending: pending as number,
+        ...(skip === undefined ? {} : { skipped: skip }),
+        total: total as number,
+    };
 }
 
 /** A line of text a tracker gave: short, one line, not empty. It reaches the page, so what is not that is dropped. */

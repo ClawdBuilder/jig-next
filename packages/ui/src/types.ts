@@ -83,7 +83,7 @@ export interface UiRepoStatus {
     /** The repository's real path. */
     root: string;
     name: string;
-    tests?: { passed: boolean; head: string; ranAt: string; summary: string };
+    tests?: { passed: boolean; head: string; ranAt: string; summary: string; outputLines?: number };
     review?: { head: string; at: string };
     pullRequest?: {
         number?: number;
@@ -99,6 +99,12 @@ export interface UiScenario {
     id: string;
     status: "pass" | "fail" | "waived";
     at: string;
+    /** Where the result came from, when Jig recorded it. */
+    source?: "agent" | "person" | "tool";
+    /** Each bound repository's HEAD when the result was recorded. */
+    heads?: Readonly<Record<string, string>>;
+    evidence?: string;
+    reason?: string;
 }
 
 export interface UiTicket {

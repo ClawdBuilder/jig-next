@@ -302,6 +302,9 @@ export interface WorkflowTestResult {
     summary: string;
     clean: boolean;
     sandboxed: boolean;
+    /** Lines in the output Jig kept from the run (the tail of a long one); 0 when it printed nothing. Absent in older
+     *  records. */
+    outputLines?: number;
     java?: string;
 }
 
@@ -320,6 +323,10 @@ export interface WorkflowScenarioResult {
     evidence?: string;
     reason?: string;
     at: string;
+    /** Where the result came from, when recorded by Jig; absent in older records. */
+    source?: "agent" | "person" | "tool";
+    /** Each bound repository's HEAD when the result was recorded; absent in older records. */
+    heads?: Readonly<Record<string, string>>;
 }
 
 /** The last reading of a repository's pull request. */
@@ -337,7 +344,7 @@ export interface WorkflowPullRequestReading {
         /** When it was merged, for a `MERGED` pull request. */
         mergedAt?: string;
     };
-    checks?: { pass: number; fail: number; pending: number; total: number };
+    checks?: { pass: number; fail: number; pending: number; skipped?: number; total: number };
     error?: string;
 }
 

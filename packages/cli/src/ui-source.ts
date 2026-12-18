@@ -124,7 +124,15 @@ function reposOf(state: WorkflowStateFile): UiRepoStatus[] {
             name: path.basename(root),
             ...(tests === undefined
                 ? {}
-                : { tests: { passed: tests.passed, head: tests.head, ranAt: tests.ranAt, summary: tests.summary } }),
+                : {
+                      tests: {
+                          passed: tests.passed,
+                          head: tests.head,
+                          ranAt: tests.ranAt,
+                          summary: tests.summary,
+                          ...(tests.outputLines === undefined ? {} : { outputLines: tests.outputLines }),
+                      },
+                  }),
             ...(review === undefined ? {} : { review: { head: review.head, at: review.at } }),
             ...(reading === undefined
                 ? {}
@@ -268,7 +276,15 @@ export function createUiSource(ctx: CliContext, readers: UiReaders): UiSource {
                 holds: held.holds.filter((hold) => hold.ticket === key),
                 repos: state === undefined ? [] : reposOf(state),
                 scenarios: Object.entries(state?.scenarios ?? {})
-                    .map(([id, result]) => ({ id, status: result.status, at: result.at }))
+                    .map(([id, result]) => ({
+                        id,
+                        status: result.status,
+                        at: result.at,
+                        ...(result.source === undefined ? {} : { source: result.source }),
+                        ...(result.heads === undefined ? {} : { heads: { ...result.heads } }),
+                        ...(result.evidence === undefined ? {} : { evidence: result.evidence }),
+                        ...(result.reason === undefined ? {} : { reason: result.reason }),
+                    }))
                     .sort((a, b) => Number(a.id) - Number(b.id) || a.id.localeCompare(b.id)),
                 files: listed.files,
                 ...(listed.more ? { moreFiles: true } : {}),
