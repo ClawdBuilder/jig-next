@@ -150,7 +150,14 @@ export async function startMcpSocket(options: McpSocketOptions = {}): Promise<Mc
         if (child !== undefined && child.exitCode === null && child.signalCode === null) {
             child.stdin?.end();
             child.kill("SIGTERM");
-            await Promise.race([exited ?? Promise.resolve(), new Promise<void>((resolve) => setTimeout(resolve, 500))]);
+            const deadline = Promise.withResolvers<void>();
+            const timer = setTimeout(deadline.resolve, 500);
+            try {
+                await Promise.race([exited ?? Promise.resolve(), deadline.promise]);
+            } finally {
+                // A quick gateway exit should not keep the supervisor alive for the rest of the grace period.
+                clearTimeout(timer);
+            }
             if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
         }
         child = undefined;

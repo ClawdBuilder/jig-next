@@ -36,7 +36,8 @@ Nine entries (`package.json` `exports`), each naming its exports:
 - **`./mcp-socket`** (`src/mcp-socket.ts`): host-side per-session one-shot Unix socket. `startMcpSocket(options)` makes a
   `0700` directory under a short temp root holding a `0600` socket, closes the listener and unlinks the host path on the
   first accept, pipes the accepted connection to a host child program's stdio (or an injected handler), and removes the
-  directory on `close()`. Also `makeSessionDir`, `removeSessionDir`, `sweepSessionDirs`, `SESSION_DIR_PREFIX` and
+  directory on `close()`. A running gateway gets SIGTERM and 500 ms to exit before SIGKILL. An early exit clears
+  the timer so the supervisor can stop immediately. Also `makeSessionDir`, `removeSessionDir`, `sweepSessionDirs`, `SESSION_DIR_PREFIX` and
   `IN_SANDBOX_MCP_SOCK`.
 - **`./session`** (`src/session.ts`): `runOuterSession(options)` runs one whole outer-sandboxed agent session. It probes
   fail-closed, computes rules (with subpath/extra-write floors and recursive git/worktree guards), splits host service env
