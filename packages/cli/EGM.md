@@ -23,13 +23,13 @@ written correctly, no agent could be chosen, or setup had no terminal and no `--
 | Command | What it does | File |
 | --- | --- | --- |
 | `doctor` | settings, sections, pins and each agent's `doctor` | `commands/doctor.ts` |
-| `setup` | plan, ask, apply; `--remove` from the recorded manifest | `commands/setup.ts` |
+| `setup` | plan, ask, apply; `--profile <dir>` (absolute or `~/`) targets one profile for Claude Code, Pi or OpenCode, else `agents.<agent>.configDir` when set, else the agent's usual folder (Codex uses `CODEX_HOME` and takes no `--profile`); `--dry-run --json` reports `profileDir`; `--remove` from the recorded manifest | `commands/setup.ts`, `agent-profiles.ts` |
 | `status` | folders, backends, agents, upstreams, connectors, an installed login service (`autostart` JSON: `null` or `{ manager, file, enabled, matchesThisConfig }`), open and paused watches, today's counts | `commands/status.ts`, `daemon-report.ts` |
 | `lens` | records as `table`, `json`, `jsonl` or `otel`; `--run <id>` for one run's | `commands/lens.ts`, `records-read.ts`, `otel.ts` |
 | `usage` | a UTC month of `turn` records added up per model, agent, session, day and ticket, cached and not cached apart, as a `table` or the `UsageReport` JSON; `usage import claude-code` counts a profile's transcripts once (`--claude-config-dir`, `--since`, asks unless `--yes`, skips sessions changed in the last two minutes, which their hook counts) | `commands/usage.ts`, `records-read.ts` (`readMonth`) |
 | `skills sync` | `AgentAdapter.syncSkills` | `commands/skills.ts` |
 | `pin` | list, `--check`, `--accept` upstream tool pins | `commands/pin.ts` |
-| `ui` | the local browser workbench ([jig-ui](../ui/EGM.md)) until SIGINT, SIGTERM or `signal`; it reads, writes only the person's own `jig.json` for a change they reviewed, and asks the daemon to start, stop and continue runs; with a daemon running, a fresh address from it, and the command ends (`--standalone` starts its own) | `commands/ui.ts`, `ui-attach.ts`, `ui-source.ts`, `ui-connection-test.ts`, `ui-connections.ts`, `ui-connection-form.ts`, `ui-connection-draft.ts`, `ui-connection-save.ts`, `ui-connection-shape.ts`, `ui-connection-git.ts`, `ui-connection-diff.ts`, `json-text.ts`, `ui-trace.ts`, `ui-runs.ts`, `ui-runs-read.ts`, `work-start.ts`, `shell-word.ts`, `workflow-read.ts` |
+| `ui` | the local browser workbench ([jig-ui](../ui/EGM.md)) until SIGINT, SIGTERM or `signal`; it reads, writes only the person's own `jig.json` for a change they reviewed, and asks the daemon to start, stop and continue runs; with a daemon running, a fresh address from it, and the command ends (`--standalone` starts its own) | `commands/ui.ts`, `ui-attach.ts`, `ui-source.ts`, `ui-connection-test.ts`, `ui-connections.ts`, `ui-connection-form.ts`, `ui-connection-draft.ts`, `ui-connection-save.ts`, `ui-connection-shape.ts`, `ui-connection-git.ts`, `ui-connection-diff.ts`, `json-text.ts`, `ui-trace.ts`, `ui-runs.ts`, `ui-runs-read.ts`, `ui-setup.ts`, `ui-setup-files.ts`, `agent-profiles.ts`, `work-start.ts`, `shell-word.ts`, `workflow-read.ts` |
 | `serve` | the [daemon](../daemon/EGM.md) in the foreground until SIGINT, SIGTERM, SIGHUP or `signal`; with `--daemon-child`, as `daemon start`'s child: ready or failed over IPC, SIGHUP ignored; with `--service`, scrubbed environment, `<state>/daemon` as `startCwd`, SIGHUP ignored, exit 78 on Linux (0 on macOS after logging) for a permanent refusal, else 1. It finds the gateway program (`gatewayEntry()`) at its start and hands it to the daemon, which polls watches with it | `commands/serve.ts` |
 | `daemon` | `start`, `stop [--force]`, `restart`, `status` of the daemon in the background; `install [--port] [--no-start] [--dry-run] [--yes] [--json]` and `uninstall [--dry-run] [--yes] [--json]` manage the login service: preflight, full-file preview plan, setup-style confirmation, manual-daemon stop over its socket, manager commands and rollback. Once a matching Jig-marked service is installed, `start` and `restart` delegate to systemd/launchd; `stop` stays on the socket | `commands/daemon.ts`, `commands/daemon-start.ts`, `commands/daemon-service.ts`, `daemon-service-plan.ts`, `daemon-report.ts` |
 | `work` | asks the daemon to start an agent on a ticket in a checkout (`runs.start`), with Claude Code's profile from `--claude-config-dir`, else `agents.claude-code.configDir`, else `CLAUDE_CONFIG_DIR`, else `~/.claude` (printed); waits up to 30 s for it to run governed | `commands/work.ts`, `work-start.ts`, `runs-client.ts` |
@@ -56,8 +56,8 @@ also warns when `daemon.notifications.enabled` is true without a usable desktop 
 a Linux login service, and `daemonDoctorLines` validates `daemon.notifications` and `daemon.watches.wake` through
 `parseDaemonSection`. `workflow-read.ts` reads the workflow connector's `workflow.json` (the protocol's `WorkflowStateFile`) and the
 stage ids of a workflow definition, without loading the connector. A `ticketStatus` that is not whole (a name or a
-category that is not one short line) is dropped, and a file without one is read as before. `ui-source.ts` builds the
-`UiSource` from these readers (a ticket's `ticketStatus` is passed on as stored: the page does the judging),
+category that is not one short line) is dropped, and a file without one is read as before. `ui-source.ts` builds the `UiSource` from these readers (agent `configDir` is the configured `agents.<agent>.configDir`
+when set, else the detected usual one, and `agentSetup` is the setup controller) (a ticket's `ticketStatus` is passed on as stored: the page does the judging),
 `shell-word.ts` (`shellWord`) quotes a word for a copied command or `--config-dir` when jig.json is not in the usual place.
 **Runs in the workbench.** `ui-runs-read.ts` turns the daemon's run records and redacted summaries into the page's runs:
 `runOf` maps a record's status and exit reason, `listOf` gives the newest 200, whether older ones were left out, and up to 12
@@ -73,7 +73,24 @@ asks the daemon and waits briefly for the agent to show it runs governed. Refusa
 the daemon's status; a dirty checkout names the `--allow-dirty` way round. `ui-source.ts` gives the workbench that
 controller (with `--config-dir` quoted by `shell-word.ts` when explicit) and its `revision()` stamps every run record,
 every run summary and the daemon's state and socket, so the page's `runs` section reloads when any changes.
-`collectDoctor` (`commands/doctor.ts`), `skillsInEffect` (`commands/skills.ts`) and `connectionsOf` (`ui-connections.ts`: the
+**Agent profiles and setup.** `agent-profiles.ts` holds the three agents' separate profile folders (`~/.claude-jig`,
+`~/.pi/jig-next-agent`, `~/.config/opencode-jig`, following an absolute `XDG_CONFIG_HOME` for OpenCode) and their usual
+folders from the environment or defaults (`CLAUDE_CONFIG_DIR`/`~/.claude`, `PI_CODING_AGENT_DIR`/`~/.pi/agent`,
+`OPENCODE_CONFIG_DIR`/`$XDG_CONFIG_HOME/opencode`), the folder rules (absolute or `~/`, outside config and state, not a
+link or another user's folder; new folders 0700), the saved `agents.<agent>.configDir` and its lock, and the exact
+sign-in and hand-launch commands for a separate profile. `ui-setup.ts` builds the workbench's `UiSetupController`:
+`preview` resolves the profile folder, edits the person's own `jig.json` text to set or remove
+`agents.<agent>.configDir`, runs the adapter's `planSetup` (with `profileDir`; a removal uses `readManifest`), and gives
+a single-use five-minute token bound to the profile, `jig.json` text and digests of every target file. `apply` spends
+it, refuses a changed `jig.json` or target file (409) or an expired/used token (410), runs the adapter's `applySetup` or
+`removeSetup` first, then copies the old `jig.json` to `<stateDir>/settings-history/`, writes the new text atomically,
+and appends one `settings` record line with `sections: ["agents"]`, `proof: "session"`, `agent: "jig-ui"` and digests but
+no value. A failed adapter leaves `jig.json` unchanged; if saving `jig.json` fails after the adapter ran, the refusal
+says the setup was applied (or removed) in the folder but `jig.json` was not changed, with the `jig setup <agent>
+--profile <dir>` command to finish or the key to remove by hand. `ui-setup-files.ts` holds the hostile `jig.json` reader, text editing/removal
+(`json-text.ts`), hidden-value diff and history copy. The CLI's `setup --profile` uses the same folder rules, passes
+`profileDir` to the adapter and reports the target in JSON; `doctor` and the adapters' doctor/plan read the configured
+folder when set. `collectDoctor` (`commands/doctor.ts`), `skillsInEffect` (`commands/skills.ts`) and `connectionsOf` (`ui-connections.ts`: the
 connector sections of `jig.json` as rows of values, each with its origin, company, yours or yours over company, and a state
 for each secret reference found by looking only: an environment lookup or a `stat`, never a program or a read, so no
 `gpg`, Keychain or `cmd:` command runs; a text at a credential-looking key that is not a reference, and the user info of an
@@ -203,6 +220,12 @@ No command names an agent.
   `adapters/claude-code/src/gateway-main.ts`; `skills.test.ts` holds `BUILT_INS` to each connector's `skillsDir` and
   package.json.
   Pin drift is found only by running the upstream, so the page offers `jig pin <name> --check` rather than starting it.
+- **Agent setup saves only what was reviewed.** The workbench setup controller previews the `jig.json` edit and adapter
+  changes without writing; apply takes only the token, checks `jig.json` and every target file are unchanged, validates
+  the new settings (locks included), runs the adapter's setup or removal first (a failure leaves `jig.json` unchanged),
+  then copies the old file to `settings-history`, writes atomically and records one `settings` line. A save that fails
+  after the adapter ran says what was applied in the folder and how to finish. Profile folders are absolute or `~/`, outside the config and state
+  folders, plain and this user's; a new separate folder is 0700; switching or removal never deletes an old profile.
 - **`doctor`, `status` and the pin listing start no server and import no connector.**
 - **A connection test is a child process, never an import.** `UiSource.testConnection(id)` (`ui-connection-test.ts`) maps the
   id of a card (`jira`, `logs`, `mongo:<environment>`; anything else is "cannot be tested yet") to `{ connector, environment? }`,
@@ -231,7 +254,8 @@ No command names an agent.
 
 - `doctor`, `status`: run what `AgentAdapter.detect` and `doctor` run (`claude --version`, `pi --version`). They write
   nothing.
-- `setup`: what the adapter's `applySetup` and `removeSetup` write.
+- `setup`: what the adapter's `applySetup` and `removeSetup` write; `--profile` or `agents.<agent>.configDir` chooses
+  the profile folder (a new folder is made private) and `--dry-run --json` only reports it.
 - `skills sync`: what the adapter's `syncSkills` writes.
 - `pin --accept`: `<stateDir>/connector-pins/<name>.json`. Both `--accept` and `--check` start the upstream's command with
   its secrets, as the gateway does, with the working folder left off `PATH`.
@@ -240,7 +264,9 @@ No command names an agent.
   the transcripts under `<profile>/projects` and, after a yes, appends `turn` records and writes `<stateDir>/usage/claude-code/<session>.json`,
   the same state the Claude Code hook keeps, so nothing is counted twice. It writes nothing for a no, or with no terminal and no `--yes`.
 - `ui`: a server on `127.0.0.1` and a random port while it runs; prints the one-time boot address to standard output;
-  opens the browser unless `--no-open`. Writes nothing on its own; a connection test starts one short-lived `jig-gateway --probe`
+  opens the browser unless `--no-open`. Writes nothing on its own, except a reviewed agent setup/removal (the adapter's
+  setup files, `jig.json`, its copy under `<stateDir>/settings-history/` and one `settings` record) and a reviewed
+  connection save; a connection test starts one short-lived `jig-gateway --probe`
   process, which reads the connection's system (a saved one's, or a draft's, with the draft on its standard input) and writes one
   record line. A save the person reviewed writes their `jig.json`, a copy of the old one under `<stateDir>/settings-history/`
   and one `settings` record line. Its status also `stat`s each `pass:` entry's file and each `file:`

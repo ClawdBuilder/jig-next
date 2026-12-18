@@ -55,6 +55,11 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   (`runs-flow.test.ts`): `runReview`, `runStart`, `runStop`, `runReply` and `wordsFor` over an injectable `RunsServer`
   (`runsServer` is the real one); a 404 `Not found` is a workbench with no runs routes, a missing run is "no such run any
   more", and nothing rejects.
+- **`src/setup.ts`** and **`src/setup-flow.ts`**: the Plugins page's agent setup model (`shownDir`, `profileInfoOf`,
+  `initialSetupState` defaulting to the separate profile, `profileSentence`, `setupRequestOf`, `agentDisplayName`) and the
+  non-rejecting review/apply flow over an injectable `SetupServer` (`setupServer` is the real one). `src/api.ts` adds
+  `previewAgentSetup` (`POST /api/agents/preview`) and `applyAgentSetup` (`POST /api/agents/apply`), and `/api/meta`'s
+  `agentSetup` tells the page whether setup is offered.
 - **`src/connection-tests.ts`**: `useConnectionTests()` (kept in `App`, so the last answer of each connection is still
   there when its page is opened again; one test at a time) and `runConnectionTest` (running, then the answer; a refusal,
   an unreadable answer or no server each become a failure with a plain line, and nothing rejects). `isTestable(id)` in
@@ -118,7 +123,8 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   connection's read limits and services, all settings with a "yours" tag, the way back, `jig doctor` to copy and, for a
   testable connection, `TestConnection` in `ConnectionTest.tsx`: the "Test connection" button and what the last test
   found; `ConnectionEditor.tsx`: the form in place of the lists for an Edit or an Add (the git section's is `GitEditor.tsx`), and
-  `ConnectionReview.tsx`: the review (`Review`, `Diff`) and the note after a save (`SavedNote`); `ConnectionParts` are the tile, line, lock mark and chips the two share), `StatusBar` (live state, today's counts, theme), `Icon` (Lucide outlines, and `MarkIcon` with company logos from Simple Icons),
+  `ConnectionReview.tsx`: the review (`Review`, `Diff`) and the note after a save (`SavedNote`); `ConnectionParts` are the tile, line, lock mark and chips the two share), `AgentSetupPanel` (a row's Set up, Update setup or Remove setup control opens the in-place panel: two profile radios each with one plain sentence, an editable folder for the separate profile, Review, then the exact change list, jig.json diff, problems and Set up or Remove; `SetupParts.tsx` renders the adapter install commands as a numbered list before the copyable sign-in and hand-launch
+commands after a separate setup, and the done banner), `StatusBar` (live state, today's counts, theme), `Icon` (Lucide outlines, and `MarkIcon` with company logos from Simple Icons),
   `ui.tsx` (`Chip`, `CopyButton`, `CopyCommand`, `Empty`, `ErrorNote` with an optional second line, `Loading`).
 - **`src/styles.css`**: the design language (see `../DESIGN.md`): dark and light tokens, Bricolage Grotesque and
   JetBrains Mono (self-hosted from `@fontsource-variable`, imported in `main.tsx`), square corners, 1 px rules.
@@ -137,10 +143,12 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
   `Authorization` header of same-origin, relative requests (`credentials: "omit"`). The theme choice alone is in
   `localStorage["jig-theme"]`, shared with the review page. The open view and what was seen are in `sessionStorage`.
 - **CSP-compatible**: no inline script (the theme boot is a file), no external host, no image but `data:`.
-- **Changes are commands, apart from three.** The page GETs, and a change is a command shown with a Copy button. The
+- **Changes are commands, apart from four.** The page GETs, and a change is a command shown with a Copy button. The
   exceptions are changing a connection of the person's own `jig.json` (a form, `Review changes` that shows the diff, and `Save`,
   which sends only the token of that review; the words say what was written and where the old file went, and nothing on the
-  page says "saved" before the server said so), answering a waiting approval (and "Test connection" and "Test this draft",
+  page says "saved" before the server said so), setting up or removing an agent (`POST /api/agents/preview` then the
+  review's single-use token to `POST /api/agents/apply`, with the sign-in and hand-launch commands only shown to copy),
+  answering a waiting approval (and "Test connection" and "Test this draft",
   which ask one read and change nothing, so their words never speak of saving or changing): `POST /api/approvals/answer` with the choice and, for any choice but
   Don't, a passkey assertion from `navigator.credentials.get`, and the runs controls through the server's source
   (`POST /api/runs/{preview,start,stop,reply}`): starting takes a review that says agent, ticket, real checkout, profile
@@ -161,7 +169,8 @@ needs no build. Not a workspace: its devDependencies stay here. Parent: [package
 ## Side effects
 
 - Build only: `npm run build` writes `public/theme-boot.js`, `dist/` and `build.json`.
-- In the browser: same-origin `fetch` to `/api/*` (including the runs GETs and the preview/start/stop/reply POSTs);
+- In the browser: same-origin `fetch` to `/api/*` (including the runs GETs and the preview/start/stop/reply POSTs and the
+  `/api/agents/{preview,apply}` POSTs);
   `navigator.credentials.get` when an answer needs a passkey; `sessionStorage` (session, open view, what was seen);
   `localStorage` (theme); `navigator.clipboard.writeText` when a Copy button is pressed.
 

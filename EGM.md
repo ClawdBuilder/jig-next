@@ -134,7 +134,8 @@ The packages write only under the folders they are given:
 - While `jig ui` runs, a read-only server on `127.0.0.1` and a random port, and the browser opened at its page.
 - While the daemon runs (`jig serve`, `jig daemon start`), the same server, a control socket and its files in
   `<state folder>/daemon/`, and an hourly tidy-up of old spill files and approval files in the state folder.
-- An agent's own settings, only through `jig setup` after a yes.
+- An agent's own settings, only through `jig setup` after a yes, or a reviewed agent setup/removal from the workbench;
+  a reviewed `jig.json` save copies the old file into `<state folder>/settings-history/` and records one `settings` line.
 - For each sandboxed session, a private `/tmp` folder (mode 0700), `<state folder>/sandbox/removed/` for what the workspace
   audit takes out, and Pi's `spills/`; in `filtered` network mode, a proxy on a Unix socket or `127.0.0.1`.
 

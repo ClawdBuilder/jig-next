@@ -68,8 +68,8 @@ question for these tools. The gateway still asks for every write, with a preview
 ## OS sandbox setup
 
 The hook sees a shell command's text, not what a script or alias does. Claude Code's sandbox confines the command
-itself. `jig setup claude-code` merges these into Claude Code's user `settings.json` (`$CLAUDE_CONFIG_DIR`, else
-`~/.claude`):
+itself. `jig setup claude-code` merges these into Claude Code's user `settings.json` (`--profile <dir>`, else
+`agents.claude-code.configDir` in `jig.json`, else `$CLAUDE_CONFIG_DIR`, else `~/.claude`):
 
 | Setting | Value |
 | --- | --- |

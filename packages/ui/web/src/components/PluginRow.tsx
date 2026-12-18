@@ -34,6 +34,7 @@ export function PluginRow(props: {
   tags?: readonly string[];
   line?: ReactNode;
   state?: ReactNode;
+  action?: ReactNode;
   command?: string;
   details?: ReactNode;
 }) {
@@ -65,6 +66,7 @@ export function PluginRow(props: {
       </div>
       <div className="prow-slot">
         {props.state}
+        {props.action}
         {props.command === undefined ? null : <CopyCommand command={props.command} />}
       </div>
     </li>

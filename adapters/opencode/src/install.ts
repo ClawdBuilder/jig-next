@@ -86,8 +86,9 @@ export async function findOpenCode(
     env: NodeJS.ProcessEnv,
     run: OpenCodeProgramRunner,
     home: string,
+    profileDir?: string,
 ): Promise<OpenCodeFinding> {
-    const configDir = opencodeConfigDir(env, home);
+    const configDir = profileDir ?? opencodeConfigDir(env, home);
     const folder = existsSync(configDir);
     try {
         const version = VERSION.exec(await run("opencode", ["--version"], env))?.[0];
@@ -103,8 +104,9 @@ export async function detectOpenCode(
     env: NodeJS.ProcessEnv,
     run: OpenCodeProgramRunner = runProgram,
     home: string = homeOf(env),
+    profileDir?: string,
 ): Promise<AgentInstallation | undefined> {
-    const { program, folder, configDir, version } = await findOpenCode(env, run, home);
+    const { program, folder, configDir, version } = await findOpenCode(env, run, home, profileDir);
     if (!program && !folder) return undefined;
     return {
         agent: OPENCODE_AGENT_NAME,

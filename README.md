@@ -40,6 +40,7 @@ You write the rules once, in one file, `jig.json`. The same rules then hold in e
 | Claude Code | 2.1.295 or newer | [Jig for Claude Code](adapters/claude-code/README.md) |
 | OpenCode | 2.0.27 or newer | [Jig for OpenCode](adapters/opencode/README.md) |
 | Pi | 1.7.0 or newer | [Jig for Pi](adapters/pi/README.md) |
+| Codex | 0.1.0 or newer | [Jig for Codex](adapters/codex/README.md) |
 
 Each agent connects through its own adapter, so support for more can be added without changing your rules.
 
@@ -81,7 +82,8 @@ Each workflow is a small JSON file. See [Workflows](connectors/workflow/README.m
 ## See it all in one place
 
 `jig ui` opens the workbench, a private page on your own machine. This ticket has an approved plan and passing tests, and
-its push is held until someone reviews it.
+its push is held until someone reviews it. The Plugins page can also set a detected Claude Code, OpenCode or Pi agent up,
+or remove its setup, after a reviewed profile choice.
 
 ![The Jig workbench with ticket SHOP-142 in the build stage: tests pass, git push is held until review, and the approved plan is open beside it](docs/assets/workbench-ticket.webp)
 

@@ -75,4 +75,15 @@ export type {
     UiRunsController,
     UiRunState,
 } from "./runs-types.ts";
+export type {
+    UiAgentProfileInfo,
+    UiSetupChange,
+    UiSetupController,
+    UiSetupJigChange,
+    UiSetupNextSteps,
+    UiSetupPreview,
+    UiSetupProfile,
+    UiSetupRequest,
+    UiSetupResult,
+} from "./setup-types.ts";
 export { UI_VERSION } from "./version.ts";

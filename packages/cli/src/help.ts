@@ -41,18 +41,21 @@ When a login service is installed (\`jig daemon install\`), doctor also checks i
 drop-ins, its enabled state and whether a daemon is running, from files only (no manager command is run).
 
 Exits 1 when any line is an error. Warnings do not fail it.`,
-    setup: `Usage: jig setup [agent] [--dry-run] [--yes] [--remove] [--allow-gateway-tools] [--allow-domain <host>]...
-                 [--config-dir <dir>] [--json]
+    setup: `Usage: jig setup [agent] [--profile <dir>] [--dry-run] [--yes] [--remove] [--allow-gateway-tools]
+                 [--allow-domain <host>]... [--config-dir <dir>] [--json]
 
 Shows what would change, asks, then applies it. The agent may be left out when one is detected; with --remove, when one
 is set up. With no terminal to ask at, nothing changes without --yes.
 
-  --dry-run               Show the changes and write nothing
+  --profile <dir>         Set Claude Code, Pi or OpenCode up in that profile folder: an absolute path or one starting
+                          with ~/. Default: agents.<agent>.configDir in jig.json, else the agent's usual folder. Codex
+                          uses CODEX_HOME instead and takes no --profile
+  --dry-run               Show the changes and write nothing (JSON reports the target folder as profileDir)
   -y, --yes               Apply without asking
   --remove                Take out what setup applied; what you changed since stays
   --allow-gateway-tools   Also let the agent run Jig's gateway tools without its own question (Jig still asks)
   --allow-domain <host>   Also allow this outbound host in the sandbox (repeatable, e.g. github.com; Claude Code)
-  --json                  { schema, agent, action, dryRun, applied, changes }`,
+  --json                  { schema, agent, action, dryRun, applied, profileDir, changes, nextSteps? }`,
     status: `Usage: jig status [--config-dir <dir>] [--json]
 
 Shows the configuration file and what it extends, the state folder, the secret backends that are on, the detected
@@ -136,8 +139,8 @@ readTools and writeTools: their names, descriptions and input schemas. It does n
 
 Starts Jig's workbench on 127.0.0.1 and a port the system picks, and opens it in your browser: the active tickets with
 their workflow stage, holds, repositories and notes; the records, live; and the connectors, upstreams and their pins,
-skills, agents and what doctor says. It is read-only: a change is a command it shows for you to run here. It runs until
-you press Ctrl+C.
+skills, agents and what doctor says. Reviewed changes (connections, agent setup and runs) can be applied from the page;
+other changes are commands to copy. It runs until you press Ctrl+C.
 
 The address it prints holds a token that works once, for five minutes; the page then keeps a session of its own.
 

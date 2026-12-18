@@ -55,7 +55,7 @@ One entry point, `src/index.ts`, which names every export:
   Pi's lines; its `callRecord` does not write `opKind`, `enforcedBy` or `agent`. [`packages/policy`](../policy/EGM.md) writes them
   when given and builds `DecisionRecord` lines; nothing in a plugin writes one.
 - **`usage.ts`**: `UsageReport`, what `jig usage --format json` prints and `GET /api/usage` serves: a month's `total`, `byModel`, `byAgent`, `byTicket`, `byDay`, `bySession` (`UsageSession`), `unpricedModels` and what was skipped; each row is `UsageTotals`, whose `input` is only what was not cached (`input`, `cacheWrite`, `cacheRead` and `output` do not overlap), `UsageBy`.
-- **`adapter.ts`**: `AgentAdapter` and what it is given and returns.
+- **`adapter.ts`**: `AgentAdapter` and what it is given and returns; `AgentSetupContext.profileDir` names the profile folder a setup targets (`--profile`, the configured folder, or the usual one).
 - **`runs.ts`**: `TicketRef`, `ActorRef`, `RunRecord` (version 1: the daemon's `<stateDir>/runs/<runId>.json`, identities,
   times and numbers only; optional `wake { watchId, depth }` attributes a run started by a watch wake), `RunStatus`, `RunUsage`, `RunProcess`, `RunWake`; and four pure guards: `isTicketKey` (the workbench's
   ticket key shape, never with `..`), `canonicalTicketKey` (a tracker-shaped key in upper case), `ticketLockId` (the

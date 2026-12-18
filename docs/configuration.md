@@ -50,6 +50,24 @@ names (`git`, `logs`, `jira`, `workflow`, `review`, `mongo`, `api`, `ops`, `tran
 also be nested under `"sections": { … }`. Because any key may be a section, a misspelt policy key is not reported as
 one: check `jig status`.
 
+## `agents`
+
+The `agents` section holds per-agent profile folders for Claude Code, Pi and OpenCode:
+
+```json
+"agents": {
+  "claude-code": { "configDir": "~/.claude-jig" },
+  "pi": { "configDir": "~/.pi/jig-next-agent" },
+  "opencode": { "configDir": "~/.config/opencode-jig" }
+}
+```
+
+Each `configDir` is an absolute folder or one starting with `~/`; `jig setup <agent>`, `jig doctor` and the workbench use
+it unless `--profile <dir>` or the workbench's profile choice overrides it. `agents.claude-code` also accepts `command`
+(an absolute program path) and `env` (the launch variables the Claude Code launcher allows). `agents.pi` and
+`agents.opencode` accept only `configDir`. Codex does not use this section: its home comes from `CODEX_HOME` or
+`--codex-home`, and `jig setup codex` writes its marked `config.toml` block instead.
+
 ## `extends`
 
 A path, or a list of paths, to files to build on: absolute, starting with `~/`, or relative to the file that names

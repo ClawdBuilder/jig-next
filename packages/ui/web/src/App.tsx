@@ -56,6 +56,8 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
   const [lookAgain, setLookAgain] = useState(0);
   // Whether this workbench has runs at all (the host gave it a way to look at them); `/api/meta` says.
   const [hasRuns, setHasRuns] = useState(false);
+  // Whether this workbench can set agents up from the Plugins page; `/api/meta` says.
+  const [canSetup, setCanSetup] = useState(false);
   // Read the runs again after a stop here, whatever the live stream says.
   const [runsAgain, setRunsAgain] = useState(0);
   // What the last start or reply said, at the top of the Runs pages until it is dismissed.
@@ -79,10 +81,14 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
         return next;
       });
     void listen(bump, setStream, controller.signal);
-    getJson<{ version: string; connections?: Partial<ConnectionCapabilities>; runs?: boolean }>("/api/meta", controller.signal).then(
+    getJson<{ version: string; connections?: Partial<ConnectionCapabilities>; runs?: boolean; agentSetup?: boolean }>(
+      "/api/meta",
+      controller.signal,
+    ).then(
       (meta) => {
         setVersion(meta.version);
         setHasRuns(meta.runs === true);
+        setCanSetup(meta.agentSetup === true);
         setCapabilities({
           edit: meta.connections?.edit === true,
           testDraft: meta.connections?.testDraft === true,
@@ -262,6 +268,7 @@ function Workbench({ onSignedOut }: { onSignedOut: () => void }) {
           {view.kind === "plugins" ? (
             <PluginsView
               status={status}
+              canSetup={canSetup}
               onRefresh={() => setLookAgain((n) => n + 1)}
               onShowActivity={(preset) => go({ kind: "activity", days: preset.days, ...(preset.blockedOnly ? { blockedOnly: true } : {}) })}
             />

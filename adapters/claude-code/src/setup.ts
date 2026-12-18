@@ -2,8 +2,13 @@
 // none, merges Jig's entries into Claude Code's user settings, and keeps a list of exactly what it did, which is all
 // that removal works from.
 import { rmSync } from "node:fs";
-import { join } from "node:path";
-import { configFile, defaultProtectedPaths, loadPolicyConfig } from "@clawdbuilder/jig-policy";
+import { join, resolve } from "node:path";
+import {
+    configFile,
+    configuredAgentConfigDir,
+    defaultProtectedPaths,
+    loadPolicyConfig,
+} from "@clawdbuilder/jig-policy";
 import type { LoadedPolicyConfig } from "@clawdbuilder/jig-policy";
 import type { AgentDoctorContext, AgentSetupContext, SetupChange, SetupManifest } from "@clawdbuilder/jig-protocol";
 import { readTextIfAny, writeWhole } from "./files.ts";
@@ -33,14 +38,19 @@ function dataOf(change: SetupChange): ChangeData {
 export interface Planned {
     jig: LoadedPolicyConfig;
     plan: ClaudePlan;
+    /** Claude Code's profile folder this plan targets. */
+    configDir: string;
     /** Claude Code's user settings. */
     settingsFile: string;
 }
 
 /** The plan for this machine. It protects nothing of one project: the settings it goes into serve them all. */
-export function planFor(ctx: AgentDoctorContext, home: string): Planned {
+export function planFor(ctx: AgentDoctorContext & { profileDir?: string }, home: string): Planned {
     const jig = loadPolicyConfig({ file: configFile(ctx.configDir) });
-    const claudeDir = claudeConfigDir(ctx.env, home);
+    const claudeDir =
+        ctx.profileDir !== undefined
+            ? resolve(ctx.profileDir)
+            : (configuredAgentConfigDir(jig, "claude-code", home) ?? claudeConfigDir(ctx.env, home));
     const protectedPaths = defaultProtectedPaths({
         home,
         env: ctx.env,
@@ -51,7 +61,7 @@ export function planFor(ctx: AgentDoctorContext, home: string): Planned {
         extraPaths: claudeCodeProtectedPaths({ configDir: claudeDir, cwd: home, home }),
     });
     const plan = buildClaudePlan({ jig, protectedPaths, home, env: ctx.env, configDir: ctx.configDir });
-    return { jig, plan, settingsFile: join(claudeDir, "settings.json") };
+    return { jig, plan, configDir: claudeDir, settingsFile: join(claudeDir, "settings.json") };
 }
 
 export async function planSetup(

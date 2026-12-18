@@ -2,6 +2,7 @@
 // nothing, starts no upstream server and imports no connector.
 import {
     conditionProblem,
+    configuredAgentConfigDir,
     describeProblem,
     gitSectionOf,
     loadPolicyConfig,
@@ -10,6 +11,7 @@ import {
 } from "@clawdbuilder/jig-policy";
 import type { LoadedPolicyConfig } from "@clawdbuilder/jig-policy";
 import type { DoctorLine } from "@clawdbuilder/jig-protocol";
+import { agentProfileMeta } from "../agent-profiles.ts";
 import { adapterNamed, adapterNames, agentReport, detectAll } from "../adapters.ts";
 import type { Detection } from "../adapters.ts";
 import { booleanFlag, stringFlag } from "../args.ts";
@@ -136,10 +138,15 @@ function sectionLines(jig: LoadedPolicyConfig, stateDir: string): DoctorLine[] {
     ];
 }
 
-async function agentLines(ctx: CliContext, { registered }: Detection): Promise<AgentDoctorLine[]> {
+async function agentLines(
+    ctx: CliContext,
+    { registered }: Detection,
+    envForAgent?: (agent: string) => NodeJS.ProcessEnv,
+): Promise<AgentDoctorLine[]> {
     const agent = registered.adapter.name;
     try {
-        const { env, cwd, configDir, stateDir } = ctx;
+        const env = envForAgent?.(agent) ?? ctx.env;
+        const { cwd, configDir, stateDir } = ctx;
         const lines = await registered.adapter.doctor({ env, cwd, configDir, stateDir });
         return lines.map((line) => ({ ...line, agent }));
     } catch (error) {
@@ -170,8 +177,24 @@ export interface DoctorReport {
 }
 
 /** Every doctor line: the settings', and each given agent's. Shared by `doctor` and `ui`. */
-export async function collectDoctor(ctx: CliContext, agents: readonly Detection[]): Promise<DoctorReport> {
+export interface CollectDoctorOptions {
+    /** The environment one agent's doctor is checked with: the profile saved in jig.json, overlaying ctx.env. */
+    envForAgent?: (agent: string) => NodeJS.ProcessEnv;
+}
+
+export async function collectDoctor(
+    ctx: CliContext,
+    agents: readonly Detection[],
+    options: CollectDoctorOptions = {},
+): Promise<DoctorReport> {
     const jig = loadPolicyConfig({ file: ctx.configFile.file });
+    const envForAgent =
+        options.envForAgent ??
+        ((agent: string): NodeJS.ProcessEnv => {
+            const dir = configuredAgentConfigDir(jig, agent, ctx.home);
+            const meta = agentProfileMeta(ctx.env, ctx.home, agent);
+            return dir === undefined || meta === undefined ? ctx.env : { ...ctx.env, [meta.envVar]: dir };
+        });
     const lines: AgentDoctorLine[] = [...configLines(jig)];
     const condition = conditionProblem(ctx.env);
     if (condition !== undefined) lines.push({ status: "warn", label: "JIG_CONDITION", detail: condition });
@@ -199,7 +222,7 @@ export async function collectDoctor(ctx: CliContext, agents: readonly Detection[
         });
     }
     const said = new Set(lines.map(sameFact));
-    for (const found of await Promise.all(agents.map((agent) => agentLines(ctx, agent)))) {
+    for (const found of await Promise.all(agents.map((agent) => agentLines(ctx, agent, envForAgent)))) {
         lines.push(...found.filter((line) => !said.has(sameFact(line))));
     }
     const ok = lines.every((line) => line.status !== "error");
@@ -221,7 +244,11 @@ export async function doctorCommand(ctx: CliContext, args: ParsedArgs): Promise<
             ok,
             configFile: jig.configFile,
             extendsFiles: jig.files.filter((file) => file !== jig.configFile),
-            agents: agents.map(agentReport),
+            agents: agents.map((one) => {
+                const report = agentReport(one);
+                const dir = configuredAgentConfigDir(jig, one.registered.adapter.name, ctx.home);
+                return dir === undefined || one.installation === undefined ? report : { ...report, configDir: dir };
+            }),
             lines,
         });
     } else printLines(ctx, lines);

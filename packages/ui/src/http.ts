@@ -30,6 +30,10 @@ export const MAX_SAVE_BODY_BYTES = 1024;
 export const MAX_RUN_ID_BODY_BYTES = 1024;
 /** The body of `POST /api/runs/preview` and `/reply`: a message of at most 32 KiB, which JSON may spell out at six times its size. */
 export const MAX_RUN_BODY_BYTES = 256 * 1024;
+/** The body of `POST /api/agents/preview`: an agent, a profile choice, an action and an optional folder. */
+export const MAX_SETUP_PREVIEW_BODY_BYTES = 16 * 1024;
+/** The body of `POST /api/agents/apply`: `{ "token": "..." }`. */
+export const MAX_SETUP_APPLY_BODY_BYTES = 1024;
 
 /**
  * Sent with every response. The page loads only its own files and talks to nobody but this server, cannot be framed, and
