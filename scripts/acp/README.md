@@ -8,6 +8,10 @@ after `npm ci --ignore-scripts`, run
 JIG_OPENCODE_BIN="$(command -v opencode)" node --test scripts/acp/opencode.test.mjs
 ```
 
+Set `JIG_ACP_SLOW_GATEWAY=1` on the same command to delay each gateway startup by 6.3 seconds. The worker
+waits up to 15 seconds for the current client to request the tool list before submitting its prompt. The model
+still requires the direct tool on both the initial and resumed turns.
+
 Use a trusted installation outside the test checkout. A missing executable, unavailable sandbox, missing direct
 gateway tool or unsupported session load fails the check. This test is outside `npm test` and registers no launcher
 in the product.

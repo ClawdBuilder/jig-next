@@ -29,6 +29,7 @@ function profileAt(root) {
                         IN_SANDBOX_MCP_SOCK,
                     ],
                     codemode: false,
+                    timeout: 15000,
                 },
             },
         },
@@ -119,6 +120,7 @@ test("real OpenCode ACP through the run host, sandbox and gateway", { timeout: 9
             30000,
         );
     let current = await open();
+    if (process.env.JIG_ACP_SLOW_GATEWAY === "1") writeFileSync(path.join(state, "delay-discovery"), "");
     const browser = stream(workbench.port, await sessionOf(workbench));
     t.after(() => browser.stop());
     await waitFor("workbench connected", () =>

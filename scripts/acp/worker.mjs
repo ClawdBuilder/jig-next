@@ -2,10 +2,11 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { readFileSync, writeSync } from "node:fs";
+import { existsSync, readFileSync, writeSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { text } from "node:stream/consumers";
+import { setTimeout as sleep } from "node:timers/promises";
 
 const [program, port, root, previous] = process.argv.slice(2);
 const prompt = await text(process.stdin);
@@ -75,6 +76,15 @@ try {
     assert.equal(marker.sessionRoot, cwd);
     assert.equal(marker.agent, "opencode");
     out({ type: "init", cwd, governed: true, clientCapabilities, replayedAssistant: replay.includes("after restart") });
+    // The bridge is connected asynchronously. Each new supervisor has to complete its own discovery.
+    const discovery = path.join(root, "state", `discovery-${child.pid}`);
+    const deadline = Date.now() + 15000;
+    while (!existsSync(discovery)) {
+        if (child.exitCode !== null || child.signalCode || Date.now() >= deadline) {
+            throw new Error("OpenCode did not request the gateway tool list");
+        }
+        await sleep(150);
+    }
     active = true;
     result = await request("session/prompt", { sessionId: session, prompt: [{ type: "text", text: prompt }] });
     active = false;
