@@ -8,7 +8,7 @@ import { createLogsProbe } from "./probe.ts";
 import { createLogsTool } from "./tool.ts";
 import { validateLogsSection } from "./validate.ts";
 
-export const LOGS_VERSION = "0.2.0-beta.2";
+export const LOGS_VERSION = "0.3.0";
 
 /** A person's `backend.auth` replaces a company's whole, and `auth` and `transport` drop each other. */
 const logsSection: ConnectorSectionSpec = {

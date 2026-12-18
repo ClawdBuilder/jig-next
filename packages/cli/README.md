@@ -1,7 +1,7 @@
 # @clawdbuilder/jig-cli
 
 Jig's command line for any coding agent: it sets Jig up in Claude Code, Pi and OpenCode, checks the setup, and reads
-what Jig recorded. This is a beta release.
+what Jig recorded.
 
 ```sh
 npm install -g @clawdbuilder/jig-cli
@@ -9,7 +9,7 @@ jig-v2 doctor
 jig-v2 setup opencode      # or: setup pi, setup claude-code
 ```
 
-The command is `jig-v2` during the beta, so that it does not take over the `jig` of Jig v1. It needs Node 22.19 or later.
+The command is `jig-v2` so it can coexist with the `jig` command from Jig v1. It needs Node 22.19 or later.
 
 | Command | What it does |
 | --- | --- |

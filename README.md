@@ -16,8 +16,8 @@ agents.
 **Jig checks every tool call an agent makes before it runs.** Safe work goes ahead. A change that matters waits for you
 and shows you exactly what will be sent. A few things, such as writing to production, are always refused.
 
-> **Jig is in beta.** It runs on your own machine, on Linux (including WSL2) or macOS. It is not on npm yet, so you
-> install it from this repository.
+> Jig runs on your own machine on Linux (including WSL2) or macOS. The [quickstart](#quickstart) uses a checkout.
+> For published versions, see the [npm instructions](docs/getting-started.md#from-npm).
 
 ## How it works
 

@@ -4,6 +4,14 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
+## 0.3.0 — 2026-12-18
+
+### Operations
+
+- Open **Operations** in the workbench to see which tickets have active runs, need a decision or have recorded
+  checks. Select a ticket, document or run to inspect it. Back restores your filters. The existing ticket reader,
+  Git diff and approval controls remain available.
+
 ### Workbench: set up agents from the page
 
 - The Plugins page sets up detected Claude Code, Pi and OpenCode agents from the workbench when the host offers it
@@ -357,7 +365,7 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## 0.2.0-beta.1 — 2026-12-11
 
-The first beta on npm: `npm install -g @clawdbuilder/jig-cli@beta`.
+The first beta prepared for npm.
 
 ### Packaging
 

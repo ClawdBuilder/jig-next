@@ -20,18 +20,19 @@ alias jig="node $PWD/packages/cli/src/main.ts"
 jig --version
 ```
 
-### From npm, once it is published
+### From npm
 
-The beta is not on npm yet, so these commands fail until it is. Use a checkout for now.
+For a published release, install the CLI globally. If npm cannot find the package or version you want, use
+[the checkout instructions](#from-a-checkout).
 
 ```bash
-npm install -g @clawdbuilder/jig-cli@beta
+npm install -g @clawdbuilder/jig-cli
 alias jig=jig-v2
 jig --version
 ```
 
 The package is one bundle: it installs nothing else, and holds Jig for OpenCode, the built-in skills and the
-workbench page. During the beta its command is `jig-v2`, so that it does not take over the `jig` of Jig v1. Install it
+workbench page. Its command is `jig-v2` so it can coexist with the `jig` command from Jig v1. Install it
 globally: `jig setup opencode` points OpenCode at files inside the installed package, and refuses to run from `npx`,
 whose cache npm clears.
 
@@ -51,10 +52,10 @@ npm run build:claude
 This writes `adapters/claude-code/dist/jig-hook.mjs` and `dist/jig-gateway.mjs`. The plugin needs both, and needs no
 `node_modules` to run them.
 
-Once Jig is on npm, the plugin will be the package `@clawdbuilder/jig-claude-code`, which is also its own marketplace:
+For a published release, install the plugin from npm and add its bundled marketplace.
 
 ```bash
-npm install -g @clawdbuilder/jig-claude-code@beta
+npm install -g @clawdbuilder/jig-claude-code
 claude plugin marketplace add "$(npm root -g)/@clawdbuilder/jig-claude-code"
 claude plugin install jig@clawdbuilder
 ```
@@ -166,7 +167,7 @@ pi install "$PWD/adapters/pi"
 jig doctor
 ```
 
-Once Jig is on npm, `jig setup` lists the package for you:
+For a published release, use `jig setup` to add the package to Pi’s settings.
 
 ```bash
 jig setup pi --dry-run

@@ -8,7 +8,7 @@ import { createGitTool } from "./git.ts";
 import { createPrTool } from "./pr.ts";
 import { createReleaseTool } from "./release.ts";
 
-export const GIT_FORGE_VERSION = "0.2.0-beta.2";
+export const GIT_FORGE_VERSION = "0.3.0";
 
 const gitSection: ConnectorSectionSpec = { name: "git", validate: validateGitSection, first: ["accounts"] };
 
