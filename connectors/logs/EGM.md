@@ -72,6 +72,8 @@ The `logs` section, with the same keys as jig-logs reads: `backend` (`type` `ela
 - A search with status `failed` is an error result (`isError`); its text still names the gaps and the next step, and
   its facts keep the status, the request count and, for a relay, the code and request id of the last request that got
   no reply.
+- **A timed-out probe has its own next step.** It says to check that the store is reachable and signed in (and the
+  relay running), then retry the connection test; it does not tell the person to narrow a search.
 
 ## Side effects
 

@@ -150,22 +150,42 @@ function answerOf(
     throw badAnswer("the relay's outcome is not response, refused or unknown", requestId);
 }
 
-/** Why a relay's HTTP request failed, in terms a tool can act on. */
-function relayFailure(name: string, config: RelayTransportConfig, error: unknown): TransportRefusal {
+/** Why a relay's HTTP request failed, in terms a tool can act on. Never names the relay's address or token. */
+function relayFailure(name: string, error: unknown): TransportRefusal {
     if (isHttpError(error)) {
         if (error.code === "auth_failed") {
-            return new TransportRefusal("RELAY_TOKEN", `transports.${name}.token: ${error.message}`, true);
+            return new TransportRefusal(
+                "RELAY_TOKEN",
+                `transports.${name}.token: ${error.message}; check the token reference in transports.${name} in jig.json`,
+                true,
+            );
         }
         if (error.notSent) {
             return new TransportRefusal(
                 "RELAY_NOT_RUNNING",
-                `the relay at ${config.url} is not running or not answering (${error.code})`,
+                `the relay for transport "${name}" is not running or not answering (${error.code}); ` +
+                    `start the relay or check transports.${name}.url in jig.json`,
                 true,
             );
         }
-        return new TransportRefusal("CONNECTION_LOST", error.message, false);
+        if (error.code === "timeout") {
+            return new TransportRefusal(
+                "CONNECTION_LOST",
+                `the relay for transport "${name}" did not answer in time (timeout); check the relay before retrying`,
+                false,
+            );
+        }
+        return new TransportRefusal(
+            "CONNECTION_LOST",
+            `the relay for transport "${name}" lost the connection (${error.code}); check the relay before retrying`,
+            false,
+        );
     }
-    return new TransportRefusal("CONNECTION_LOST", error instanceof Error ? error.message : String(error), false);
+    return new TransportRefusal(
+        "CONNECTION_LOST",
+        `the relay for transport "${name}" failed; check the relay before retrying`,
+        false,
+    );
 }
 
 /** Sends one request through a relay. Never retries. */
@@ -189,7 +209,11 @@ export async function relayRequest(
         );
     }
     if (config.token === undefined) {
-        throw new TransportRefusal("RELAY_TOKEN", `transports.${name}.token is not set`, true);
+        throw new TransportRefusal(
+            "RELAY_TOKEN",
+            `transports.${name}.token is not set: add a token secret reference to transports.${name} in jig.json`,
+            true,
+        );
     }
     const id = randomUUID();
     const headers: Record<string, string> = {};
@@ -230,7 +254,7 @@ export async function relayRequest(
             signal,
         );
     } catch (error) {
-        throw relayFailure(name, config, error);
+        throw relayFailure(name, error);
     }
     if (reply.truncated) {
         throw new TransportRefusal("REPLY_TOO_LARGE", "the relay's answer is too large to read", false, id);
@@ -247,7 +271,8 @@ export async function relayRequest(
             const why = typeof refused.message === "string" ? refused.message : "the relay refused the token";
             throw new TransportRefusal(
                 "RELAY_TOKEN",
-                `transports.${name}.token: the relay refused the token (${why})`,
+                `transports.${name}.token: the relay refused the token (${why}); ` +
+                    `replace the token reference in transports.${name} in jig.json`,
                 true,
             );
         }
@@ -281,7 +306,11 @@ export async function relayHealth(
     let auth: { bearer: string } | undefined;
     if (options.token === true) {
         if (config.token === undefined) {
-            return { protocol: 0, service: "", tokenError: `transports.${name}.token is not set` };
+            return {
+                protocol: 0,
+                service: "",
+                tokenError: `transports.${name}.token is not set: add a token secret reference to transports.${name} in jig.json`,
+            };
         }
         auth = { bearer: config.token };
     }
@@ -301,7 +330,11 @@ export async function relayHealth(
         );
     } catch (error) {
         if (isHttpError(error) && error.code === "auth_failed") {
-            return { protocol: 0, service: "", tokenError: `transports.${name}.token: ${error.message}` };
+            return {
+                protocol: 0,
+                service: "",
+                tokenError: `transports.${name}.token: ${error.message}; check the token reference in transports.${name} in jig.json`,
+            };
         }
         throw error;
     }
@@ -311,10 +344,18 @@ export async function relayHealth(
     try {
         body = JSON.parse(reply.body) as Record<string, unknown>;
     } catch {
-        throw new RelayAnswerError("not-json", reply.status, `the relay at ${config.url} did not answer with JSON`);
+        throw new RelayAnswerError(
+            "not-json",
+            reply.status,
+            `the relay for transport "${name}" did not answer with JSON`,
+        );
     }
     if (typeof body !== "object" || body === null || Array.isArray(body)) {
-        throw new RelayAnswerError("not-json", reply.status, `the relay at ${config.url} did not answer with JSON`);
+        throw new RelayAnswerError(
+            "not-json",
+            reply.status,
+            `the relay for transport "${name}" did not answer with JSON`,
+        );
     }
     const protocol = typeof body.protocol === "number" ? body.protocol : 0;
     const service = typeof body.service === "string" ? body.service : "";

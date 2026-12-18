@@ -74,6 +74,27 @@ describe("reads", () => {
         assert.equal(made.asked.length, 0, "an invalid write is not asked about");
         assert.deepEqual(made.requests, []);
     });
+
+    test("names an ambiguous include field, with the ids to use", async () => {
+        const made = harness({
+            network: (request, jira) => {
+                const url = new URL(request.url);
+                if (request.method === "GET" && url.pathname.endsWith("/field")) {
+                    return reply(200, [
+                        { id: "customfield_1", name: "Team", custom: true },
+                        { id: "customfield_2", name: "Team", custom: true },
+                    ]);
+                }
+                return served(jira, request.method, request.url, request.body);
+            },
+        });
+        const result = await made.call({ action: "get", key: "PROJ-1", include: ["Team"] });
+        assert.equal(result.isError, true);
+        assert.match(result.text, /several fields are named "Team"; use the id/);
+        assert.equal(made.requests.length, 1);
+        assert.match(made.requests[0]?.url ?? "", /\/field$/);
+        assert.deepEqual(made.jira.writes, []);
+    });
 });
 
 describe("writes", () => {
@@ -124,6 +145,61 @@ describe("writes", () => {
         made.answer = () => "decline";
         const result = await made.call(addComment);
         assert.equal(result.errorKind, "declined");
+        assert.deepEqual(made.jira.writes, []);
+    });
+
+    test("an approval expiring before a comment sends nothing, and a later attempt asks again", async () => {
+        const made = harness();
+        made.answer = () => "expired";
+        const expired = await made.call(addComment);
+        assert.equal(expired.isError, true);
+        assert.equal(expired.outcome, "blocked");
+        assert.equal(expired.errorKind, "expired");
+        assert.match(expired.text, /ran out of time before it was answered/);
+        assert.equal(made.asked.length, 1);
+        assert.deepEqual(made.jira.writes, []);
+
+        made.answer = () => "allow";
+        const allowed = await made.call(addComment);
+        assert.equal(allowed.isError, false, allowed.text);
+        assert.equal(made.asked.length, 2, "a fresh preview is shown and asked again");
+        assert.deepEqual(made.jira.writes, ["POST /issue/PROJ-1/comment"]);
+    });
+
+    test("a create missing a required screen field is refused before anyone is asked", async () => {
+        const jira = fakeJira();
+        const made = harness({
+            jira,
+            network: (request) => {
+                const url = new URL(request.url);
+                const at = url.pathname.slice(url.pathname.indexOf("/rest/api/2") + "/rest/api/2".length);
+                if (request.method === "GET" && at === "/issue/createmeta/PROJ/issuetypes") {
+                    return reply(200, { values: [{ id: "1", name: "Bug" }], isLast: true });
+                }
+                if (request.method === "GET" && at === "/issue/createmeta/PROJ/issuetypes/1") {
+                    return reply(200, {
+                        values: [
+                            { fieldId: "summary", name: "Summary", required: true },
+                            {
+                                fieldId: "priority",
+                                name: "Priority",
+                                required: true,
+                                schema: { type: "option" },
+                                allowedValues: [{ name: "High" }, { name: "Low" }],
+                            },
+                        ],
+                        isLast: true,
+                    });
+                }
+                return served(jira, request.method, request.url, request.body);
+            },
+        });
+        const result = await made.call({ action: "create", project: "PROJ", type: "bug", summary: "Totals differ" });
+        assert.equal(result.isError, true);
+        assert.equal(result.outcome, "blocked");
+        assert.equal(result.errorKind, "invalid");
+        assert.match(result.text, /also needs Priority \(one of High, Low\); pass them in fields/);
+        assert.equal(made.asked.length, 0);
         assert.deepEqual(made.jira.writes, []);
     });
 
@@ -253,6 +329,29 @@ describe("errors", () => {
         const missing = await failing(404, {}, addComment);
         assert.equal(missing.errorKind, "invalid");
         assert.match(missing.text, /PROJ-1 was not found, or the account cannot see it/);
+        assert.match(missing.text, /Check the key, or ask for access/);
+    });
+
+    test("forbidden and unavailable are different failures with different next steps", async () => {
+        const forbidden = await failing(403, "");
+        assert.match(forbidden.text, /Jira denied access; the account may lack permission/);
+        assert.match(forbidden.text, /Ask for access in Jira; signing in again will not help/);
+        assert.doesNotMatch(forbidden.text, /unavailable|no answer/);
+
+        const down = await failing(503, { message: "maintenance" });
+        assert.match(down.text, /Jira was unavailable or failed; wait before trying again/);
+        assert.doesNotMatch(down.text, /denied access|signing in again/);
+
+        const lost = await harness({
+            network: () => {
+                throw new HttpError("timeout", "too slow", false);
+            },
+        }).call(get);
+        assert.match(
+            lost.text,
+            /no answer from Jira \(timed out after 30 s\)\. Check the network or VPN and jira\.site, then retry the read/,
+        );
+        assert.doesNotMatch(lost.text, /denied access|token may have expired/);
     });
 
     test("a write Jira turns down says that nothing changed, in Jira's words", async () => {
@@ -265,7 +364,21 @@ describe("errors", () => {
             result.text,
             /jira comment on PROJ-1: Jira said 400 .*comment: Comment body is not allowed\. Jira changed nothing\./,
         );
+        assert.match(result.text, /Fix the fields Jira named, then run it again\./);
         assert.equal(made.jira.writes.length, 1);
+    });
+
+    test("a transition refused for missing required fields says what and is never retried", async () => {
+        const made = harness();
+        made.jira.fail.set("POST /issue/PROJ-1/transitions", {
+            status: 400,
+            body: { errors: { resolution: "Field 'resolution' is required" } },
+        });
+        const result = await made.call({ action: "transition", key: "PROJ-1", transition: "Start Work" });
+        assert.equal(result.isError, true);
+        assert.match(result.text, /resolution: Field 'resolution' is required/);
+        assert.match(result.text, /Jira changed nothing\. Fix the fields Jira named, then run it again\./);
+        assert.deepEqual(made.jira.writes, ["POST /issue/PROJ-1/transitions"]);
     });
 
     test("a lost reply is not sent again: one read says what happened", async () => {
@@ -279,6 +392,34 @@ describe("errors", () => {
         assert.equal(result.isError, false, result.text);
         assert.match(result.text, /The write was not sent again\. A read afterwards shows that it happened/);
         assert.deepEqual(made.jira.writes, ["POST /issue/PROJ-1/comment"]);
+    });
+
+    test("a relay's unknown write keeps its code and is never sent again", async () => {
+        const settings = settingsWith({ site: SITE, auth: { transport: "browser" } });
+        const lose = (request: HttpRequest, jira: FakeJira) => {
+            const answer = served(jira, request.method, request.url, request.body);
+            if (request.method !== "GET") {
+                throw new HttpError(
+                    "transport_refused",
+                    "the site did not answer in time",
+                    false,
+                    undefined,
+                    "TIMEOUT",
+                    "req-2",
+                );
+            }
+            return answer;
+        };
+        const made = harness({ settings, network: lose });
+        const result = await made.call(addComment);
+        assert.equal(result.isError, false, result.text);
+        assert.match(result.text, /The write was not sent again\. A read afterwards shows that it happened/);
+        assert.deepEqual(made.jira.writes, ["POST /issue/PROJ-1/comment"]);
+        assert.partialDeepStrictEqual(made.records().at(-1)?.facts, {
+            issue: "PROJ-1",
+            transportCode: "TIMEOUT",
+            requestId: "req-2",
+        });
     });
 
     test("a relay's refusal keeps its code in the record", async () => {

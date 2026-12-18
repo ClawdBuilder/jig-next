@@ -7,7 +7,7 @@ import { after } from "node:test";
 import { createJiraConnector } from "@clawdbuilder/jig-jira";
 import type { HttpRequest, HttpResponse, JigApi } from "@clawdbuilder/jig-protocol";
 import { createRuntime } from "@clawdbuilder/jig-runtime";
-import type { ApprovalRequest, ExecuteResult, Runtime } from "@clawdbuilder/jig-runtime";
+import type { ApprovalDecision, ApprovalRequest, ExecuteResult, Runtime } from "@clawdbuilder/jig-runtime";
 
 const folders: string[] = [];
 after(() => {
@@ -180,7 +180,7 @@ export interface Harness {
     /** The questions that were asked, in order. */
     asked: ApprovalRequest[];
     /** How the next questions are answered. Default: yes. It may change the Jira first, as time passes. */
-    answer: (request: ApprovalRequest) => "allow" | "decline";
+    answer: (request: ApprovalRequest) => ApprovalDecision;
     call(input: Record<string, unknown>): Promise<ExecuteResult>;
     records(): Array<Record<string, unknown>>;
 }

@@ -29,7 +29,7 @@ function failed(failure: Failure, backend: ReturnType<typeof backendOf>): Connec
     return {
         ok: false,
         summary: `The log store did not give a usable answer (${failure.reason.replaceAll("_", " ")}).`,
-        detail: nextStep(failure.reason, backend),
+        detail: nextStep(failure.reason, backend, "probe"),
     };
 }
 

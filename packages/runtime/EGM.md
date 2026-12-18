@@ -114,6 +114,7 @@ One entry point, `src/index.ts`, which names every export.
   this runtime's agent name.
 - **A plugin cannot say who a watch belongs to**, nor with what origin it is judged: neither is read from what it gives.
 - **Not here**: where watches are kept and when they are polled (the host's backend), company profiles, onboarding and status lines.
+- **A relay does not leak its address.** A relay failure or health answer names the transport and what to do next; it never repeats the relay's address or token.
 
 ## Side effects
 

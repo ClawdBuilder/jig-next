@@ -74,6 +74,7 @@ first problem.
   `page.ts` writes the `=` of a `style=` in text or in a link as `&#61;` so that stripping hides no words. The
   connector adds no endpoint that approves.
 - **No credential here.** Settings hold references; `jig.http.request` reads and attaches them, or a transport signs in.
+- **Failures say the layer and next step.** Configuration (a missing section or relay token), transport (no relay answer), backend (a timeout or 5xx) and a forbidden request (403) are distinct, and their messages never repeat a token, site address or issue text.
   A token written into the section is refused and never repeated. Plain http is refused, and a redirect is not followed.
 - **The environment decides masking.** The tool does not set `masksOwnResults`.
 
