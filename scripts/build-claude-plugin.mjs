@@ -65,6 +65,8 @@ async function buildProgram(target, { name, entry, banner }) {
         target: "node22",
         format: "esm",
         bundle: true,
+        // Keep the per-call hook within its size budget while preserving names and line breaks.
+        minifySyntax: name === "jig-hook.mjs",
         packages: "bundle",
         plugins: [inlinePackageVersion, confineToRepo],
         metafile: true,
