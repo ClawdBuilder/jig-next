@@ -19,7 +19,7 @@ export interface PiAdapterOptions {
     env?: NodeJS.ProcessEnv;
     /** Where `syncSkills` puts skills. Default: `skills` in Pi's agent folder. */
     skillsDir?: string;
-    /** What setup adds to Pi's packages when Jig is not among them. Default: `PI_PACKAGE_SPEC`. */
+    /** Absolute folder containing the bundled Pi extension. Defaults to `PI_PACKAGE_SPEC`. */
     packageSpec?: string;
     now?: () => Date;
     /** Checks whether the OS sandbox works here, for doctor. Default: jig-sandbox's probe. A test gives its own. */

@@ -26,14 +26,12 @@ For a published release, install the CLI globally. If npm cannot find the packag
 [the checkout instructions](#from-a-checkout).
 
 ```bash
-npm install -g @clawdbuilder/jig
+npm install -g @clawdbuilder/jig@0.1.0
 jig --version
 ```
 
 The package includes all four integrations, the built-in skills and Workbench. Keep it installed at a stable path.
-Temporary `npx` caches can disappear. If you used the earlier Pi-only release, install
-`npm install -g @clawdbuilder/jig@latest` once the Workbench release is available. Check `jig --version`.
-The Workbench line starts at `0.1.0`, below the earlier Pi-only `0.5.11`.
+Temporary `npx` caches can disappear.
 
 Either way, every command takes `--config-dir <dir>` (the folder of `jig.json`) and `--json`. `jig help <command>`
 explains each one.
@@ -180,7 +178,7 @@ the sandbox is active and its network is not `open`.
 `jig doctor` says what to fix:
 
 - the OS sandbox does not start: the reason, and the fix (on WSL, also whether Windows programs are blocked).
-- A legacy `npm:@clawdbuilder/jig` entry in Pi settings blocks setup. Remove it or choose a different Pi profile.
+- A conflicting Jig entry in Pi settings blocks setup. Review the entry or choose a separate profile.
 - `jig-pi` not last among the packages: move it to the end, so that no extension after it can change a call it judged.
 - a `jig.json` in Pi's agent folder: a Jig v1 file that `jig-pi` does not read. Move what you still want into the
   shared `jig.json`.

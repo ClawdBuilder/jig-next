@@ -1,5 +1,5 @@
 // What is wrong with Jig's setup in Pi, and what to do about each thing. It reads and changes nothing.
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import { configFile, configuredAgentConfigDir, describeProblem, loadPolicyConfig } from "@clawdbuilder/jig-policy";
 import type { LoadedPolicyConfig } from "@clawdbuilder/jig-policy";
 import type { AgentDoctorContext, DoctorLine } from "@clawdbuilder/jig-protocol";
@@ -10,6 +10,7 @@ import { findPi, meetsMinimum, MINIMUM_PI } from "./install.ts";
 import type { PiFinding, PiProgramRunner } from "./install.ts";
 import { legacyJigConfigPaths } from "./paths.ts";
 import {
+    hasRegistryJigSource,
     isJigLastInPackages,
     JIG_PI_PACKAGE,
     LEGACY_JIG_PACKAGE,
@@ -99,40 +100,6 @@ function installLine({ program, folder, version, configDir }: PiFinding): Doctor
     return { status: "ok", label, detail: version };
 }
 
-/** The version an npm source names (`npm:@clawdbuilder/jig-pi@0.2.0` names 0.2.0), null when it names none, and undefined
- *  for a source that is not Jig for Pi from npm (a path or a git repository, whose version is the person's business). */
-export function npmVersionOf(source: string): string | null | undefined {
-    const spec = source.trim();
-    const prefix = `npm:${JIG_PI_PACKAGE}`;
-    if (spec === prefix) return null;
-    return spec.startsWith(`${prefix}@`) ? spec.slice(prefix.length + 1) : undefined;
-}
-
-/**
- * Whether the Jig for Pi that Pi installs is the one this Jig sets up (`packageSpec` names the version when the CLI made
- * the adapter): the extension and the CLI read the same files and are released together, so one of another version, or
- * one with no version (Pi then installs whatever is newest), is a warning. Nothing to say when either names no version.
- */
-function versionLine(source: string, packageSpec: string, file: string): DoctorLine | undefined {
-    if (isAbsolute(packageSpec) && source !== packageSpec) {
-        return {
-            status: "warn",
-            label: "Pi package source",
-            detail: `${file} lists a different Jig extension from this installation`,
-            fix: "Review the existing Jig entry. To switch, remove it from Pi's packages and run `jig setup pi`.",
-        };
-    }
-    const wanted = npmVersionOf(packageSpec);
-    const listed = npmVersionOf(source);
-    if (typeof wanted !== "string" || listed === undefined || listed === wanted) return undefined;
-    const detail =
-        listed === null
-            ? `${file} lists ${source} with no version, so Pi installs whatever is newest; this Jig is ${wanted}`
-            : `${file} lists Jig for Pi ${listed}; this Jig is ${wanted}`;
-    const fix = `Run \`pi install ${packageSpec}\`, then remove ${source} from packages in ${file}`;
-    return { status: "warn", label: "Pi package version", detail, fix };
-}
-
 /** What Pi's packages say about Jig: whether Jig for Pi is listed, beside the older package or not, and last. */
 function settingsLines(location: PiLocation, packageSpec: string): { lines: DoctorLine[]; jigPiListed: boolean } {
     const label = "Pi settings";
@@ -151,33 +118,29 @@ function settingsLines(location: PiLocation, packageSpec: string): { lines: Doct
     }
     const takeOut = `Remove ${legacy} from packages in ${file}`;
     if (source === undefined) {
-        const install = isAbsolute(packageSpec) ? SETUP : `${SETUP} or \`pi install ${packageSpec}\``;
         if (legacy !== undefined) {
-            const detail = `${file} lists the older Jig v1 package (${legacy}), not ${JIG_PI_PACKAGE}`;
-            return {
-                lines: [
-                    {
-                        status: "warn",
-                        label,
-                        detail,
-                        fix: isAbsolute(packageSpec)
-                            ? `${takeOut}, then run \`jig setup pi\``
-                            : `${install}, then remove ${legacy} from packages in ${file}`,
-                    },
-                ],
-                jigPiListed: false,
-            };
+            const detail = `${file} lists a conflicting Jig entry (${legacy})`;
+            const fix = `${takeOut}, then run \`jig setup pi\``;
+            return { lines: [{ status: "warn", label, detail, fix }], jigPiListed: false };
         }
-        const detail = `${JIG_PI_PACKAGE} is not among the packages in ${file}`;
-        return { lines: [{ status: "warn", label, detail, fix: install }], jigPiListed: false };
+        const detail = `The bundled Jig extension is missing from ${file}`;
+        return { lines: [{ status: "warn", label, detail, fix: SETUP }], jigPiListed: false };
     }
     if (legacy !== undefined) {
         const detail = `${file} lists both ${source} and the older ${LEGACY_JIG_PACKAGE} (${legacy}): their tools collide`;
         return { lines: [{ status: "error", label, detail, fix: takeOut }], jigPiListed: true };
     }
-    const lines: DoctorLine[] = [{ status: "ok", label, detail: `${file} lists Jig as ${source}` }];
-    const version = versionLine(source, packageSpec, file);
-    if (version !== undefined) lines.push(version);
+    const lines: DoctorLine[] = [];
+    if (source === packageSpec && !hasRegistryJigSource(text)) {
+        lines.push({ status: "ok", label, detail: `${file} lists Jig as ${source}` });
+    } else {
+        lines.push({
+            status: "warn",
+            label: "Pi package source",
+            detail: `${file} lists a different Jig extension from this installation`,
+            fix: "Review the existing Jig entry. To switch, remove it from Pi's packages and run `jig setup pi`.",
+        });
+    }
     if (!isJigLastInPackages(text, location)) {
         lines.push({
             status: "warn",

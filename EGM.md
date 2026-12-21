@@ -82,6 +82,7 @@ loads at start, for `jig status` and `jig doctor`.
 
 | Script | Run by | What it does |
 | --- | --- | --- |
+| `scripts/check-versions.mjs` | Before `npm ci` and in `npm run check` | Requires local workspace links for every Jig package and checks version consistency |
 | `scripts/check-pinned-deps.mjs` | `npm run check` | Every dependency version in every `package.json` is exact |
 | `scripts/check-runtime-deps.mjs` | `npm run check` | Every bare import in shipped code names a dependency of its own package |
 | `scripts/build-logs-connector.mjs` | `node scripts/build-logs-connector.mjs <new-folder>` | Builds the private [logs package](connectors/logs/README.md#trying-the-separate-package) for a minimal gateway |

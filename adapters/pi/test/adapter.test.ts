@@ -8,7 +8,7 @@ import {
     createPiAdapter,
     meetsMinimum,
     MINIMUM_PI,
-    npmVersionOf,
+    PI_PACKAGE_SPEC,
     piAgentDir,
     piProtectedPaths,
     SKILL_MARKER,
@@ -99,7 +99,7 @@ describe("doctor", () => {
             ["ok", "Pi OS sandbox"],
             ["warn", "Pi settings"],
         ]);
-        assert.equal(lines.at(-1)?.fix, "Run `jig setup pi` or `pi install npm:@clawdbuilder/jig-pi`");
+        assert.equal(lines.at(-1)?.fix, "Run `jig setup pi`");
         for (const file of [files.jig, files.list, piDir]) assert.equal(existsSync(file), false, file);
     });
 
@@ -163,8 +163,8 @@ describe("doctor", () => {
         put(files.settings, '{ "packages": ["npm:@clawdbuilder/jig"] }');
         let [line] = await settingsLines();
         assert.equal(line?.status, "warn");
-        assert.match(line?.detail ?? "", /older Jig v1 package \(npm:@clawdbuilder\/jig\), not @clawdbuilder\/jig-pi/);
-        assert.match(line?.fix ?? "", /pi install npm:@clawdbuilder\/jig-pi.*then remove npm:@clawdbuilder\/jig /);
+        assert.match(line?.detail ?? "", /conflicting Jig entry/);
+        assert.match(line?.fix ?? "", /^Remove npm:@clawdbuilder\/jig .*then run `jig setup pi`/);
         put(files.settings, '{ "packages": ["npm:@clawdbuilder/jig", "npm:@clawdbuilder/jig-pi"] }');
         [line] = await settingsLines();
         assert.equal(line?.status, "error");
@@ -172,61 +172,43 @@ describe("doctor", () => {
         assert.match(line?.fix ?? "", /^Remove npm:@clawdbuilder\/jig from packages in /);
     });
 
-    test("with this Jig's version, names it in the install fix and warns of another one, or none, in Pi's packages", async () => {
-        const spec = "npm:@clawdbuilder/jig-pi@0.2.0-beta.1";
-        const { adapter, ctx, files } = machine({ packageSpec: spec });
-        const fresh = await adapter.doctor(ctx);
-        assert.equal(fresh.at(-1)?.fix, `Run \`jig setup pi\` or \`pi install ${spec}\``);
-        const versionLine = async () => (await adapter.doctor(ctx)).find((line) => line.label === "Pi package version");
-
-        put(files.settings, '{ "packages": ["npm:@clawdbuilder/jig-pi@0.1.2"] }');
-        let line = await versionLine();
-        assert.equal(line?.status, "warn");
-        assert.match(line?.detail ?? "", /lists Jig for Pi 0\.1\.2; this Jig is 0\.2\.0-beta\.1$/);
-        assert.equal(
-            line?.fix,
-            `Run \`pi install ${spec}\`, then remove npm:@clawdbuilder/jig-pi@0.1.2 from packages in ${files.settings}`,
-        );
-
-        put(files.settings, '{ "packages": ["npm:@clawdbuilder/jig-pi"] }');
-        line = await versionLine();
-        assert.equal(line?.status, "warn");
-        assert.match(
-            line?.detail ?? "",
-            /with no version, so Pi installs whatever is newest; this Jig is 0\.2\.0-beta\.1$/,
-        );
-
-        for (const listed of [spec, "git:github.com/ClawdBuilder/jig-pi"]) {
-            put(files.settings, JSON.stringify({ packages: [listed] }));
-            assert.equal(await versionLine(), undefined, listed);
+    test("flags any registry entry, pinned or floating, without suggesting a separate install", async () => {
+        const { adapter, ctx, files } = machine();
+        for (const entry of [
+            "npm:@clawdbuilder/jig-pi@0.1.0",
+            "npm:@clawdbuilder/jig-pi",
+            "git:example.com/acme/jig-pi",
+        ]) {
+            put(files.settings, JSON.stringify({ packages: [entry] }));
+            const line = (await adapter.doctor(ctx)).find((line) => line.label === "Pi package source");
+            assert.equal(line?.status, "warn");
+            assert.match(line?.fix ?? "", /jig setup pi/);
+            assert.doesNotMatch(line?.fix ?? "", /pi install|npm:/);
         }
     });
 
-    test("without a version of its own, says nothing of the version Pi's packages name", async () => {
+    test("only endorses the extension from the active installation", async () => {
         const { adapter, ctx, files } = machine();
-        put(files.settings, '{ "packages": ["npm:@clawdbuilder/jig-pi@0.1.0"] }');
-        const lines = await adapter.doctor(ctx);
-        assert.equal(
-            lines.some((line) => line.label === "Pi package version"),
-            false,
-        );
+        put(files.settings, JSON.stringify({ packages: [{ source: PI_PACKAGE_SPEC }] }));
+        const line = (await adapter.doctor(ctx)).find((line) => line.label === "Pi settings");
+        assert.equal(line?.status, "ok");
+        assert.ok(line?.detail?.includes(PI_PACKAGE_SPEC));
     });
 
-    test("reads the version an npm source names", () => {
-        assert.equal(npmVersionOf("npm:@clawdbuilder/jig-pi@1.2.3-rc.1"), "1.2.3-rc.1");
-        assert.equal(npmVersionOf(" npm:@clawdbuilder/jig-pi "), null);
-        assert.equal(npmVersionOf("npm:@clawdbuilder/jig-pi-other@1.0.0"), undefined);
-        assert.equal(npmVersionOf("../jig-pi"), undefined);
+    test("rejects an npm install target even if requested by a caller", async () => {
+        const { adapter, ctx, files } = machine({ packageSpec: "npm:@clawdbuilder/jig-pi" });
+        await assert.rejects(adapter.planSetup(ctx), /absolute local extension folder/);
+        assert.equal(existsSync(files.settings), false);
     });
 
     test("warns when Jig for Pi is not the last of Pi's packages", async () => {
         const { adapter, ctx, files } = machine();
         const order = async () => (await adapter.doctor(ctx)).find((line) => line.label === "Pi package order");
-        put(files.settings, '{ "packages": [{ "source": "npm:@clawdbuilder/jig-pi" }, "npm:later"] }');
+        put(files.settings, JSON.stringify({ packages: [{ source: PI_PACKAGE_SPEC }, "npm:later"] }));
         const line = await order();
         assert.equal(line?.status, "warn");
-        assert.match(line?.fix ?? "", /^Move npm:@clawdbuilder\/jig-pi to the end of packages in /);
-        put(files.settings, '{ "packages": ["npm:earlier", "npm:@clawdbuilder/jig-pi@0.1.1"] }');
+        assert.equal(line?.fix, `Move ${PI_PACKAGE_SPEC} to the end of packages in ${files.settings}`);
+        put(files.settings, JSON.stringify({ packages: ["npm:earlier", PI_PACKAGE_SPEC] }));
         assert.equal(await order(), undefined);
     });
 
@@ -306,7 +288,7 @@ describe("doctor", () => {
         );
         assert.deepEqual([read(old), read(inPi)], ["{}", "{}"]);
         // With Jig for Pi listed, nothing reads the older files any more.
-        put(files.settings, '{ "packages": ["npm:@clawdbuilder/jig-pi"] }');
+        put(files.settings, JSON.stringify({ packages: [PI_PACKAGE_SPEC] }));
         found = await hints();
         for (const [index, file] of [inPi, old].entries()) {
             assert.equal(

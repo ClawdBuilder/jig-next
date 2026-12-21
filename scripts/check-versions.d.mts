@@ -1,6 +1,8 @@
 export const WORKSPACE_GROUPS: string[];
 /** A Jig package, whose pin must be Jig's version. */
 export const JIG_PACKAGE: RegExp;
+export const INSTALL_GUIDES: string[];
+export const installCommand: RegExp;
 
 export interface VersionConstant {
     /** Relative to the root. */
@@ -18,6 +20,12 @@ export function constantPattern(name: string): RegExp;
 
 /** The workspace folders that hold a package.json, relative to the root, in order. */
 export function workspaceFolders(root: string): string[];
+
+/** Only local workspace links may provide Jig packages during dependency installation. */
+export function workspaceLinkProblems(
+    entries: Record<string, { name?: string; version?: string; link?: boolean; resolved?: string }>,
+    workspaces: ReadonlyMap<string, string>,
+): string[];
 
 export interface CheckOptions {
     /** Default: `VERSION_CONSTANTS`. */

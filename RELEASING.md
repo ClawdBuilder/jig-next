@@ -19,19 +19,18 @@ from the registry in a clean prefix.
 | `v0.2.0-rc.1` | `0.2.0-rc.1` | `next` |
 
 Other prerelease formats fail validation. Use `npm run set-version -- <version>` to update the root, lockfile,
-workspace pins, constants and plugin manifests. The [metadata check](scripts/release-meta.mjs) compares them
+workspace pins, constants, installation examples and plugin manifests. The [metadata check](scripts/release-meta.mjs) compares them
 with the tag before packaging.
 
 ## Before publishing the single package
 
 - Check the GitHub environment has a required reviewer and a `v*` tag restriction.
-- Check the trusted publisher for the existing npm package `@clawdbuilder/jig`. It must allow GitHub Actions
-  in `ClawdBuilder/jig-next`, workflow `release.yml`, environment `npm-publish`. A publisher configured for
-  a different repository will not authorize this workflow.
-- Review the existing npm dist-tags and GitHub tags. The Workbench release line starts at `0.1.0`. The earlier
-  Pi-only line reached `0.5.11`. Publishing with the explicit `latest` tag changes what a fresh install gets.
-  Users of the earlier line should explicitly install the Workbench version and review their Pi profile.
-  A version range that matches the earlier line can still resolve to it.
+- Verify npm authorizes GitHub Actions in `ClawdBuilder/jig-next` for `@clawdbuilder/jig`, workflow
+  `release.yml`, environment `npm-publish`. When the package is absent, confirm npm is ready for its
+  first publication and configure publishing access before authorizing the release.
+- Check the version is unused on npm. All CI jobs verify local Jig workspace links before `npm ci`.
+  The release job packs the local workspace offline. After publication it verifies the dist-tag and
+  installs the exact version from the registry with install scripts disabled.
 - The original `v0.1.0` tag names an earlier development build. Record its original object and commit before
   any approved replacement. Confirm the new commit, its checks and the release owner's approval before
   replacing an existing tag. Notify anyone who fetched the earlier tag to refresh that local reference.
@@ -42,10 +41,11 @@ with the tag before packaging.
 Update [the changelog](CHANGELOG.md) and run the repository checks on a branch.
 
 ```bash
+node scripts/check-versions.mjs
 npm ci --ignore-scripts
 npm run check && npm test
 out=$(mktemp -d)
-npm pack --workspace=@clawdbuilder/jig --pack-destination "$out"
+npm pack --offline --workspace=@clawdbuilder/jig --pack-destination "$out"
 version=$(node -p 'require("./package.json").version')
 for check in pi claude opencode cli; do
     node "scripts/check-$check.mjs" --tarball "$out/clawdbuilder-jig-$version.tgz" || exit 1
@@ -61,7 +61,7 @@ enforces a minimum release age, which can prevent immediate installation.
 
 ```bash
 npm view @clawdbuilder/jig dist-tags
-npm install -g @clawdbuilder/jig@latest
+npm install -g "@clawdbuilder/jig@$version"
 jig --version
 jig doctor
 jig setup pi --dry-run

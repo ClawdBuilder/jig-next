@@ -3,7 +3,7 @@
 // line endings, final newline, key order and everything else that is in it.
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expandTilde } from "./paths.ts";
 
@@ -11,8 +11,8 @@ import { expandTilde } from "./paths.ts";
 export const JIG_PI_PACKAGE = "@clawdbuilder/jig-pi";
 /** The older Pi package of Jig v1. Listed beside this one, the two register the same tools. */
 export const LEGACY_JIG_PACKAGE = "@clawdbuilder/jig";
-/** What setup adds to Pi's packages. */
-export const PI_PACKAGE_SPEC = `npm:${JIG_PI_PACKAGE}`;
+/** Pi loads the extension from the checkout or from the installed CLI's adjacent pi folder. */
+export const PI_PACKAGE_SPEC = resolve(import.meta.dirname, import.meta.url.endsWith(".ts") ? ".." : "pi");
 
 /** Which Jig an entry of `packages` is: this package, or the older one. */
 interface Which {
@@ -145,6 +145,15 @@ export function listedJigSource(text: string | undefined, location?: PiLocation)
     return listedSource(JIG_PI, text, location);
 }
 
+/** Check all entries. A local folder can occur before a second, incompatible registry source. */
+export function hasRegistryJigSource(text: string | undefined): boolean {
+    return (
+        parsePiSettings(text).packages?.some(
+            (entry) => sourceOf(entry).trim().startsWith("npm:") && isEntryOf(JIG_PI, entry, undefined),
+        ) === true
+    );
+}
+
 /** The source under which Pi's packages list the older `@clawdbuilder/jig`, or undefined when they do not. */
 export function listedLegacyJigSource(text: string | undefined, location?: PiLocation): string | undefined {
     return listedSource(LEGACY_JIG, text, location);
@@ -165,6 +174,7 @@ export function mergePiSettings(
     packageSpec: string = PI_PACKAGE_SPEC,
     location?: PiLocation,
 ): PiSettingsMerge {
+    if (!isAbsolute(packageSpec)) throw new PiSettingsError("Pi setup requires an absolute local extension folder");
     const { settings, packages } = parsePiSettings(existingText);
     const listed = packages?.some((entry) => entry === packageSpec || isEntryOf(JIG_PI, entry, location)) === true;
     if (listed) {

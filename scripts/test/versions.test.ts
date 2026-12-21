@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { EXACT, unpinned } from "../check-pinned-deps.mjs";
-import { check } from "../check-versions.mjs";
+import { check, workspaceLinkProblems } from "../check-versions.mjs";
 import { setVersion } from "../set-version.mjs";
 import { put, REPOSITORY, temporary } from "./support.ts";
 
@@ -72,6 +72,25 @@ describe("one version everywhere", () => {
         assert.ok(checked > 100, `only ${checked} places`);
     });
 
+    test("Jig can only resolve to the checked-out workspace, including nested and aliased copies", () => {
+        const name = "@clawdbuilder/jig";
+        const key = `node_modules/${name}`;
+        const workspaces = new Map([[name, "packages/cli"]]);
+        const local = { [key]: { link: true, resolved: "packages/cli" } };
+        const remote = { name, version: "1.0.0", resolved: "https://registry.example.com/archive.tgz" };
+        assert.deepEqual(workspaceLinkProblems(local, workspaces), []);
+        assert.equal(workspaceLinkProblems({}, workspaces).length, 1);
+        for (const entries of [
+            { [key]: remote },
+            { [key]: { link: true, resolved: "other" } },
+            { ...local, [`packages/a/${key}`]: remote },
+            { ...local, "node_modules/alias": remote },
+            { ...local, [`${key}-extra`]: { version: "1.0.0" } },
+        ]) {
+            assert.equal(workspaceLinkProblems(entries, workspaces).length, 1);
+        }
+    });
+
     test("finds a package, a pin and a constant that differ, and a LICENSE that is not the root one", () => {
         const root = workspace();
         put(
@@ -102,9 +121,12 @@ describe("one version everywhere", () => {
 describe("setting the version", () => {
     test("changes each version string and keeps the layout of every file", () => {
         const root = workspace();
+        const guide = put(root, "README.md", "npm install -g @clawdbuilder/jig\n");
+        assert.ok(check(root, { constants }).problems.some((message) => message.includes("README.md install command")));
         const before = readFileSync(path.join(root, "packages/a/package.json"), "utf8");
         const changed = setVersion(root, "2.0.0-beta.1");
         assert.ok(changed.includes("packages/a/package.json"));
+        assert.equal(readFileSync(guide, "utf8"), "npm install -g @clawdbuilder/jig@2.0.0-beta.1\n");
         const after = readFileSync(path.join(root, "packages/a/package.json"), "utf8");
         assert.equal(after, before.replaceAll('"1.0.0"', '"2.0.0-beta.1"'));
         assert.equal(JSON.parse(after).dependencies.other, "3.0.0");

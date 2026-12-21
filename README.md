@@ -47,12 +47,12 @@ You need Node.js **22.19 or newer** and npm on Linux, WSL2 or macOS. Preview set
 **From npm** · After the Workbench release, install Jig once for all four agents.
 
 ```bash
-npm install -g @clawdbuilder/jig
+npm install -g @clawdbuilder/jig@0.1.0
 jig --version
 jig setup claude-code --dry-run
 ```
 
-The Workbench release starts at `0.1.0`. If npm still serves the earlier Pi-only `0.5.11` release, use a checkout.
+Until Workbench `0.1.0` is available on npm, use a checkout.
 
 **From a checkout** · Run in Bash.
 

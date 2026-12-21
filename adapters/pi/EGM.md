@@ -24,7 +24,7 @@ Parent: [root](../../EGM.md).
   there: in Pi's folder, `~/.jig` and `$JIG_HOME`.
 - **Program** (`install.ts`): `detectPi(env, run?, home?)`, `MINIMUM_PI` (`1.7.0`: `sourceInfo` on every tool and
   `structuredContent` in `tool_result`), `compareVersions`, `meetsMinimum`, `PiProgramRunner`, `PI_AGENT_NAME`.
-- **Settings** (`settings.ts`): `JIG_PI_PACKAGE`, `LEGACY_JIG_PACKAGE`, `PI_PACKAGE_SPEC` (`npm:@clawdbuilder/jig-pi`),
+- **Settings** (`settings.ts`): `JIG_PI_PACKAGE`, `LEGACY_JIG_PACKAGE`, `PI_PACKAGE_SPEC` (absolute local folder),
   `listedJigSource`, `listedLegacyJigSource`, `isJigLastInPackages`, `mergePiSettings(text, spec?, { piDir, home }?)`,
   `unmergePiSettings(text, addedSpec, created?)`, `PiSettingsError`. A package counts as listed by npm name (any version),
   by a git or web source whose repository is named `jig-pi` (`jig` for v1), or by a local path whose `package.json` is
@@ -70,8 +70,9 @@ Parent: [root](../../EGM.md).
   only the string setup added, as it was written. The file goes only when setup made it and it ends up empty. A layout
   survives: indent, byte-order mark, line endings, final newline and key order. A file that is not a JSON object, or whose
   `packages` is not a list, is never written.
-- **Local installation.** Setup checks for a package manifest and refuses an npx cache path or a legacy
-  `@clawdbuilder/jig` entry. Doctor flags a different extension source. A previous pin stays in place.
+- **Local installation.** Setup only accepts an absolute folder containing a package manifest. It refuses
+  an npx cache path or any conflicting Jig registry entry at preview and apply time. Doctor reports a
+  different source without offering a separate npm installation. Conflicts leave the profile unchanged.
 - **One setup list.** `<stateDir>/setup-list.json` is `{ version: 1, agents: { <name>: SetupManifest } }`, shared with the
   other adapter. Only the `pi` entry is changed, from a copy read just before the write.
 - **`jig.json`** is created as `{}` only when absent, and removed only while it still holds exactly that.

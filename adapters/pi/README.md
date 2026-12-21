@@ -15,14 +15,14 @@ Pi extension
 Install Jig once and register the bundled extension in the Pi profile you choose.
 
 ```sh
-npm install -g @clawdbuilder/jig
+npm install -g @clawdbuilder/jig@0.1.0
 jig setup pi --dry-run
 jig setup pi
 jig doctor --agent pi
 ```
 
-Restart Pi and check the footer for warnings. If your profile has an older `npm:@clawdbuilder/jig` entry,
-choose a separate profile or remove that entry before setup. Keep the global Jig installation in place.
+Restart Pi and check the footer for warnings. Keep Jig installed so Pi can load the extension.
+If setup reports a conflict, review the packages in the chosen profile or use a separate one.
 
 With a [ticket workflow](https://github.com/ClawdBuilder/jig-next/blob/main/connectors/workflow/README.md), a call can wait for evidence such as a reviewed commit. The following example shows one possible sequence.
 
@@ -116,7 +116,7 @@ is now empty, and `jig.json` only while it still holds exactly `{}`.
 - Pi OS sandbox: `ok` with the backend, its version and the network mode; an error with the reason and the fix when it
   cannot start (Jig's `bash` then refuses every command); a warning when `jig.json` switches it off.
 - The bundled Pi extension is listed last. A different source triggers a warning.
-- A legacy `npm:@clawdbuilder/jig` entry conflicts with the bundled extension. Use one per profile.
+- A conflicting Jig package blocks setup. Use one extension per profile.
 - `$JIG_HOME` set: a warning, since it moves where `jig.json` is read.
 - Names any other `jig.json` it finds: in Pi's agent folder, `~/.jig` or `$JIG_HOME`. With `jig-pi` listed they are
   unused v1 files; move what you still want into the shared `jig.json`.
@@ -139,7 +139,7 @@ holds another skill is never written to. Every skill is checked before the first
 
 ```bash
 npm run build:pi    # adapters/pi/dist/jig-pi.mjs and the review page in dist/review-web/; npm pack runs it too
-npm run check:pi    # packs the package, and runs one session of the packed bundle against a fake Pi, bash in the sandbox
+npm run check:pi    # runs the bundled extension from the Jig archive in a fake Pi with sandboxed bash
 ```
 
 ## Not covered by tests

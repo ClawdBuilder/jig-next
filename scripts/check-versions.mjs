@@ -2,7 +2,7 @@
 // equal it:
 //   - the `version` of every workspace package (`packages/*`, `connectors/*`, `adapters/*`; the private `web/` pages
 //     below them have their own and are not Jig's);
-//   - every pin of a Jig package (`@clawdbuilder/jig-*`) in their dependencies, devDependencies, optionalDependencies and
+//   - every pin of a Jig package (`@clawdbuilder/jig` and `@clawdbuilder/jig-*`) in their dependencies, devDependencies, optionalDependencies and
 //     peerDependencies;
 //   - the version constants the sources report (each adapter's `ADAPTER_VERSION`, each built-in connector's);
 //   - the Claude Code plugin's `plugin.json` and the version its `marketplace.json` lists;
@@ -17,7 +17,17 @@ import { fileURLToPath } from "node:url";
 export const WORKSPACE_GROUPS = ["packages", "connectors", "adapters"];
 const PIN_SECTIONS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
 /** A Jig package, whose pin must be Jig's version. */
-export const JIG_PACKAGE = /^@clawdbuilder\/jig-[a-z0-9-]+$/;
+export const JIG_PACKAGE = /^@clawdbuilder\/jig(?:-[a-z0-9-]+)?$/;
+
+/** Installation examples pin the release so a tag change cannot silently select a different build. */
+export const INSTALL_GUIDES = [
+    "README.md",
+    "docs/getting-started.md",
+    "packages/cli/README.md",
+    "adapters/claude-code/README.md",
+    "adapters/pi/README.md",
+];
+export const installCommand = /^(npm install -g @clawdbuilder\/jig)(?:@(\S+))?$/gm;
 
 /** The constants that state Jig's version in the sources: `const NAME = "x.y.z";`, once in each file. */
 export const VERSION_CONSTANTS = [
@@ -65,14 +75,36 @@ function pinsOf(manifest, where) {
     );
 }
 
+/** Before npm ci, reject a registry copy of Jig anywhere in the dependency tree, including nested installs. */
+export function workspaceLinkProblems(entries, workspaces) {
+    const problems = [];
+    for (const [name, folder] of workspaces) {
+        const entry = entries[`node_modules/${name}`];
+        if (entry?.link !== true || entry.resolved !== folder) {
+            problems.push(`package-lock.json must link ${name} to ${folder}`);
+        }
+    }
+    for (const [key, entry] of Object.entries(entries)) {
+        if (!key.includes("node_modules/")) continue;
+        const name = key.split("node_modules/").at(-1);
+        if (!JIG_PACKAGE.test(name) && !JIG_PACKAGE.test(entry.name)) continue;
+        if (key !== `node_modules/${name}` || !workspaces.has(name)) {
+            problems.push(`package-lock.json must not install ${key} outside the workspace`);
+        }
+    }
+    return problems;
+}
+
 /** Every place that states Jig's version, as `[where, version]`, and the problems in finding them. */
 export function statedVersions(root, options = {}) {
     const constants = options.constants ?? VERSION_CONSTANTS;
     const stated = [];
     const problems = [];
     const folders = workspaceFolders(root);
+    const workspaces = new Map();
     for (const folder of folders) {
         const manifest = readJson(path.join(root, folder, "package.json"));
+        workspaces.set(manifest.name, folder);
         stated.push([`${folder}/package.json version`, manifest.version]);
         stated.push(...pinsOf(manifest, `${folder}/package.json`));
     }
@@ -91,9 +123,17 @@ export function statedVersions(root, options = {}) {
             stated.push([`${MARKETPLACE_MANIFEST} plugins.${plugin.name}.version`, plugin.version]);
         }
     }
+    for (const guide of INSTALL_GUIDES) {
+        const file = path.join(root, guide);
+        if (!existsSync(file)) continue;
+        for (const match of readFileSync(file, "utf8").matchAll(installCommand)) {
+            stated.push([`${guide} install command`, match[2]]);
+        }
+    }
     const lockFile = path.join(root, "package-lock.json");
     if (existsSync(lockFile)) {
         const entries = readJson(lockFile).packages ?? {};
+        problems.push(...workspaceLinkProblems(entries, workspaces));
         stated.push(["package-lock.json version", entries[""]?.version]);
         for (const folder of folders) {
             const entry = entries[folder];
@@ -148,9 +188,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     );
     const { version, checked, problems } = check(root);
     if (problems.length > 0) {
-        console.error(
-            `Jig's version is not the same everywhere. Run node scripts/set-version.mjs <version>, or fix these by hand:\n  ${problems.join("\n  ")}`,
-        );
+        console.error(`Jig's versions or local workspace links need attention:\n  ${problems.join("\n  ")}`);
         process.exit(1);
     }
     console.log(`one version, ${version}, in all ${checked} places that state it`);

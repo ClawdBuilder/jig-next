@@ -58,6 +58,9 @@ jobs:
           fi
           bwrap --ro-bind / / --unshare-user --unshare-pid --unshare-net --dev /dev --proc /proc true
 
+      - name: Require local Jig workspaces before installing dependencies
+        run: node scripts/check-versions.mjs
+
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
@@ -88,7 +91,7 @@ jobs:
           OUT: ${{ runner.temp }}/release
         run: |
           mkdir -p "$OUT"
-          npm pack --workspace=@clawdbuilder/jig --pack-destination "$OUT"
+          npm pack --offline --workspace=@clawdbuilder/jig --pack-destination "$OUT"
 
       - name: Check every adapter in the same archive
         env:
@@ -210,10 +213,9 @@ jobs:
         working-directory: ${{ runner.temp }}
         env:
           VERSION: ${{ needs.build.outputs.version }}
-          DIST_TAG: ${{ needs.build.outputs.dist_tag }}
         run: |
           mkdir -p empty-home global
-          npm install --global --prefix "$PWD/global" --no-audit --no-fund "@clawdbuilder/jig@$DIST_TAG"
+          npm install --global --prefix "$PWD/global" --ignore-scripts --no-audit --no-fund "@clawdbuilder/jig@$VERSION"
           # Simulate a fresh install before any agent is installed or configured.
           ln -s "$(command -v node)" "$PWD/global/bin/node"
           export HOME="$PWD/empty-home" PATH="$PWD/global/bin:/usr/bin:/bin"

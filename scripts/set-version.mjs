@@ -11,6 +11,8 @@ import { EXACT } from "./check-pinned-deps.mjs";
 import {
     check,
     constantPattern,
+    INSTALL_GUIDES,
+    installCommand,
     JIG_PACKAGE,
     MARKETPLACE_MANIFEST,
     PLUGIN_MANIFEST,
@@ -26,7 +28,7 @@ const withVersion = (text, version) =>
 
 /** Every pin of a Jig package in a manifest's text, set to `version`. A pin is a key such as "@clawdbuilder/jig-policy". */
 const withPins = (text, version) =>
-    text.replace(/("(@clawdbuilder\/jig-[a-z0-9-]+)"\s*:\s*")[^"]*(")/g, (whole, open, name, close) =>
+    text.replace(/("(@clawdbuilder\/jig(?:-[a-z0-9-]+)?)"\s*:\s*")[^"]*(")/g, (whole, open, name, close) =>
         JIG_PACKAGE.test(name) ? open + version + close : whole,
     );
 
@@ -52,6 +54,9 @@ export function setVersion(root, version) {
     }
     for (const { file, name } of VERSION_CONSTANTS) {
         touch(file, (text) => text.replace(constantPattern(name), (_, open, _old, close) => open + version + close));
+    }
+    for (const guide of INSTALL_GUIDES) {
+        touch(guide, (text) => text.replace(installCommand, (_, command) => `${command}@${version}`));
     }
     touch(PLUGIN_MANIFEST, (text) => withVersion(text, version));
     touch(MARKETPLACE_MANIFEST, (text) => withVersion(text, version));

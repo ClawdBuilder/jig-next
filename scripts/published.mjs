@@ -103,7 +103,7 @@ export function tarballOf(name, { tarball, packDir, root = ROOT }) {
         if (manifest.name !== name) throw new Error(`${tarball} is ${manifest.name ?? "not a package"}, not ${name}`);
         return tarball;
     }
-    const packed = spawnSync("npm", ["pack", `--workspace=${name}`, "--pack-destination", packDir], {
+    const packed = spawnSync("npm", ["pack", "--offline", `--workspace=${name}`, "--pack-destination", packDir], {
         cwd: root,
         encoding: "utf8",
         timeout: 300_000,

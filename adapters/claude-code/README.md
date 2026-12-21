@@ -16,7 +16,7 @@ Claude Code
 For a published release, install Jig once, then preview your settings.
 
 ```sh
-npm install -g @clawdbuilder/jig
+npm install -g @clawdbuilder/jig@0.1.0
 jig setup claude-code --dry-run
 ```
 

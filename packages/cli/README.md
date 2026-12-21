@@ -9,15 +9,15 @@ Use Node.js **22.19 or newer** on Linux, WSL2 or macOS.
 Install a published release globally. Preview a change before applying it.
 
 ```sh
-npm install -g @clawdbuilder/jig
+npm install -g @clawdbuilder/jig@0.1.0
 jig --version
 jig setup opencode --dry-run
 ```
 
 Look for the planned settings and plugin paths. When you are ready, run `jig setup opencode`
 and review the prompt. Use `jig setup claude-code`, `jig setup pi` or `jig setup codex` for the other agents.
-Keep Jig installed so each agent can find its files. If you have the previous Pi-only release, install
-`@clawdbuilder/jig@latest` explicitly and use a separate Pi profile or remove the old Pi entry before setup.
+Keep Jig installed so each agent can find its files. If setup reports a conflict, review the
+existing entry or use a separate profile.
 [Other agents and checkout builds](https://github.com/ClawdBuilder/jig-next/blob/main/docs/getting-started.md) have their own setup steps.
 
 ```text

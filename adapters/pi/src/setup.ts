@@ -8,7 +8,13 @@ import type { AgentSetupContext, SetupChange, SetupManifest } from "@clawdbuilde
 import { readTextIfAny, writeWhole } from "./files.ts";
 import { PI_AGENT_NAME } from "./install.ts";
 import { piAgentDir } from "./paths.ts";
-import { listedLegacyJigSource, mergePiSettings, PiSettingsError, unmergePiSettings } from "./settings.ts";
+import {
+    hasRegistryJigSource,
+    listedLegacyJigSource,
+    mergePiSettings,
+    PiSettingsError,
+    unmergePiSettings,
+} from "./settings.ts";
 import type { PiCreated, PiLocation, PiSettingsMerge } from "./settings.ts";
 
 const ADAPTER_VERSION = "0.1.0";
@@ -31,16 +37,15 @@ function dataOf(change: SetupChange): ChangeData {
 function mergeFile(file: string, packageSpec: string, location: PiLocation): PiSettingsMerge {
     try {
         const text = readTextIfAny(file);
-        if (isAbsolute(packageSpec)) {
-            if (packageSpec.split(/[\\/]/).includes("_npx"))
-                throw new PiSettingsError("Run setup from a permanent installation: npm install -g @clawdbuilder/jig");
-            if (listedLegacyJigSource(text, location) !== undefined)
-                throw new PiSettingsError(
-                    "Remove the legacy Jig entry from Pi's packages or use a separate profile before setup",
-                );
-            if (!existsSync(join(packageSpec, "package.json")))
-                throw new PiSettingsError("Jig's Pi extension is missing. Reinstall Jig.");
-        }
+        if (!isAbsolute(packageSpec)) throw new PiSettingsError("Pi setup requires an absolute local extension folder");
+        if (packageSpec.split(/[\\/]/).includes("_npx"))
+            throw new PiSettingsError("Run setup from a permanent installation: npm install -g @clawdbuilder/jig");
+        if (listedLegacyJigSource(text, location) !== undefined || hasRegistryJigSource(text))
+            throw new PiSettingsError(
+                "Remove the conflicting Jig entry from Pi's packages or use a separate profile before setup",
+            );
+        if (!existsSync(join(packageSpec, "package.json")))
+            throw new PiSettingsError("Jig's Pi extension is missing. Reinstall Jig.");
         return mergePiSettings(text, packageSpec, location);
     } catch (error) {
         if (!(error instanceof PiSettingsError)) throw error;

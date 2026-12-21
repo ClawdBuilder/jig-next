@@ -10,11 +10,10 @@ Every change that matters to someone using Jig is written here. Versions follow 
   Preview an agent's setup with `jig setup <agent> --dry-run`. The workbench and CLI use the same command names.
 - Pi loads the bundled extension from disk. Claude Code loads the local marketplace after a restart.
   Keep Jig installed while these profiles use it. See [setup and removal](docs/getting-started.md).
-- The Workbench version starts at `0.1.0`. The earlier Pi-only npm package reached `0.5.11`.
-  After publication, use `npm install -g @clawdbuilder/jig@latest` to switch. Use a separate Pi profile
-  or remove the legacy Pi entry before setting up the new extension.
+- CI verifies all Jig dependencies resolve to local workspaces before installation. The release workflow
+  checks a single archive and installs the exact published version in an empty profile.
 
-The entries below describe earlier development builds and retain their original command names.
+The entries below describe earlier development builds.
 
 ## Development build 0.3.0 — 2026-12-18
 
@@ -29,7 +28,7 @@ The entries below describe earlier development builds and retain their original 
 
 ### Command line
 
-- Help groups related commands and gives examples using the installed `jig-v2` command for each topic.
+- Help groups related commands and gives examples using the installed command for each topic.
   Status and diagnostics group related checks.
   Tables keep numbers aligned and switch to labeled records on narrow terminals. Redirected output stays plain.
   Use `NO_COLOR=1` for an unstyled terminal. JSON, JSON Lines and OpenTelemetry keep their existing formats.
@@ -68,9 +67,7 @@ The entries below describe earlier development builds and retain their original 
   and the Plugins row shows which profile the folder is in plain words. A person can switch profiles later; switching
   never deletes the old profile. Codex keeps its own route: `jig setup codex` writes the marked `[mcp_servers.jig]` block
   in `CODEX_HOME/config.toml`, and `jig run codex` or `--codex-home` selects its home; it has no `--profile` choice.
-- `jig setup pi` does not rewrite a Pi package pin you already set (for example an older version of
-  `npm:@clawdbuilder/jig-pi`); `jig doctor` warns while the listed version differs, and you edit or remove that
-  `packages` entry yourself.
+- Pi setup preserves existing package entries and doctor reports conflicting settings.
 
 ### Workflow and workbench
 
@@ -177,7 +174,7 @@ The entries below describe earlier development builds and retain their original 
 - The service environment is a durable allow-list (`JIG_CONFIG_DIR`, `JIG_STATE_DIR`, filtered `PATH`,
   `PASSWORD_STORE_DIR`, `GNUPGHOME`, absolute `XDG_*`, `LANG`/`LC_*` on macOS only); session screen/bus/WSL values,
   `JIG_TICKET`, tokens and arbitrary variables are never written. Install requires an installed
-  `@clawdbuilder/jig-cli` package (not a checkout, `npm link`, npx, dlx or bunx cache). Values are escaped by three
+  CLI package (not a checkout, `npm link`, npx, dlx or bunx cache). Values are escaped by three
   systemd escapers or XML and control characters are refused.
 - Once a matching Jig-marked service is installed for this config/state, `jig daemon start` and `restart` delegate to
   systemd/launchd (`reset-failed` + start/restart; `kickstart [-k]`, bootstrapping if unloaded). A `--port` flag, a
@@ -300,7 +297,7 @@ The entries below describe earlier development builds and retain their original 
 - `jig ui` attaches to a running daemon of the same settings and version and ends, printing the full address only with
   `--print` or `--json`; `--standalone` starts a workbench of its own. `jig status` and `jig doctor` report the
   daemon, and `doctor` warns when it runs another version.
-- An agent's shell that runs `jig` or `jig-v2` with `serve`, `daemon` or `ui` now asks a person first, and so does
+- An agent's shell that runs the Jig command with `serve`, `daemon` or `ui` now asks a person first, and so does
   `work`, `runs stop` and `runs resume`.
 
 ### Runs: agents the daemon starts
@@ -393,22 +390,12 @@ The entries below describe earlier development builds and retain their original 
 
 ## Development build 0.2.0-beta.1 — 2026-12-11
 
-The first beta prepared for npm.
-
 ### Packaging
 
-- Three packages are published, at one version and under the `beta` dist-tag: `@clawdbuilder/jig-cli` (the
-  `jig-v2` command, with Jig for OpenCode inside it), `@clawdbuilder/jig-pi` and `@clawdbuilder/jig-claude-code`.
-  Each is a bundle with no dependencies to install, the root `LICENSE`, and a `THIRD-PARTY-NOTICES.txt` made from
-  what the bundle holds. Every other package of the repository is private.
+- Added a license and third-party notices for the bundled code.
 - The CLI is split so that a command loads only its own code: `jig status` starts in about 50 ms and never loads the
   UI, the gateway, the runtime or MCP. It finds the workbench page, the skills and the OpenCode bundles beside itself.
-- `jig setup pi` pins Jig for Pi to the CLI's version, and `jig doctor` warns when Pi lists another version or
-  none. `jig setup claude-code` ends with the commands that install the plugin from npm, which `jig doctor` also gives
-  while it is missing. `jig setup opencode` refuses to run from `npx`'s cache.
-- Releases come from a `v*` tag (`.github/workflows/release.yml`, [RELEASING.md](RELEASING.md)). Each package is
-  packed once, its tarball is installed and run in an empty home (`npm run check:cli` and the other `check:*`
-  scripts with `--tarball`), and those very files are published with npm provenance.
+- Added setup checks for Pi, Claude Code and OpenCode and automated release checks for tagged commits.
 - `scripts/set-version.mjs` changes the version everywhere at once, and `npm run check` fails when any place disagrees.
 - [Company extensions](docs/company-extensions.md#the-connector-contract-in-the-beta) states what a connector outside
   this repository may rely on in the beta.
@@ -580,16 +567,13 @@ The first beta prepared for npm.
 - Jig's `bash` replaces Pi's and runs every command in the OS sandbox, with Pi's output shape, streaming, and the full
   output saved when it is cut. It refuses every command when the sandbox cannot start. `review` is offered while the
   sandbox is active. `jig doctor` says whether the sandbox works.
-- Jig for Pi: `@clawdbuilder/jig-pi` is now a Pi package (`npm:@clawdbuilder/jig-pi`, Pi 1.7.0 or newer). Its extension,
+- Added the extension for Pi 1.7.0 or newer. The extension,
   bundled to `dist/jig-pi.mjs`, reads the canonical `jig.json` and judges every call of Pi's file tools, shell and other
   extensions' tools with the policy engine before it runs (blocking, or asking in Pi's terminal), freezes the arguments
   it judged, redacts secrets in tool results (failing closed), records decisions and turns with `enforcedBy: "pi"`,
   and registers `jig`, `pr`, `release`, `logs`, `jira` and `workflow`. "Look in browser" only shows a preview; the
   answer is given in Pi.
-- `jig setup pi` lists `npm:@clawdbuilder/jig-pi` instead of `npm:@clawdbuilder/jig`.
-- `jig doctor` for Pi: an error when both the v1 and v2 packages are listed, warnings for the v1 package alone, for
-  `jig-pi` not being last among the packages, and for `$JIG_HOME`. A `jig.json` in
-  Pi's agent folder is named as an unused v1 file once `jig-pi` is listed.
+- Added checks for package conflicts, extension order and settings folders in `jig doctor`.
 - `npm run build:pi` and `npm run check:pi`.
 
 ### Workflow

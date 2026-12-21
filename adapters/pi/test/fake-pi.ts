@@ -159,7 +159,7 @@ export function fakePi(options: FakePiOptions = {}) {
                 // As Pi lists a package's extension: the path as listed, and the folder it resolved.
                 sourceInfo: {
                     path: "dist/jig-pi.mjs",
-                    source: "npm:@clawdbuilder/jig-pi",
+                    source: path.dirname(self),
                     baseDir: path.dirname(self),
                 },
             })),

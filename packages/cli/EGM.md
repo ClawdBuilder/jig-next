@@ -136,8 +136,8 @@ are build dependencies. The package has no runtime npm dependencies.
 
 - `defaultAdapters` finds the installed bundles beside the CLI via `bundledOpenCodeDir`. OpenCode uses the
   plugin and gateway there. Codex uses the same gateway.
-- `setup pi` adds the local package in `dist/pi` to Pi's settings. It preserves an existing Pi extension pin
-  and refuses a legacy Pi-only Jig entry. In a checkout it uses `adapters/pi` after `npm run build:pi`.
+- `setup pi` adds the local package in `dist/pi` to Pi's settings. It refuses conflicting registry entries
+  and preserves the profile. In a checkout it uses `adapters/pi` after `npm run build:pi`.
 - `setup claude-code` registers the directory marketplace in `dist/claude-code` and enables `jig@clawdbuilder`.
   A checkout gives manual registration commands for the built adapter.
 - Outer sessions use `dist/jig-session.mjs`, `dist/jig-mcp-bridge.mjs` and the bundled agent files.

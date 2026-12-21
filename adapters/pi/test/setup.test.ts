@@ -4,10 +4,8 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, rmSync, statSync, symlinkS
 import path from "node:path";
 import { describe, test } from "node:test";
 import { createClaudeCodeAdapter, readSetupManifest } from "@clawdbuilder/jig-claude-code";
-import { PiSettingsError, readPiSetupManifest } from "../src/index.ts";
+import { PI_PACKAGE_SPEC as JIG, PiSettingsError, readPiSetupManifest } from "../src/index.ts";
 import { machine, parsed, put, read, temporary } from "./support.ts";
-
-const JIG = "npm:@clawdbuilder/jig-pi";
 
 describe("setup and removal", () => {
     test("a plan writes nothing", async () => {
@@ -80,7 +78,7 @@ describe("setup and removal", () => {
 
     test("adds nothing when Jig is listed already, and removal then leaves it", async () => {
         const { adapter, ctx, files, setUp, remove } = machine();
-        const theirs = `{ "packages": ["${JIG}@0.5.10"] }\n`;
+        const theirs = JSON.stringify({ packages: [{ source: JIG }] });
         put(files.settings, theirs);
         const changes = await setUp();
         assert.deepEqual(
@@ -92,13 +90,22 @@ describe("setup and removal", () => {
         assert.deepEqual((await adapter.planSetup(ctx)).length, 2);
     });
 
-    test("adds Jig for Pi after the older package, which stays the person's to take out", async () => {
-        const { files, setUp, remove } = machine();
-        put(files.settings, '{"packages":["npm:@clawdbuilder/jig"]}\n');
-        await setUp();
-        assert.deepEqual(parsed(files.settings).packages, ["npm:@clawdbuilder/jig", JIG]);
-        await remove();
-        assert.equal(read(files.settings), '{"packages":["npm:@clawdbuilder/jig"]}\n');
+    test("rejects existing npm sources during planning and again at apply without touching user settings", async () => {
+        for (const entries of [
+            ["npm:@clawdbuilder/jig"],
+            [{ source: "npm:@clawdbuilder/jig-pi@0.1.0" }],
+            [JIG, "npm:@clawdbuilder/jig-pi"],
+        ]) {
+            const { adapter, ctx, files } = machine();
+            put(files.jig, "{}");
+            const plan = await adapter.planSetup(ctx);
+            const original = JSON.stringify({ packages: entries });
+            put(files.settings, original);
+            await assert.rejects(adapter.planSetup(ctx), /conflicting Jig entry/);
+            await assert.rejects(adapter.applySetup(plan), /conflicting Jig entry/);
+            assert.equal(read(files.settings), original);
+            assert.equal(existsSync(files.list), false);
+        }
     });
 
     test("merges with the file as it is when applying, not as it was when planning", async () => {
@@ -126,7 +133,8 @@ describe("setup and removal", () => {
     });
 
     test("uses the package it is given", async () => {
-        const packageSpec = "npm:@clawdbuilder/jig-pi@0.1.2";
+        const packageSpec = temporary();
+        put(path.join(packageSpec, "package.json"), JSON.stringify({ name: "@clawdbuilder/jig-pi" }));
         const { files, setUp, remove } = machine({ packageSpec });
         await setUp();
         assert.deepEqual(parsed(files.settings).packages, [packageSpec]);
@@ -201,9 +209,9 @@ test("a bundled Pi setup uses the local package and refuses a conflicting legacy
     const packageSpec = temporary();
     put(path.join(packageSpec, "package.json"), JSON.stringify({ name: "@clawdbuilder/jig-pi" }));
     const { adapter, ctx, files, setUp, remove } = machine({ packageSpec });
-    const original = JSON.stringify({ packages: ["npm:@clawdbuilder/jig@0.5.11"] });
+    const original = JSON.stringify({ packages: ["npm:@clawdbuilder/jig@*"] });
     put(files.settings, original);
-    await assert.rejects(adapter.planSetup(ctx), /legacy Jig entry/);
+    await assert.rejects(adapter.planSetup(ctx), /conflicting Jig entry/);
     assert.equal(read(files.settings), original);
     put(files.settings, "{}");
     await setUp();
