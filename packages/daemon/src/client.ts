@@ -105,7 +105,7 @@ export interface RunsClient {
 /** Why this daemon cannot run agents for this client, in words a person acts on, or undefined. */
 export function runsProblem(hello: HelloReply): string | undefined {
     if (hello.protocol === DAEMON_PROTOCOL && (hello.methods ?? []).includes("runs.start")) return undefined;
-    return `the running daemon is jig ${hello.cliVersion} (protocol ${hello.protocol}). Run \`jig-v2 daemon restart\`: running agents keep running`;
+    return `the running daemon is jig ${hello.cliVersion} (protocol ${hello.protocol}). Run \`jig daemon restart\`: running agents keep running`;
 }
 
 function checkFiles(stateDir: string): string | undefined {

@@ -112,23 +112,23 @@ export function serviceContextOf(ctx: CliContext, platform: ServicePlatform): Se
 export function servicePreflight(ctx: CliContext, action: "install" | "uninstall"): ServicePlatform {
     const platform = runtimePlatform(ctx);
     if (platform === "win32")
-        throw new ServiceRefusal("the Jig daemon service does not run on Windows yet; use `jig-v2 ui`");
+        throw new ServiceRefusal("the Jig daemon service does not run on Windows yet; use `jig ui`");
     if (!supportedServicePlatform(platform))
         throw new ServiceRefusal(`no login service manager is supported on ${platform}`);
     if (runtimeUid(ctx) === 0) {
         throw new ServiceRefusal(
-            `run \`jig-v2 daemon ${action}\` as your own user, not root: the login service belongs to your user session`,
+            `run \`jig daemon ${action}\` as your own user, not root: the login service belongs to your user session`,
         );
     }
     return platform;
 }
 export function isInstalledServiceEntry(entry: string | undefined): entry is string {
     if (entry === undefined || !path.isAbsolute(entry)) return false;
-    const installed = /[/\\]node_modules[/\\]@clawdbuilder[/\\]jig-cli[/\\]dist[/\\]jig\.mjs$/.test(entry);
+    const installed = /[/\\]node_modules[/\\]@clawdbuilder[/\\]jig[/\\]dist[/\\]jig\.mjs$/.test(entry);
     if (!installed) return false;
     return !/(?:^|[/\\])(?:_npx|dlx|bunx|\.bun)(?:[/\\]|$)/.test(entry);
 }
-/** The `--service` entry must be an installed `@clawdbuilder/jig-cli` package, never a checkout, link or cache. */
+/** The `--service` entry must be an installed `@clawdbuilder/jig` package, never a checkout, link or cache. */
 export function serviceEntry(given: string | undefined): { entry: string; warnings: string[] } {
     let entry: string;
     try {
@@ -139,7 +139,7 @@ export function serviceEntry(given: string | undefined): { entry: string; warnin
     }
     if (!isInstalledServiceEntry(entry)) {
         throw new ServiceRefusal(
-            `this jig runs from ${entry}, not an installed @clawdbuilder/jig-cli package: a login service must not run a checkout, npm link, npx, dlx or bunx cache. Install it with \`npm install -g @clawdbuilder/jig-cli\``,
+            `this jig runs from ${entry}, not an installed @clawdbuilder/jig package: a login service must not run a checkout, npm link, npx, dlx or bunx cache. Install it with \`npm install -g @clawdbuilder/jig\``,
         );
     }
     const warnings: string[] = [];
@@ -203,7 +203,7 @@ async function manualDaemonAtInstall(ctx: CliContext): Promise<ManualDaemonInfo 
     const found = daemonFileStatus(ctx.stateDir, alive);
     if (found.status === "starting") {
         throw new ServiceRefusal(
-            `a Jig daemon (pid ${found.lock.pid}) is starting; run \`jig-v2 daemon stop --force\` before installing`,
+            `a Jig daemon (pid ${found.lock.pid}) is starting; run \`jig daemon stop --force\` before installing`,
         );
     }
     if (found.status !== "running") return undefined;
@@ -213,7 +213,7 @@ async function manualDaemonAtInstall(ctx: CliContext): Promise<ManualDaemonInfo 
         await connectDaemon(ctx.stateDir, { timeoutMs: 2000 });
     } catch (error) {
         throw new ServiceRefusal(
-            `the running Jig daemon (pid ${pid}) does not answer (${messageOf(error)}); run \`jig-v2 daemon stop --force\` before installing`,
+            `the running Jig daemon (pid ${pid}) does not answer (${messageOf(error)}); run \`jig daemon stop --force\` before installing`,
         );
     }
     return { pid, origin, port, configDir };
@@ -246,7 +246,7 @@ export async function planInstall(ctx: CliContext, args: ParsedArgs): Promise<In
     const open = openWorkbench(ctx.stateDir, ctx.service?.alive);
     if (open !== undefined && !(daemonFound.status === "running" && open.pid === daemonFound.state.pid)) {
         throw new ServiceRefusal(
-            `a \`jig-v2 ui\` (pid ${open.pid}) is open${open.origin === "" ? "" : ` at ${open.origin}`}; close it first, then install the service`,
+            `a \`jig ui\` (pid ${open.pid}) is open${open.origin === "" ? "" : ` at ${open.origin}`}; close it first, then install the service`,
         );
     }
     const manualDaemon = noStart ? undefined : await manualDaemonAtInstall(ctx);
@@ -277,7 +277,7 @@ export async function planInstall(ctx: CliContext, args: ParsedArgs): Promise<In
             );
         }
         warnings.push(
-            "without `loginctl enable-linger`, logging out stops the user manager and the daemon; `jig-v2 daemon install` does not enable linger",
+            "without `loginctl enable-linger`, logging out stops the user manager and the daemon; `jig daemon install` does not enable linger",
         );
         const emptyDropInDirs = existingDropInDirs(layout);
         if (emptyDropInDirs.length > 0) {
@@ -381,7 +381,7 @@ function managerInstallChanges(layout: ServiceLayout, noStart: boolean): Service
                 kind: "note",
                 target: SYSTEMD_UNIT,
                 summary:
-                    "enabled for the next login; a running daemon keeps the old command until `jig-v2 daemon restart`",
+                    "enabled for the next login; a running daemon keeps the old command until `jig daemon restart`",
             });
         } else {
             changes.push(

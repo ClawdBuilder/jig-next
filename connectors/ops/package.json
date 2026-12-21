@@ -1,6 +1,6 @@
 {
     "name": "@clawdbuilder/jig-ops",
-    "version": "0.3.0",
+    "version": "0.1.0",
     "private": true,
     "description": "CI, deploy and runtime connector for Jig (`ci`, `deploy` and `runtime`) over a service catalog.",
     "type": "module",
@@ -13,9 +13,9 @@
         "./skills/*": "./skills/*"
     },
     "dependencies": {
-        "@clawdbuilder/jig-policy": "0.3.0",
-        "@clawdbuilder/jig-protocol": "0.3.0",
-        "@clawdbuilder/jig-runtime": "0.3.0"
+        "@clawdbuilder/jig-policy": "0.1.0",
+        "@clawdbuilder/jig-protocol": "0.1.0",
+        "@clawdbuilder/jig-runtime": "0.1.0"
     },
     "files": [
         "src/**",

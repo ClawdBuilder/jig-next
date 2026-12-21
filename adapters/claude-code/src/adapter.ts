@@ -21,6 +21,8 @@ export interface ClaudeCodeAdapterOptions {
     allowGatewayTools?: boolean;
     /** Optional outbound network hosts to add to `sandbox.network.allowedDomains` during setup. Default none. */
     allowedDomains?: readonly string[];
+    /** Installed CLI's local marketplace. Source checkouts keep manual plugin registration. */
+    pluginDir?: string;
     now?: () => Date;
 }
 
@@ -36,6 +38,7 @@ export function createClaudeCodeAdapter(options: ClaudeCodeAdapterOptions = {}):
             planSetup(ctx, {
                 home: home(ctx.env),
                 allowGatewayTools: options.allowGatewayTools === true,
+                ...(options.pluginDir === undefined ? {} : { pluginDir: options.pluginDir }),
                 ...(options.allowedDomains === undefined ? {} : { allowedDomains: options.allowedDomains }),
             }),
         applySetup: (changes) => applySetup(changes, now),

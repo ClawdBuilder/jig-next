@@ -96,7 +96,7 @@ test("short inline commands stay together and literal lines remain copyable", ()
         "`jig doctor --agent <name>`",
     ]);
     const { io, result } = capture(40, false);
-    const example = "  npm install -g @clawdbuilder/jig-claude-code";
+    const example = "  npm install --global @clawdbuilder/jig@0.1.0";
     literal(io, example);
     assert.equal(result.stdout, `${example}\n`);
 });

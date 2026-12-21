@@ -1,6 +1,6 @@
 // `npm run check:opencode`: Jig for OpenCode packed the way npm ships it, unpacked into an empty folder with no
 // node_modules and no OpenCode, then driven the way OpenCode drives it:
-//   1. `npm pack --workspace=@clawdbuilder/jig-opencode` runs `prepack` (esbuild) and writes the tarball;
+//   1. `npm pack --workspace=@clawdbuilder/jig` runs `prepack` (esbuild) and writes the tarball;
 //   2. the tarball is unpacked and checked: the four bundles and the review page are there, no `test/` or `EGM.md`
 //      slipped in, the plugin holds no runtime, gateway, MCP, HTTP, socket, DNS, proxy, Markdown, connector or OpenCode
 //      code and imports only a few Node built-ins, and the gateway names no OpenCode;
@@ -15,7 +15,7 @@
 //      where there is no OS sandbox), `execute.after` and `permission.evaluate`;
 //   6. today's `records/YYYY-MM-DD.jsonl` holds the plugin's decisions, with `enforcedBy: "hook"` and `agent: "opencode"`.
 // With JIG_REQUIRE_SANDBOX=1 a machine with no working OS sandbox fails the check instead of taking the refusal path.
-// Jig for OpenCode is private: it is published inside the CLI (scripts/check-cli.mjs), and this checks it on its own.
+// Jig for OpenCode is private: it is checked from the same archive as the CLI.
 //   node scripts/check-opencode.mjs [--tarball <file>] [--keep]
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -31,7 +31,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { EXACT } from "./check-pinned-deps.mjs";
-import { checkArguments, tarballOf } from "./published.mjs";
+import { checkArguments, tarballOf, tarballProblems } from "./published.mjs";
 
 const PLUGIN = "dist/jig-plugin.js";
 const GATEWAY = "dist/jig-gateway.mjs";
@@ -46,9 +46,6 @@ const REQUIRED_FILES = [
     PROXY,
     "dist/review-web/index.html",
     "dist/THIRD-PARTY-NOTICES.txt",
-    "src/index.ts",
-    "src/plugin-main.ts",
-    "src/gateway-main.ts",
 ];
 const NOT_IN_PLUGIN = [
     "packages/runtime/",
@@ -89,7 +86,11 @@ function run(file, args, options = {}) {
 }
 
 function checkPackage(pkgDir, tarEntries) {
-    const problems = [];
+    const problems = tarballProblems(
+        pkgDir,
+        tarEntries.map((entry) => entry.replace(/^package\//, "")),
+        "packages/cli",
+    );
     for (const rel of REQUIRED_FILES) {
         if (!existsSync(path.join(pkgDir, rel))) problems.push(`missing required file in tarball: ${rel}`);
     }
@@ -101,7 +102,7 @@ function checkPackage(pkgDir, tarEntries) {
         }
     }
     const manifest = JSON.parse(readFileSync(path.join(pkgDir, "package.json"), "utf8"));
-    if (manifest.private !== true) problems.push("package.json is not private: Jig for OpenCode ships inside the CLI");
+    if (manifest.name !== "@clawdbuilder/jig") problems.push("OpenCode must ship inside Jig");
     for (const entry of tarEntries) {
         if (/\.(?:[cm]?ts|tsx)$/.test(entry) && !entry.startsWith("package/src/")) {
             problems.push(`TypeScript is packed outside src/: ${entry}`);
@@ -614,7 +615,7 @@ async function main() {
     };
     let failed = false;
     try {
-        const tarball = tarballOf("@clawdbuilder/jig-opencode", { tarball: given, packDir });
+        const tarball = tarballOf("@clawdbuilder/jig", { tarball: given, packDir });
         const tarEntries = run("tar", ["-tzf", tarball]).split("\n").filter(Boolean);
         run("tar", ["-xzf", tarball, "-C", unpackDir]);
         const pkgDir = path.join(unpackDir, "package");
@@ -631,7 +632,7 @@ async function main() {
         const { records, shellVerdict } = checkPlugin(plugin, { env, cwd, home, stateDir, shimPath });
         const kib = (file) => (statSync(file).size / 1024).toFixed(1);
         console.log(
-            `ok: packed @clawdbuilder/jig-opencode (plugin ${kib(plugin)} KiB, gateway ${kib(gateway)} KiB; proxy on a ${listens}; tools: ${tools.join(", ")}; --probe and --watch answer; ${shellVerdict}; ${records} plugin decisions)`,
+            `ok: packed @clawdbuilder/jig (plugin ${kib(plugin)} KiB, gateway ${kib(gateway)} KiB; proxy on a ${listens}; tools: ${tools.join(", ")}; --probe and --watch answer; ${shellVerdict}; ${records} plugin decisions)`,
         );
     } catch (error) {
         failed = true;

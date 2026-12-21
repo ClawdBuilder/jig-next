@@ -24,7 +24,7 @@ import { opencodeConfigDir } from "./paths.ts";
 import { mergeOpenCodeConfig, OpenCodeSettingsError, unmergeOpenCodeConfig } from "./settings.ts";
 import type { OpenCodeApplied, OpenCodeConfigMerge, PermissionRule } from "./settings.ts";
 
-const ADAPTER_VERSION = "0.3.0";
+const ADAPTER_VERSION = "0.1.0";
 const LIST_NAME = "setup-list.json";
 const NEW_CONFIG = "{}\n";
 export const CONFIG_FILE = "opencode.json";
@@ -102,7 +102,7 @@ export function isNpxCache(dir: string): boolean {
 export async function planSetup(ctx: AgentSetupContext, options: SetupOptions): Promise<SetupChange[]> {
     if (isNpxCache(options.bundleDir)) {
         throw new OpenCodeSettingsError(
-            `Jig's bundles are in npx's cache (${options.bundleDir}), which npm clears: OpenCode would lose its plugin and gateway. Install the CLI with \`npm install -g @clawdbuilder/jig-cli\` and run \`jig-v2 setup opencode\` from it instead of through npx`,
+            `Jig's bundles are in npx's cache (${options.bundleDir}), which npm clears: OpenCode would lose its plugin and gateway. Install the CLI with \`npm install -g @clawdbuilder/jig\` and run \`jig setup opencode\` from it instead of through npx`,
         );
     }
     const jig = loadPolicyConfig({ file: configFile(ctx.configDir) });

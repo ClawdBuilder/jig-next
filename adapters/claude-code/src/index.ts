@@ -22,7 +22,7 @@ export { buildClaudePlan, GATEWAY_ALLOW_RULE } from "./plan.ts";
 export {
     MARKETPLACE_NAME,
     PLUGIN_ID,
-    PLUGIN_PACKAGE,
+    PLUGIN_DIRECTORY,
     pluginInstallHint,
     pluginInstallSteps,
 } from "./plugin-install.ts";

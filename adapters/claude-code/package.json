@@ -1,6 +1,7 @@
 {
     "name": "@clawdbuilder/jig-claude-code",
-    "version": "0.3.0",
+    "private": true,
+    "version": "0.1.0",
     "description": "Jig for Claude Code: a plugin whose hooks judge every tool call with Jig's policy engine, the Jig MCP gateway, and the adapter that sets it up.",
     "type": "module",
     "license": "MIT",
@@ -36,18 +37,18 @@
         "prepack": "npm run build"
     },
     "devDependencies": {
-        "@clawdbuilder/jig-api": "0.3.0",
-        "@clawdbuilder/jig-daemon": "0.3.0",
-        "@clawdbuilder/jig-gateway": "0.3.0",
-        "@clawdbuilder/jig-git-forge": "0.3.0",
-        "@clawdbuilder/jig-jira": "0.3.0",
-        "@clawdbuilder/jig-logs": "0.3.0",
-        "@clawdbuilder/jig-mongo": "0.3.0",
-        "@clawdbuilder/jig-ops": "0.3.0",
-        "@clawdbuilder/jig-policy": "0.3.0",
-        "@clawdbuilder/jig-protocol": "0.3.0",
-        "@clawdbuilder/jig-review": "0.3.0",
-        "@clawdbuilder/jig-workflow": "0.3.0"
+        "@clawdbuilder/jig-api": "0.1.0",
+        "@clawdbuilder/jig-daemon": "0.1.0",
+        "@clawdbuilder/jig-gateway": "0.1.0",
+        "@clawdbuilder/jig-git-forge": "0.1.0",
+        "@clawdbuilder/jig-jira": "0.1.0",
+        "@clawdbuilder/jig-logs": "0.1.0",
+        "@clawdbuilder/jig-mongo": "0.1.0",
+        "@clawdbuilder/jig-ops": "0.1.0",
+        "@clawdbuilder/jig-policy": "0.1.0",
+        "@clawdbuilder/jig-protocol": "0.1.0",
+        "@clawdbuilder/jig-review": "0.1.0",
+        "@clawdbuilder/jig-workflow": "0.1.0"
     },
     "files": [
         ".claude-plugin/**",
@@ -56,9 +57,5 @@
         "dist/**",
         "README.md",
         "LICENSE"
-    ],
-    "publishConfig": {
-        "access": "public",
-        "provenance": true
-    }
+    ]
 }

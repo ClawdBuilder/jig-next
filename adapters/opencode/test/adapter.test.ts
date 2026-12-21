@@ -376,24 +376,24 @@ describe("setup from npx", () => {
             "0a1b2c",
             "node_modules",
             "@clawdbuilder",
-            "jig-cli",
+            "jig",
             "dist",
         );
         const { adapter, ctx, files } = machine({ bundleDir });
         await assert.rejects(adapter.planSetup(ctx), (error: Error) => {
             assert.ok(error instanceof OpenCodeSettingsError);
             assert.match(error.message, /in npx's cache/);
-            assert.match(error.message, /npm install -g @clawdbuilder\/jig-cli/);
-            assert.match(error.message, /jig-v2 setup opencode/);
+            assert.match(error.message, /npm install -g @clawdbuilder\/jig/);
+            assert.match(error.message, /jig setup opencode/);
             return true;
         });
         assert.equal(existsSync(files.settings), false);
     });
 
     test("is told by a folder named _npx, and only that", () => {
-        assert.equal(isNpxCache("/home/a/.npm/_npx/0a1b2c/node_modules/@clawdbuilder/jig-cli/dist"), true);
+        assert.equal(isNpxCache("/home/a/.npm/_npx/0a1b2c/node_modules/@clawdbuilder/jig/dist"), true);
         assert.equal(isNpxCache("C:\\Users\\a\\AppData\\Local\\npm-cache\\_npx\\0a1b\\node_modules"), true);
-        assert.equal(isNpxCache("/usr/lib/node_modules/@clawdbuilder/jig-cli/dist"), false);
+        assert.equal(isNpxCache("/usr/lib/node_modules/@clawdbuilder/jig/dist"), false);
         assert.equal(isNpxCache("/home/a/my_npx_tools/dist"), false);
     });
 });

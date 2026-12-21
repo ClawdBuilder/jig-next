@@ -7,7 +7,7 @@ import path from "node:path";
 import { after, describe, test } from "node:test";
 import type { AgentSetupContext, DoctorLine, SetupChange } from "@clawdbuilder/jig-protocol";
 import {
-    ADAPTER_VERSION,
+    PLUGIN_DIRECTORY,
     createClaudeCodeAdapter,
     GATEWAY_ALLOW_RULE,
     PLUGIN_ID,
@@ -388,26 +388,65 @@ describe("syncSkills", () => {
     });
 });
 
-describe("installing the plugin from npm", () => {
-    test("is the package at this exact version, its folder added as a marketplace, then the plugin", () => {
-        assert.deepEqual(pluginInstallSteps("0.2.0-beta.1"), {
-            commands: [
-                "npm install -g @clawdbuilder/jig-claude-code@0.2.0-beta.1",
-                'claude plugin marketplace add "$(npm root -g)/@clawdbuilder/jig-claude-code"',
-                "claude plugin install jig@clawdbuilder",
-            ],
-            inClaudeCode: [
-                "/plugin marketplace add <the folder that npm root -g prints>/@clawdbuilder/jig-claude-code",
-                "/plugin install jig@clawdbuilder",
-            ],
+describe("the local Claude Code plugin", () => {
+    test("manual registration quotes a local folder and installs no npm dependency", () => {
+        assert.deepEqual(pluginInstallSteps("/opt/jig install"), {
+            commands: ["claude plugin marketplace add '/opt/jig install'", "claude plugin install jig@clawdbuilder"],
+            inClaudeCode: ["/plugin marketplace add '/opt/jig install'", "/plugin install jig@clawdbuilder"],
         });
         assert.equal(PLUGIN_ID, "jig@clawdbuilder");
-        const market = JSON.parse(read(path.join(import.meta.dirname, "../.claude-plugin/marketplace.json")));
+        const market = JSON.parse(read(path.join(PLUGIN_DIRECTORY, ".claude-plugin/marketplace.json")));
         assert.equal(`${market.plugins[0].name}@${market.name}`, PLUGIN_ID);
-        assert.deepEqual(
-            pluginInstallSteps().commands[0],
-            `npm install -g @clawdbuilder/jig-claude-code@${ADAPTER_VERSION}`,
-        );
+        assert.equal(pluginInstallSteps().commands[0], `claude plugin marketplace add '${PLUGIN_DIRECTORY}'`);
+    });
+
+    function localPlugin() {
+        const pluginDir = temporary();
+        for (const file of [
+            ".claude-plugin/marketplace.json",
+            ".claude-plugin/plugin.json",
+            "dist/jig-hook.mjs",
+            "dist/jig-gateway.mjs",
+        ]) {
+            put(path.join(pluginDir, file), "{}");
+        }
+        return pluginDir;
+    }
+
+    test("preview, register, repeat and remove leave unrelated settings intact", async () => {
+        const pluginDir = localPlugin();
+        const { adapter, ctx, files, setUp, remove } = machine({ pluginDir });
+        const original = { enabledPlugins: { "other@elsewhere": true }, theme: "dark" };
+        put(files.settings, JSON.stringify(original));
+        const changes = await adapter.planSetup(ctx);
+        assert.ok(changes.some((change) => change.summary.includes(pluginDir)));
+        assert.deepEqual(parsed(files.settings), original);
+        await setUp();
+        const settings = parsed(files.settings);
+        assert.equal(settings.enabledPlugins[PLUGIN_ID], true);
+        assert.deepEqual(settings.extraKnownMarketplaces.clawdbuilder.source, { source: "directory", path: pluginDir });
+        assert.deepEqual(await adapter.planSetup(ctx), []);
+        await remove();
+        assert.deepEqual(parsed(files.settings), original);
+    });
+
+    test("refuses a conflicting marketplace or disabled plugin, even between preview and apply", async () => {
+        const { adapter, ctx, files } = machine({ pluginDir: localPlugin() });
+        const prior = { clawdbuilder: { source: { source: "directory", path: "/other" } } };
+        const plan = await adapter.planSetup(ctx);
+        for (const settings of [
+            { enabledPlugins: { [PLUGIN_ID]: false } },
+            { extraKnownMarketplaces: prior },
+            { additionalMarketplaces: prior },
+        ]) {
+            put(files.settings, JSON.stringify(settings));
+            await assert.rejects(adapter.planSetup(ctx), SettingsError);
+            await assert.rejects(adapter.applySetup(plan), SettingsError);
+            assert.deepEqual(parsed(files.settings), settings);
+        }
+        put(files.settings, "{}");
+        put(path.join(path.dirname(files.settings), "plugins/known_marketplaces.json"), JSON.stringify(prior));
+        await assert.rejects(adapter.planSetup(ctx), /marketplace already points elsewhere/);
     });
 
     test("is doctor's fix when the plugin is not installed", async () => {

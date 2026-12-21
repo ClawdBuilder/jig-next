@@ -1,5 +1,5 @@
 // What is wrong with Jig's setup in Pi, and what to do about each thing. It reads and changes nothing.
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { configFile, configuredAgentConfigDir, describeProblem, loadPolicyConfig } from "@clawdbuilder/jig-policy";
 import type { LoadedPolicyConfig } from "@clawdbuilder/jig-policy";
 import type { AgentDoctorContext, DoctorLine } from "@clawdbuilder/jig-protocol";
@@ -114,6 +114,14 @@ export function npmVersionOf(source: string): string | null | undefined {
  * one with no version (Pi then installs whatever is newest), is a warning. Nothing to say when either names no version.
  */
 function versionLine(source: string, packageSpec: string, file: string): DoctorLine | undefined {
+    if (isAbsolute(packageSpec) && source !== packageSpec) {
+        return {
+            status: "warn",
+            label: "Pi package source",
+            detail: `${file} lists a different Jig extension from this installation`,
+            fix: "Review the existing Jig entry. To switch, remove it from Pi's packages and run `jig setup pi`.",
+        };
+    }
     const wanted = npmVersionOf(packageSpec);
     const listed = npmVersionOf(source);
     if (typeof wanted !== "string" || listed === undefined || listed === wanted) return undefined;
@@ -143,7 +151,7 @@ function settingsLines(location: PiLocation, packageSpec: string): { lines: Doct
     }
     const takeOut = `Remove ${legacy} from packages in ${file}`;
     if (source === undefined) {
-        const install = `${SETUP} or \`pi install ${packageSpec}\``;
+        const install = isAbsolute(packageSpec) ? SETUP : `${SETUP} or \`pi install ${packageSpec}\``;
         if (legacy !== undefined) {
             const detail = `${file} lists the older Jig v1 package (${legacy}), not ${JIG_PI_PACKAGE}`;
             return {
@@ -152,7 +160,9 @@ function settingsLines(location: PiLocation, packageSpec: string): { lines: Doct
                         status: "warn",
                         label,
                         detail,
-                        fix: `${install}, then remove ${legacy} from packages in ${file}`,
+                        fix: isAbsolute(packageSpec)
+                            ? `${takeOut}, then run \`jig setup pi\``
+                            : `${install}, then remove ${legacy} from packages in ${file}`,
                     },
                 ],
                 jigPiListed: false,

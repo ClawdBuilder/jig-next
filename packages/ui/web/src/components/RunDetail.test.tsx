@@ -223,7 +223,7 @@ describe("stopping a run", () => {
             />,
         );
         expect(html).toContain('<button type="button" class="btn" aria-busy="false">Stop<span class="sr-only"> run 0b3f2a52</span></button>');
-        expect(html).not.toContain("jig-v2 runs stop");
+        expect(html).not.toContain("jig runs stop");
         expect(html).not.toContain("To stop it, run");
     });
 
@@ -234,10 +234,10 @@ describe("stopping a run", () => {
                 <StopRun run={run({ state: "running", endedAt: undefined })} runs={value} onDone={() => undefined} />,
             );
             expect(html).toContain('<span class="text-muted">To stop it, run</span>');
-            expect(html).toContain("jig-v2 runs stop 0b3f2a52");
+            expect(html).toContain("jig runs stop 0b3f2a52");
             expect(html).not.toContain(">Stop<");
             if (value === unavailable) {
-                expect(html).toContain('title="jig-v2 runs stop 0b3f2a52 --config-dir /x"');
+                expect(html).toContain('title="jig runs stop 0b3f2a52 --config-dir /x"');
             }
         }
     });
@@ -289,13 +289,13 @@ describe("replying to an ended run", () => {
         expect(html).toContain("No Jig daemon runs for this state folder.");
         expect(html).toContain("To reply from a terminal, run");
         expect(html).toContain(
-            '<code class="cmd-text" title="jig-v2 runs resume 0b3f2a52 --config-dir /work/settings">jig-v2 runs resume 0b3f2a52 --config-dir /work/settings</code>',
+            '<code class="cmd-text" title="jig runs resume 0b3f2a52 --config-dir /work/settings">jig runs resume 0b3f2a52 --config-dir /work/settings</code>',
         );
         expect(html).not.toContain(">Send</button>");
 
         const unknown = renderToStaticMarkup(<ReplyRun run={run()} runs={undefined} now={hooks.now} onDone={() => undefined} />);
         expect(unknown).toContain("The daemon is not known yet.");
-        expect(unknown).toContain("jig-v2 runs resume 0b3f2a52");
+        expect(unknown).toContain("jig runs resume 0b3f2a52");
         expect(unknown).not.toContain(">Send</button>");
     });
 });
@@ -355,7 +355,7 @@ describe("a run's page", () => {
         });
         expect(html).not.toContain(">Send</button>");
         expect(html).toContain("No Jig daemon runs for this state folder.");
-        expect(html).toContain('title="jig-v2 runs resume 0b3f2a52 --config-dir /work/settings"');
+        expect(html).toContain('title="jig runs resume 0b3f2a52 --config-dir /work/settings"');
     });
 
     test("while it loads, says so; when it cannot be found, says so and keeps the way back", () => {

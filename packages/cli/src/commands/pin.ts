@@ -56,7 +56,7 @@ function serverSettings(gateway: Gateway, runtime: Runtime, name: string): Upstr
     const problems = [...runtime.config.problems.map(describeProblem), ...config.problems(gateway.UPSTREAMS_SECTION)];
     if (problems.length > 0) {
         throw new Error(
-            `the settings have a problem, so nothing was started (run \`jig-v2 doctor\`): ${problems.join("; ")}`,
+            `the settings have a problem, so nothing was started (run \`jig doctor\`): ${problems.join("; ")}`,
         );
     }
     const servers = gateway.parseUpstreamsSection(config.section(gateway.UPSTREAMS_SECTION));
@@ -138,7 +138,7 @@ function check(ctx: CliContext, gateway: Gateway, { name, before, offered, json 
     } else {
         say(ctx.io, `${name}: failed: ${result.reason}`, "error");
         sayDifferences(ctx, found);
-        say(ctx.io, `Review the change, then run \`jig-v2 pin ${name} --accept\` to trust the tools as they are now.`);
+        say(ctx.io, `Review the change, then run \`jig pin ${name} --accept\` to trust the tools as they are now.`);
     }
     return result.ok ? 0 : 1;
 }

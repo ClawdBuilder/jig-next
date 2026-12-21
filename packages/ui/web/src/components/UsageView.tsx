@@ -147,8 +147,8 @@ export function UsageReportView({ report }: { report: UiUsage }) {
   if (total.turns === 0) {
     return (
       <Empty title={`No usage is recorded for ${report.month}`}>
-        Agents record it as they work once <code className="mono">jig-v2 setup</code> has run for them. To count what Claude Code did before, run{" "}
-        <CopyCommand command="jig-v2 usage import claude-code" />
+        Agents record it as they work once <code className="mono">jig setup</code> has run for them. To count what Claude Code did before, run{" "}
+        <CopyCommand command="jig usage import claude-code" />
       </Empty>
     );
   }

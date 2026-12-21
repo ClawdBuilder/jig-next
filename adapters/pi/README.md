@@ -1,26 +1,28 @@
 # Jig for Pi
 
-Install the `@clawdbuilder/jig-pi` extension for **Pi 1.7.0 or newer**.
+Use Jig’s bundled extension for **Pi 1.7.0 or newer**.
 It adds Jig's tools, checks Pi tool calls and confines Bash commands when the sandbox is enabled.
 
 ```text
 Pi extension
   ├─ Tool call   →  check policy  →  allow, ask or deny
   ├─ Bash        →  OS sandbox   →  stream command output
-  └─ End of turn →  usage record →  inspect with jig-v2 usage
+  └─ End of turn →  usage record →  inspect with jig usage
 ```
 
 ## Get started
 
-For a published release, install the extension directly in Pi.
+Install Jig once and register the bundled extension in the Pi profile you choose.
 
 ```sh
-pi install npm:@clawdbuilder/jig-pi
+npm install -g @clawdbuilder/jig
+jig setup pi --dry-run
+jig setup pi
+jig doctor --agent pi
 ```
 
-Restart Pi and check the footer for configuration or sandbox warnings. If you use the
-[Jig CLI](https://github.com/ClawdBuilder/jig-next/blob/main/packages/cli/README.md), [preview setup](#commands) to see the profile and package pin.
-The adapter can inspect Pi settings without loading Pi. The older `@clawdbuilder/jig` package is Jig v1.
+Restart Pi and check the footer for warnings. If your profile has an older `npm:@clawdbuilder/jig` entry,
+choose a separate profile or remove that entry before setup. Keep the global Jig installation in place.
 
 With a [ticket workflow](https://github.com/ClawdBuilder/jig-next/blob/main/connectors/workflow/README.md), a call can wait for evidence such as a reviewed commit. The following example shows one possible sequence.
 
@@ -34,7 +36,7 @@ With a [ticket workflow](https://github.com/ClawdBuilder/jig-next/blob/main/conn
 - `jig.json`: the same file as every other Jig command ([Configuration](https://github.com/ClawdBuilder/jig-next/blob/main/docs/configuration.md#where-jigjson-is)),
   inside Pi too. A `jig.json` in Pi's agent folder is a Jig v1 file that is not read.
 - Records: `<state folder>/records/YYYY-MM-DD.jsonl`, with `enforcedBy: "pi"` and `agent: "pi"`. Each turn is also a `turn` record
-  (tokens, and Pi's cost, else the price from Jig's table) for `jig-v2 usage`.
+  (tokens, and Pi's cost, else the price from Jig's table) for `jig usage`.
 
 ## Inside Pi
 
@@ -66,7 +68,7 @@ session's folder and id; a call that comes before that is refused.
 - **`review`** is registered only while the sandbox is active and its network is not `open`: the review page approves
   on `127.0.0.1`, and the sandbox is what keeps a command away from it. Otherwise it is left out, with the reason.
 - **The footer** says the sandbox's state, `jig: config changed — run /reload` when `jig.json` changed, and `jig: config problem (read-only)
-  — run jig doctor` when it has a problem, in which case only reads go on. With the installed CLI, run `jig-v2 doctor`.
+  — run jig doctor` when it has a problem, in which case only reads go on. With the installed CLI, run `jig doctor`.
 - `session_shutdown` dismisses open questions and stops the runtime.
 
 What the sandbox does not cover: commands you type yourself with `!` (Pi's `user_bash`) run outside it, and a `bash`
@@ -78,30 +80,26 @@ role refuses. `connectors` and `upstreams` in `jig.json` are not loaded inside P
 Preview the target files first.
 
 ```bash
-jig-v2 setup pi --dry-run
+jig setup pi --dry-run
 ```
 
 If the paths look right, apply setup interactively, check the result and sync skills.
 
 ```bash
-jig-v2 setup pi
-jig-v2 doctor --agent pi
-jig-v2 skills sync --agent pi
+jig setup pi
+jig doctor --agent pi
+jig skills sync --agent pi
 ```
 
-To undo setup later, run `jig-v2 setup pi --remove`.
+To undo setup later, run `jig setup pi --remove`.
 
 ### `setup`
 
-- Adds `npm:@clawdbuilder/jig-pi` to the end of `packages` in `<profile folder>/settings.json` (the folder `--profile`
-  names, else `agents.pi.configDir`, else Pi's agent folder), unless it is listed already: by npm name (any version), by
-  a git or web source whose repository is named `jig-pi`, or by a local path whose `package.json` is named
-  `@clawdbuilder/jig-pi`. An existing entry is not rewritten, including a version that is no longer current: `jig
-  doctor` warns while the listed version differs, and the person edits or removes that `packages` entry. The older
-  `@clawdbuilder/jig` does not count and is left in place.
+- Adds the absolute path of Jig's `dist/pi` folder to the end of `packages` in the profile's `settings.json`.
+  A checkout uses `adapters/pi` after `npm run build:pi`. An existing extension entry stays as written.
 - Creates `jig.json` as `{}` when there is none.
 - Records both in `<state folder>/setup-list.json` under `pi`.
-- Runs no `pi install` and reaches no network. Run `pi install npm:@clawdbuilder/jig-pi` to install it now.
+- Runs no `pi install` and reaches no network.
 
 The settings file keeps its indentation, byte-order mark, line endings, final newline and key order. A file that is
 not a JSON object, or whose `packages` is not a list, is never written.
@@ -117,10 +115,8 @@ is now empty, and `jig.json` only while it still holds exactly `{}`.
   and a 5-second limit.
 - Pi OS sandbox: `ok` with the backend, its version and the network mode; an error with the reason and the fix when it
   cannot start (Jig's `bash` then refuses every command); a warning when `jig.json` switches it off.
-- `@clawdbuilder/jig-pi` is listed among Pi's packages, and is the last of them.
-- An `npm:@clawdbuilder/jig-pi` pin of another version (or none) warns: `jig-v2 setup pi` leaves it as it is, and the person
-  edits or removes that `packages` entry in `settings.json`.
-- The older `@clawdbuilder/jig`: a warning when it is listed alone, an error when it is listed beside `jig-pi`.
+- The bundled Pi extension is listed last. A different source triggers a warning.
+- A legacy `npm:@clawdbuilder/jig` entry conflicts with the bundled extension. Use one per profile.
 - `$JIG_HOME` set: a warning, since it moves where `jig.json` is read.
 - Names any other `jig.json` it finds: in Pi's agent folder, `~/.jig` or `$JIG_HOME`. With `jig-pi` listed they are
   unused v1 files; move what you still want into the shared `jig.json`.

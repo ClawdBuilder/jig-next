@@ -99,7 +99,7 @@ describe("the Connections overview", () => {
     const html = page(status({ commands: [{ label: "Check everything", command: "jig doctor --config-dir /x" }] }, []));
     expect(html).toContain("slot-later");
     expect(html).toContain("written in jig.json");
-    expect(html).toContain("jig-v2 doctor --config-dir /x");
+    expect(html).toContain("jig doctor --config-dir /x");
     expect(html).not.toContain("conn-card");
     expect(html).not.toMatch(/Save|Add connection|Test connection/);
   });

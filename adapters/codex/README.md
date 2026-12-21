@@ -5,8 +5,8 @@ Run Codex inside a session sandbox and route Jig tools through a host gateway.
 
 ![Jig launches Codex in an outer OS sandbox. Jig tools connect back to a gateway on the host.](../../docs/assets/outer.svg)
 
-**First check.** Preview the managed MCP entry with `jig-v2 setup codex --dry-run`.
-Review the target home before applying setup. Start the protected session with `jig-v2 run codex`.
+**First check.** Preview the managed MCP entry with `jig setup codex --dry-run`.
+Review the target home before applying setup. Start the protected session with `jig run codex`.
 Starting Codex directly skips this outer sandbox.
 
 The private `@clawdbuilder/jig-codex` adapter detects Codex, manages the TOML block, syncs skills and
@@ -27,32 +27,32 @@ with `--codex-home`. Codex has no workbench profile picker.
 Preview the target files first.
 
 ```bash
-jig-v2 setup codex --dry-run
+jig setup codex --dry-run
 ```
 
 If the paths look right, apply setup interactively, check the result and sync skills.
 
 ```bash
-jig-v2 setup codex
-jig-v2 doctor --agent codex
-jig-v2 skills sync --agent codex
+jig setup codex
+jig doctor --agent codex
+jig skills sync --agent codex
 ```
 
-Launch a headless session with `jig-v2 run codex --headless` when you are ready to start work.
+Launch a headless session with `jig run codex --headless` when you are ready to start work.
 
-To undo setup later, run `jig-v2 setup codex --remove`.
+To undo setup later, run `jig setup codex --remove`.
 
-`jig-v2 setup codex` has no `--profile` option. It writes the managed MCP block for Jig's gateway, creates `jig.json` when
+`jig setup codex` has no `--profile` option. It writes the managed MCP block for Jig's gateway, creates `jig.json` when
 there is none, and leaves every other line of `config.toml` byte for byte. An existing `[mcp_servers.jig]` outside the
 managed markers is refused rather than overwritten. Removal takes out only the marked block and the recorded manifest
 entry.
 
-`jig-v2 skills sync --agent codex` copies skills and overlays into Codex's home, marks the folders Jig writes, prunes stale
+`jig skills sync --agent codex` copies skills and overlays into Codex's home, marks the folders Jig writes, prunes stale
 marked folders, and never replaces or deletes a user-owned folder without the mark.
 
 ## Outer sandbox
 
-`jig-v2 run codex` runs Codex inside Jig's outer OS sandbox (bubblewrap on Linux, Seatbelt on macOS) with a one-shot
+`jig run codex` runs Codex inside Jig's outer OS sandbox (bubblewrap on Linux, Seatbelt on macOS) with a one-shot
 per-session MCP gateway on the host and the host LLM credential proxy:
 
 - secrets such as `auth.json` (in `proxy` mode) and pending approvals are hidden, and `config.toml`, `prompts/`,
@@ -68,7 +68,7 @@ Interactive Linux sessions check `legacy_tiocsti == 0`; use `--headless` otherwi
 
 ## Doctor
 
-`jig-v2 doctor --agent codex` checks the installed version (0.1.0 or newer), the marked `[mcp_servers.jig]` block, managed
+`jig doctor --agent codex` checks the installed version (0.1.0 or newer), the marked `[mcp_servers.jig]` block, managed
 skills, and whether Jig's OS sandbox starts. It also prints `Codex no hooks` as information, never claiming per-call
 ask parity with Claude Code.
 

@@ -89,7 +89,7 @@ the tool says why.
 ### Rules: `branchName`, `commitMessage`, `prTitle`
 
 A rule is a **template** that Jig compiles to a regular expression, or a **custom pattern**: a plain string that is a
-regular expression. Templates are read the same way by the tool, the hook, `jig-v2 doctor` and the workbench, so each rule
+regular expression. Templates are read the same way by the tool, the hook, `jig doctor` and the workbench, so each rule
 can be said as a sentence with names that fit and names that do not:
 
 ```json

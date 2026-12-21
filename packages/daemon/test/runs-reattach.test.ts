@@ -171,7 +171,7 @@ describe("the protocol", () => {
         const { methods: _methods, ...old } = { ...client.hello, protocol: 1, cliVersion: "0.1.0" };
         assert.equal(
             runsProblem(old),
-            "the running daemon is jig 0.1.0 (protocol 1). Run `jig-v2 daemon restart`: running agents keep running",
+            "the running daemon is jig 0.1.0 (protocol 1). Run `jig daemon restart`: running agents keep running",
         );
         const status = await client.status();
         assert.deepEqual(status.runs, { active: 0, total: 0 });

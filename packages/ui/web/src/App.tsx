@@ -360,7 +360,7 @@ export function App() {
     );
   }, []);
   const signedOut = useCallback(
-    () => setPhase({ kind: "refused", message: "This session has ended. Run `jig-v2 ui` again and open the address it prints." }),
+    () => setPhase({ kind: "refused", message: "This session has ended. Run `jig ui` again and open the address it prints." }),
     [],
   );
   if (phase.kind === "ready") return <Workbench onSignedOut={signedOut} />;
@@ -373,7 +373,7 @@ export function App() {
         <h1 className="gatehouse-title">{phase.kind === "starting" ? "Starting a session…" : "This page cannot open"}</h1>
         {phase.kind === "refused" ? <p className="gatehouse-text">{phase.message}</p> : null}
         <p className="gatehouse-hint">
-          Each address works once. Run <code className="mono">jig-v2 ui</code> in a terminal for a new one.
+          Each address works once. Run <code className="mono">jig ui</code> in a terminal for a new one.
         </p>
       </div>
     </div>

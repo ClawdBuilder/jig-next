@@ -1,6 +1,6 @@
 // `npm run check:claude`: the Claude Code plugin packed the way npm ships it, unpacked into an empty folder with no
 // node_modules and no Pi, then exercised through both of its bundled programs:
-//   1. `npm pack --workspace=@clawdbuilder/jig-claude-code` runs `prepack` (esbuild) and writes the tarball;
+//   1. `npm pack --workspace=@clawdbuilder/jig` runs `prepack` (esbuild) and writes the tarball;
 //   2. the tarball is unpacked into a temporary folder and checked: manifests, hooks, skill and both bundles are there,
 //      and no `bin/`, `test/` or `EGM.md` slipped in;
 //   3. `dist/jig-hook.mjs` stays small and pure (no Pi, MCP, `node:http`, `node:child_process`, `marked` or connector),
@@ -41,6 +41,7 @@ const REQUIRED_FILES = [
     "dist/jig-gateway.mjs",
     "dist/review-web/index.html",
     "dist/THIRD-PARTY-NOTICES.txt",
+    "README.md",
     "LICENSE",
 ];
 const FORBIDDEN_HOOK_TOKENS = [
@@ -82,16 +83,16 @@ function run(file, args, options = {}) {
 /** Checks tarball membership and hook bundle purity. */
 function checkPackageContents(pkgDir, tarEntries) {
     const problems = tarballProblems(
-        pkgDir,
+        path.resolve(pkgDir, "../.."),
         tarEntries.map((entry) => entry.replace(/^package\//, "")),
-        "adapters/claude-code",
+        "packages/cli",
     );
     for (const rel of REQUIRED_FILES) {
         if (!existsSync(path.join(pkgDir, rel))) problems.push(`missing required file in tarball: ${rel}`);
     }
     for (const entry of tarEntries) {
         const stripped = entry.replace(/^package\//, "");
-        if (stripped === "bin" || stripped.startsWith("bin/")) {
+        if (/(?:^|\/)bin(?:\/|$)/.test(stripped)) {
             problems.push(`forbidden bin/ entry in Claude Code plugin tarball: ${stripped}`);
         }
         if (stripped.endsWith("EGM.md")) problems.push(`EGM.md must not be packed: ${stripped}`);
@@ -99,6 +100,15 @@ function checkPackageContents(pkgDir, tarEntries) {
             problems.push(`test file must not be packed: ${stripped}`);
         }
     }
+    const version = JSON.parse(readFileSync(path.resolve(pkgDir, "../../package.json"), "utf8")).version;
+    const plugin = JSON.parse(readFileSync(path.join(pkgDir, ".claude-plugin/plugin.json"), "utf8"));
+    const marketplace = JSON.parse(readFileSync(path.join(pkgDir, ".claude-plugin/marketplace.json"), "utf8"));
+    if (
+        plugin.version !== version ||
+        marketplace.plugins[0]?.version !== version ||
+        marketplace.plugins[0]?.source !== "./"
+    )
+        problems.push("Claude Code must load the local plugin matching the CLI version");
     const hookFile = path.join(pkgDir, "dist/jig-hook.mjs");
     if (existsSync(hookFile)) {
         const bytes = statSync(hookFile).size;
@@ -381,11 +391,11 @@ async function main() {
 
     let failed = false;
     try {
-        const tarball = tarballOf("@clawdbuilder/jig-claude-code", { tarball: given, packDir });
+        const tarball = tarballOf("@clawdbuilder/jig", { tarball: given, packDir });
         const tarEntries = run("tar", ["-tzf", tarball]).split("\n").filter(Boolean);
         run("tar", ["-xzf", tarball, "-C", unpackDir]);
 
-        const pkgDir = path.join(unpackDir, "package");
+        const pkgDir = path.join(unpackDir, "package", "dist", "claude-code");
         const problems = checkPackageContents(pkgDir, tarEntries);
         if (problems.length > 0) {
             throw new Error(`Claude Code plugin tarball failed checks:\n  ${problems.join("\n  ")}`);
@@ -399,7 +409,7 @@ async function main() {
         const hookKiB = (statSync(hookFile).size / 1024).toFixed(1);
         const gatewayKiB = (statSync(gatewayFile).size / 1024).toFixed(1);
         console.log(
-            `ok: packed @clawdbuilder/jig-claude-code (${hookKiB} KiB hook, ${gatewayKiB} KiB gateway; tools: ${tools.join(", ")})`,
+            `ok: packed @clawdbuilder/jig (${hookKiB} KiB hook, ${gatewayKiB} KiB gateway; tools: ${tools.join(", ")})`,
         );
     } catch (error) {
         failed = true;

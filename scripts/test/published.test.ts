@@ -1,4 +1,4 @@
-// The three packages Jig publishes, and the rest of the workspace kept private.
+// The single package Jig publishes, and the rest of the workspace kept private.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -10,14 +10,15 @@ import { put, REPOSITORY, temporary } from "./support.ts";
 const manifestOf = (folder: string) => JSON.parse(readFileSync(path.join(REPOSITORY, folder, "package.json"), "utf8"));
 
 describe("the published packages", () => {
-    test("are Jig for Pi, Jig for Claude Code and the CLI, in the order they are published", () => {
+    test("publish only the jig command with all adapters inside", () => {
         assert.deepEqual(
             PUBLISHED.map((one) => one.name),
-            ["@clawdbuilder/jig-pi", "@clawdbuilder/jig-claude-code", "@clawdbuilder/jig-cli"],
+            ["@clawdbuilder/jig"],
         );
         for (const { name, folder } of PUBLISHED) {
             const manifest = manifestOf(folder);
             assert.equal(manifest.name, name);
+            assert.deepEqual(manifest.bin, { jig: "./dist/jig.mjs" });
             assert.deepEqual(manifestProblems(manifest, folder), [], folder);
         }
     });
@@ -32,14 +33,14 @@ describe("the published packages", () => {
     test("a manifest that would install dependencies, ship sources or not say where it is from is refused", () => {
         const problems = manifestProblems(
             {
-                name: "@clawdbuilder/jig-pi",
+                name: "@clawdbuilder/jig",
                 license: "MIT",
                 dependencies: { "@clawdbuilder/jig-policy": "1.0.0" },
                 files: ["dist/**", "src/**", "README.md"],
                 exports: { ".": "./src/index.ts" },
                 publishConfig: { access: "public" },
             },
-            "adapters/pi",
+            "packages/cli",
         );
         for (const expected of [
             /has dependencies \(@clawdbuilder\/jig-policy\)/,
@@ -64,11 +65,11 @@ describe("the published packages", () => {
         put(root, "LICENSE", "MIT License\n");
         const pkg = path.join(root, "package");
         put(pkg, "LICENSE", "another license\n");
-        put(pkg, "package.json", JSON.stringify(manifestOf("adapters/pi")));
+        put(pkg, "package.json", JSON.stringify(manifestOf("packages/cli")));
         const problems = tarballProblems(
             pkg,
             ["package.json", "LICENSE", "dist/jig-pi.mjs", "dist/x.d.ts", "src/index.ts"],
-            "adapters/pi",
+            "packages/cli",
             root,
         );
         assert.deepEqual(problems, [

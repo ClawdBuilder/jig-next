@@ -288,23 +288,20 @@ describe("jig daemon in the background", () => {
 
     test("it is never started from npx's cache", async () => {
         const m = machine();
-        const npx = m.put(path.join(m.root, "npm", "_npx", "0a1b", "node_modules", ".bin", "jig-v2"), "");
+        const npx = m.put(path.join(m.root, "npm", "_npx", "0a1b", "node_modules", ".bin", "jig"), "");
         const result = await m.run(["daemon", "start"], { cliEntry: npx });
         assert.equal(result.code, 1);
-        assert.match(result.stderr, /npx's cache.*npm install -g @clawdbuilder\/jig-cli/);
+        assert.match(result.stderr, /npx's cache.*npm install -g @clawdbuilder\/jig/);
         assert.equal(existsSync(daemonPaths(m.stateDir).lock), false);
         assert.throws(() => daemonEntry(npx), DaemonStartRefused);
         assert.equal(daemonEntry(MAIN), MAIN);
     });
 
     test("a SIGTERM goes only to a process whose command line is jig ... serve", () => {
-        assert.equal(
-            looksLikeDaemon(["node", "/usr/lib/node_modules/@clawdbuilder/jig-cli/dist/jig.mjs", "serve"]),
-            true,
-        );
-        assert.equal(looksLikeDaemon(["/usr/local/bin/jig-v2", "serve", "--daemon-child"]), true);
+        assert.equal(looksLikeDaemon(["node", "/usr/lib/node_modules/@clawdbuilder/jig/dist/jig.mjs", "serve"]), true);
+        assert.equal(looksLikeDaemon(["/usr/local/bin/jig", "serve", "--daemon-child"]), true);
         assert.equal(looksLikeDaemon(["node", "server.js", "serve"]), false);
-        assert.equal(looksLikeDaemon(["/usr/local/bin/jig-v2", "status"]), false);
+        assert.equal(looksLikeDaemon(["/usr/local/bin/jig", "status"]), false);
         assert.equal(looksLikeDaemon(undefined), false);
     });
 });
@@ -317,7 +314,7 @@ describe("jig ui with a daemon", () => {
             const result = await m.run(["ui"]);
             assert.equal(result.code, 0, result.stderr);
             assert.match(result.stdout, /Jig workbench: http:\/\/localhost:4321 \(served by the Jig daemon/);
-            assert.match(result.stdout, /No browser could be opened\.\nRun `jig-v2 ui --print`/);
+            assert.match(result.stdout, /No browser could be opened\.\nRun `jig ui --print`/);
             assert.equal(ui.boots(), 1);
         } finally {
             await daemon.stop();
@@ -331,7 +328,7 @@ describe("jig ui with a daemon", () => {
             const result = await m.run(["ui", "--json"]);
             assert.equal(result.code, 1);
             assert.equal(result.stdout, "");
-            assert.match(result.stderr, /serves the settings in .*other-config, not .*jig\b.*jig-v2 ui --standalone/);
+            assert.match(result.stderr, /serves the settings in .*other-config, not .*jig\b.*jig ui --standalone/);
             assert.equal(ui.boots(), 0);
         } finally {
             await daemon.stop();
@@ -347,7 +344,7 @@ describe("jig ui with a daemon", () => {
             assert.match(
                 result.stderr,
                 new RegExp(
-                    `daemon is jig 0\\.0\\.1 .* this is jig ${CLI_VERSION.replaceAll(".", "\\.")}.*jig-v2 daemon restart`,
+                    `daemon is jig 0\\.0\\.1 .* this is jig ${CLI_VERSION.replaceAll(".", "\\.")}.*jig daemon restart`,
                 ),
             );
             assert.equal(ui.boots(), 0);
@@ -372,14 +369,14 @@ describe("jig ui with a daemon", () => {
         try {
             const result = await m.run(["ui"], { loadUi });
             assert.equal(result.code, 1);
-            assert.match(result.stderr, /did not answer hello in time.*jig-v2 daemon stop --force/);
+            assert.match(result.stderr, /did not answer hello in time.*jig daemon stop --force/);
             assert.equal(started, 0);
             const status = await m.run(["daemon", "status", "--json"]);
             assert.equal(status.code, 1);
             assert.equal(status.json().answering, false);
             const stop = await m.run(["daemon", "stop"]);
             assert.equal(stop.code, 1);
-            assert.match(stop.stderr, /jig-v2 daemon stop --force/);
+            assert.match(stop.stderr, /jig daemon stop --force/);
             const forced = await m.run(["daemon", "stop", "--force"]);
             assert.equal(forced.code, 1);
             assert.match(forced.stderr, new RegExp(`process ${other.pid} is not a Jig daemon .* left alone`));
@@ -396,7 +393,7 @@ describe("jig ui with a daemon", () => {
         writeFileSync(daemonPaths(m.stateDir).lock, JSON.stringify(lock), { mode: 0o600 });
         const result = await m.run(["ui"]);
         assert.equal(result.code, 1);
-        assert.match(result.stderr, /is starting\. Run `jig-v2 ui` again in a moment, or `jig-v2 ui --standalone`/);
+        assert.match(result.stderr, /is starting\. Run `jig ui` again in a moment, or `jig ui --standalone`/);
     });
 
     test("--standalone starts a workbench of its own all the same", async () => {
@@ -431,7 +428,7 @@ describe("the light commands", () => {
             layout.file,
             renderSystemdUnit({
                 node: "/usr/bin/node",
-                entry: "/usr/lib/node_modules/@clawdbuilder/jig-cli/dist/jig.mjs",
+                entry: "/usr/lib/node_modules/@clawdbuilder/jig/dist/jig.mjs",
                 configDir: m.configDir,
                 stateDir: m.stateDir,
                 port: null,

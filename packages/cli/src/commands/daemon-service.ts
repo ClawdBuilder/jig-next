@@ -129,7 +129,7 @@ async function stopManualDaemon(ctx: CliContext, info: { pid: number }): Promise
         }
     } catch (error) {
         throw new ServiceRefusal(
-            `could not stop the running Jig daemon (pid ${info.pid}): ${messageOf(error)}; run \`jig-v2 daemon stop --force\` and try again`,
+            `could not stop the running Jig daemon (pid ${info.pid}): ${messageOf(error)}; run \`jig daemon stop --force\` and try again`,
         );
     }
 }
@@ -175,11 +175,11 @@ async function applyInstall(ctx: CliContext, args: ParsedArgs, plan: InstallPlan
     const line =
         plan.layout.manager === "systemd"
             ? noStart
-                ? `Installed and enabled Jig's systemd user unit at ${plan.layout.file}; it starts at the next login. A running daemon keeps the old command until \`jig-v2 daemon restart\`.`
-                : `Installed the Jig daemon systemd user unit at ${plan.layout.file} (enabled and running). \`jig-v2 daemon start\` and \`restart\` now delegate to systemd --user; \`jig-v2 daemon stop\` still stops it over its socket.`
+                ? `Installed and enabled Jig's systemd user unit at ${plan.layout.file}; it starts at the next login. A running daemon keeps the old command until \`jig daemon restart\`.`
+                : `Installed the Jig daemon systemd user unit at ${plan.layout.file} (enabled and running). \`jig daemon start\` and \`restart\` now delegate to systemd --user; \`jig daemon stop\` still stops it over its socket.`
             : noStart
               ? `Installed Jig's launchd plist at ${plan.layout.file}; launchd loads it at the next login.`
-              : `Installed and loaded the Jig daemon launchd plist at ${plan.layout.file}. \`jig-v2 daemon start\` and \`restart\` now delegate to launchd; \`jig-v2 daemon stop\` still stops it over its socket.`;
+              : `Installed and loaded the Jig daemon launchd plist at ${plan.layout.file}. \`jig daemon start\` and \`restart\` now delegate to launchd; \`jig daemon stop\` still stops it over its socket.`;
     return writeResult(ctx, args, baseResult(plan, true, false), line);
 }
 
@@ -276,7 +276,7 @@ export async function serviceLifecycle(
     if (meta === undefined) {
         return {
             outcome: "refused",
-            message: `the Jig service file at ${layout.file} could not be read; run \`jig-v2 daemon install\``,
+            message: `the Jig service file at ${layout.file} could not be read; run \`jig daemon install\``,
         };
     }
     if (meta.configDir !== ctx.configDir || meta.stateDir !== ctx.stateDir) {
@@ -289,7 +289,7 @@ export async function serviceLifecycle(
     if (port !== null) {
         return {
             outcome: "refused",
-            message: `the installed Jig service fixes the port; run \`jig-v2 daemon install --port ${port}\` to change it`,
+            message: `the installed Jig service fixes the port; run \`jig daemon install --port ${port}\` to change it`,
         };
     }
     const raw = ctx.cliEntry ?? process.argv[1];
@@ -304,7 +304,7 @@ export async function serviceLifecycle(
     if (current !== undefined && meta.entry !== current) {
         return {
             outcome: "refused",
-            message: `the installed Jig service runs ${meta.entry}, not ${current}; run \`jig-v2 daemon install\``,
+            message: `the installed Jig service runs ${meta.entry}, not ${current}; run \`jig daemon install\``,
         };
     }
     const serviceContext = serviceContextOf(ctx, platform);
@@ -320,7 +320,7 @@ export async function serviceLifecycle(
                 ctx.io,
                 `Jig daemon ${action === "restart" ? "restarted" : "started"} (pid ${state.pid}): the workbench is at ${state.origin}`,
             );
-            say(ctx.io, "Run `jig-v2 ui` to open it, and `jig-v2 daemon stop` to stop it.");
+            say(ctx.io, "Run `jig ui` to open it, and `jig daemon stop` to stop it.");
         }
         return { outcome: "done", code: 0 };
     } catch (error) {

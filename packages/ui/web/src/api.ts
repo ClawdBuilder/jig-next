@@ -80,7 +80,7 @@ export async function startSession(): Promise<void> {
   }
   session = stored();
   if (session === undefined) {
-    throw new ApiError(401, "Open the workbench from the address `jig-v2 ui` printed in your terminal.");
+    throw new ApiError(401, "Open the workbench from the address `jig ui` printed in your terminal.");
   }
 }
 

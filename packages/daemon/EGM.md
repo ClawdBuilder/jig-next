@@ -7,7 +7,7 @@ workbench (`@clawdbuilder/jig-ui`) up on `127.0.0.1`, so `jig ui` opens it at on
 a page to wait in. It answers a private control socket, starts and watches coding agents on tickets (runs) through the
 launchers its caller hands in, keeps the watches that gateways start (a pipeline, a pull request, a rollout) and has
 them polled by a program of their own, and tidies the state folder. It is private and bundled into
-`@clawdbuilder/jig-cli`. The design and its reasons: [docs/designs/daemon.md](../../docs/designs/daemon.md). Parent:
+`@clawdbuilder/jig`. The design and its reasons: [docs/designs/daemon.md](../../docs/designs/daemon.md). Parent:
 [root](../../EGM.md).
 
 ## Interface

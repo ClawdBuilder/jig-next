@@ -4,7 +4,19 @@ Every change that matters to someone using Jig is written here. Versions follow 
 
 ## Unreleased
 
-## 0.3.0 — 2026-12-18
+### Workbench 0.1.0
+
+- Install `@clawdbuilder/jig` once for Claude Code, Codex, OpenCode and Pi. The executable is `jig`.
+  Preview an agent's setup with `jig setup <agent> --dry-run`. The workbench and CLI use the same command names.
+- Pi loads the bundled extension from disk. Claude Code loads the local marketplace after a restart.
+  Keep Jig installed while these profiles use it. See [setup and removal](docs/getting-started.md).
+- The Workbench version starts at `0.1.0`. The earlier Pi-only npm package reached `0.5.11`.
+  After publication, use `npm install -g @clawdbuilder/jig@latest` to switch. Use a separate Pi profile
+  or remove the legacy Pi entry before setting up the new extension.
+
+The entries below describe earlier development builds and retain their original command names.
+
+## Development build 0.3.0 — 2026-12-18
 
 ### Review and guides
 
@@ -274,7 +286,7 @@ Every change that matters to someone using Jig is written here. Versions follow 
   space inside a string is data and is left as it is, and JSON that is wrong in any other way (a missing comma or quote,
   a cut-off body) is still withheld. Cutting a log message for a hit line applies the same reading.
 
-## 0.2.0-beta.2 — 2026-12-14
+## Development build 0.2.0-beta.2 — 2026-12-14
 
 ### The daemon
 
@@ -379,7 +391,7 @@ Every change that matters to someone using Jig is written here. Versions follow 
 - The workbench's status bar said every change runs in your terminal. Settings are now saved from the page, so it says
   that agents' changes run in your terminal.
 
-## 0.2.0-beta.1 — 2026-12-11
+## Development build 0.2.0-beta.1 — 2026-12-11
 
 The first beta prepared for npm.
 
@@ -628,7 +640,7 @@ The first beta prepared for npm.
 - `WorkflowStateFile` in `@clawdbuilder/jig-protocol`: the read contract of a ticket's `workflow.json`.
 - `CliOptions.signal` stops a long-running command.
 
-## 0.1.0
+## Development build 0.1.0
 
 The first standalone release of Jig v2. It needs no Pi, no Jig home folder and no company code.
 

@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, test } from "node:test";
 import { createClaudeCodeAdapter, readSetupManifest } from "@clawdbuilder/jig-claude-code";
 import { PiSettingsError, readPiSetupManifest } from "../src/index.ts";
-import { machine, parsed, put, read } from "./support.ts";
+import { machine, parsed, put, read, temporary } from "./support.ts";
 
 const JIG = "npm:@clawdbuilder/jig-pi";
 
@@ -195,4 +195,22 @@ describe("one setup list for two agents", () => {
             rmSync(m.claudeSettings, { force: true });
         });
     }
+});
+
+test("a bundled Pi setup uses the local package and refuses a conflicting legacy entry", async () => {
+    const packageSpec = temporary();
+    put(path.join(packageSpec, "package.json"), JSON.stringify({ name: "@clawdbuilder/jig-pi" }));
+    const { adapter, ctx, files, setUp, remove } = machine({ packageSpec });
+    const original = JSON.stringify({ packages: ["npm:@clawdbuilder/jig@0.5.11"] });
+    put(files.settings, original);
+    await assert.rejects(adapter.planSetup(ctx), /legacy Jig entry/);
+    assert.equal(read(files.settings), original);
+    put(files.settings, "{}");
+    await setUp();
+    assert.deepEqual(parsed(files.settings).packages, [packageSpec]);
+    assert.deepEqual(await adapter.planSetup(ctx), []);
+    await remove();
+    assert.deepEqual(parsed(files.settings), {});
+    const transient = machine({ packageSpec: path.join(packageSpec, "_npx", "tmp") });
+    await assert.rejects(transient.adapter.planSetup(transient.ctx), /permanent installation/);
 });

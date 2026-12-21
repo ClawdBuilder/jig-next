@@ -46,7 +46,7 @@ function tempRoot(): string {
 
 const SPEC = {
     node: "/usr/local/bin/node",
-    entry: "/usr/local/lib/node_modules/@clawdbuilder/jig-cli/dist/jig.mjs",
+    entry: "/usr/local/lib/node_modules/@clawdbuilder/jig/dist/jig.mjs",
     configDir: "/home/dev/.config/jig",
     stateDir: "/home/dev/.local/state/jig",
     port: null,
@@ -60,7 +60,7 @@ const SPEC = {
 describe("the systemd unit", () => {
     test("is the exact golden unit: private, bounded restarts, process-only kill and OOM continue", () => {
         const expected = `# ${SERVICE_MARKER}
-# jig-service: {"node":"/usr/local/bin/node","entry":"/usr/local/lib/node_modules/@clawdbuilder/jig-cli/dist/jig.mjs","configDir":"/home/dev/.config/jig","stateDir":"/home/dev/.local/state/jig","port":null}
+# jig-service: {"node":"/usr/local/bin/node","entry":"/usr/local/lib/node_modules/@clawdbuilder/jig/dist/jig.mjs","configDir":"/home/dev/.config/jig","stateDir":"/home/dev/.local/state/jig","port":null}
 [Unit]
 Description=Jig daemon
 StartLimitIntervalSec=300
@@ -68,7 +68,7 @@ StartLimitBurst=5
 
 [Service]
 Type=exec
-ExecStart="/usr/local/bin/node" "/usr/local/lib/node_modules/@clawdbuilder/jig-cli/dist/jig.mjs" "serve" "--service" "--config-dir" "/home/dev/.config/jig"
+ExecStart="/usr/local/bin/node" "/usr/local/lib/node_modules/@clawdbuilder/jig/dist/jig.mjs" "serve" "--service" "--config-dir" "/home/dev/.config/jig"
 WorkingDirectory=/home/dev/.local/state/jig/daemon
 Environment="JIG_CONFIG_DIR=/home/dev/.config/jig"
 Environment="JIG_STATE_DIR=/home/dev/.local/state/jig"
@@ -118,7 +118,7 @@ describe("the launchd plist", () => {
     test("is the exact golden plist: XML-safe metadata, empty loader variables, own log, abandoned group", () => {
         const expected = `<?xml version="1.0" encoding="UTF-8"?>
 <!-- ${SERVICE_MARKER} -->
-<!-- jig-service: {"node":"/usr/local/bin/node","entry":"/usr/local/lib/node_modules/@clawdbuilder/jig\\u002dcli/dist/jig.mjs","configDir":"/home/dev/.config/jig","stateDir":"/home/dev/.local/state/jig","port":null} -->
+<!-- jig-service: {"node":"/usr/local/bin/node","entry":"/usr/local/lib/node_modules/@clawdbuilder/jig/dist/jig.mjs","configDir":"/home/dev/.config/jig","stateDir":"/home/dev/.local/state/jig","port":null} -->
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
@@ -127,7 +127,7 @@ describe("the launchd plist", () => {
     <key>ProgramArguments</key>
     <array>
         <string>/usr/local/bin/node</string>
-        <string>/usr/local/lib/node_modules/@clawdbuilder/jig-cli/dist/jig.mjs</string>
+        <string>/usr/local/lib/node_modules/@clawdbuilder/jig/dist/jig.mjs</string>
         <string>serve</string>
         <string>--service</string>
         <string>--config-dir</string>

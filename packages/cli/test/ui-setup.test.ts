@@ -96,11 +96,7 @@ describe("previewing agent setup", () => {
         assert.equal(preview.nextSteps?.signInCommand, "CLAUDE_CONFIG_DIR=~/.claude-jig claude");
         assert.equal(preview.nextSteps?.launchCommand, "CLAUDE_CONFIG_DIR=~/.claude-jig claude");
         assert.match(preview.nextSteps?.signInThen ?? "", /\/login/);
-        assert.ok(
-            preview.nextSteps?.commands?.some((command) =>
-                command.startsWith("npm install -g @clawdbuilder/jig-claude-code@"),
-            ),
-        );
+        assert.ok(preview.nextSteps?.commands?.every((command) => !command.includes("npm install")));
         assert.ok(
             preview.nextSteps?.commands?.some((command) =>
                 command.startsWith("CLAUDE_CONFIG_DIR=~/.claude-jig claude plugin "),

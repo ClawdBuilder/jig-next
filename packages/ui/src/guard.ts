@@ -29,7 +29,7 @@ export async function guardedJson(
         return undefined;
     }
     if (!guard.tokens.isSession(req.headers.authorization)) {
-        sendJson(res, 401, { error: "Open the workbench from the address `jig-v2 ui` printed." });
+        sendJson(res, 401, { error: "Open the workbench from the address `jig ui` printed." });
         return undefined;
     }
     if (!available) {

@@ -12,12 +12,6 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { messageOf, UsageError } from "./errors.ts";
-import { CLI_VERSION } from "./version.ts";
-
-/** What `jig setup pi` adds to Pi's packages: Jig for Pi at this CLI's own version, so that the two are released together
- *  and one `npm install -g` of the CLI is the whole upgrade. */
-export const PI_PACKAGE_SPEC = `npm:@clawdbuilder/jig-pi@${CLI_VERSION}`;
-
 /** Where Jig's adapter bundles (OpenCode's plugin/gateway and Codex's gateway path) are when this code runs from the
  *  bundled CLI: beside it, in `dist/` (the CLI's build puts them there). Undefined from the sources, where the adapter
  *  finds its own `adapters/opencode/dist`. */
@@ -81,8 +75,14 @@ export function defaultAdapters(options: DefaultAdapterOptions = {}): Registered
         ...shared
     } = options;
     // Claude Code's sandbox is its own, so the probe goes to Pi, OpenCode and Codex.
-    const { probeSandbox: _probeSandbox, ...claude } = options;
+    const { probeSandbox: _probeSandbox, ...claudeOptions } = options;
     const bundleDir = bundledOpenCodeDir();
+    const claude =
+        bundleDir === undefined ? claudeOptions : { ...claudeOptions, pluginDir: path.join(bundleDir, "claude-code") };
+    const packageSpec =
+        bundleDir === undefined
+            ? path.resolve(import.meta.dirname, "../../../adapters/pi")
+            : path.join(bundleDir, "pi");
     const opencode = bundleDir === undefined ? shared : { ...shared, bundleDir };
     const codex = bundleDir === undefined ? shared : { ...shared, bundleDir };
     return [
@@ -91,15 +91,18 @@ export function defaultAdapters(options: DefaultAdapterOptions = {}): Registered
             readManifest: readSetupManifest,
             createWithOptions: (setup) => createClaudeCodeAdapter({ ...claude, ...setup }),
             nextSteps: () => {
-                const steps = pluginInstallSteps(CLI_VERSION);
+                if (bundleDir !== undefined) {
+                    return { about: "Restart Claude Code to load the bundled Jig plugin.", commands: [] };
+                }
+                const steps = pluginInstallSteps();
                 return {
-                    about: "Claude Code installs Jig's plugin itself. To install it from npm:",
+                    about: "Register the built plugin from this checkout in Claude Code.",
                     commands: steps.commands,
-                    alternatives: ["Inside Claude Code, the last two are:", ...steps.inClaudeCode],
+                    alternatives: ["Inside Claude Code:", ...steps.inClaudeCode],
                 };
             },
         },
-        { adapter: createPiAdapter({ ...shared, packageSpec: PI_PACKAGE_SPEC }), readManifest: readPiSetupManifest },
+        { adapter: createPiAdapter({ ...shared, packageSpec }), readManifest: readPiSetupManifest },
         {
             adapter: createOpenCodeAdapter(opencode),
             readManifest: readOpenCodeSetupManifest,

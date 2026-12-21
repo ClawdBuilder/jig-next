@@ -28,7 +28,7 @@ function one(found: RegisteredAdapter[], none: string): RegisteredAdapter {
     const [first, ...more] = found;
     if (first === undefined) throw new UsageError(none);
     if (more.length > 0) {
-        throw new UsageError(`more than one agent: name one of ${adapterNames(found)}, as in \`jig-v2 setup <agent>\``);
+        throw new UsageError(`more than one agent: name one of ${adapterNames(found)}, as in \`jig setup <agent>\``);
     }
     return first;
 }
@@ -116,7 +116,7 @@ async function carryOut(
     await apply();
     const done = removing
         ? "Removed. What you changed yourself since setup was left as it is."
-        : "Done. Check it with `jig-v2 doctor`.";
+        : "Done. Check it with `jig doctor`.";
     finish(ctx, request, changes, true, done);
     return 0;
 }
@@ -214,7 +214,7 @@ async function install(
     };
     const changes = await adapter.planSetup(setup);
     if (loadPolicyConfig({ file: configFile.file }).problems.length > 0) {
-        warn(ctx.io, "warning: jig.json has problems; only its valid entries are in this plan. Run `jig-v2 doctor`.");
+        warn(ctx.io, "warning: jig.json has problems; only its valid entries are in this plan. Run `jig doctor`.");
     }
     const nextSteps = registered.nextSteps?.();
     const request = {

@@ -1,6 +1,6 @@
 {
     "name": "@clawdbuilder/jig-codex",
-    "version": "0.3.0",
+    "version": "0.1.0",
     "private": true,
     "description": "Jig for Codex: detects Codex, checks and sets up its TOML config with a reversible managed block, syncs skills, and builds outer-sandbox sessions and headless runs.",
     "type": "module",
@@ -12,8 +12,8 @@
         ".": "./src/index.ts"
     },
     "dependencies": {
-        "@clawdbuilder/jig-policy": "0.3.0",
-        "@clawdbuilder/jig-protocol": "0.3.0",
-        "@clawdbuilder/jig-sandbox": "0.3.0"
+        "@clawdbuilder/jig-policy": "0.1.0",
+        "@clawdbuilder/jig-protocol": "0.1.0",
+        "@clawdbuilder/jig-sandbox": "0.1.0"
     }
 }

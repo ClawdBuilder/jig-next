@@ -438,8 +438,8 @@ describe("jig usage", () => {
             [["--by", "colour"], /--by must be one of model, agent, session, day, ticket/],
             [["--format", "xml"], /--format must be one of table, json/],
             [["--format", "table", "--json"], /--json does not go with --format table/],
-            [["--since", "2026-03-01"], /--since is for `jig-v2 usage import claude-code`/],
-            [["--yes"], /--yes is for `jig-v2 usage import claude-code`/],
+            [["--since", "2026-03-01"], /--since is for `jig usage import claude-code`/],
+            [["--yes"], /--yes is for `jig usage import claude-code`/],
             [["export"], /unknown argument "export"/],
             [["import"], /name the agent/],
             [["import", "pi"], /there is no import for "pi"/],
@@ -458,7 +458,7 @@ describe("jig usage", () => {
         const m = machine();
         assert.match((await m.run(["help"])).stdout, /^ {2}usage {9}What the agents cost in a month/m);
         const help = (await m.run(["usage", "--help"])).stdout;
-        assert.match(help, /^Usage: jig-v2 usage \[--month <YYYY-MM>\]/);
+        assert.match(help, /^Usage: jig usage \[--month <YYYY-MM>\]/);
         assert.equal((await m.run(["help", "usage"])).stdout, help);
         for (const flag of [
             "--month",

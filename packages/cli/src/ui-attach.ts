@@ -28,7 +28,7 @@ export async function attachToDaemon(ctx: CliContext, args: ParsedArgs): Promise
     if (found.status === "starting") {
         return refuse(
             ctx,
-            `a Jig daemon (pid ${found.lock.pid}) is starting. Run \`jig-v2 ui\` again in a moment, or \`jig-v2 ui --standalone\``,
+            `a Jig daemon (pid ${found.lock.pid}) is starting. Run \`jig ui\` again in a moment, or \`jig ui --standalone\``,
         );
     }
     const client = await loadClient();
@@ -40,14 +40,14 @@ export async function attachToDaemon(ctx: CliContext, args: ParsedArgs): Promise
         if (error instanceof client.DaemonClientError && error.code === "no-daemon") return undefined;
         return refuse(
             ctx,
-            `${messageOf(error)}. If it is stuck, run \`jig-v2 daemon stop --force\`; or run \`jig-v2 ui --standalone\``,
+            `${messageOf(error)}. If it is stuck, run \`jig daemon stop --force\`; or run \`jig ui --standalone\``,
         );
     }
     const { hello } = daemon;
     if (hello.protocol !== DAEMON_PROTOCOL || hello.cliVersion !== CLI_VERSION) {
         return refuse(
             ctx,
-            `the running Jig daemon is jig ${hello.cliVersion} (protocol ${hello.protocol}), and this is jig ${CLI_VERSION} (protocol ${DAEMON_PROTOCOL}). Run \`jig-v2 daemon restart\`, or \`jig-v2 ui --standalone\``,
+            `the running Jig daemon is jig ${hello.cliVersion} (protocol ${hello.protocol}), and this is jig ${CLI_VERSION} (protocol ${DAEMON_PROTOCOL}). Run \`jig daemon restart\`, or \`jig ui --standalone\``,
         );
     }
     if (hello.stateDir !== ctx.stateDir) {
@@ -56,7 +56,7 @@ export async function attachToDaemon(ctx: CliContext, args: ParsedArgs): Promise
     if (hello.configDir !== ctx.configDir) {
         return refuse(
             ctx,
-            `a Jig daemon serves the settings in ${hello.configDir}, not ${ctx.configDir}. Stop it (\`jig-v2 daemon stop\`) and start it with these settings, or run \`jig-v2 ui --standalone\``,
+            `a Jig daemon serves the settings in ${hello.configDir}, not ${ctx.configDir}. Stop it (\`jig daemon stop\`) and start it with these settings, or run \`jig ui --standalone\``,
         );
     }
     const open = !booleanFlag(args, "no-open");
@@ -77,7 +77,7 @@ export async function attachToDaemon(ctx: CliContext, args: ParsedArgs): Promise
     if (booleanFlag(args, "print")) {
         literal(ctx.io, `One-time address (works once, for five minutes): ${minted.url}`);
     } else if (!minted.opened) {
-        say(ctx.io, "Run `jig-v2 ui --print` for a one-time address to open yourself.");
+        say(ctx.io, "Run `jig ui --print` for a one-time address to open yourself.");
     }
     return 0;
 }

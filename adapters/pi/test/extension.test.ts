@@ -82,7 +82,7 @@ describe("the watches of a session", () => {
         assert.equal(text(await pi.execute("jig", { action: "watches" })), "No watches of this session.");
         const started = await pi.execute("ci", { action: "watch", service: "orders-api", number: 12 });
         assert.equal(started.isError, true);
-        assert.match(text(started), /no Jig daemon runs.*jig-v2 daemon start/);
+        assert.match(text(started), /no Jig daemon runs.*jig daemon start/);
     });
 
     test("are kept for the session's own folders, under its id", async () => {

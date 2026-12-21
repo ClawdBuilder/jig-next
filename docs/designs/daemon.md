@@ -250,7 +250,7 @@ these, because a workbench session can answer approval questions (passkeys are o
 - every request needs the token from `<state>/daemon/token` (0600, new at every start, compared in constant time).
   The OS sandbox already keeps agents out, and the token is a second lock behind it;
 - `jig ui` prints the full address only with `--print` or `--json`, so it does not land in a terminal transcript;
-- a shipped policy rule asks a person before an agent's shell runs `jig` or `jig-v2` with `serve`, `daemon`, `ui`, `work`,
+- a shipped policy rule asks a person before an agent's shell runs `jig` or `jig` with `serve`, `daemon`, `ui`, `work`,
   `runs stop`, `runs resume` or `watches`.
 
 The client checks the server in turn. The folder must be this user's and 0700, the socket a socket of this user's,

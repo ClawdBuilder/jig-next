@@ -192,7 +192,7 @@ describe("otel", () => {
             { key: "service.version", value: { stringValue: CLI_VERSION } },
         ]);
         const [scopeLogs] = resourceLogs.scopeLogs;
-        assert.deepEqual(scopeLogs.scope, { name: "@clawdbuilder/jig-cli", version: CLI_VERSION });
+        assert.deepEqual(scopeLogs.scope, { name: "@clawdbuilder/jig", version: CLI_VERSION });
         const logs = scopeLogs.logRecords;
         assert.deepEqual(
             logs.map((l: any) => [l.severityText, l.severityNumber]),

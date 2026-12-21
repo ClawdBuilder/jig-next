@@ -73,7 +73,7 @@ describe("a workspace package published as a bundle", () => {
     const workspace = (manifest: Record<string, unknown>) => {
         const root = temporary();
         put(root, "package.json", JSON.stringify({ name: "root", version: "1.0.0" }));
-        put(root, "packages/cli/package.json", JSON.stringify({ name: "@clawdbuilder/jig-cli", ...manifest }));
+        put(root, "packages/cli/package.json", JSON.stringify({ name: "@clawdbuilder/jig", ...manifest }));
         put(root, "packages/cli/src/main.ts", 'import { x } from "@clawdbuilder/jig-ui";\nimport "left-pad";\n');
         return root;
     };
@@ -91,7 +91,7 @@ describe("a workspace package published as a bundle", () => {
         for (const name of ["@clawdbuilder/jig-ui", "left-pad"]) {
             assert.ok(
                 problems.includes(
-                    `packages/cli/package.json: ${name} is a dependency, and @clawdbuilder/jig-cli ships as a bundle that installs nothing`,
+                    `packages/cli/package.json: ${name} is a dependency, and @clawdbuilder/jig ships as a bundle that installs nothing`,
                 ),
                 problems.join("\n"),
             );

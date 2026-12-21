@@ -1,17 +1,17 @@
 // Setting Jig up for Pi and taking it out again. A plan only reads. Applying it writes `jig.json` when there is none,
 // adds Jig to the packages in Pi's user settings, and keeps a list of exactly what it did, which is all that removal
 // works from. The list is the one every Jig adapter writes, with one entry for each agent.
-import { rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, rmSync } from "node:fs";
+import { isAbsolute, join, resolve } from "node:path";
 import { configFile, configuredAgentConfigDir, loadPolicyConfig } from "@clawdbuilder/jig-policy";
 import type { AgentSetupContext, SetupChange, SetupManifest } from "@clawdbuilder/jig-protocol";
 import { readTextIfAny, writeWhole } from "./files.ts";
 import { PI_AGENT_NAME } from "./install.ts";
 import { piAgentDir } from "./paths.ts";
-import { mergePiSettings, PiSettingsError, unmergePiSettings } from "./settings.ts";
+import { listedLegacyJigSource, mergePiSettings, PiSettingsError, unmergePiSettings } from "./settings.ts";
 import type { PiCreated, PiLocation, PiSettingsMerge } from "./settings.ts";
 
-const ADAPTER_VERSION = "0.3.0";
+const ADAPTER_VERSION = "0.1.0";
 const LIST_NAME = "setup-list.json";
 const NEW_CONFIG = "{}\n";
 
@@ -30,7 +30,18 @@ function dataOf(change: SetupChange): ChangeData {
 /** `mergePiSettings` on a file, with its name on what goes wrong. */
 function mergeFile(file: string, packageSpec: string, location: PiLocation): PiSettingsMerge {
     try {
-        return mergePiSettings(readTextIfAny(file), packageSpec, location);
+        const text = readTextIfAny(file);
+        if (isAbsolute(packageSpec)) {
+            if (packageSpec.split(/[\\/]/).includes("_npx"))
+                throw new PiSettingsError("Run setup from a permanent installation: npm install -g @clawdbuilder/jig");
+            if (listedLegacyJigSource(text, location) !== undefined)
+                throw new PiSettingsError(
+                    "Remove the legacy Jig entry from Pi's packages or use a separate profile before setup",
+                );
+            if (!existsSync(join(packageSpec, "package.json")))
+                throw new PiSettingsError("Jig's Pi extension is missing. Reinstall Jig.");
+        }
+        return mergePiSettings(text, packageSpec, location);
     } catch (error) {
         if (!(error instanceof PiSettingsError)) throw error;
         throw new PiSettingsError(`${file}: ${error.message}`);

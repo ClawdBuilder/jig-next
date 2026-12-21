@@ -44,7 +44,17 @@ Your agent can still send prompts, code and masked results to its provider.
 
 You need Node.js **22.19 or newer** and npm on Linux, WSL2 or macOS. Preview setup before changing an agent's settings.
 
-**From a checkout** · Works before the first npm release. Run in Bash.
+**From npm** · After the Workbench release, install Jig once for all four agents.
+
+```bash
+npm install -g @clawdbuilder/jig
+jig --version
+jig setup claude-code --dry-run
+```
+
+The Workbench release starts at `0.1.0`. If npm still serves the earlier Pi-only `0.5.11` release, use a checkout.
+
+**From a checkout** · Run in Bash.
 
 ```bash
 git clone https://github.com/ClawdBuilder/jig-next.git
@@ -53,20 +63,13 @@ npm ci --ignore-scripts
 node packages/cli/src/main.ts setup claude-code --dry-run
 ```
 
-**From npm** · For a published release, install the CLI globally.
-
-```bash
-npm install -g @clawdbuilder/jig-cli
-jig-v2 setup claude-code --dry-run
-```
-
 Look for `Dry run: nothing was changed.` The preview lists the files Jig would create or update.
 Replace `claude-code` with `opencode`, `pi` or `codex` for your agent.
-The installed command is `jig-v2` so it can coexist with Jig v1.
+Run the setup command without `--dry-run` to review and apply the changes. Keep Jig installed so each agent can load its files.
 
 **[Finish setup for your agent →](docs/getting-started.md)** The guide covers plugin installation, sandbox
-requirements, a disposable profile and removal. After setup, run `jig-v2 doctor` to check it and `jig-v2 ui` to
-open the workbench. From a checkout, substitute `node packages/cli/src/main.ts` for `jig-v2`.
+requirements, a disposable profile and removal. After setup, run `jig doctor` to check it and `jig ui` to
+open the workbench. From a checkout, substitute `node packages/cli/src/main.ts` for `jig`.
 
 ## Why copy a line number back into a terminal?
 
@@ -139,7 +142,7 @@ was blocked. [The workbench guide](packages/ui/README.md) explains which actions
 | [Claude Code](adapters/claude-code/README.md) | 2.1.295 | A plugin checks tool calls and supplies the gateway. Claude Code supplies its shell sandbox. | [Install the plugin](docs/getting-started.md#claude-code) |
 | [OpenCode](adapters/opencode/README.md) | 2.0.27 | A plugin checks calls, sandboxes shells and connects the gateway. | [Configure the plugin](docs/getting-started.md#opencode) |
 | [Pi](adapters/pi/README.md) | 1.7.0 | An extension checks calls and provides Jig tools inside Pi. | [Install the extension](docs/getting-started.md#pi) |
-| [Codex](adapters/codex/README.md) | 0.1.0 | `jig-v2 run codex` wraps the session in an OS sandbox. Jig checks gateway calls. Codex has no Jig per-call hook. | [Configure Codex](docs/getting-started.md#codex) |
+| [Codex](adapters/codex/README.md) | 0.1.0 | `jig run codex` wraps the session in an OS sandbox. Jig checks gateway calls. Codex has no Jig per-call hook. | [Configure Codex](docs/getting-started.md#codex) |
 
 Adapter support and daemon launch support differ. Check the agent named in the run preview before starting.
 [Platform requirements and test coverage](CONTRIBUTING.md#platforms-and-tests) include sandbox prerequisites.
@@ -188,7 +191,7 @@ can check access logs at the services they control.
 ### How do we track model costs?
 
 Set [model limits for a stage](connectors/workflow/README.md#models-for-a-stage)
-with the model proxy and inspect recorded costs with `jig-v2 usage`.
+with the model proxy and inspect recorded costs with `jig usage`.
 
 ### Could a team chat mention start an investigation?
 

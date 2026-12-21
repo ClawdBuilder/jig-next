@@ -125,7 +125,7 @@ describe("jig run argument parsing and policy gates", () => {
         const f = fixture();
         const help = captureIo();
         assert.equal(await runCli(["run", "--help"], { env: f.env, cwd: f.work, io: help.io }), 0);
-        assert.match(help.stdout, /Usage: jig-v2 run <claude-code\|codex\|generic>/);
+        assert.match(help.stdout, /Usage: jig run <claude-code\|codex\|generic>/);
 
         for (const argv of [
             ["run"],

@@ -57,9 +57,7 @@ export function CopyButton({ text, label = "Copy", what }: { text: string; label
 }
 
 /** A command the person copies and runs in their own terminal. The page itself never changes anything. */
-export function CopyCommand({ command: original }: { command: string }) {
-  // Older hosts describe Jig actions as "jig ...". Keep other executables and arguments verbatim.
-  const command = original.replace(/^jig (?=(?:doctor|setup|skills|pin|lens|usage|work|runs|watches|daemon|ui)\b)/, "jig-v2 ");
+export function CopyCommand({ command }: { command: string }) {
   const [copied, copy] = useCopy(command);
   return (
     <span className="cmd">

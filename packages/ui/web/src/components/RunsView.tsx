@@ -59,7 +59,7 @@ export function RunsView({
           <RunStart runs={data} initialTicket={ticket} {...(api === undefined ? {} : { api })} onStarted={onStarted} onCancel={onCancel} />
         ) : null}
         {data === undefined ? null : data.runs.length === 0 ? (
-          <Empty title="No runs yet">Start an agent on a ticket here, or with jig-v2 work in a terminal. Its runs appear here.</Empty>
+          <Empty title="No runs yet">Start an agent on a ticket here, or with jig work in a terminal. Its runs appear here.</Empty>
         ) : (
           <section className="group" aria-label="Runs">
             <table className="records run-table">
@@ -121,7 +121,7 @@ export function RunsView({
             </table>
             {data.more ? (
               <p className="conn-note">
-                Only the newest {data.runs.length} are listed. <code className="mono tick">jig-v2 runs list</code> shows more.
+                Only the newest {data.runs.length} are listed. <code className="mono tick">jig runs list</code> shows more.
               </p>
             ) : null}
           </section>
