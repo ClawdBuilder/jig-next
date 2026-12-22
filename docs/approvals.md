@@ -53,6 +53,11 @@ or sending an invalid choice also prevents the call from running.
 
 ### Agents the daemon starts
 
+With no custom prompt, `jig work` and `jig runs resume` ask the agent to check current evidence, finish
+independent work within the request and group unresolved questions. For example, while a deployment waits
+for approval, the agent can still check the API contract and prepare local tests. An explicit prompt replaces
+this guidance. Every required tool confirmation still applies.
+
 When `jig work` starts Claude Code, the agent has no interactive terminal. Permitted actions can run unattended.
 What happens to a question depends on the tool.
 

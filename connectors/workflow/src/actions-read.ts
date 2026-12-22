@@ -8,6 +8,7 @@ import type { Evidence, TicketStatusView } from "./conditions.ts";
 import { lastStageExitWarning } from "./definition.ts";
 import type { Condition, Workflow } from "./definition.ts";
 import { syncHolds } from "./holds.ts";
+import { nextSteps } from "./next-steps.ts";
 import type { Reply } from "./planned.ts";
 import { readState, tickets, updateState } from "./store.ts";
 import type { PullRequestReading, WorkflowState } from "./store.ts";
@@ -197,14 +198,22 @@ async function ticketStatus(work: Work, ticket: string): Promise<Reply> {
         ...(stage.tools === undefined ? [] : [`Tools for this stage: ${stage.tools.join(", ")}`]),
         ...(stage.models === undefined ? [] : [`Models for this stage: ${stage.models.join(", ")}`]),
     ];
-    const missing: Condition[] = [];
+    // A hold can concern another stage. Only suggest work for this stage's exits.
+    const missing = stage.exit.filter((condition) => !results.get(condition)?.ok);
+    const coverage = stage.exit.includes("scenarios-pass") ? results.get("scenarios-pass")?.coverage : undefined;
+    const next = workflow.stages[index + 1];
+    const steps = next
+        ? nextSteps(missing, next, coverage)
+        : warning
+          ? ["Review the last stage configuration. Its exits cannot run."]
+          : [];
+    if (steps.length) lines.push("Next steps within the request:", ...indented(steps));
     if (stage.exit.length === 0)
         lines.push(last ? "This is the last stage: the work is done." : "Nothing is needed to leave this stage.");
     else lines.push("To leave this stage:");
     for (const condition of stage.exit) {
         const decided = results.get(condition);
         if (decided === undefined) continue;
-        if (!decided.ok) missing.push(condition);
         lines.push(`  ${condition}: ${decided.ok ? "met" : "NOT MET"}`, ...indented(decided.lines, "    "));
     }
     const held = holdLines(holds, ticket);
@@ -229,6 +238,8 @@ async function ticketStatus(work: Work, ticket: string): Promise<Reply> {
             stage: stage.id,
             ...(warning === undefined ? {} : { warnings: [warning] }),
             missing,
+            nextSteps: steps,
+            ...(coverage === undefined ? {} : { coverage }),
             holds: holds.filter((hold) => hold.ticket === ticket),
             repos: repos.map((view) => ({ root: view.root, branch: view.branch, head: view.head, clean: view.clean })),
             ...(tracker.reading === undefined ? {} : { ticketStatus: tracker.reading }),

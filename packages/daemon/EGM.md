@@ -87,6 +87,10 @@ opened by the daemon's opener), and the runs:
 - `runs.get` and `runs.stop` (`{ runId }`); `runs.list` (`{ limit? }`): at most 100 runs, newest first, as few
   fields as a list needs, cut to fit one line, with `more` when it left runs out.
 
+When the caller omits the prompt, start and resume ask the agent to refresh ticket evidence, finish independent
+work within scope and surface any remaining decisions. These instructions interpolate only the checked ticket key.
+An explicit prompt replaces the default. Neither path grants permission or changes the approval mechanism.
+
 A refused run is `{ code: "run-refused", message, reason }`, where `reason` is `bad-request`, `no-launcher`,
 `not-found`, `ended`, `not-ended`, `repo`, `git-config`, `dirty`, `ticket-busy`, `repo-busy`, `at-capacity`,
 `preflight` or `stopping`. A start or a resume may take up to a minute before the socket closes the connection.

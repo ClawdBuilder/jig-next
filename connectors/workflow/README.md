@@ -135,6 +135,12 @@ For the Jira calls above, `transition` with `to` and `via` moves the ticket to a
 
 ## The ticket's status
 
+For a running ticket, `workflow status` lists what the agent can prepare before a decision is needed.
+For example, if scenario 2 failed and 4 is untested, the agent can trace the failure and check 4 independently.
+Status keeps passes and waivers separate and flags results recorded before a change to HEAD. It suggests
+`advance` only after the other exit conditions are met. A transition can trigger calls on entry to the next stage.
+Check that those calls fit the request. The suggestions grant no permissions and perform no actions.
+
 `workflow status` (and `advance`, from a stage that lists `ticket-closed`) asks Jira for the ticket's status and keeps the
 last answer in the ticket's state, `ticketStatus: { at, name, category, error? }`, which `jig ui` shows on the ticket's
 card (the name, and a `!` when the ticket and the work disagree). It is one `GET /rest/api/2/issue/<KEY>?fields=status`
