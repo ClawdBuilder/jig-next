@@ -59,7 +59,7 @@ list is an error ("name at least one model"):
 { "id": "build", "exit": ["tests-pass-at-head"], "models": ["claude-sonnet-*", "claude-haiku-*"] }
 ```
 
-The list is enforced by the host LLM proxy that `jig-v2 run` starts under `sandbox.llmAuth: "proxy"`. On **every**
+The list is enforced by the host LLM proxy that `jig run` starts under `sandbox.llmAuth: "proxy"`. On **every**
 authenticated model request the proxy reads the stage again from `<stateDir>/workflow-holds.json`, so `advance` or
 `back` takes effect at the next request. A request for a model outside the list, or with any fallback in the body's
 `models` list outside it, is refused with HTTP 400 before anything reaches the upstream, naming the ticket, stage,
@@ -73,9 +73,9 @@ Jig: stage build of PROJ-1 (workflow feature) allows the models claude-sonnet-*,
 - The connector writes `models` for every active workflow whose current stage lists models, even a workflow with no
   holds: `models: [{ ticket, workflow, stage, allowed, repos }]`. An entry with no bound repository is kept, because
   the ticket still matches. A file without `models` is still valid.
-- When `jig-v2 run` does not use the model proxy and a stage limit applies at the start, it warns that the stage names
+- When `jig run` does not use the model proxy and a stage limit applies at the start, it warns that the stage names
   its models and they are not enforced. When no proxy is used, a holds file that cannot be read warns too.
-- **It refuses; it does not switch.** The person picks an allowed model. It does not apply outside `jig-v2 run` (a
+- **It refuses; it does not switch.** The person picks an allowed model. It does not apply outside `jig run` (a
   person who holds a provider key can start the agent directly), a subscription login cannot use the proxy, and there
   is no limit without an active workflow ticket; the last stage limits nothing.
 
@@ -135,8 +135,14 @@ For the Jira calls above, `transition` with `to` and `via` moves the ticket to a
 
 ## The ticket's status
 
+For a running ticket, `workflow status` lists what the agent can prepare before a decision is needed.
+For example, if scenario 2 failed and 4 is untested, the agent can trace the failure and check 4 independently.
+Status keeps passes and waivers separate and flags results recorded before a change to HEAD. It suggests
+`advance` only after the other exit conditions are met. A transition can trigger calls on entry to the next stage.
+Check that those calls fit the request. The suggestions grant no permissions and perform no actions.
+
 `workflow status` (and `advance`, from a stage that lists `ticket-closed`) asks Jira for the ticket's status and keeps the
-last answer in the ticket's state, `ticketStatus: { at, name, category, error? }`, which `jig-v2 ui` shows on the ticket's
+last answer in the ticket's state, `ticketStatus: { at, name, category, error? }`, which `jig ui` shows on the ticket's
 card (the name, and a `!` when the ticket and the work disagree). It is one `GET /rest/api/2/issue/<KEY>?fields=status`
 that ends after 10 seconds and never asks the person anything.
 

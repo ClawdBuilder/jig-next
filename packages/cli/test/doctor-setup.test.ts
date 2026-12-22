@@ -5,7 +5,6 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { GATEWAY_ALLOW_RULE, pluginInstallSteps } from "@clawdbuilder/jig-claude-code";
-import { CLI_VERSION } from "../src/version.ts";
 import { pinFilePath, savePin } from "@clawdbuilder/jig-gateway";
 import type { AgentAdapter, DoctorLine } from "@clawdbuilder/jig-protocol";
 import type { RegisteredAdapter } from "../src/index.ts";
@@ -52,7 +51,7 @@ describe("doctor", () => {
         assert.deepEqual([report.schema, report.configFile, report.extendsFiles], [1, m.files.jig, []]);
         const said = labelled("Jig configuration");
         assert.deepEqual([said.length, said[0]?.status, said[0]?.fix], [1, "warn", "Run `jig setup`"]);
-        assert.match((await m.run(["doctor"])).stdout, /Run `jig-v2 setup`/);
+        assert.match((await m.run(["doctor"])).stdout, /Run `jig setup`/);
         assert.deepEqual(report.agents, [
             { agent: "claude-code", detected: true, version: "2.1.300", configDir: m.claudeDir },
         ]);
@@ -65,7 +64,7 @@ describe("doctor", () => {
         const m = machine();
         const setup = await m.run(["setup", "--yes"]);
         assert.equal(setup.code, 0);
-        assert.match(setup.stdout, /`jig-v2 doctor`/);
+        assert.match(setup.stdout, /`jig doctor`/);
         const { code, report, lines } = await doctor(m);
         assert.deepEqual(
             lines.filter((line) => line.status === "error"),
@@ -303,21 +302,20 @@ describe("setup", () => {
         const json = (await m.run(["setup", "--dry-run", "--json"])).json();
         assert.deepEqual([json.action, json.dryRun, json.applied, json.changes.length], ["install", true, false, 3]);
         assert.deepEqual(Object.keys(json.changes[0]), ["kind", "target", "summary"]);
-        // Claude Code installs its plugin itself: setup says how, from npm, at this version.
-        assert.deepEqual(json.nextSteps.commands, pluginInstallSteps(CLI_VERSION).commands);
+        // Source checkouts register the local plugin without a separate npm install.
+        assert.deepEqual(json.nextSteps.commands, pluginInstallSteps().commands);
     });
 
-    test("for Claude Code ends with the commands that install its plugin from npm", async () => {
+    test("for a checkout ends with local Claude Code plugin registration", async () => {
         const m = machine();
         const result = await m.run(["setup", "claude-code", "--yes"]);
         assert.equal(result.code, 0, result.stderr);
         const tail = result.stdout.slice(result.stdout.indexOf("Done."));
-        assert.match(tail, /Claude Code installs Jig's plugin itself\. To install it from npm:/);
-        for (const command of pluginInstallSteps(CLI_VERSION).commands)
-            assert.ok(tail.includes(`  ${command}\n`), command);
+        assert.match(tail, /Register the built plugin from this checkout/);
+        for (const command of pluginInstallSteps().commands) assert.ok(tail.includes(`  ${command}\n`), command);
         assert.match(tail, /\/plugin install jig@clawdbuilder/);
         const again = await m.run(["setup", "claude-code", "--yes"]);
-        assert.match(again.stdout, /already set up[\s\S]*npm install -g @clawdbuilder\/jig-claude-code@/);
+        assert.match(again.stdout, /already set up[\s\S]*claude plugin marketplace add/);
         const removed = await m.run(["setup", "claude-code", "--remove", "--yes", "--json"]);
         assert.equal(removed.json().nextSteps, undefined, "removal has nothing left to install");
     });

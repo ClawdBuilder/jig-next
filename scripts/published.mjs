@@ -1,7 +1,4 @@
-// The packages Jig publishes to npm, and what each must be to go there. Everything else in the workspace is private: it is
-// built into these and never installed on its own. `check-runtime-deps` holds their sources to their devDependencies, the
-// `check:*` scripts hold their tarballs to `tarballProblems`, and the release publishes them in this order (a package
-// before the one that names it: the CLI pins Jig for Pi's version).
+// The one public workspace and the checks on the archive installed by all four agents.
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -10,22 +7,27 @@ import { ROOT } from "./bundle.mjs";
 
 export const REPOSITORY = "https://github.com/ClawdBuilder/jig-next";
 
-export const PUBLISHED = [
-    { name: "@clawdbuilder/jig-pi", folder: "adapters/pi" },
-    { name: "@clawdbuilder/jig-claude-code", folder: "adapters/claude-code" },
-    { name: "@clawdbuilder/jig-cli", folder: "packages/cli" },
-];
+export const PUBLISHED = [{ name: "@clawdbuilder/jig", folder: "packages/cli" }];
 
 export const isPublished = (name) => PUBLISHED.some((one) => one.name === name);
 
 const DEPENDENCY_SECTIONS = ["dependencies", "optionalDependencies", "peerDependencies", "bundleDependencies"];
 
-/** What a published package's package.json must say: where it comes from, that it is public with provenance, and that an
+/** A bundle's manifest names its source. Only the CLI is public and requires provenance. An
  *  install of it brings nothing (its bundles hold their code) and no sources. */
 export function manifestProblems(manifest, folder) {
     const where = `${folder}/package.json`;
     const problems = [];
-    if (manifest.private === true) problems.push(`${where} is private`);
+    const published = PUBLISHED.find((one) => one.folder === folder);
+    if (published) {
+        if (manifest.name !== published.name) problems.push(`${where} must be named ${published.name}`);
+        if (manifest.private === true) problems.push(`${where} is private`);
+        if (manifest.publishConfig?.access !== "public" || manifest.publishConfig?.provenance !== true) {
+            problems.push(`${where} publishConfig is not { access: "public", provenance: true }`);
+        }
+    } else if (manifest.private !== true || manifest.publishConfig !== undefined) {
+        problems.push(`${where} must stay private without publishConfig`);
+    }
     for (const section of DEPENDENCY_SECTIONS) {
         const names = Object.keys(manifest[section] ?? {});
         if (names.length > 0) problems.push(`${where} has ${section} (${names.join(", ")}): its bundles hold them`);
@@ -48,9 +50,6 @@ export function manifestProblems(manifest, folder) {
     if (manifest.bugs?.url !== `${REPOSITORY}/issues`) problems.push(`${where} bugs is not ${REPOSITORY}/issues`);
     if (!Array.isArray(manifest.keywords) || !manifest.keywords.includes("jig")) {
         problems.push(`${where} keywords does not include "jig"`);
-    }
-    if (manifest.publishConfig?.access !== "public" || manifest.publishConfig?.provenance !== true) {
-        problems.push(`${where} publishConfig is not { access: "public", provenance: true }`);
     }
     if (manifest.license !== "MIT") problems.push(`${where} license is not MIT`);
     return problems;
@@ -104,7 +103,7 @@ export function tarballOf(name, { tarball, packDir, root = ROOT }) {
         if (manifest.name !== name) throw new Error(`${tarball} is ${manifest.name ?? "not a package"}, not ${name}`);
         return tarball;
     }
-    const packed = spawnSync("npm", ["pack", `--workspace=${name}`, "--pack-destination", packDir], {
+    const packed = spawnSync("npm", ["pack", "--offline", `--workspace=${name}`, "--pack-destination", packDir], {
         cwd: root,
         encoding: "utf8",
         timeout: 300_000,

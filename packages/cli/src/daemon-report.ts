@@ -126,7 +126,7 @@ export function describeDaemon(summary: DaemonSummary): string {
 
 const SERVICE_LABEL = "Daemon service";
 const INSTALL_FIX = "Run `jig daemon install`";
-const INSTALLED_ENTRY = /[/\\]node_modules[/\\]@clawdbuilder[/\\]jig-cli[/\\]dist[/\\]jig\.mjs$/;
+const INSTALLED_ENTRY = /[/\\]node_modules[/\\]@clawdbuilder[/\\]jig[/\\]dist[/\\]jig\.mjs$/;
 
 function currentInstalledEntry(options: DaemonServiceOptions): string | undefined {
     const raw = options.cliEntry ?? (INSTALLED_ENTRY.test(process.argv[1] ?? "") ? process.argv[1] : undefined);

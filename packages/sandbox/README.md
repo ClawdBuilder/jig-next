@@ -5,7 +5,7 @@ It runs Pi's Bash tool, OpenCode shells and sandboxed `workflow test` commands.
 
 ![In the default sandbox a command can edit an ordinary project file. Secret paths are hidden and network access is off.](../../docs/assets/sandbox.svg)
 
-**Check the host first.** Run `jig-v2 doctor` and look at the sandbox result for your agent.
+**Check the host first.** Run `jig doctor` and look at the sandbox result for your agent.
 A blocked startup is different from a command rejected by policy. See [host checks](#checking-it)
 before adjusting [settings](#settings).
 
@@ -47,7 +47,7 @@ The `sandbox` key of `jig.json` ([Configuration](../../docs/configuration.md#san
 
 ## Checking it
 
-`jig-v2 doctor` says whether the sandbox works for Pi and OpenCode, and why not. On Linux, install bubblewrap
+`jig doctor` says whether the sandbox works for Pi and OpenCode, and why not. On Linux, install bubblewrap
 (`sudo apt install bubblewrap`). On Ubuntu 24.04 and later, AppArmor lets only programs with a profile create user
 namespaces; give `bwrap` one rather than turning the restriction off for every program.
 

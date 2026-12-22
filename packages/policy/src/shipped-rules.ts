@@ -38,7 +38,7 @@ function refuse(program: string, noun: string, verbs: string, tool: string): Shi
     });
 }
 
-/** Jig's own command (`jig`, installed as `jig-v2`) running the workbench or the daemon, or starting an agent. */
+/** Jig's own command (`jig` and the former `jig-v2` name) running the workbench or the daemon, or starting an agent. */
 function askForJig(program: string): ShippedRule {
     return Object.freeze({
         program,

@@ -67,7 +67,7 @@ describe("version and help", () => {
             assert.deepEqual([result.code, result.stdout], [0, `jig ${CLI_VERSION}\n`]);
         }
         const json = (await run(["--version", "--json"])).json();
-        assert.deepEqual(json, { schema: 1, name: "@clawdbuilder/jig-cli", version: CLI_VERSION });
+        assert.deepEqual(json, { schema: 1, name: "@clawdbuilder/jig", version: CLI_VERSION });
     });
 
     test("no arguments, --help and help all show the commands", async () => {
@@ -82,10 +82,10 @@ describe("version and help", () => {
         for (const command of COMMANDS) {
             const asked = await run(["help", command]);
             assert.equal(asked.code, 0, command);
-            assert.match(asked.stdout, new RegExp(`^Usage: jig-v2 ${command}`));
+            assert.match(asked.stdout, new RegExp(`^Usage: jig ${command}`));
             assert.equal((await run([command, "--help"])).stdout, asked.stdout);
         }
-        assert.match((await run(["help", "skills", "sync"])).stdout, /^Usage: jig-v2 skills sync/);
+        assert.match((await run(["help", "skills", "sync"])).stdout, /^Usage: jig skills sync/);
     });
 
     test("every flag a command takes is in its help", async () => {
@@ -104,7 +104,7 @@ describe("exit codes", () => {
             [["docter"], /Did you mean "doctor"/],
             [["help", "stauts"], /Did you mean "status"/],
             [["help", "doctor", "more"], /unexpected argument "more"/],
-            [["skills"], /jig-v2 skills sync/],
+            [["skills"], /jig skills sync/],
             [["skills", "synk"], /Did you mean "sync"/],
             [["lens", "--days", "0"], /--days must be a whole number from 1 to 365/],
             [["lens", "--days", "366"], /from 1 to 365/],
@@ -119,7 +119,7 @@ describe("exit codes", () => {
             const result = await m.run(argv);
             assert.equal(result.code, 2, argv.join(" "));
             assert.match(result.stderr, message);
-            assert.match(result.stderr, /Run `jig-v2 help/);
+            assert.match(result.stderr, /Run `jig help/);
             assert.equal(result.stdout, "");
         }
         assert.deepEqual(m.tree(), []);

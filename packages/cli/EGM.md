@@ -2,10 +2,9 @@
 
 ## Overview
 
-`@clawdbuilder/jig-cli`: Jig's command line for any agent. It needs no Pi, no Jig home (`~/.jig`) and no plugin. It reads
-the settings and records, and sets agents up through their `AgentAdapter`. The command is installed as `jig-v2`; the root
-package's `jig` is the legacy Pi launcher and is separate. Help and examples use `jig-v2`. The version line still starts with `jig`. Parent:
-[root](../../EGM.md).
+`@clawdbuilder/jig` installs the `jig` command for all four agents. It reads the settings and records, and sets
+agents up through their `AgentAdapter`. It needs no Pi installation or Jig home (`~/.jig`).
+See the [workspace map](../../EGM.md).
 
 ## Interface
 
@@ -131,15 +130,18 @@ told which program to run). `skillsDir`, `allowGatewayTools` and `allowedDomains
 than one detected, `setup` needs a name, and so does `setup --remove` once more than one is set up; `doctor`, `status`
 and `skills sync` take every detected one. They read the one `jig.json` and record setup in the one `setup-list.json`.
 
-**The published package** is a bundle (`scripts/build-cli.mjs`, run by `prepack` and `npm run build:cli`): `dist/jig.mjs`
-and its chunks, split so that only `ui` and `pin` load the UI, the gateway, the runtime and MCP; Jig for OpenCode beside
-it, which `defaultAdapters` points `setup opencode` at when `jig-plugin.js` is there (`bundledOpenCodeDir`); the
-standalone outer-sandbox entry points `dist/jig-session.mjs` and `dist/jig-mcp-bridge.mjs` beside it (no command of
-the CLI loads them at startup yet: Phase 5A ships the foundations only); the workbench page in `dist/ui-web`
-(`defaultWebRoot` of jig-ui looks there too); the eight skills in `dist/skills`, which `builtInSkillDir` takes before
-the connectors' packages; and the notices. It has no `dependencies`: the Jig packages it imports are devDependencies it
-is built from. `setup pi` adds `npm:@clawdbuilder/jig-pi@<this version>` (`PI_PACKAGE_SPEC`) unless Pi already lists a
-Jig for Pi package; an existing pin is left unchanged.
+**The published package** builds through `scripts/build-cli.mjs` during `prepack` or `npm run build:cli`.
+The CLI starts at `dist/jig.mjs` and loads the UI, gateway, runtime and MCP on demand. All imported packages
+are build dependencies. The package has no runtime npm dependencies.
+
+- `defaultAdapters` finds the installed bundles beside the CLI via `bundledOpenCodeDir`. OpenCode uses the
+  plugin and gateway there. Codex uses the same gateway.
+- `setup pi` adds the local package in `dist/pi` to Pi's settings. It refuses conflicting registry entries
+  and preserves the profile. In a checkout it uses `adapters/pi` after `npm run build:pi`.
+- `setup claude-code` registers the directory marketplace in `dist/claude-code` and enables `jig@clawdbuilder`.
+  A checkout gives manual registration commands for the built adapter.
+- Outer sessions use `dist/jig-session.mjs`, `dist/jig-mcp-bridge.mjs` and the bundled agent files.
+  The workbench page lives in `dist/ui-web` and the eight built-in skills in `dist/skills`.
 
 **A new agent** is one more entry in `defaultAdapters()`. `RegisteredAdapter` adds what the `AgentAdapter` contract does not
 have: `readManifest` (for `setup --remove`), `createWithOptions` (for `--allow-gateway-tools` and `--allow-domain`) and
@@ -310,9 +312,8 @@ No command names an agent.
 
 ## Verification
 
-- Run: `npm run test:engine` (no Pi loaded; includes `packages/cli/test/*.test.ts`, one of which starts a real MCP server
+- Run: `npm test` (no Pi loaded; includes `packages/cli/test/*.test.ts`, one of which starts a real MCP server
   over stdio)
-- Run: `node --import ./test/support/host.mjs --test plugins/jig-core/test/boundaries.test.ts`
 - Run: `npm run check`
 - Run: `npm run check:cli` (the packed CLI installed globally from its tarball, then run with an empty home; its `ui` step
   also tests a connection through the bundled gateway)

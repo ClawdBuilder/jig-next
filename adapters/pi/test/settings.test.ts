@@ -42,7 +42,14 @@ describe("whether Jig is listed", () => {
             assert.ok(legacy({ source, extensions: [] }), source);
             assert.ok(!listed(source), source);
         }
-        for (const source of ["npm:@clawdbuilder/jig-cli", "npm:@other/jig-pi", "npm:jig-pi", 7, { name: "x" }, null]) {
+        for (const source of [
+            "npm:@clawdbuilder/jig-other",
+            "npm:@other/jig-pi",
+            "npm:jig-pi",
+            7,
+            { name: "x" },
+            null,
+        ]) {
             assert.ok(!listed(source) && !legacy(source), JSON.stringify(source));
         }
         assert.equal(
@@ -101,8 +108,15 @@ describe("whether Jig is listed", () => {
         assert.ok(!isJigLastInPackages(undefined));
     });
 
+    test("never writes a registry package or git source to a fresh profile", () => {
+        assert.ok(path.isAbsolute(PI_PACKAGE_SPEC));
+        for (const spec of ["npm:@clawdbuilder/jig", "npm:@clawdbuilder/jig-pi", "git:example.com/acme/jig", "../pi"]) {
+            assert.throws(() => mergePiSettings(undefined, spec), /absolute local extension folder/);
+        }
+    });
+
     test("never twice, also when it is the very package asked for", () => {
-        const spec = "npm:orders-bundle";
+        const spec = path.join(temporary(), "orders-bundle");
         assert.ok(!mergePiSettings(withPackage(spec), spec).changed);
         const text = withPackage(PI_PACKAGE_SPEC);
         assert.deepEqual(mergePiSettings(text), {

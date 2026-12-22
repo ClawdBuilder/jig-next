@@ -12,7 +12,7 @@ import { reviewDir } from "./store.ts";
 import { createReviewTool } from "./tool.ts";
 import type { Registered } from "./tool.ts";
 
-export const REVIEW_VERSION = "0.3.0";
+export const REVIEW_VERSION = "0.1.0";
 
 const HEARTBEAT_MS = 15_000;
 const PAGE_GONE_MS = 60_000;

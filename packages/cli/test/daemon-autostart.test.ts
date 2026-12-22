@@ -16,7 +16,7 @@ import { CLI_VERSION } from "../src/version.ts";
 import { machine } from "./support.ts";
 import type { Machine } from "./support.ts";
 
-const INSTALLED = ["node_modules", "@clawdbuilder", "jig-cli", "dist", "jig.mjs"];
+const INSTALLED = ["node_modules", "@clawdbuilder", "jig", "dist", "jig.mjs"];
 
 function installedEntry(m: Machine, root = "global"): string {
     return m.put(path.join(m.root, root, "lib", ...INSTALLED), "// installed cli\n");
@@ -165,7 +165,7 @@ describe("doctor service findings", () => {
 
     test("a node or entry that differs from the running ones is a warning with the install fix", async () => {
         const m = machine();
-        const old = m.put(path.join(m.root, "old", "node_modules", "@clawdbuilder", "jig-cli", "dist", "jig.mjs"), "");
+        const old = m.put(path.join(m.root, "old", "node_modules", "@clawdbuilder", "jig", "dist", "jig.mjs"), "");
         writeUnit(m, { entry: old });
         const current = installedEntry(m, "current");
         const { lines } = await serviceLines(m, { cliEntry: current });
@@ -263,7 +263,7 @@ describe("doctor service findings", () => {
 
     test("the version-mismatch fix points to install when the unit entry differs, else restart", async () => {
         const m = machine();
-        const old = m.put(path.join(m.root, "old", "node_modules", "@clawdbuilder", "jig-cli", "dist", "jig.mjs"), "");
+        const old = m.put(path.join(m.root, "old", "node_modules", "@clawdbuilder", "jig", "dist", "jig.mjs"), "");
         writeUnit(m, { entry: old });
         const state = {
             version: 1,

@@ -140,7 +140,7 @@ environment come from that name, and a name Jig does not know counts as producti
 An unknown key is an error, and an error never repeats the value it refused, because a secret may have been pasted into
 the wrong place. A section that fails its check is not used at all: the tools say "ops is not set up" and the first problem.
 A person's `ci.auth`, `ci.trigger`, `job.auth`, `job.trigger` and `deploy` replace a company's whole; the rest is laid over it key
-by key. `jig-v2 setup` asks how a CI server is signed in to. Everything else is written by hand or given by a company.
+by key. `jig setup` asks how a CI server is signed in to. Everything else is written by hand or given by a company.
 
 ### CI systems
 
@@ -240,10 +240,10 @@ every 15 seconds (GitHub may ask for longer), with progress shown, and `runtime 
 Both end when the call is cancelled or Jig stops.
 
 In the background, `ci watch` and `runtime watch` start a watch and give its id at once. The Jig daemon keeps it and polls it,
-also after the session ends, so `jig-v2 daemon start` comes first: with no daemon, or one that reads another `jig.json`, the call
+also after the session ends, so `jig daemon start` comes first: with no daemon, or one that reads another `jig.json`, the call
 says so and nothing is started. Every poll is judged by your rules as a read with nobody to ask, so a rule that asks about
 such a read refuses the watch at its start. The agent looks with the `jig` tool (`watches`, `watch_show`, `watch_stop`,
-`watch_resume`), you with `jig-v2 watches`. Nothing is pushed to the agent when a watch ends.
+`watch_resume`), you with `jig watches`. Nothing is pushed to the agent when a watch ends.
 
 | `until` | GitHub Actions | GitLab | Jenkins | Concourse |
 | --- | --- | --- | --- | --- |

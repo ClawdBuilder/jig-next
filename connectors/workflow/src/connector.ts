@@ -10,7 +10,7 @@ import { workflowGate } from "./gate.ts";
 import { recordReviewApproval } from "./review-approved.ts";
 import { createWorkflowTool } from "./tool.ts";
 
-export const WORKFLOW_VERSION = "0.3.0";
+export const WORKFLOW_VERSION = "0.1.0";
 
 /** The folders of workflow files and the names turned off add up: a company's first, then a person's. */
 const workflowSection: ConnectorSectionSpec = {

@@ -122,7 +122,7 @@ describe("the Usage page", () => {
   test("a month with nothing says so, and how to count what Claude Code did before", () => {
     const html = page(report({ total: row("total", { turns: 0 }), byModel: [], byAgent: [], bySession: [], sessions: 0 }));
     expect(html).toContain("No usage is recorded for 2026-03");
-    expect(html).toContain("jig-v2 usage import claude-code");
+    expect(html).toContain("jig usage import claude-code");
     expect(html).not.toContain("usage-table");
   });
 });

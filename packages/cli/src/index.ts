@@ -1,4 +1,4 @@
-// @clawdbuilder/jig-cli: Jig's command line for any agent. It needs no Pi, no Jig home and no plugin. Every public name
+// @clawdbuilder/jig: Jig's command line for any agent. It needs no Pi, no Jig home and no plugin. Every public name
 // is listed here; there is no `export *`, so adding to the surface is a line in this file.
 export { defaultAdapters } from "./adapters.ts";
 export type { AdapterSetupOptions, DefaultAdapterOptions, NextSteps, RegisteredAdapter } from "./adapters.ts";

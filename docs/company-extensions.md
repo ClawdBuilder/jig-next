@@ -80,9 +80,9 @@ Each person's own `~/.config/jig/jig.json`:
 Then each person runs:
 
 ```bash
-jig-v2 setup claude-code --yes      # or: jig-v2 setup pi --yes
-jig-v2 doctor                       # names any problem in either file
-jig-v2 skills sync                  # copies the company's skills
+jig setup claude-code --yes      # or: jig setup pi --yes
+jig doctor                       # names any problem in either file
+jig skills sync                  # copies the company's skills
 ```
 
 `extends` takes one path or a list, absolute, from `~/`, or relative to the file that names it. A company file may
@@ -223,8 +223,8 @@ for different targets.
 below starts the named server and saves a pin for the selected tools.
 
 ```bash
-jig-v2 pin observability --accept
-jig-v2 pin tickets --accept
+jig pin observability --accept
+jig pin tickets --accept
 ```
 
 | Concern | Contract |
@@ -254,7 +254,7 @@ conditions are in [connectors/workflow](../connectors/workflow/README.md).
 
 ## Skills and overlays
 
-`jig-v2 skills sync` copies skills into each agent's skills folder. The built-in connectors' skills come on their
+`jig skills sync` copies skills into each agent's skills folder. The built-in connectors' skills come on their
 own: `git-forge`, `workflow` and `review`, and `jira` and `logs` once their section is set up. A company adds
 **overlays** (its own rules, appended to a skill) and **sources** (whole skills of its own, or a built-in one under the
 company's name):
@@ -313,8 +313,8 @@ Loading it runs its code, so treat it like any dependency you install. Everythin
 
 ### The connector contract in the beta
 
-The packages on npm (`@clawdbuilder/jig-cli`, `@clawdbuilder/jig-pi`, `@clawdbuilder/jig-claude-code`) are bundles. The
-packages inside them, such as `@clawdbuilder/jig-protocol` and `@clawdbuilder/jig-runtime`, are not published, so
+The npm package `@clawdbuilder/jig` bundles all four agent integrations. The
+workspaces inside it, such as `@clawdbuilder/jig-protocol` and `@clawdbuilder/jig-runtime`, are not published, so
 there is nothing of Jig's for a connector to import when it runs. The contract for a connector outside this
 repository is:
 
@@ -329,7 +329,7 @@ repository is:
 - **A kind of watch checks what it is given.** `jig.watches.registerKind` takes a `WatchKind` with a `tool`, a `parseSpec`
   and an `environment`. A spec is read back from a file before every poll, so `parseSpec` refuses whatever it does not
   know; `environment` names the Jig environment the poll reads in, and Jig's rules judge each poll as a read there. A
-  kind without them is named in `jig-v2 status` and never run. `watches.start`, `list`, `get`, `stop` and `resume` return
+  kind without them is named in `jig status` and never run. `watches.start`, `list`, `get`, `stop` and `resume` return
   promises; `JigApi.version` is still 1, because no earlier version could start a watch.
 - **A refusal is an error named `RefusedError`.** Jig tells it by its name (`isRefusal`), not by its class, so define
   your own: `class RefusedError extends Error { override name = "RefusedError" }`.
@@ -340,5 +340,5 @@ repository is:
   install it there (`npm install --prefix ~/.config/jig @acme/jig-billing`) or name a file by its path. The CLI and
   the agents' bundles have no `node_modules` of their own to find it in.
 
-`jig-v2 status` and the gateway's `jig` tool (`status`) say when a connector does not load, and why. This contract may change
+`jig status` and the gateway's `jig` tool (`status`) say when a connector does not load, and why. This contract may change
 before 1.0: `JigApi.version` says which one a runtime has.

@@ -1,6 +1,6 @@
 // `npm run check:pi`: Jig for Pi packed the way npm ships it, unpacked into an empty folder with no node_modules and no
 // Pi, then loaded the way Pi loads an extension and taken through one session:
-//   1. `npm pack --workspace=@clawdbuilder/jig-pi` runs `prepack` (esbuild) and writes the tarball;
+//   1. `npm pack --workspace=@clawdbuilder/jig` runs `prepack` (esbuild) and writes the tarball;
 //   2. the tarball is unpacked and checked: `dist/jig-pi.mjs` is there and is what `pi.extensions` names, the review page
 //      (`dist/review-web/index.html`) is beside it, no `test/` or `EGM.md` slipped in, and the bundle names no Pi
 //      (`@earendil-works`), no `typebox` and no MCP SDK;
@@ -72,9 +72,9 @@ function run(file, args, options = {}) {
 
 function checkPackage(pkgDir, tarEntries) {
     const problems = tarballProblems(
-        pkgDir,
+        path.resolve(pkgDir, "../.."),
         tarEntries.map((entry) => entry.replace(/^package\//, "")),
-        "adapters/pi",
+        "packages/cli",
     );
     for (const rel of REQUIRED_FILES) {
         if (!existsSync(path.join(pkgDir, rel))) problems.push(`missing required file in tarball: ${rel}`);
@@ -86,6 +86,9 @@ function checkPackage(pkgDir, tarEntries) {
             problems.push(`test file must not be packed: ${stripped}`);
     }
     const manifest = JSON.parse(readFileSync(path.join(pkgDir, "package.json"), "utf8"));
+    const outer = JSON.parse(readFileSync(path.resolve(pkgDir, "../../package.json"), "utf8"));
+    if (manifest.private !== true || manifest.name !== "@clawdbuilder/jig-pi" || manifest.version !== outer.version)
+        problems.push("Pi must load the private extension matching the CLI version");
     if (JSON.stringify(manifest.pi?.extensions) !== JSON.stringify([`./${BUNDLE}`])) {
         problems.push(`package.json pi.extensions must be ["./${BUNDLE}"]: ${JSON.stringify(manifest.pi)}`);
     }
@@ -126,7 +129,7 @@ const api = {
     getAllTools() {
         const mine = [...tools.values()].map((tool) => ({
             name: tool.name,
-            sourceInfo: { path: bundle, source: "npm:@clawdbuilder/jig-pi", baseDir: path.dirname(bundle) },
+            sourceInfo: { path: bundle, source: path.dirname(path.dirname(bundle)), baseDir: path.dirname(bundle) },
         }));
         return [builtin("read"), builtin("bash"), builtin("codemode"), ...mine];
     },
@@ -314,17 +317,17 @@ function main() {
     };
     let failed = false;
     try {
-        const tarball = tarballOf("@clawdbuilder/jig-pi", { tarball: given, packDir });
+        const tarball = tarballOf("@clawdbuilder/jig", { tarball: given, packDir });
         const tarEntries = run("tar", ["-tzf", tarball]).split("\n").filter(Boolean);
         run("tar", ["-xzf", tarball, "-C", unpackDir]);
-        const pkgDir = path.join(unpackDir, "package");
+        const pkgDir = path.join(unpackDir, "package", "dist", "pi");
         const problems = checkPackage(pkgDir, tarEntries);
         if (problems.length > 0) throw new Error(`Jig for Pi tarball failed checks:\n  ${problems.join("\n  ")}`);
         const bundle = path.join(pkgDir, BUNDLE);
         const records = checkLifecycle(bundle, { env, cwd, home, stateDir });
         const kib = (statSync(bundle).size / 1024).toFixed(1);
         console.log(
-            `ok: packed @clawdbuilder/jig-pi (${kib} KiB extension; tools: ${TOOLS.join(", ")}; ${records} record lines)`,
+            `ok: packed @clawdbuilder/jig (${kib} KiB extension; tools: ${TOOLS.join(", ")}; ${records} record lines)`,
         );
     } catch (error) {
         failed = true;

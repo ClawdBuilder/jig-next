@@ -2,10 +2,11 @@
 
 ## Overview
 
-The Jig v2 workspace: a policy engine, an execution runtime and an MCP gateway that govern what coding agents do, plus
+The Jig workspace includes a policy engine, an execution runtime and an MCP gateway that govern what coding agents do, plus
 the connectors and agent adapters built on them. Every workspace is an npm package under the `@clawdbuilder` scope.
-Node.js runs the TypeScript sources as they are. Only the agent adapters' bundles and the committed browser pages have a
-build.
+Only `@clawdbuilder/jig` is public. It installs the `jig` executable and the four agent integrations.
+Node.js runs the TypeScript sources directly. The CLI and agent bundles build at pack time. The browser
+pages have committed builds.
 
 Nothing here needs Pi, OpenCode, a Jig home folder or a company's code. A company's settings come in as configuration
 ([docs/company-extensions.md](docs/company-extensions.md)).
@@ -19,7 +20,7 @@ Nothing here needs Pi, OpenCode, a Jig home folder or a company's code. A compan
 | `packages/runtime` | `@clawdbuilder/jig-runtime` | The stateful engine: one call from judgement to record, secrets, relays and transports, HTTP, programs, masking and capping, the preview server | [EGM](packages/runtime/EGM.md) |
 | `packages/gateway` | `@clawdbuilder/jig-gateway` | The MCP server: connectors, upstream MCP proxy with SHA-256 tool pins, native approval forms and the browser "Look" | [EGM](packages/gateway/EGM.md) |
 | `packages/sandbox` | `@clawdbuilder/jig-sandbox` | The OS sandbox around an agent's shell and outer session: bubblewrap on Linux, Seatbelt on macOS, the workspace audit, the filtered-network proxy, the one-shot MCP socket/bridge and the outer session supervisor. No npm dependency | [EGM](packages/sandbox/EGM.md) · [README](packages/sandbox/README.md) |
-| `packages/cli` | `@clawdbuilder/jig-cli` | The `jig` command (installed as `jig-v2`): `doctor`, `setup`, `status`, `lens`, `usage`, `skills sync`, `pin`, `ui`, `serve`, `daemon` | [EGM](packages/cli/EGM.md) |
+| `packages/cli` | `@clawdbuilder/jig` | The public package and its `jig` command with `doctor`, `setup`, `status`, `lens`, `usage`, `skills sync`, `pin`, `ui`, `serve`, `daemon` | [EGM](packages/cli/EGM.md) |
 | `packages/ui` | `@clawdbuilder/jig-ui` | The read-only browser workbench behind `jig ui`: a `127.0.0.1` server with fragment-token sessions, a confined ticket-file reader and a committed React page | [EGM](packages/ui/EGM.md) · [README](packages/ui/README.md) |
 | `packages/daemon` | `@clawdbuilder/jig-daemon` | The daemon behind `jig serve` and `jig daemon`: one per state folder, it keeps the workbench up, answers a private control socket and tidies the state folder | [EGM](packages/daemon/EGM.md) · [design](docs/designs/daemon.md) |
 | `connectors/git-forge` | `@clawdbuilder/jig-git-forge` | `pr` and `release` on GitHub and GitLab | [EGM](connectors/git-forge/EGM.md) · [README](connectors/git-forge/README.md) |
@@ -81,15 +82,18 @@ loads at start, for `jig status` and `jig doctor`.
 
 | Script | Run by | What it does |
 | --- | --- | --- |
+| `scripts/check-versions.mjs` | Before `npm ci` and in `npm run check` | Requires local workspace links for every Jig package and checks version consistency |
 | `scripts/check-pinned-deps.mjs` | `npm run check` | Every dependency version in every `package.json` is exact |
 | `scripts/check-runtime-deps.mjs` | `npm run check` | Every bare import in shipped code names a dependency of its own package |
 | `scripts/build-logs-connector.mjs` | `node scripts/build-logs-connector.mjs <new-folder>` | Builds the private [logs package](connectors/logs/README.md#trying-the-separate-package) for a minimal gateway |
+| `scripts/build-cli.mjs` | `npm run build:cli`, the CLI's `prepack` | Bundles the CLI, gateway, agent integrations, workbench and skills into a single installation |
+| `scripts/check-cli.mjs` | `npm run check:cli` | Installs the public archive under a temporary prefix and exercises setup, removal and the installed workbench |
 | `scripts/build-claude-plugin.mjs` | `npm run build:claude`, the adapter's `prepack` | Bundles `dist/jig-hook.mjs` and `dist/jig-gateway.mjs` with esbuild, and copies the review page to `dist/review-web/` |
-| `scripts/check-claude.mjs` | `npm run check:claude` | Packs the plugin as npm ships it, unpacks it with no `node_modules` and runs both bundles |
+| `scripts/check-claude.mjs` | `npm run check:claude` | Checks the marketplace in the public archive and runs the bundled hook and gateway without `node_modules` |
 | `scripts/build-pi-extension.mjs` | `npm run build:pi`, the Pi adapter's `prepack` | Bundles `adapters/pi/dist/jig-pi.mjs` with esbuild: the runtime, policy, jig-sandbox, the built-in connectors, and the four plain gateway modules the extension uses (no MCP SDK); copies the review page to `dist/review-web/` |
-| `scripts/check-pi.mjs` | `npm run check:pi` | Packs `@clawdbuilder/jig-pi`, unpacks it with no `node_modules`, and runs one session of the bundle against a fake Pi API, with one `bash` command in the OS sandbox |
+| `scripts/check-pi.mjs` | `npm run check:pi` | Unpacks the public archive and runs a session of the Pi extension against a fake Pi API, with one `bash` command in the OS sandbox |
 | `scripts/build-opencode.mjs` | `npm run build:opencode`, the OpenCode adapter's `prepack` | Bundles `adapters/opencode/dist/jig-plugin.js` (policy and jig-sandbox's pure part, checked from esbuild's metafile), `dist/jig-gateway.mjs` (the gateway, the built-in connectors and jig-sandbox), `dist/jig-sandbox-shim.mjs` and `dist/jig-sandbox-proxy.mjs`; copies the review page to `dist/review-web/` |
-| `scripts/check-opencode.mjs` | `npm run check:opencode` | Packs `@clawdbuilder/jig-opencode`, unpacks it with no `node_modules`, starts the proxy, speaks MCP to the gateway, drives the plugin against a fake OpenCode, and runs a shell through the packed `jig-sh` in the OS sandbox |
+| `scripts/check-opencode.mjs` | `npm run check:opencode` | Unpacks the public archive, starts the proxy, speaks MCP to the gateway, drives the plugin against a fake OpenCode, and runs a shell through the packed `jig-sh` in the OS sandbox |
 | `scripts/check-wsl2.mjs` | `npm run check:wsl2` | Local [WSL2 checks](CONTRIBUTING.md#platforms-and-tests) for interop, sandbox, daemon recovery and the packed Pi extension |
 | `scripts/check-commit-emails.mjs` | `npm run check:emails` | Commit author and committer emails against a private scan list (`JIG_SCAN_WORDS`) |
 | `scripts/imports.mjs` | the checks above | Reads the import specifiers of a source file |
@@ -148,7 +152,8 @@ npm test               # every packages/*, connectors/* and adapters/* test
 npm run check:claude   # the packed Claude Code plugin, run with no node_modules
 npm run check:pi       # the packed Pi extension, run with no node_modules
 npm run check:opencode # the packed OpenCode plugin and gateway, run with no node_modules
-npm run check:wsl2    # local WSL2 verification
+npm run check:cli      # the installed public package and its four setup paths
+npm run check:wsl2     # local WSL2 verification
 ```
 
 One test file: `node --test packages/policy/test/evaluate.test.ts`. CI runs these commands on Node 22.19.0, 24 and 26,

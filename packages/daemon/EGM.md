@@ -7,7 +7,7 @@ workbench (`@clawdbuilder/jig-ui`) up on `127.0.0.1`, so `jig ui` opens it at on
 a page to wait in. It answers a private control socket, starts and watches coding agents on tickets (runs) through the
 launchers its caller hands in, keeps the watches that gateways start (a pipeline, a pull request, a rollout) and has
 them polled by a program of their own, and tidies the state folder. It is private and bundled into
-`@clawdbuilder/jig-cli`. The design and its reasons: [docs/designs/daemon.md](../../docs/designs/daemon.md). Parent:
+`@clawdbuilder/jig`. The design and its reasons: [docs/designs/daemon.md](../../docs/designs/daemon.md). Parent:
 [root](../../EGM.md).
 
 ## Interface
@@ -86,6 +86,10 @@ opened by the daemon's opener), and the runs:
   the same checkout with the same profile.
 - `runs.get` and `runs.stop` (`{ runId }`); `runs.list` (`{ limit? }`): at most 100 runs, newest first, as few
   fields as a list needs, cut to fit one line, with `more` when it left runs out.
+
+When the caller omits the prompt, start and resume ask the agent to refresh ticket evidence, finish independent
+work within scope and surface any remaining decisions. These instructions interpolate only the checked ticket key.
+An explicit prompt replaces the default. Neither path grants permission or changes the approval mechanism.
 
 A refused run is `{ code: "run-refused", message, reason }`, where `reason` is `bad-request`, `no-launcher`,
 `not-found`, `ended`, `not-ended`, `repo`, `git-config`, `dirty`, `ticket-busy`, `repo-busy`, `at-capacity`,

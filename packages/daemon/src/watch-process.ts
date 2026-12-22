@@ -214,7 +214,7 @@ export class WatchProcess {
         if (hello.watchProtocol !== WATCH_PROTOCOL) {
             // An update replaced the program under this daemon.
             this.fail(
-                `it is of another version (jig ${hello.version}, watch protocol ${hello.watchProtocol}; this daemon speaks ${WATCH_PROTOCOL}). Run \`jig-v2 daemon restart\``,
+                `it is of another version (jig ${hello.version}, watch protocol ${hello.watchProtocol}; this daemon speaks ${WATCH_PROTOCOL}). Run \`jig daemon restart\``,
             );
             return;
         }

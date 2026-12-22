@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="456" height="614" viewBox="0 0 456 614" role="img"
+    aria-labelledby="title desc" font-family="Arial, Helvetica, sans-serif" fill="#171815">
+  <title id="title">What the agent sees in the receipt logs</title>
+  <desc id="desc">Plain redaction hides the difference. Jig labels the email at checkout and timeout as email#682eca.
+    On retry the label changes to email#33c621. Neither log shows an address.</desc>
+  <defs>
+    <linearGradient id="desk" x2="1" y2="1">
+      <stop stop-color="#383837"/><stop offset=".61" stop-color="#1c1d1e"/><stop offset="1" stop-color="#101111"/>
+    </linearGradient>
+    <linearGradient id="stock" x2=".96" y2=".38">
+      <stop stop-color="#e3e0d7"/><stop offset=".15" stop-color="#fcfbf4"/><stop offset=".51" stop-color="#f2f0e8"/>
+      <stop offset=".7" stop-color="#fffef8"/><stop offset="1" stop-color="#ede9df"/>
+    </linearGradient>
+    <pattern id="teeth" width="12" height="6" patternUnits="userSpaceOnUse">
+      <path d="M0 0L6 5L12 0V6H0Z" fill="white"/>
+    </pattern>
+    <mask id="edge">
+      <rect width="420" height="6" fill="url(#teeth)"/>
+      <rect width="420" y="5" height="270" fill="white"/>
+      <rect width="420" height="6" transform="translate(0 280) scale(1 -1)" fill="url(#teeth)"/>
+    </mask>
+    <rect id="slip" width="420" height="280" mask="url(#edge)"/>
+    <g id="barcode" fill="#373833">
+      <path d="M0 0h3v24H0zM6 0h1v24H6zM9 0h4v24H9zM15 0h2v24h-2zM20 0h5v24h-5zM29 0h2v24h-2zM34 0h1v24h-1z
+        M38 0h4v24h-4zM44 0h1v24h-1zM48 0h2v24h-2zM53 0h6v24h-6zM62 0h1v24h-1zM66 0h3v24h-3zM73 0h1v24h-1zM77 0h5v24h-5z"/>
+    </g>
+  </defs>
+  <rect width="456" height="614" fill="url(#desk)"/>
+  <g transform="translate(18 17)">
+    <use href="#slip" fill="#060604" opacity=".56" transform="translate(2 8)"/>
+    <use href="#slip" fill="url(#stock)"/>
+    <text x="29" y="54" font-size="29" font-weight="700" letter-spacing="-1">Plain redaction</text>
+    <use href="#barcode" x="307" y="30"/>
+    <path d="M30 76H390 M30 209H390" stroke="#696960" stroke-dasharray="5 5" stroke-width="1.6"/>
+    <g font-family="ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="23">
+      <g fill="#3d403b">
+        <text x="30" y="115">Checkout</text>
+        <text x="30" y="153">Timeout</text>
+        <text x="30" y="191">Retry</text>
+      </g>
+      <g text-anchor="end">
+        <text x="390" y="115">[redacted]</text>
+        <text x="390" y="153">[redacted]</text>
+        <text x="390" y="191">[redacted]</text>
+      </g>
+    </g>
+    <g transform="translate(43 242)">
+      <circle r="14" fill="#dedad2"/>
+      <text x="0" y="8" text-anchor="middle" font-weight="bold" font-size="22">?</text>
+    </g>
+    <text x="69" y="250" font-size="23" font-weight="700" letter-spacing="-.6">Did the email change?</text>
+  </g>
+  <g transform="translate(18 315)">
+    <use href="#slip" fill="#060604" opacity=".56" transform="translate(2 8)"/>
+    <use href="#slip" fill="url(#stock)"/>
+    <text x="29" y="54" font-size="29" font-weight="700" letter-spacing="-1">Jig masking</text>
+    <use href="#barcode" x="307" y="30"/>
+    <path d="M30 76H390 M30 209H390" stroke="#696960" stroke-dasharray="5 5" stroke-width="1.6"/>
+    <g font-family="ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="23">
+      <g fill="#3d403b">
+        <text x="30" y="115">Checkout</text>
+        <text x="30" y="153">Timeout</text>
+        <text x="30" y="191">Retry</text>
+      </g>
+      <path d="M210 167L398 165L395 172L400 196L206 199L209 188Z" fill="#e3f32c"/>
+      <g text-anchor="end">
+        <text x="390" y="115">email#682eca</text>
+        <text x="390" y="153">email#682eca</text>
+        <text x="390" y="191" font-weight="bold">email#33c621</text>
+      </g>
+    </g>
+    <g transform="translate(43 242)">
+      <circle r="14" fill="#1b1c17"/>
+      <path d="M-6 0L-1 5L7-5" fill="none" stroke="#e6f438" stroke-linejoin="round" stroke-width="3"/>
+    </g>
+    <text x="69" y="250" font-size="23" font-weight="700" letter-spacing="-.6">New address on retry</text>
+  </g>
+</svg>

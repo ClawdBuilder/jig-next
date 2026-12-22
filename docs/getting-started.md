@@ -26,15 +26,12 @@ For a published release, install the CLI globally. If npm cannot find the packag
 [the checkout instructions](#from-a-checkout).
 
 ```bash
-npm install -g @clawdbuilder/jig-cli
-alias jig=jig-v2
+npm install -g @clawdbuilder/jig@0.1.0
 jig --version
 ```
 
-The package is one bundle: it installs nothing else, and holds Jig for OpenCode, the built-in skills and the
-workbench page. Its command is `jig-v2` so it can coexist with the `jig` command from Jig v1. Install it
-globally: `jig setup opencode` points OpenCode at files inside the installed package, and refuses to run from `npx`,
-whose cache npm clears.
+The package includes all four integrations, the built-in skills and Workbench. Keep it installed at a stable path.
+Temporary `npx` caches can disappear.
 
 Either way, every command takes `--config-dir <dir>` (the folder of `jig.json`) and `--json`. `jig help <command>`
 explains each one.
@@ -52,18 +49,10 @@ npm run build:claude
 This writes `adapters/claude-code/dist/jig-hook.mjs` and `dist/jig-gateway.mjs`. The plugin needs both, and needs no
 `node_modules` to run them.
 
-For a published release, install the plugin from npm and add its bundled marketplace.
-
-```bash
-npm install -g @clawdbuilder/jig-claude-code
-claude plugin marketplace add "$(npm root -g)/@clawdbuilder/jig-claude-code"
-claude plugin install jig@clawdbuilder
-```
-
-Inside Claude Code, the last two are `/plugin marketplace add <folder>`, with the folder that `npm root -g` prints
-followed by `/@clawdbuilder/jig-claude-code`, and `/plugin install jig@clawdbuilder`. `jig setup claude-code` ends
-by printing these commands for its own version, and `jig doctor` gives them as the fix while the plugin is missing.
-Skip step 3 then.
+The npm installation already contains the plugin, its local marketplace, the hooks and the gateway.
+Step 2 registers the bundled directory in `extraKnownMarketplaces` and enables `jig@clawdbuilder` in the selected
+profile. If another marketplace already uses this name or you explicitly disabled the plugin, review that setting
+or use a separate profile. Restart Claude Code after setup and check `claude plugin list`. Skip step 3.
 
 ### 2. Set up Claude Code's settings
 
@@ -79,7 +68,7 @@ Planned changes for claude-code:
   write  ~/.config/jig/jig.json
       Create jig.json with the defaults
   merge  ~/.claude/settings.json
-      Add 192 sandbox and permission entries
+      Set sandbox and permissions and enable jig@clawdbuilder from …/dist/claude-code
   write  ~/.local/state/jig/setup-list.json
       Record what setup changed, so that it can be removed
 ```
@@ -159,30 +148,19 @@ answers.
 
 ## Pi
 
-From a checkout, build Jig for Pi and install it from its folder. Pi runs it from there, so keep the folder:
-
-```bash
-npm run build:pi
-pi install "$PWD/adapters/pi"
-jig doctor
-```
-
-For a published release, use `jig setup` to add the package to Pi’s settings.
+The npm installation contains the extension. From a checkout, run `npm run build:pi` first.
+Review the profile and local path before you apply the change.
 
 ```bash
 jig setup pi --dry-run
-jig setup pi --yes
-jig doctor
+jig setup pi
+jig doctor --agent pi
 ```
 
-Setup adds `npm:@clawdbuilder/jig-pi@<version>`, the Jig for Pi extension at the CLI's own version, to the end of the
-`packages` of Pi's `settings.json` (`--profile <dir>`, else `agents.pi.configDir` in `jig.json`, else
-`$PI_CODING_AGENT_DIR`, else `~/.pi/agent`), unless Pi already lists Jig for Pi (by npm name at any version, or as a
-git, web or local source for this package). It creates `jig.json` if there is none. It runs no `pi install` and reaches
-no network. To install the package at once, run `pi install npm:@clawdbuilder/jig-pi@<version>` with the version
-`jig --version` prints. The extension and the CLI read the same files and are released together, so `jig doctor`
-warns when Pi lists another version, or none. That existing pin is left as it is: to change it, edit or remove the
-`packages` entry in `settings.json` yourself.
+Setup adds the installed `dist/pi` folder (or the checkout's `adapters/pi` folder) to the end of the
+`packages` list in Pi's `settings.json`. It chooses `--profile <dir>`, then `agents.pi.configDir`,
+`$PI_CODING_AGENT_DIR` or `~/.pi/agent`. It creates `jig.json` if missing. Registration runs offline.
+Keep the install in place and restart Pi. A different existing source stays untouched and doctor reports it.
 
 Inside Pi, the extension reads the same `jig.json` as every other Jig command, with its `extends`. It judges every
 call of Pi's file tools, shell and other extensions' tools before it runs, asks in Pi's terminal when a call needs a
@@ -200,7 +178,7 @@ the sandbox is active and its network is not `open`.
 `jig doctor` says what to fix:
 
 - the OS sandbox does not start: the reason, and the fix (on WSL, also whether Windows programs are blocked).
-- the older Jig v1 package, `npm:@clawdbuilder/jig`, still listed: take it out. Listed beside `jig-pi`, it is an error.
+- A conflicting Jig entry in Pi settings blocks setup. Review the entry or choose a separate profile.
 - `jig-pi` not last among the packages: move it to the end, so that no extension after it can change a call it judged.
 - a `jig.json` in Pi's agent folder: a Jig v1 file that `jig-pi` does not read. Move what you still want into the
   shared `jig.json`.
@@ -337,8 +315,8 @@ jig setup opencode --remove
 jig setup codex --remove
 ```
 
-Removal takes out exactly what setup recorded in `setup-list.json`. It keeps anything you changed since. Uninstall the
-plugin in Claude Code with `/plugin uninstall jig@clawdbuilder`.
+Removal undoes the changes recorded in `setup-list.json` and keeps your edits. If Claude Code still lists a cached
+copy, run `/plugin uninstall jig@clawdbuilder` in that profile. Remove agent setup before uninstalling Jig globally.
 
 ## Try it in an isolated profile
 

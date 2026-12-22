@@ -45,6 +45,18 @@ export interface ConditionResult {
     lines: string[];
     /** For a repository condition: each bound repository's part. */
     repos?: RepoResult[];
+    /** Only for scenarios in the current stage of an approved plan. Reporting never decides the gate. */
+    coverage?: ScenarioCoverage;
+}
+
+export interface ScenarioCoverage {
+    pending: number[];
+    failed: number[];
+    changed: number[];
+    absent: number[];
+    passed: number[];
+    waived: number[];
+    headMoved: number[];
 }
 
 /** The ticket's status as a condition sees it: the reading to go by, and why the latest attempt did not work. */
@@ -367,33 +379,50 @@ async function scenariosPass(ev: Evidence): Promise<ConditionResult> {
     const all = parsePlan(readText(ev.files.plan) ?? "").scenarios;
     const wanted = ev.init.stage?.scenarios;
     const scenarios = wanted === undefined ? all : all.filter((scenario) => wanted.includes(scenario.number));
-    const lines = (wanted ?? [])
-        .filter((number) => !all.some((scenario) => scenario.number === number))
-        .map((number) => `scenario ${number}: this stage names it, and the plan does not have it`);
+    const absent = (wanted ?? []).filter((number) => !all.some((scenario) => scenario.number === number));
+    const coverage: ScenarioCoverage = {
+        pending: [],
+        failed: [],
+        changed: [],
+        absent,
+        passed: [],
+        waived: [],
+        headMoved: [],
+    };
+    const lines = absent.map((number) => `scenario ${number}: this stage names it, and the plan does not have it`);
     const passed: string[] = [];
     for (const scenario of scenarios) {
         const recorded = ev.init.state.scenarios[String(scenario.number)];
         const at = `scenario ${scenario.number}`;
         if (recorded === undefined) {
+            coverage.pending.push(scenario.number);
             lines.push(`${at}: no result yet: run it, then workflow scenario or workflow waive`);
         } else if (recorded.hash !== scenario.hash) {
+            coverage.changed.push(scenario.number);
             lines.push(`${at}: its text changed since its result: run it again`);
-        } else if (recorded.status === "fail") {
-            const moved = await headMoved(ev, recorded);
-            lines.push(
-                `${at}: failed, ${scenarioSource(recorded, moved)}: fix the cause and record a pass with evidence`,
-            );
         } else if (recorded.status === "waived") {
+            coverage.waived.push(scenario.number);
             passed.push(`${at}: waived (${recorded.reason ?? ""})`);
         } else {
             const moved = await headMoved(ev, recorded);
-            passed.push(`${at}: passed, ${scenarioSource(recorded, moved)}`);
+            if (moved) coverage.headMoved.push(scenario.number);
+            if (recorded.status === "fail") {
+                coverage.failed.push(scenario.number);
+                lines.push(
+                    `${at}: failed, ${scenarioSource(recorded, moved)}: fix the cause and record a pass with evidence`,
+                );
+            } else {
+                coverage.passed.push(scenario.number);
+                passed.push(`${at}: passed, ${scenarioSource(recorded, moved)}`);
+            }
         }
     }
     if (scenarios.length === 0 && lines.length === 0) lines.push("the plan has no scenarios in this stage's scope");
-    return lines.length === 0
-        ? result("scenarios-pass", true, [`${count(scenarios.length, "scenario")} passed or waived`, ...passed])
-        : result("scenarios-pass", false, lines);
+    const decision =
+        lines.length === 0
+            ? result("scenarios-pass", true, [`${count(scenarios.length, "scenario")} passed or waived`, ...passed])
+            : result("scenarios-pass", false, lines);
+    return { ...decision, coverage };
 }
 
 function youApprove(ev: Evidence): ConditionResult {

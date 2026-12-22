@@ -75,7 +75,7 @@ describe("what pauses a watch", () => {
         assert.equal(paused.errors, 3);
         assert.equal(paused.paused?.code, "errors");
         assert.match(paused.paused?.reason ?? "", /3 polls in a row failed; the last one: the poll said failed/);
-        assert.match(paused.paused?.reason ?? "", new RegExp(`jig-v2 watches resume ${id}`));
+        assert.match(paused.paused?.reason ?? "", new RegExp(`jig watches resume ${id}`));
         assert.deepEqual(types(b.stateDir, id), ["started", "error", "error", "error", "paused"]);
         const polls = b.asked().length;
         await new Promise((resolve) => setTimeout(resolve, 60));
@@ -95,7 +95,7 @@ describe("what pauses a watch", () => {
             assert.equal(paused.paused?.code, code);
             assert.equal(b.asked().filter((line) => line.startsWith("poll")).length, 1);
             if (code === "locked") {
-                assert.match(paused.paused?.reason ?? "", /unlock your pass store, then `jig-v2 watches resume/);
+                assert.match(paused.paused?.reason ?? "", /unlock your pass store, then `jig watches resume/);
             }
         });
     }

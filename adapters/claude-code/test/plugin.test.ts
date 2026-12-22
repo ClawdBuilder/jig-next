@@ -55,7 +55,7 @@ describe("the plugin's files", () => {
         assert.equal(plugin.hooks, "./hooks/hooks.json");
     });
 
-    test("package.json is what npm publishes: the plugin's files, no dependencies, no sources", () => {
+    test("the private plugin includes its assets without dependencies or sources", () => {
         const manifest = json("package.json");
         assert.deepEqual(manifest.files, [
             ".claude-plugin/**",

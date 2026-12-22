@@ -1,7 +1,7 @@
 {
-    "name": "@clawdbuilder/jig-cli",
-    "version": "0.3.0",
-    "description": "Cross-agent CLI for Jig: doctor, setup, status, lens (including OpenTelemetry JSON export), skills sync, upstream MCP pin management, and the read-only browser workbench (ui).",
+    "name": "@clawdbuilder/jig",
+    "version": "0.1.0",
+    "description": "Jig Workbench and command line for Claude Code, Codex, OpenCode and Pi. Manage agent tools, approvals, masking and sandboxed runs.",
     "type": "module",
     "license": "MIT",
     "keywords": [
@@ -11,6 +11,7 @@
         "mcp",
         "policy",
         "cli",
+        "codex",
         "claude-code",
         "opencode",
         "pi"
@@ -31,32 +32,32 @@
         "./package.json": "./package.json"
     },
     "bin": {
-        "jig-v2": "./dist/jig.mjs"
+        "jig": "./dist/jig.mjs"
     },
     "scripts": {
         "build": "node ../../scripts/build-cli.mjs",
         "prepack": "npm run build"
     },
     "devDependencies": {
-        "@clawdbuilder/jig-api": "0.3.0",
-        "@clawdbuilder/jig-claude-code": "0.3.0",
-        "@clawdbuilder/jig-codex": "0.3.0",
-        "@clawdbuilder/jig-daemon": "0.3.0",
-        "@clawdbuilder/jig-gateway": "0.3.0",
-        "@clawdbuilder/jig-git-forge": "0.3.0",
-        "@clawdbuilder/jig-jira": "0.3.0",
-        "@clawdbuilder/jig-logs": "0.3.0",
-        "@clawdbuilder/jig-mongo": "0.3.0",
-        "@clawdbuilder/jig-opencode": "0.3.0",
-        "@clawdbuilder/jig-ops": "0.3.0",
-        "@clawdbuilder/jig-pi": "0.3.0",
-        "@clawdbuilder/jig-policy": "0.3.0",
-        "@clawdbuilder/jig-protocol": "0.3.0",
-        "@clawdbuilder/jig-review": "0.3.0",
-        "@clawdbuilder/jig-runtime": "0.3.0",
-        "@clawdbuilder/jig-sandbox": "0.3.0",
-        "@clawdbuilder/jig-ui": "0.3.0",
-        "@clawdbuilder/jig-workflow": "0.3.0"
+        "@clawdbuilder/jig-api": "0.1.0",
+        "@clawdbuilder/jig-claude-code": "0.1.0",
+        "@clawdbuilder/jig-codex": "0.1.0",
+        "@clawdbuilder/jig-daemon": "0.1.0",
+        "@clawdbuilder/jig-gateway": "0.1.0",
+        "@clawdbuilder/jig-git-forge": "0.1.0",
+        "@clawdbuilder/jig-jira": "0.1.0",
+        "@clawdbuilder/jig-logs": "0.1.0",
+        "@clawdbuilder/jig-mongo": "0.1.0",
+        "@clawdbuilder/jig-opencode": "0.1.0",
+        "@clawdbuilder/jig-ops": "0.1.0",
+        "@clawdbuilder/jig-pi": "0.1.0",
+        "@clawdbuilder/jig-policy": "0.1.0",
+        "@clawdbuilder/jig-protocol": "0.1.0",
+        "@clawdbuilder/jig-review": "0.1.0",
+        "@clawdbuilder/jig-runtime": "0.1.0",
+        "@clawdbuilder/jig-sandbox": "0.1.0",
+        "@clawdbuilder/jig-ui": "0.1.0",
+        "@clawdbuilder/jig-workflow": "0.1.0"
     },
     "files": [
         "dist/**",

@@ -14,7 +14,7 @@ import { claudeProfile, startWork } from "../work-start.ts";
 
 export async function workCommand(ctx: CliContext, args: ParsedArgs): Promise<number> {
     const [written] = args.positionals;
-    if (written === undefined) throw new UsageError("name the ticket: jig-v2 work <TICKET> --repo <path>");
+    if (written === undefined) throw new UsageError("name the ticket: jig work <TICKET> --repo <path>");
     const ticket = canonicalTicketKey(written);
     if (ticket === undefined) throw new UsageError(`"${written}" is not a ticket key`);
     const repoFlag = stringFlag(args, "repo");

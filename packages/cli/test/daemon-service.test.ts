@@ -67,7 +67,7 @@ function runner(handler: Handler) {
 }
 
 function installedEntry(m: Machine): string {
-    const entry = path.join(m.root, "global", "lib", "node_modules", "@clawdbuilder", "jig-cli", "dist", "jig.mjs");
+    const entry = path.join(m.root, "global", "lib", "node_modules", "@clawdbuilder", "jig", "dist", "jig.mjs");
     m.put(entry, "// the installed CLI\n");
     return entry;
 }
@@ -79,7 +79,7 @@ function serviceFile(
 ) {
     const layout = serviceLayout({ platform, home: m.home, env: m.env });
     const entry =
-        over.entry ?? path.join(m.root, "global", "lib", "node_modules", "@clawdbuilder", "jig-cli", "dist", "jig.mjs");
+        over.entry ?? path.join(m.root, "global", "lib", "node_modules", "@clawdbuilder", "jig", "dist", "jig.mjs");
     const spec = {
         node: over.node ?? "/usr/bin/node",
         entry,
@@ -281,8 +281,8 @@ describe("preflight and the preview plan", () => {
             service: { platform: "linux", uid: 1000, ...notSpawn },
         });
         assert.equal(sourceRun.code, 1);
-        assert.match(sourceRun.json().error, /not an installed @clawdbuilder\/jig-cli package/);
-        const npx = m.put(path.join(m.root, "_npx", "abc", "node_modules", ".bin", "jig-v2"), "");
+        assert.match(sourceRun.json().error, /not an installed @clawdbuilder\/jig package/);
+        const npx = m.put(path.join(m.root, "_npx", "abc", "node_modules", ".bin", "jig"), "");
         const npxRun = await m.run(["daemon", "install", "--dry-run", "--json"], {
             cliEntry: npx,
             service: { platform: "linux", uid: 1000, ...notSpawn },
@@ -290,17 +290,14 @@ describe("preflight and the preview plan", () => {
         assert.equal(npxRun.code, 1);
         assert.match(npxRun.json().error, /npx's cache/);
         for (const cache of ["dlx", ".bun", "bunx"]) {
-            const file = m.put(
-                path.join(m.root, cache, "node_modules", "@clawdbuilder", "jig-cli", "dist", "jig.mjs"),
-                "",
-            );
+            const file = m.put(path.join(m.root, cache, "node_modules", "@clawdbuilder", "jig", "dist", "jig.mjs"), "");
             assert.equal(isInstalledServiceEntry(file), false, cache);
             const result = await m.run(["daemon", "install", "--dry-run", "--json"], {
                 cliEntry: file,
                 service: { platform: "linux", uid: 1000, ...notSpawn },
             });
             assert.equal(result.code, 1, cache);
-            assert.match(result.json().error, /not an installed @clawdbuilder\/jig-cli package/);
+            assert.match(result.json().error, /not an installed @clawdbuilder\/jig package/);
         }
         assert.equal(isInstalledServiceEntry(entry), true);
     });
@@ -367,7 +364,7 @@ describe("preflight and the preview plan", () => {
         chmodSync(presence, 0o600);
         const open = await m.run(["daemon", "install", "--dry-run", "--json"], { cliEntry: entry, service });
         assert.equal(open.code, 1);
-        assert.match(open.json().error, /jig-v2 ui.*open.*close it first/);
+        assert.match(open.json().error, /jig ui.*open.*close it first/);
         unlinkSync(presence);
 
         const live = sleeper();
@@ -923,22 +920,19 @@ describe("start and restart delegate to the installed service", () => {
                 service: { platform: "linux", uid: 1000, ...notSpawn },
             });
             assert.equal(result.code, 1);
-            assert.match(result.json().error, /jig-v2 daemon install --port 4800/);
+            assert.match(result.json().error, /jig daemon install --port 4800/);
         }
         {
             const m = machine();
             const entry = installedEntry(m);
-            const old = m.put(
-                path.join(m.root, "old", "node_modules", "@clawdbuilder", "jig-cli", "dist", "jig.mjs"),
-                "",
-            );
+            const old = m.put(path.join(m.root, "old", "node_modules", "@clawdbuilder", "jig", "dist", "jig.mjs"), "");
             scheduled(m, "linux", entry, { entry: old });
             const result = await m.run(["daemon", "start", "--json"], {
                 cliEntry: entry,
                 service: { platform: "linux", uid: 1000, ...notSpawn },
             });
             assert.equal(result.code, 1);
-            assert.match(result.json().error, /runs .*old.*not .*global.*run `jig-v2 daemon install`/);
+            assert.match(result.json().error, /runs .*old.*not .*global.*run `jig daemon install`/);
         }
         {
             const m = machine();

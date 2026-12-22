@@ -5,9 +5,9 @@ cleans tool results and pins the gateway as the `jig` MCP server.
 
 ![The OpenCode plugin checks a command before an allowed shell runs in the OS sandbox.](../../docs/assets/open-plugin.svg)
 
-**First check.** With the installed CLI, run `jig-v2 setup opencode --dry-run` and inspect the loader path.
+**First check.** With the installed CLI, run `jig setup opencode --dry-run` and inspect the loader path.
 Use a global install to keep that path stable. [Complete setup](../../docs/getting-started.md#opencode)
-and verify the result with `jig-v2 doctor --agent opencode`.
+and verify the result with `jig doctor --agent opencode`.
 
 The `@clawdbuilder/jig-opencode` adapter inspects settings and copies skills without loading OpenCode.
 
@@ -20,12 +20,12 @@ The `@clawdbuilder/jig-opencode` adapter inspects settings and copies skills wit
   `XDG_DATA_HOME` and `XDG_STATE_HOME` the same way.
 - `jig.json`: the same file as every other Jig command ([Configuration](../../docs/configuration.md#where-jigjson-is)).
 - Records: `<state folder>/records/YYYY-MM-DD.jsonl`, with `enforcedBy: "hook"` and `agent: "opencode"`. Each model step is also a
-  `turn` record (tokens and OpenCode's own cost), counted from OpenCode's event stream for `jig-v2 usage`; a version of OpenCode
+  `turn` record (tokens and OpenCode's own cost), counted from OpenCode's event stream for `jig usage`; a version of OpenCode
   without that stream is not counted.
 
 ## Inside OpenCode
 
-`jig-v2 setup opencode` writes `<config folder>/plugins/jig.js`, a three-line loader that imports this package's
+`jig setup opencode` writes `<config folder>/plugins/jig.js`, a three-line loader that imports this package's
 `dist/jig-plugin.js` and passes it the Node program, the gateway and the sandbox shell to use (OpenCode's own program
 is not Node), and `<config folder>/jig-sh`, the sandbox shell. When OpenCode loads the plugin:
 
@@ -57,7 +57,7 @@ is not Node), and `<config folder>/jig-sh`, the sandbox shell. When OpenCode loa
 
 What the sandbox does not cover: `!` templates in OpenCode's commands, its PTY terminals, `opencode_worktree_create`
 hooks and codemode run outside it. OpenCode's own `permission` settings can auto-approve calls and a repository's
-`.opencode/` can load plugins; Jig's plugin still judges those calls, and `jig-v2 doctor` says so. With
+`.opencode/` can load plugins; Jig's plugin still judges those calls, and `jig doctor` says so. With
 `"sandbox": { "enabled": false }` shells run without the sandbox, credential variables still stripped. `connectors` and
 `upstreams` in `jig.json` are loaded by the gateway.
 
@@ -66,19 +66,19 @@ hooks and codemode run outside it. OpenCode's own `permission` settings can auto
 Preview the target files first.
 
 ```bash
-jig-v2 setup opencode --dry-run
+jig setup opencode --dry-run
 ```
 
 If the paths look right, apply setup interactively, check the result and sync skills.
 
 ```bash
-jig-v2 setup opencode
-jig-v2 doctor --agent opencode
-jig-v2 skills sync --agent opencode
+jig setup opencode
+jig doctor --agent opencode
+jig skills sync --agent opencode
 ```
 
 To skip the extra OpenCode prompt for Jig gateway tools, add `--allow-gateway-tools` when applying setup.
-Jig still requests its own approvals. To undo setup later, run `jig-v2 setup opencode --remove`.
+Jig still requests its own approvals. To undo setup later, run `jig setup opencode --remove`.
 
 ### `setup`
 

@@ -165,7 +165,7 @@ function printLines(ctx: CliContext, lines: readonly AgentDoctorLine[]): void {
         const label = line.agent === undefined ? line.label : `[${line.agent}] ${line.label}`;
         field(ctx.io, line.status, line.detail === undefined ? label : `${label}: ${line.detail}`, 7, line.status);
         // Adapter suggestions use the generic name. Keep the source and JSON intact.
-        if (line.fix !== undefined) field(ctx.io, "       fix:", line.fix.replaceAll("`jig ", "`jig-v2 "), 12, "hint");
+        if (line.fix !== undefined) field(ctx.io, "       fix:", line.fix, 12, "hint");
     }
     const errors = lines.filter((line) => line.status === "error").length;
     const warnings = lines.filter((line) => line.status === "warn").length;

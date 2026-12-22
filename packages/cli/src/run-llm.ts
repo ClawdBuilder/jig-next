@@ -234,7 +234,7 @@ export function stageModelWarnings(input: { sessionRoot: string; stateDir: strin
         const message = error instanceof Error ? error.message : String(error);
         return [
             `Jig could not check which models this stage allows: ${message}. ` +
-                "Ask the person to run `workflow status` in an agent outside `jig-v2 run`, or to delete the holds file.",
+                "Ask the person to run `workflow status` in an agent outside `jig run`, or to delete the holds file.",
         ];
     }
     const seen = new Set<string>();

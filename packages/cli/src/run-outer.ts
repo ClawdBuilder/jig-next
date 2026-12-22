@@ -93,7 +93,7 @@ function resolveEntries(ctx: CliContext): ResolvedEntries {
         ctx.outerRun?.hookOuterPath ??
         bundledFile("jig-hook-outer.mjs") ??
         path.join(REPO_ROOT, "adapters", "claude-code", "src", "hook-outer-main.ts");
-    const bundledSkills = bundledFile("claude-skills");
+    const bundledSkills = bundledFile("claude-code/skills");
     const claudeSkillsDir =
         ctx.outerRun?.claudeSkillsDir ??
         bundledSkills ??
@@ -294,7 +294,7 @@ function loadCheckedConfig(ctx: CliContext): LoadedPolicyConfig {
     const config = loadPolicyConfig({ file: ctx.configFile.file });
     if (config.problems.length > 0) {
         throw new Error(
-            `jig.json has configuration problems (${config.problems[0]?.message ?? "invalid"}); run \`jig-v2 doctor\``,
+            `jig.json has configuration problems (${config.problems[0]?.message ?? "invalid"}); run \`jig doctor\``,
         );
     }
     return config;

@@ -66,7 +66,8 @@ export const DESCRIPTION =
     "Take a ticket through its workflow: stages, exit conditions decided from evidence this tool records itself (an " +
     "approved plan, tests at HEAD, a reviewed commit, the pull request and its checks, scenario results), and holds " +
     "that keep calls such as git push waiting until a condition is met. A held call names the condition and the next " +
-    "step. Start with status; read the workflow skill before you advance a stage.";
+    "step. Start with status and read the workflow skill. Follow the next steps within the user's scope. " +
+    "Continue independent permitted checks while blocked. Status never grants approval.";
 
 function usage(action: Action): string {
     const spec = ACTIONS[action] as ActionSpec;

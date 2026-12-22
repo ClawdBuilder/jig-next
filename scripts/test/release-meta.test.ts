@@ -44,12 +44,12 @@ describe("the release", () => {
         assert.throws(() => versionOfTag("0.2.0"), /does not start with v/);
     });
 
-    test("publishes the three packages in order, under the tag's dist-tag", () => {
+    test("publishes the single package, under the tag's dist-tag", () => {
         assert.deepEqual(releaseMeta({ tag: "v0.2.0-beta.1", versions: stated("0.2.0-beta.1") }), {
             version: "0.2.0-beta.1",
             distTag: "beta",
             prerelease: true,
-            packages: ["@clawdbuilder/jig-pi", "@clawdbuilder/jig-claude-code", "@clawdbuilder/jig-cli"],
+            packages: ["@clawdbuilder/jig"],
         });
         assert.equal(releaseMeta({ tag: "v1.0.0", versions: stated("1.0.0") }).prerelease, false);
     });
@@ -124,27 +124,25 @@ describe("the tarballs of a release", () => {
         put(dir, "SHA256SUMS", `${sums.join("\n")}\n`);
         return dir;
     };
-    const three = {
-        "@clawdbuilder/jig-pi": "0.2.0-beta.1",
-        "@clawdbuilder/jig-claude-code": "0.2.0-beta.1",
-        "@clawdbuilder/jig-cli": "0.2.0-beta.1",
-    };
+    const release = { "@clawdbuilder/jig": "0.2.0-beta.1" };
 
-    test("are the three packages at the version, summed up in a table", () => {
-        const table = summarize(folder(three), "0.2.0-beta.1");
+    test("summarizes the single package at the expected version", () => {
+        const table = summarize(folder(release), "0.2.0-beta.1");
         assert.match(table, /^### Tarballs for 0\.2\.0-beta\.1\n/);
-        for (const name of Object.keys(three))
-            assert.match(table, new RegExp(`\\| \`${name}\` \\| 3 \\| 2\\.0 KiB \\| 4\\.0 KiB \\| \`a{64}\` \\|`));
+        assert.match(table, /\| `@clawdbuilder\/jig` \| 3 \| 2\.0 KiB \| 4\.0 KiB \| `a{64}` \|/);
     });
 
-    test("stop at a missing package, another version, or a tarball with no sum", () => {
-        const { "@clawdbuilder/jig-cli": _cli, ...two } = three;
-        assert.throws(() => summarize(folder(two), "0.2.0-beta.1"), /the tarballs are .*, not /);
+    test("reject a missing or extra package, another version, or a tarball with no sum", () => {
+        assert.throws(() => summarize(folder({}), "0.2.0-beta.1"), /the tarballs are .*, not /);
         assert.throws(
-            () => summarize(folder({ ...three, "@clawdbuilder/jig-pi": "0.1.2" }), "0.2.0-beta.1"),
-            /not at 0\.2\.0-beta\.1: @clawdbuilder\/jig-pi@0\.1\.2/,
+            () => summarize(folder({ ...release, "@clawdbuilder/jig-pi": "0.2.0-beta.1" }), "0.2.0-beta.1"),
+            /the tarballs are .*, not /,
         );
-        const dir = folder(three);
+        assert.throws(
+            () => summarize(folder({ "@clawdbuilder/jig": "0.1.2" }), "0.2.0-beta.1"),
+            /not at 0\.2\.0-beta\.1: @clawdbuilder\/jig@0\.1\.2/,
+        );
+        const dir = folder(release);
         put(dir, "SHA256SUMS", "");
         assert.throws(() => summarize(dir, "0.2.0-beta.1"), /SHA256SUMS has no line for/);
     });

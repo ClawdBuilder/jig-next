@@ -8,7 +8,7 @@ function menu(heading: string, commands: Record<string, string>): HelpBlock {
 export const ROOT_HELP: HelpDoc = {
     blocks: [
         { kind: "paragraph", text: "Jig  •  Coding agent tools and controls" },
-        { kind: "usage", lines: ["Usage: jig-v2 <command> [flags]"] },
+        { kind: "usage", lines: ["Usage: jig <command> [flags]"] },
         menu("Setup and checks", {
             setup: "Review, apply or remove agent setup",
             doctor: "Check settings and see suggested fixes",
@@ -32,8 +32,8 @@ export const ROOT_HELP: HelpDoc = {
         }),
         {
             kind: "section",
-            heading: "Examples with jig-v2",
-            blocks: [{ kind: "lines", lines: ["jig-v2 setup claude-code --dry-run", "jig-v2 doctor", "jig-v2 ui"] }],
+            heading: "Examples with jig",
+            blocks: [{ kind: "lines", lines: ["jig setup claude-code --dry-run", "jig doctor", "jig ui"] }],
         },
         menu("Global flags", {
             "--config-dir <dir>":

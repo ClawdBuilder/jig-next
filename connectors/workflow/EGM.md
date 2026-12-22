@@ -43,6 +43,10 @@ Parent: [root](../../EGM.md).
 
 ## Layout
 
+- `next-steps.ts` summarizes the current stage's missing evidence in a ticket's `status` reply. It consumes
+  condition results and the following stage's metadata without making calls. `data.nextSteps` contains the same
+  advice as the text. `data.coverage` groups the approved stage's scenario numbers, when evaluated as an exit.
+  Neither field participates in approvals, holds, recorded evidence or the decision to advance.
 - The tool: `connector.ts`, `tool.ts` (classify, preview, execute), `schema.ts`, `planned.ts` (plan, preview, run).
 - Actions: `actions-read.ts` (list, status), `actions-start.ts` (start, bind, unbind), `actions-plan.ts` (submit_plan,
   scenario, waive), `actions-checks.ts` (test, review), `actions-stages.ts` (advance, back).

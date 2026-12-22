@@ -1,4 +1,4 @@
-// Bundles Jig's command line into packages/cli/dist, the folder `npm pack` of @clawdbuilder/jig-cli ships (`prepack`):
+// Bundles Jig's command line into packages/cli/dist, the folder `npm pack` of @clawdbuilder/jig ships (`prepack`):
 //   jig.mjs, chunk-*.mjs   the CLI, split so that a command loads only its own code: `jig status` never loads the UI,
 //                          the gateway, the runtime, MCP or the daemon's client and server, which come in by `import()`
 //                          for `ui`, `pin`, `serve` and `daemon` alone;
@@ -7,6 +7,7 @@
 //   jig-session.mjs, jig-mcp-bridge.mjs, jig-llm-proxy.mjs, jig-hook-outer.mjs
 //                          the outer-sandbox supervisor, MCP bridge, host LLM proxy and outer hook client entry points,
 //                          standalone beside the CLI;
+//   pi/, claude-code/      local Pi extension and Claude Code marketplace, each with its own isolated bundles;
 //   ui-web/                the workbench page `jig ui` serves (packages/ui/web/dist, built and committed);
 //   skills/<name>/         the built-in connectors' skills, which `jig skills sync` copies into each agent;
 //   THIRD-PARTY-NOTICES.txt  every package in the bundles with its license, then the review page's and the workbench
@@ -15,12 +16,14 @@
 // the UI, the gateway, the runtime, a connector, MCP, the daemon (but for the reader of its files) or an HTTP or socket
 // module before a command asks for it.
 //   node scripts/build-cli.mjs [--out <folder>]
-import { copyFileSync, cpSync, existsSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { build } from "esbuild";
+import { buildClaudePlugin } from "./build-claude-plugin.mjs";
+import { buildPiExtension } from "./build-pi-extension.mjs";
 import { buildOpenCode } from "./build-opencode.mjs";
 import {
     assertNoRuntimePackageJsonRead,
@@ -123,7 +126,37 @@ function copySkills(target) {
     }
 }
 
-/** Builds the CLI into `outDir`, emptied first, with Jig for OpenCode, the two pages, the skills and the notices beside
+/** Build directly in the archive tree. Never copy a previous build, workspace links or test fixtures. */
+async function buildLocalAdapters(target) {
+    const pi = path.join(target, "pi");
+    await buildPiExtension({ outDir: path.join(pi, "dist") });
+    const source = path.join(ROOT, "adapters/pi");
+    const {
+        name,
+        version,
+        type,
+        keywords,
+        pi: extension,
+    } = JSON.parse(readFileSync(path.join(source, "package.json"), "utf8"));
+    const manifest = { name, version, type, private: true, keywords, pi: extension };
+    writeFileSync(path.join(pi, "package.json"), `${JSON.stringify(manifest, null, 4)}\n`);
+    for (const file of ["LICENSE", "README.md"]) copyFileSync(path.join(source, file), path.join(pi, file));
+
+    const claude = path.join(target, "claude-code");
+    await buildClaudePlugin({ outDir: path.join(claude, "dist") });
+    for (const file of [
+        ".claude-plugin/plugin.json",
+        ".claude-plugin/marketplace.json",
+        "hooks/hooks.json",
+        "skills/jig/SKILL.md",
+        "README.md",
+        "LICENSE",
+    ]) {
+        cpSync(path.join(ROOT, "adapters/claude-code", file), path.join(claude, file));
+    }
+}
+
+/** Builds the CLI into `outDir`, emptied first, with the agent integrations, the two pages, the skills and the notices beside
  *  it, and gives the size of each part and the CLI's metafile. */
 export async function buildCli({ outDir = OUT } = {}) {
     const target = path.resolve(outDir);
@@ -190,13 +223,12 @@ export async function buildCli({ outDir = OUT } = {}) {
     cpSync(path.join(UI_WEB, "dist"), uiWeb, { recursive: true });
     copyFileSync(UI_WEB_NOTICES, path.join(uiWeb, NOTICES));
     copySkills(target);
-    const claudeSkills = path.join(ROOT, "adapters/claude-code/skills");
-    if (existsSync(claudeSkills)) cpSync(claudeSkills, path.join(target, "claude-skills"), { recursive: true });
+    await buildLocalAdapters(target);
     const notices = path.join(target, NOTICES);
     writeFileSync(
         notices,
         collectNotices({
-            title: "Jig's command line (@clawdbuilder/jig-cli)",
+            title: "Jig's command line (@clawdbuilder/jig)",
             metafiles: [
                 metafile,
                 ...opencode.flatMap((one) => (one.metafile === undefined ? [] : [one.metafile])),

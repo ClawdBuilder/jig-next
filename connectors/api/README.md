@@ -92,7 +92,7 @@ An unknown key is an error, and a section that fails its check is not used: the 
 person's `environments.*` and `collections.*` entries replace a company's whole; everything else is laid over it key by
 key. Jig's setup asks for one collection at a time (an `.http` folder, a Bruno folder or a Postman file) and for each
 environment's Jig environment and hosts. An OpenAPI collection is added by hand, because it also needs a server for
-each environment. `jig-v2 skills sync` copies the skill while `jig.json` has an `api` section.
+each environment. `jig skills sync` copies the skill while `jig.json` has an `api` section.
 
 ## Hosts: where a request may go
 

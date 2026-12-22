@@ -27,7 +27,7 @@ export function daemonEntry(given: string | undefined): string {
     }
     if (entry.split(path.sep).includes("_npx")) {
         throw new DaemonStartRefused(
-            "this jig runs from npx's cache, which npm may delete under a running daemon. Install it first: npm install -g @clawdbuilder/jig-cli",
+            "this jig runs from npx's cache, which npm may delete under a running daemon. Install it first: npm install -g @clawdbuilder/jig",
         );
     }
     return entry;

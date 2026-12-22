@@ -639,7 +639,7 @@ Phase 5B wires the outer sandbox into `jig run` for Claude Code, Codex and gener
   foreground host supervisor loaded lazily via `import()` (light startup closure preserved), `--` passthrough, OAuth
   refusal unless explicitly opted into `scoped-credential`/`direct`, loud confirmation gate for `sandbox.enabled: false`,
   Linux interactive PTY test (`/dev/tty`, Ctrl-C `SIGINT`, `SIGWINCH`, `SIGTERM`, `legacy_tiocsti` refusal), and packed
-  CLI `jig-v2 run generic` outer-sandbox check.
+  CLI `jig run generic` outer-sandbox check.
 
 Not in 5B: unified daemon `jig work` outer wrapping, Pi/OpenCode outer mode, host OAuth refresh proxy, and LLM-proxy
 token usage accounting (Phase 5C), plus live manual smoke runs against real paid Claude/Codex/Bedrock endpoints.

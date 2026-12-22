@@ -1,8 +1,8 @@
 // `npm run check:cli`: the CLI as a user gets it. Packed the way npm ships it, installed globally from the tarball into an
-// empty prefix outside this repository, and run through the `jig-v2` that install linked, with an empty home, no npm
+// empty prefix outside this repository, and run through the `jig` that install linked, with an empty home, no npm
 // variables and a PATH of only that Node and the system folders:
-//   1. `npm pack --workspace=@clawdbuilder/jig-cli` runs `prepack` (scripts/build-cli.mjs); the tarball holds the bundle,
-//      Jig for OpenCode, the two pages, the eight skills, LICENSE and the notices, no TypeScript, no tests, and states
+//   1. `npm pack --workspace=@clawdbuilder/jig` runs `prepack` (scripts/build-cli.mjs); the tarball holds the bundle,
+//      all four adapters, the two pages, the eight skills, LICENSE and the notices, no TypeScript, no tests, and states
 //      no dependencies, within a size budget;
 //   2. `npm install -g` of it, offline and with no scripts: it needs nothing from the registry;
 //   3. every command runs with a load hook that lists each module Node loads: all of them are files of the installed
@@ -11,7 +11,7 @@
 //   4. `--version`, `--help`, `status --json`, `doctor --json`, and `skills sync` of all eight built-in skills;
 //   5. `setup opencode`, dry and then applied, points OpenCode at the installed bundles, and the gateway it wrote answers
 //      MCP's `initialize` and `tools/list`;
-//   6. `setup pi --dry-run` adds Jig for Pi pinned to this version;
+//   6. Pi, Claude Code and Codex can preview, apply and remove setup using only the installed files;
 //   7. `ui --no-open --json` serves the page and its assets, trades the address's token for a session, answers the API,
 //      starts the gateway bundle beside it with `--probe` when a connection is tested (this install has none to reach, so the
 //      answer is a plain no), changes a connection through the page's own routes (form, a preview that writes nothing, a test of
@@ -48,7 +48,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { checkArguments, tarballOf, tarballProblems } from "./published.mjs";
 
 const REPO = path.resolve(import.meta.dirname, "..");
-const NAME = "@clawdbuilder/jig-cli";
+const NAME = "@clawdbuilder/jig";
 const BUILT_INS = ["git-forge", "logs", "jira", "workflow", "review", "mongo", "api", "ops"];
 const REQUIRED_FILES = [
     "package.json",
@@ -64,14 +64,22 @@ const REQUIRED_FILES = [
     "dist/jig-mcp-bridge.mjs",
     "dist/jig-llm-proxy.mjs",
     "dist/jig-hook-outer.mjs",
-    "dist/claude-skills/jig/SKILL.md",
+    "dist/claude-code/skills/jig/SKILL.md",
+    "dist/claude-code/.claude-plugin/plugin.json",
+    "dist/claude-code/.claude-plugin/marketplace.json",
+    "dist/claude-code/hooks/hooks.json",
+    "dist/claude-code/dist/jig-hook.mjs",
+    "dist/claude-code/dist/jig-gateway.mjs",
+    "dist/pi/package.json",
+    "dist/pi/dist/jig-pi.mjs",
     "dist/review-web/index.html",
     "dist/ui-web/index.html",
     "dist/ui-web/THIRD-PARTY-NOTICES.txt",
     ...BUILT_INS.map((name) => `dist/skills/${name}/SKILL.md`),
 ];
-/** What the tarball may weigh: about 3 MiB packed and 11 MiB unpacked today. */
+// Keep the original CLI budget and bound the two previously separate bundles as well.
 const BUDGET = { packed: 5 * 1024 * 1024, unpacked: 16 * 1024 * 1024 };
+const TOTAL_BUDGET = { packed: 7 * 1024 * 1024, unpacked: 28 * 1024 * 1024 };
 const TOOLS = ["api", "ci", "deploy", "git", "jig", "jira", "logs", "mongo", "pr", "release", "runtime", "workflow"];
 /** Modules only `ui` may load. */
 const NETWORK = /^node:(?:http|https|http2|net|tls)$/;
@@ -146,9 +154,9 @@ function checkTarball(tarball, root, version) {
     ) {
         problems.push("package.json names a module to import: the CLI is a command");
     }
-    const bin = String(manifest.bin?.["jig-v2"] ?? "").replace(/^\.\//, "");
+    const bin = String(manifest.bin?.jig ?? "").replace(/^\.\//, "");
     if (bin !== "dist/jig.mjs" || Object.keys(manifest.bin ?? {}).length !== 1) {
-        problems.push(`bin is ${JSON.stringify(manifest.bin)}, not { "jig-v2": "./dist/jig.mjs" }`);
+        problems.push(`bin is ${JSON.stringify(manifest.bin)}, not { "jig": "./dist/jig.mjs" }`);
     }
     const notices = readFileSync(path.join(pkg, "dist/THIRD-PARTY-NOTICES.txt"), "utf8");
     for (const part of ["the review page (review-web)", "the workbench page (ui-web)", "SIL OPEN FONT LICENSE"]) {
@@ -162,9 +170,21 @@ function checkTarball(tarball, root, version) {
             0,
         );
     const unpackedBytes = size(pkg);
-    if (packed > BUDGET.packed) problems.push(`the tarball is ${packed} bytes, over its budget of ${BUDGET.packed}`);
-    if (unpackedBytes > BUDGET.unpacked) {
-        problems.push(`unpacked it is ${unpackedBytes} bytes, over its budget of ${BUDGET.unpacked}`);
+    const core = path.join(root, "core.tgz");
+    run("tar", [
+        "--exclude=package/dist/pi",
+        "--exclude=package/dist/claude-code",
+        "-czf",
+        core,
+        "-C",
+        unpacked,
+        "package",
+    ]);
+    const coreBytes = unpackedBytes - size(path.join(pkg, "dist/pi")) - size(path.join(pkg, "dist/claude-code"));
+    if (statSync(core).size > BUDGET.packed || coreBytes > BUDGET.unpacked)
+        problems.push("CLI exceeds its size budget");
+    if (packed > TOTAL_BUDGET.packed || unpackedBytes > TOTAL_BUDGET.unpacked) {
+        problems.push(`combined archive exceeds its budget (${packed} packed, ${unpackedBytes} unpacked)`);
     }
     if (problems.length > 0) fail(`the ${NAME} tarball failed its checks:\n  ${problems.join("\n  ")}`);
     return { files: entries.length, packed, unpacked: unpackedBytes };
@@ -190,7 +210,7 @@ function install(tarball, root) {
         ],
         { cwd: root, env: npmFree(process.env) },
     );
-    const bin = path.join(prefix, "bin", "jig-v2");
+    const bin = path.join(prefix, "bin", "jig");
     const installed = realpathSync(path.join(prefix, "lib", "node_modules", NAME));
     if (!lstatSync(bin).isSymbolicLink() || realpathSync(bin) !== path.join(installed, "dist", "jig.mjs")) {
         fail(`${bin} is not a link to the installed dist/jig.mjs`);
@@ -284,11 +304,11 @@ function checkLoads(loads, installed, what, { ui = false, socket = false, networ
     return urls.length;
 }
 
-/** Runs `jig-v2` the way a person would, and checks its exit code and what it loaded. */
+/** Runs `jig` the way a person would, and checks its exit code and what it loaded. */
 function jig(m, installed, bin, args, { codes = [0], socket = false, network = false } = {}) {
     const { env, loads } = runEnv(m);
     const result = spawnSync(bin, args, { cwd: m.work, env, encoding: "utf8", timeout: 120_000 });
-    const what = `jig-v2 ${args.join(" ")}`;
+    const what = `jig ${args.join(" ")}`;
     if (!codes.includes(result.status)) {
         fail(`${what} exited ${result.status ?? result.error?.message}:\n${result.stdout}${result.stderr}`);
     }
@@ -307,7 +327,8 @@ const json = (result, what) => {
 function checkCommands(m, { bin, installed }, version) {
     const said = jig(m, installed, bin, ["--version"]).stdout.trim();
     if (said !== `jig ${version}`) fail(`--version said ${JSON.stringify(said)}, not "jig ${version}"`);
-    if (!jig(m, installed, bin, ["--help"]).stdout.includes("jig-v2")) fail("--help does not name jig-v2");
+    const help = jig(m, installed, bin, ["--help"]).stdout;
+    if (!help.includes("Usage: jig <command>") || help.includes("jig-v2")) fail("--help must name only jig");
     const status = json(jig(m, installed, bin, ["status", "--json"]), "status --json");
     if (status.schema !== 1 || status.stateDir !== m.stateDir || status.problemCount !== 0) {
         fail(`status --json is not this machine's: ${JSON.stringify(status)}`);
@@ -451,7 +472,7 @@ function checkSandboxBundles({ installed }) {
     }
 }
 
-/** Runs `jig-v2 run generic` inside real Linux bwrap from the installed tarball, proving MCP bridge + isolation + fail-closed probe. */
+/** Runs `jig run generic` inside real Linux bwrap from the installed tarball, proving MCP bridge + isolation + fail-closed probe. */
 function checkOuterRun(m, { bin, installed }) {
     if (!requireSandbox || process.platform !== "linux") return;
     const nodeShim = path.join(m.root, "bin", "node");
@@ -503,7 +524,7 @@ writeFileSync(markerFile, [
     });
     const report = existsSync(marker) ? readFileSync(marker, "utf8") : "";
     for (const expected of ["AWS=ERR_", "DAEMON=ERR_", "MCP_TOOLS=OK", "MCP_SECOND=ERR_ECONNREFUSED"]) {
-        if (!report.includes(expected)) fail(`packed jig-v2 run generic missed ${expected}:\n${report}`);
+        if (!report.includes(expected)) fail(`packed jig run generic missed ${expected}:\n${report}`);
     }
     rmSync(marker, { force: true });
 
@@ -522,7 +543,7 @@ writeFileSync(markerFile, [
             { codes: [1], network: true },
         );
         if (!refused.stderr.includes("OS sandbox refused") || existsSync(marker)) {
-            fail(`packed jig-v2 run did not fail closed with broken bwrap:\n${refused.stderr}`);
+            fail(`packed jig run did not fail closed with broken bwrap:\n${refused.stderr}`);
         }
     } finally {
         writeFileSync(cfgPath, savedCfg);
@@ -552,10 +573,42 @@ async function checkSetup(m, { bin, installed }, version) {
     }
     const tools = await checkGateway(m, installed, command);
 
-    const pi = json(jig(m, installed, bin, ["setup", "pi", "--dry-run", "--json"]), "setup pi --dry-run");
-    const spec = `npm:${"@clawdbuilder/jig-pi"}@${version}`;
-    if (!pi.changes?.some((change) => String(change.summary).includes(`Add ${spec} `))) {
-        fail(`setup pi does not add ${spec}: ${JSON.stringify(pi)}`);
+    const pi = path.join(m.home, ".pi", "agent", "settings.json");
+    const claude = path.join(m.env.CLAUDE_CONFIG_DIR, "settings.json");
+    const codex = path.join(m.home, ".codex", "config.toml");
+    for (const [agent, file] of [
+        ["pi", pi],
+        ["claude-code", claude],
+        ["codex", codex],
+    ]) {
+        const setup = (...args) => json(jig(m, installed, bin, ["setup", agent, "--json", ...args]), `setup ${agent}`);
+        const plan = setup("--dry-run");
+        if (plan.applied || existsSync(file) || JSON.stringify(plan).includes("npm install"))
+            fail(`invalid ${agent} preview`);
+        if (!setup("--yes").applied || !existsSync(file)) fail(`did not apply ${agent} setup`);
+        const text = readFileSync(file, "utf8");
+        if (agent === "pi") {
+            const spec = path.join(dist, "pi");
+            const extension = JSON.parse(readFileSync(path.join(spec, "package.json"), "utf8"));
+            if (
+                extension.version !== version ||
+                JSON.parse(text).packages?.at(-1) !== spec ||
+                !plan.changes.some((change) => change.summary.includes(`Add ${spec} `))
+            )
+                fail("Pi did not use the bundled extension");
+        } else if (agent === "claude-code") {
+            const settings = JSON.parse(text);
+            const source = settings.extraKnownMarketplaces?.clawdbuilder?.source;
+            if (
+                !settings.enabledPlugins?.["jig@clawdbuilder"] ||
+                source?.source !== "directory" ||
+                source.path !== path.join(dist, "claude-code")
+            )
+                fail("Claude Code did not use the bundled plugin");
+        } else if (!text.includes(path.join(dist, "jig-gateway.mjs"))) fail("Codex did not use the bundled gateway");
+        if (setup("--yes").changes.length > 0 || readFileSync(file, "utf8") !== text)
+            fail(`${agent} setup did not repeat cleanly`);
+        if (!setup("--remove", "--yes").applied || existsSync(file)) fail(`${agent} removal left settings behind`);
     }
     return tools;
 }
@@ -739,7 +792,7 @@ async function checkUi(m, { bin, installed }, version) {
     });
     if (code !== 0) fail(`ui exited ${code ?? signal} on SIGINT, not 0:\n${err}`);
     if (existsSync(presence)) fail(`ui left its presence note at ${presence}`);
-    return checkLoads(loads, installed, "jig-v2 ui", { ui: true });
+    return checkLoads(loads, installed, "jig ui", { ui: true });
 }
 
 /** The fake `claude` of the tests. Never packed (`tarballProblems`); copied here as a user would install a program. */
@@ -785,7 +838,8 @@ async function checkRuns(m, { bin, installed }) {
     const profile = m.env.CLAUDE_CONFIG_DIR;
     const settingsFile = path.join(profile, "settings.json");
     const settings = JSON.parse(readFileSync(settingsFile, "utf8"));
-    writeFileSync(settingsFile, JSON.stringify({ ...settings, enabledPlugins: { "jig@clawdbuilder": true } }, null, 2));
+    if (settings.enabledPlugins?.["jig@clawdbuilder"] !== true)
+        fail("setup did not enable the bundled Claude Code plugin");
     writeFileSync(path.join(profile, "fake-claude.json"), JSON.stringify({ mode: "hang" }));
     const checkout = path.join(m.root, "checkout");
     mkdirSync(checkout);

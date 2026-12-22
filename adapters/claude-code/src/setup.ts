@@ -1,8 +1,8 @@
 // Setting Jig up for Claude Code and taking it out again. A plan only reads. Applying it writes `jig.json` when there is
 // none, merges Jig's entries into Claude Code's user settings, and keeps a list of exactly what it did, which is all
 // that removal works from.
-import { rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, rmSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import {
     configFile,
     configuredAgentConfigDir,
@@ -15,17 +15,18 @@ import { readTextIfAny, writeWhole } from "./files.ts";
 import { buildClaudePlan } from "./plan.ts";
 import type { ClaudePlan } from "./plan.ts";
 import { claudeCodeProtectedPaths, claudeConfigDir } from "./protected.ts";
-import { mergeSettings, unmergeSettings } from "./settings.ts";
+import { MARKETPLACE_NAME, PLUGIN_ID } from "./plugin-install.ts";
+import { mergeSettings, parseSettings, SettingsError, unmergeSettings } from "./settings.ts";
 import type { SettingsRecord } from "./settings.ts";
 
 export const AGENT_NAME = "claude-code";
-export const ADAPTER_VERSION = "0.3.0";
+export const ADAPTER_VERSION = "0.1.0";
 const LIST_NAME = "setup-list.json";
 const NEW_CONFIG = "{}\n";
 
 type ChangeData =
     | { type: "jig-config"; content: string }
-    | { type: "settings"; wants: Record<string, unknown>; overwrite?: string[] }
+    | { type: "settings"; wants: Record<string, unknown>; overwrite?: string[]; pluginDir?: string }
     | { type: "applied-settings"; record: SettingsRecord }
     | { type: "manifest" };
 
@@ -64,9 +65,50 @@ export function planFor(ctx: AgentDoctorContext & { profileDir?: string }, home:
     return { jig, plan, configDir: claudeDir, settingsFile: join(claudeDir, "settings.json") };
 }
 
+/** Never enable a plugin from an unrelated marketplace with the same name. Recheck at apply time. */
+function verifyMarketplace(file: string, text: string | undefined, folder: string): void {
+    if (folder.split(/[\\/]/).includes("_npx")) {
+        throw new SettingsError("Run setup from a permanent installation: npm install -g @clawdbuilder/jig");
+    }
+    for (const entry of [
+        ".claude-plugin/marketplace.json",
+        ".claude-plugin/plugin.json",
+        "dist/jig-hook.mjs",
+        "dist/jig-gateway.mjs",
+    ]) {
+        if (!existsSync(join(folder, entry))) throw new SettingsError(`Missing ${entry} in ${folder}. Reinstall Jig.`);
+    }
+    const settings = parseSettings(text);
+    const known = parseSettings(readTextIfAny(join(dirname(file), "plugins", "known_marketplaces.json")));
+    for (const sources of [known, settings.extraKnownMarketplaces, settings.additionalMarketplaces]) {
+        if (sources === undefined) continue;
+        if (!sources || typeof sources !== "object" || Array.isArray(sources))
+            throw new SettingsError("Invalid Claude Code marketplace settings");
+        if (!Object.hasOwn(sources, MARKETPLACE_NAME)) continue;
+        const entry = (sources as Record<string, { source?: { source?: string; path?: string } }>)[MARKETPLACE_NAME];
+        if (entry?.source?.source !== "directory" || entry.source.path !== folder) {
+            throw new SettingsError(
+                `The ${MARKETPLACE_NAME} marketplace already points elsewhere. Review it or use a separate Claude Code profile.`,
+            );
+        }
+    }
+    const enabled = settings.enabledPlugins;
+    if (
+        enabled !== undefined &&
+        (!enabled ||
+            typeof enabled !== "object" ||
+            Array.isArray(enabled) ||
+            (Object.hasOwn(enabled, PLUGIN_ID) && (enabled as Record<string, unknown>)[PLUGIN_ID] !== true))
+    ) {
+        throw new SettingsError(
+            `Review enabledPlugins for ${PLUGIN_ID} or use a separate Claude Code profile. Jig kept your settings.`,
+        );
+    }
+}
+
 export async function planSetup(
     ctx: AgentSetupContext,
-    options: { home: string; allowGatewayTools: boolean; allowedDomains?: readonly string[] },
+    options: { home: string; allowGatewayTools: boolean; allowedDomains?: readonly string[]; pluginDir?: string },
 ): Promise<SetupChange[]> {
     const { jig, plan, settingsFile } = planFor(ctx, options.home);
     const changes: SetupChange[] = [];
@@ -84,15 +126,25 @@ export async function planSetup(
     if (domains.length > 0) {
         wants.sandbox = { ...plan.wants.sandbox, network: { allowedDomains: domains } };
     }
-    const merged = mergeSettings(readTextIfAny(settingsFile), wants);
+    const { pluginDir } = options;
+    const text = readTextIfAny(settingsFile);
+    if (pluginDir !== undefined) {
+        verifyMarketplace(settingsFile, text, pluginDir);
+        wants.extraKnownMarketplaces = { [MARKETPLACE_NAME]: { source: { source: "directory", path: pluginDir } } };
+        wants.enabledPlugins = { [PLUGIN_ID]: true };
+    }
+    const merged = mergeSettings(text, wants);
     if (merged.changed) {
         const kept = merged.record.conflicts.map(({ path }) => path.join("."));
         const note = kept.length === 0 ? "" : `; yours differ and are kept: ${[...new Set(kept)].join(", ")}`;
         changes.push({
             kind: "merge",
             target: settingsFile,
-            summary: `Add ${merged.record.added.length} sandbox and permission entries${note}`,
-            data: { type: "settings", wants } satisfies ChangeData,
+            summary:
+                pluginDir === undefined
+                    ? `Add ${merged.record.added.length} sandbox and permission entries${note}`
+                    : `Set sandbox and permissions and enable ${PLUGIN_ID} from ${pluginDir}${note}`,
+            data: { type: "settings", wants, ...(pluginDir === undefined ? {} : { pluginDir }) } satisfies ChangeData,
         });
     }
     if (changes.length > 0) {
@@ -145,7 +197,9 @@ function applyOne(change: SetupChange): SetupChange | undefined {
     if (data.type !== "settings") throw new Error(`${target}: this is not a change Jig planned`);
     // Merged again with the file as it is now, which may have changed since the plan.
     const options = data.overwrite === undefined ? {} : { overwrite: data.overwrite };
-    const merged = mergeSettings(readTextIfAny(target), data.wants, options);
+    const text = readTextIfAny(target);
+    if (data.pluginDir !== undefined) verifyMarketplace(target, text, data.pluginDir);
+    const merged = mergeSettings(text, data.wants, options);
     if (!merged.changed) return undefined;
     writeWhole(target, merged.text);
     const applied: ChangeData = { type: "applied-settings", record: merged.record };

@@ -89,9 +89,9 @@ describe("the Plugins agent rows", () => {
     expect(html).toContain(">Update setup</button>");
     expect(html).toContain(">Remove setup</button>");
     expect(html).toContain(">Set up</button>");
-    expect(html).not.toContain('title="jig-v2 setup claude-code"');
-    expect(html).not.toContain('title="jig-v2 setup pi"');
-    expect(html).toContain('title="jig-v2 setup opencode"');
+    expect(html).not.toContain('title="jig setup claude-code"');
+    expect(html).not.toContain('title="jig setup pi"');
+    expect(html).toContain('title="jig setup opencode"');
   });
 
   test("shows the profile Jig uses under the agent's path, in plain words", () => {
@@ -115,7 +115,7 @@ describe("the Plugins agent rows", () => {
   test("Codex keeps the command to copy and no profile label", () => {
     const codex = agent({ agent: "codex", configDir: "/home/me/.codex", profile: undefined });
     const html = plugins(status([codex]), true);
-    expect(html).toContain('title="jig-v2 setup codex"');
+    expect(html).toContain('title="jig setup codex"');
     expect(html).not.toContain(">Set up</button>");
     expect(html).not.toContain("Jig profile");
     expect(html).toContain('<span class="mono">/home/me/.codex</span>');
@@ -126,7 +126,7 @@ describe("the Plugins agent rows", () => {
     expect(html).not.toContain(">Set up</button>");
     expect(html).not.toContain(">Update setup</button>");
     expect(html).not.toContain(">Remove setup</button>");
-    for (const command of ["jig-v2 setup claude-code", "jig-v2 setup pi", "jig-v2 setup opencode"]) {
+    for (const command of ["jig setup claude-code", "jig setup pi", "jig setup opencode"]) {
       expect(html).toContain(`title="${command}"`);
     }
   });
@@ -324,8 +324,8 @@ describe("after a separate setup", () => {
     nextSteps: {
       about: "What to do once in the separate profile ~/.claude-jig:",
       commands: [
-        "npm install -g @clawdbuilder/jig-claude-code@0.2.0-beta.2",
-        "CLAUDE_CONFIG_DIR=~/.claude-jig claude plugin marketplace add \"$(npm root -g)/@clawdbuilder/jig-claude-code\"",
+        "npm run build:claude",
+        "CLAUDE_CONFIG_DIR=~/.claude-jig claude plugin marketplace add \"$PWD/adapters/claude-code\"",
         "CLAUDE_CONFIG_DIR=~/.claude-jig claude plugin install jig@clawdbuilder",
       ],
       signInCommand: "CLAUDE_CONFIG_DIR=~/.claude-jig claude",
@@ -345,12 +345,12 @@ describe("after a separate setup", () => {
     expect(html).toContain("Then run /login inside Claude Code.");
     expect(html).toContain('title="CLAUDE_CONFIG_DIR=~/.claude-jig claude"');
     expect(html).toContain("Start it by hand");
-    expect(html).toContain("npm install -g @clawdbuilder/jig-claude-code@0.2.0-beta.2");
+    expect(html).toContain("npm run build:claude");
     expect(html).toContain('title="CLAUDE_CONFIG_DIR=~/.claude-jig claude plugin marketplace add');
     expect(html).toContain('title="CLAUDE_CONFIG_DIR=~/.claude-jig claude plugin install jig@clawdbuilder"');
     expect(html).toContain("Sign in to Claude Code once inside ~/.claude-jig.");
     expect(html).toContain('<ol class="setup-steps" aria-label="Commands to run">');
-    const firstCommand = html.indexOf("npm install -g @clawdbuilder/jig-claude-code@0.2.0-beta.2");
+    const firstCommand = html.indexOf("npm run build:claude");
     const secondCommand = html.indexOf("CLAUDE_CONFIG_DIR=~/.claude-jig claude plugin marketplace add");
     const signIn = html.indexOf("Sign in once");
     expect(firstCommand).toBeGreaterThan(-1);

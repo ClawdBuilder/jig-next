@@ -97,7 +97,7 @@ export function sameSecret(given: string | undefined, secret: string): boolean {
 
 /**
  * Where the built page is: `../web/dist` beside the sources, or `./ui-web` beside the bundled CLI (`dist/` of
- * @clawdbuilder/jig-cli, whose chunks all sit in that one folder), whichever holds an `index.html`.
+ * @clawdbuilder/jig, whose chunks all sit in that one folder), whichever holds an `index.html`.
  */
 export function defaultWebRoot(from: string = import.meta.url): string | undefined {
     const candidates = [new URL("../web/dist", from), new URL("./ui-web", from)].map((url) => fileURLToPath(url));
