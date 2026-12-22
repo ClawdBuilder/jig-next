@@ -1,42 +1,36 @@
-<p align="center">
-  <img src="docs/assets/jig-workbench.svg" width="100%" alt="Jig by ClawdBuilder. Let agents work without “Allow all”.">
-</p>
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/assets/jig-cover-mobile.webp">
+  <img src="docs/assets/jig-cover.webp" width="100%" alt="Jig. One set of rules for your coding agents. Three keys show the possible decisions — allow, ask or block.">
+</picture>
 
 <p align="center">
-  <a href="#why-jig">Why Jig?</a> ·
-  <a href="#quickstart">Quickstart</a> ·
-  <a href="docs/privacy.md">Privacy</a> ·
-  <a href="#for-teams">Teams</a> ·
+  <a href="#quickstart"><strong>Quickstart</strong></a> ·
   <a href="#supported-agents">Agents</a> ·
   <a href="#what-it-connects-to">Connectors</a> ·
-  <a href="docs/README.md">Guides</a> ·
-  <a href="SECURITY.md">Security</a> ·
-  <a href="CHANGELOG.md">Changelog</a>
+  <a href="#for-teams">Teams</a> ·
+  <a href="docs/privacy.md">Privacy</a> ·
+  <a href="docs/README.md">Guides</a>
 </p>
 
 # Jig Workbench
 
-**How much access should an agent need to fix one bug?**
-
-Jig is a local workbench for Claude Code, Codex, OpenCode and Pi. Choose which tools your agents can
-use, which fields to mask and when to ask for approval. Let an agent investigate production issues
-and prepare a fix on its own. Production writes through Jig stay blocked.
+Jig is a local workbench for **Claude Code, Codex, OpenCode and Pi**. Let an agent search logs and
+prepare a fix. Review the exact pull request before it opens. Jig blocks production writes through its tools.
 
 ## Why Jig?
 
-A customer paid, but the receipt never arrived. **Can your agent spot an email mismatch without seeing either address?**
+A customer paid, but the receipt never arrived. **Did the retry go to a different address?**
+Here’s what the agent sees when it searches the logs for the same request.
 
 <picture>
-  <source media="(max-width: 720px)" srcset="docs/assets/agent-comparison-mobile.svg">
-  <img src="docs/assets/agent-comparison.svg" width="100%" alt="In a manual CLI workflow you configure each agent, paste redacted logs and copy a file and line back into the terminal. With Jig the same agents share an approved tool list, see different masked email labels on retry and answer your question on the diff.">
+  <source media="(max-width: 650px)" srcset="docs/assets/receipt-logs-mobile.svg">
+  <img src="docs/assets/receipt-logs.svg" width="100%" alt="Plain redaction shows [redacted] three times. Jig shows email#682eca at checkout and timeout, then email#33c621 on retry. The agent can see the change without seeing either address.">
 </picture>
 
-Replace every address with `[redacted]` and the clue disappears. Jig gives the same email the same label
-for the day. The label changes on retry, so the agent knows to check how the code picks the recipient.
-[Try the log search offline](docs/privacy.md#try-it-offline).
+Jig gives the same email the same label for the UTC day. The new label on retry points to the code
+that picks the recipient. [Reproduce this example offline](docs/privacy.md#try-it-offline) or
+[see the fix on the diff](#review-the-fix-on-the-diff).
 
-The standalone example shows a manual workflow. Each agent has its own controls. Jig adds
-[one shared policy for your team](#for-teams) and [a place to review the fix](#why-copy-a-line-number-back-into-a-terminal).
 Your agent can still send prompts, code and masked results to its provider.
 [See what leaves your machine](docs/privacy.md#what-leaves-your-machine).
 
@@ -71,24 +65,30 @@ Run the setup command without `--dry-run` to review and apply the changes. Keep 
 requirements, a disposable profile and removal. After setup, run `jig doctor` to check it and `jig ui` to
 open the workbench. From a checkout, substitute `node packages/cli/src/main.ts` for `jig`.
 
-## Why copy a line number back into a terminal?
+## Review the fix on the diff
 
-Ask your agent to [start a review](connectors/review/README.md#ask-about-a-changed-line). On the local review page, select the
-changed line and click **Ask**. The waiting agent receives your question with the file, line and side of
-the diff. Its answer appears under the code. You can reply there or inspect the next round in the same tab.
+The retry used the current account email. The proposed fix uses the address saved at checkout.
+[Start a review](connectors/review/README.md#ask-about-a-changed-line), select the changed line and click
+**Ask**. Jig passes the file, line and side of the diff to the waiting agent. Its reply appears right there.
 
-![The agent explains on line 4 of receipt.ts why a retry uses the original checkout email. The second review round is ready.](docs/assets/review-answer.png)
+<picture>
+  <source media="(max-width: 650px)" srcset="docs/assets/review-line-mobile.png">
+  <img src="docs/assets/review-line.png" width="100%" alt="Line 4 of receipt.ts changes order.account.email to order.receiptEmail. Asked why, the agent explains that the account email can change after checkout.">
+</picture>
 
-*Local demo with a sample order and a scripted reply. [See the question before sending it](docs/assets/review-ask.png).*
+*Local demo with a scripted reply. [See the question](docs/assets/review-ask.png) · [Open the full review](docs/assets/review-answer.png)*
 
 ## What needs your attention?
 
-**Five agents are running. Which one needs you?** The workbench groups plans, runs and decisions
-by ticket. Here **ORDERS-12** is waiting for permission to open a pull request.
+On ticket **ORDERS-12**, the agent wants to open a pull request. Check the repository and branches
+before choosing **Go ahead**. Merging requires a separate decision.
 
-[![Jig ticket ORDERS-12. The agent requests permission to open a pull request. Tests passed, one scenario is pending and the workflow holds the merge until review.](docs/assets/workbench-approval.png)](docs/assets/workbench-approval.png)
+<picture>
+  <source media="(max-width: 650px)" srcset="docs/assets/approval-request-mobile.png">
+  <img src="docs/assets/approval-request.png" width="100%" alt="On ORDERS-12, Claude Code is waiting for permission to open a pull request in orders-api from feat/retry into main.">
+</picture>
 
-*Example ticket from a local test run. Approving the pull request allows the agent to open it. Merging requires a separate decision.*
+*Local demo. [Open the full ticket](docs/assets/workbench-approval.png) to see the tests, the remaining scenario and the review holding up the merge.*
 
 <details>
 <summary><b>See the same ticket in Operations</b></summary>
@@ -103,34 +103,31 @@ not appear automatically.
 
 ## How it works
 
-A workshop jig guides a tool along a set path. Here, the [agent adapter](#supported-agents) and
-gateway check what the agent wants to do against your rules. Define them once in [`jig.json`](docs/configuration.md)
-and share them across agents.
+Define your rules in [`jig.json`](docs/configuration.md). The [agent adapter](#supported-agents)
+and gateway check calls against those rules. Here are three examples for an agent investigating a bug.
 
-<picture>
-  <source media="(max-width: 720px)" srcset="docs/assets/why-jig-mobile.png">
-  <img src="docs/assets/why-jig.png" width="100%" alt="Three agents working on one repository. Separate setups repeat a rule in three places. With Jig, all three use the same jig.json configuration.">
-</picture>
+| Decision | Agent request | What happens |
+| --- | --- | --- |
+| **Allow** | Search connected logs | Jig returns the matching events with sensitive fields masked. |
+| **Ask** | Open a pull request | You review the target and proposed change. If the details change, Jig asks again. |
+| **Block** | Write to a production database | Jig refuses the write. A personal rule cannot override it. |
 
-| When the agent asks to… | What Jig does |
-| --- | --- |
-| Read a ticket | Checks the configured connection and returns the permitted fields. |
-| Open a pull request | Shows the target and proposed change. If the approved details change, the original approval no longer applies. |
-| Write to a production database | Refuses the write. A personal rule cannot override that decision. |
-
-These are examples of calls routed through Jig. Rules can be stricter, and a ticket's workflow can hold
+These examples cover calls routed through Jig. Your rules can be stricter, and a workflow can hold
 an otherwise permitted action. See [approvals](docs/approvals.md) and [what each adapter covers](#supported-agents).
 
 ## When the work spans sessions
 
-![Example workflow from research through planning, implementation and delivery. The next stage can require written notes, plan approval, tests and review at the current commit, or passing checks.](docs/assets/ticket-line.svg)
-
-One agent fixes a bug. The tests pass. Another agent changes the retry logic and asks to push.
+One agent fixes the bug and the tests pass. A second agent changes the retry logic and asks to push.
 **Did those tests run on the commit you're about to approve?**
 
-In the [example workflow](connectors/workflow/README.md#a-workflow-file), Jig's Git tool checks the commit before
-asking for approval. A new commit puts the push on hold until the test command passes again.
-Both agents follow the same rule on the local ticket. You can also require a [review of the diff](connectors/review/README.md).
+<picture>
+  <source media="(max-width: 650px)" srcset="docs/assets/push-check-mobile.svg">
+  <img src="docs/assets/push-check.svg" width="100%" alt="Tests passed on the first commit. A second commit puts the push on hold. After tests pass on the second commit, Jig can ask for push approval.">
+</picture>
+
+In the [example workflow](connectors/workflow/README.md#a-workflow-file), Jig's Git tool checks the
+current commit before asking for approval. Both agents follow the same rule on the local ticket.
+You can also require a [review of the diff](connectors/review/README.md).
 
 Use **Runs** to start, stop or resume a supported agent through the daemon. Use **Activity** to see why a call
 was blocked. [The workbench guide](packages/ui/README.md) explains which actions need a daemon or a passkey.
@@ -162,12 +159,12 @@ Adapter support and daemon launch support differ. Check the agent named in the r
 
 ## For teams
 
-Two developers can use the same tool list and masking rules. Each laptop keeps its own record of
-what Jig allowed or blocked.
+Share a list of approved tools and masking rules through a base [`jig.json`](docs/company-extensions.md#one-policy-across-laptops).
+Each laptop keeps its own activity history.
 
 <picture>
-  <source media="(max-width: 720px)" srcset="docs/assets/team-policy-mobile.svg">
-  <img src="docs/assets/team-policy.svg" width="100%" alt="Two laptops extend the same jig.json. Laptop A records an allowed read. Laptop B records a blocked production write. Both activity histories stay local.">
+  <source media="(max-width: 650px)" srcset="docs/assets/team-policy-mobile.svg">
+  <img src="docs/assets/team-policy.svg" width="100%" alt="Two laptops extend the same jig.json. One records an allowed log search and the other records a blocked production write. Each record stays on its laptop.">
 </picture>
 
 ### We approved log search. Did we just approve the whole MCP server?
@@ -208,4 +205,4 @@ Read the [threat model and reporting instructions](SECURITY.md) before connectin
 ## Learn more
 
 [Guides](docs/README.md) · [Configuration](docs/configuration.md) · [Architecture](docs/architecture.md) ·
-[Code map](EGM.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+[Code map](EGM.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
